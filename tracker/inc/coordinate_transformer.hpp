@@ -107,12 +107,14 @@ public:
      * Detections with a sensor-frame translation and size are pose-transformed
      * directly, keeping their measured z.
      *
+     * Rays at or above the horizon are projected to the horizon distance
+     * rather than rejected, so every detection gets geometry.
      * When present, rotation must be a finite sensor-frame [x, y, z, w]
      * quaternion with norm > 1e-12, as guaranteed by the message parser.
      *
      * @param detections Span of detections (pixel bbox, or sensor-frame translation and size)
-     * @return Geometry with one entry per detection; has_geometry is 0 where the projection
-     *         failed. x, y, z, length, width, height are set. Velocity is zero.
+     * @return Geometry with one entry per detection, in input order; has_geometry is
+     *         set for every entry. x, y, z, length, width, height are set. Velocity is zero.
      *         z_measured is true for translation detections, false for ground-plane projections.
      *         Supplied rotation sets world yaw and attributes["has_orientation"].
      *         id stays InvalidObjectId and no other attributes are set.
@@ -156,12 +158,14 @@ private:
      *
      * Parallel pose-transform + ray-plane intersection.
      *
+     * Every point yields a world coordinate: rays at or above the horizon are
+     * projected to the horizon distance instead of being rejected.
+     *
      * @param normalized Undistorted normalized image-plane coordinates
      * @param[out] world Output world coordinates (same size as normalized)
-     * @param[out] valid Output validity flags (same size as normalized)
      */
     void batchNormalizedToWorld(const std::vector<cv::Point2f>& normalized,
-                                std::vector<cv::Point2d>& world, std::vector<uint8_t>& valid) const;
+                                std::vector<cv::Point2d>& world) const;
 
     /**
      * @brief Compute 3x3 rotation matrix from Euler angles (XYZ intrinsic, degrees).
