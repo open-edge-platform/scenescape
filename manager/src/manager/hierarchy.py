@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 
 from manager import placement
-from manager.models import ChildScene, Scene
+from manager.models import ChildScene, Scene, sendUpdateCommand
 from manager.validators import validate_map_corners_lla, validate_scene_name
 
 MAX_BATCH_CHILDREN = 200
@@ -86,6 +86,14 @@ def placement_status(parent):
   ]
 
 
+def attachable_scenes(parent):
+  """Geospatial scenes that can still be attached to parent, by name."""
+  linked = ChildScene.objects.filter(child__isnull=False).values("child_id")
+  holders = ChildScene.objects.values("parent_id")
+  candidates = Scene.objects.exclude(pk=parent.pk).exclude(pk__in=linked).exclude(pk__in=holders).order_by("name")
+  return [scene for scene in candidates if scene.frameCornersLLA()]
+
+
 def _plan_child(parent, uid, seen):
   if uid in seen:
     raise HierarchyError("Listed more than once in this request")
@@ -126,12 +134,13 @@ def _lock_scene(scene):
 
 
 def _apply_attach(parent, plans):
-  for plan in plans:
-    if plan.action == UNCHANGED:
-      continue
+  writes = [plan for plan in plans if plan.action != UNCHANGED]
+  for plan in writes:
     link = plan.link if plan.link is not None else ChildScene(parent=parent, child=plan.child)
     placement.apply_placement(link, plan.result)
-    link.save()
+    link.save(send_update_command=False)
+  if writes:
+    transaction.on_commit(sendUpdateCommand)
   return [_result_entry(plan) for plan in plans]
 
 

@@ -179,3 +179,24 @@ def test_placed_child_cannot_take_children(parent):
 
   with pytest.raises(hierarchy.HierarchyError, match="already a child"):
     hierarchy.create_placed_child(shell, "Sub", 0.0, 0.0, 5.0, 5.0)
+
+
+@pytest.mark.django_db
+def test_batch_attach_sends_one_controller_update(parent, django_capture_on_commit_callbacks):
+  children = [_footprint_scene("c1", 0.0, 0.0), _footprint_scene("c2", 20.0, 0.0)]
+
+  with django_capture_on_commit_callbacks(execute=False) as callbacks:
+    hierarchy.attach_children(parent, [child.pk for child in children])
+
+  assert sum(getattr(callback, "__name__", "") == "sendUpdateCommand" for callback in callbacks) == 1
+
+
+@pytest.mark.django_db
+def test_attachable_scenes_skips_linked_parents_and_frameless_scenes(parent):
+  free = _footprint_scene("free", 0.0, 0.0)
+  ChildScene.objects.create(parent=parent, child=_footprint_scene("linked", 20.0, 0.0))
+  holder = _footprint_scene("holder", 40.0, 0.0)
+  ChildScene.objects.create(parent=holder, child=_footprint_scene("leaf", 40.0, 20.0))
+  _scene("frameless")
+
+  assert [scene.pk for scene in hierarchy.attachable_scenes(parent)] == [free.pk]

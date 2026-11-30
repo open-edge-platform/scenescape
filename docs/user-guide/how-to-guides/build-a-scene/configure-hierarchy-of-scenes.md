@@ -80,6 +80,14 @@ curl -X POST https://<host>/api/v1/scene/<parent-uuid>/child-links/placed \
 
 The new child has no map, sensors or regions. Upload its content afterwards, then re-post the child to refresh its placement if its frame changed. Until its map is uploaded, the child cannot be included in a scene archive export. The full request and response schemas are in the [API specification](../../api-docs/api.yaml).
 
+In the web UI, an administrator sees the following controls on the Children tab of a root scene:
+
+- **Attach Scenes** opens a list of geospatial scenes that can be attached as children.
+- **New Placed Child** creates a child covering a rectangle in the scene's frame.
+- **Recompute Stale** appears when at least one child's frame changed after it was placed. Each stale child also shows a *Placement stale* badge.
+
+Child scenes and non-administrators do not see these controls.
+
 ## Steps to Add a Remote Child Scene
 
 ### Exporting and Restoring a Hierarchy

@@ -43,7 +43,7 @@ from rest_framework.views import APIView
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 
 from manager.api import IsAdminOrReadOnly
-from manager import osm_query, osm_roi, glb_staging, glb_state
+from manager import hierarchy, osm_query, osm_roi, glb_staging, glb_state
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
   reconcile_pipeline_cameras, sync_vippet_pipelines
@@ -221,6 +221,15 @@ def list_resources(request, folder_name):
     return JsonResponse({"files": files})
   return JsonResponse({"error": "Invalid folder"}, status=400)
 
+def _child_link_controls(request, scene):
+  """Context for the Children tab's bulk attach and placed-child controls."""
+  can_manage = (request.user.is_superuser and bool(scene.frameCornersLLA())
+                and not ChildScene.objects.filter(child=scene).exists())
+  return {
+    'can_manage_children': can_manage,
+    'attachable_children': hierarchy.attachable_scenes(scene) if can_manage else [],
+  }
+
 @login_required(login_url="sign_in")
 def sceneDetail(request, scene_id):
   scene = get_object_or_404(Scene, pk=scene_id)
@@ -234,7 +243,8 @@ def sceneDetail(request, scene_id):
 
   return render(request, 'sscape/sceneDetail.html', {'scene': scene, 'child_rois': child_rois,
                                                      'child_tripwires': child_trips, 'child_sensors': child_sensors,
-                                                     'osm_roi_disabled_reason': osm_roi_disabled_reason})
+                                                     'osm_roi_disabled_reason': osm_roi_disabled_reason,
+                                                     **_child_link_controls(request, scene)})
 
 @login_required(login_url="sign_in")
 def child_scene_metadata(request, scene_id):

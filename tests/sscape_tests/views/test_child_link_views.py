@@ -111,3 +111,30 @@ class TestChildLinkViews(TestCase):
 
     self.assertEqual(response.status_code, 400)
     self.assertFalse(Scene.objects.filter(name="Block C").exists())
+
+  def test_children_tab_offers_bulk_controls_to_superusers_only(self):
+    url = reverse("sceneDetail", kwargs={"scene_id": self.parent.pk})
+    self.client.force_login(self.admin)
+
+    response = self.client.get(url)
+
+    self.assertContains(response, 'id="bulk_attach_select"')
+    self.assertContains(response, f'value="{self.block.pk}"')
+    self.client.force_login(self.viewer)
+    self.assertNotContains(self.client.get(url), 'id="bulk_attach_open"')
+
+  def test_attached_child_is_not_offered_again(self):
+    ChildScene.objects.create(parent=self.parent, child=self.block)
+    self.client.force_login(self.admin)
+
+    response = self.client.get(reverse("sceneDetail", kwargs={"scene_id": self.parent.pk}))
+
+    self.assertNotContains(response, f'value="{self.block.pk}"')
+
+  def test_child_scene_page_has_no_bulk_controls(self):
+    ChildScene.objects.create(parent=self.parent, child=self.block)
+    self.client.force_login(self.admin)
+
+    response = self.client.get(reverse("sceneDetail", kwargs={"scene_id": self.block.pk}))
+
+    self.assertNotContains(response, 'id="bulk_attach_open"')

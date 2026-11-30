@@ -920,8 +920,10 @@ class ChildScene(models.Model):
       self.transform_type), None)
 
   def save(self, *args, **kwargs):
+    send_update_command = kwargs.pop("send_update_command", True)
     super().save(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
+    if send_update_command:
+      transaction.on_commit(sendUpdateCommand)
     return
 
   def delete(self, *args, **kwargs):
