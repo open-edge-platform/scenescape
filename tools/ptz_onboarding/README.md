@@ -286,6 +286,20 @@ This measures the lens, then the pan/tilt movement, and finally checks the
 result on a **new** set of pictures. Manager is **not** changed. Use a new
 output directory for each run.
 
+It runs three capture rounds, one after another. Each prints `N/total: X matched
+points` per position and returns home at the end:
+
+| Round        | Positions                                           |
+| ------------ | --------------------------------------------------- |
+| 1. Lens      | `len(lens_pan) × len(lens_tilt)`                    |
+| 2. Pan/tilt  | `1 + len(pan_path) + len(tilt_path)`                |
+| 3. Check     | same as round 2, captured again                     |
+
+For example, 5 × 6 lens positions and 12 + 14 path offsets give
+30 + 27 + 27 = 84 positions. Each position takes the move time plus `settle_s`
+plus tag detection. Do not move the camera or interrupt the run; if it stops,
+start again with a new output directory.
+
 ## Step 9: Review the results
 
 | File                                    | What to look at                                                |
