@@ -12,28 +12,21 @@ const box = (minX, minY, maxX, maxY) => ({
   max: { x: maxX, y: maxY, z: 0 },
 });
 
-test("base plane size is image pixels divided by base_scale", () => {
+test("base plane is image pixels over base_scale, centred so the SW corner sits at the origin", () => {
   const layout = basePlaneLayout(1000, 500, 100);
   assert.equal(layout.width, 10);
   assert.equal(layout.height, 5);
-});
-
-test("base plane centre is half its size so the SW corner sits at the origin", () => {
-  const layout = basePlaneLayout(1000, 500, 100);
   assert.equal(layout.centerX, 5);
   assert.equal(layout.centerY, 2.5);
 });
 
-test("union covers both boxes on every axis", () => {
+test("union covers both boxes on every axis, and a contained box changes nothing", () => {
   const union = unionBounds(box(0, 0, 4, 2), box(-1, 1, 3, 9));
   assert.deepEqual(union.min, { x: -1, y: 0, z: 0 });
   assert.deepEqual(union.max, { x: 4, y: 9, z: 0 });
-});
-
-test("union with a box inside the other returns the outer box", () => {
-  const union = unionBounds(box(0, 0, 10, 10), box(2, 2, 3, 3));
-  assert.deepEqual(union.min, { x: 0, y: 0, z: 0 });
-  assert.deepEqual(union.max, { x: 10, y: 10, z: 0 });
+  const outer = unionBounds(box(0, 0, 10, 10), box(2, 2, 3, 3));
+  assert.deepEqual(outer.min, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(outer.max, { x: 10, y: 10, z: 0 });
 });
 
 test("hybrid frame uses the union width along X and height along Y", () => {

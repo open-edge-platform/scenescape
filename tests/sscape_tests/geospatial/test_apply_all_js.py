@@ -8,11 +8,11 @@ checkbox and shows the server message. Its state is server-side, so nothing is k
 browser storage.
 """
 
-import json
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.utils.node_harness import run_node
 
 _HARNESS = Path(__file__).resolve().parent / "apply_all_harness.js"
 _SCRIPT = (
@@ -31,11 +31,7 @@ def run_switch(checked, click, response=None, csrf="tok"):
     "response": response or {"status": 200, "body": {"glb_apply_all": click}},
     "csrf": csrf,
   }
-  proc = subprocess.run(
-    ["node", str(_HARNESS)], input=json.dumps(scenario), capture_output=True, text=True, timeout=30)
-  if proc.returncode != 0:
-    raise RuntimeError(f"Harness exit {proc.returncode}: {proc.stderr}")
-  out = json.loads(proc.stdout)
+  out = run_node(_HARNESS, scenario)
   assert "unexpected" not in out, out.get("unexpected")
   return out
 
@@ -44,71 +40,45 @@ def run_switch(checked, click, response=None, csrf="tok"):
 class TestApplyAllGlbsSwitch:
   """The switch sends the new state and reconciles the page with the server result."""
 
-  def test_turning_on_sends_put_with_apply_true_and_reloads(self):
-    """ON: one PUT with apply=true and the CSRF header; the switch is locked while sending."""
-    out = run_switch(checked=False, click=True)
+  @pytest.mark.parametrize("checked, click, body", [
+    (False, True, '{"apply":true}'),
+    (True, False, '{"apply":false}'),
+  ], ids=["on", "off"])
+  def test_switch_sends_put_and_reloads(self, checked, click, body):
+    """One PUT with the requested state and the CSRF header; the switch is locked while sending; then reload."""
+    out = run_switch(checked=checked, click=click)
 
     assert out["sent"] == [{
       "url": _URL,
       "method": "PUT",
       "headers": {"X-CSRFToken": "tok", "Content-Type": "application/json"},
-      "body": '{"apply":true}',
+      "body": body,
       "toggleDisabledWhileSending": True,
     }]
     assert out["reloads"] == 1
     assert out["alerts"] == []
-    assert out["checked"] is True
+    assert out["checked"] is click
     assert out["disabled"] is False
 
-  def test_turning_off_sends_put_with_apply_false_and_reloads(self):
-    """OFF: one PUT with apply=false, then the page reloads."""
-    out = run_switch(checked=True, click=False, response={"status": 200, "body": {"glb_apply_all": False}})
+  @pytest.mark.parametrize("checked, click, response, csrf, message, sent", [
+    # Server rejection: the switch reverts and the server message is shown.
+    (False, True, {"status": 400, "body": {"error": "Scene has no base map"}}, "tok", "Scene has no base map", 1),
+    # Failed turn OFF: the switch is restored to ON.
+    (True, False, {"status": 500, "body": {}}, "tok", "Request failed (500)", 1),
+    # No silent failure: a dropped connection reverts the switch and is reported.
+    (False, True, {"networkError": "Failed to fetch"}, "tok", "Failed to fetch", 1),
+    # Without a CSRF token the PUT is not sent at all.
+    (False, True, None, None, "CSRF token not found", 0),
+  ], ids=["rejected-on", "failed-off", "network", "no-csrf"])
+  def test_failure_reverts_switch_and_shows_message(self, checked, click, response, csrf, message, sent):
+    """Any failure reverts the switch to its previous state, shows the message and does not reload."""
+    out = run_switch(checked=checked, click=click, response=response, csrf=csrf)
 
-    assert [s["body"] for s in out["sent"]] == ['{"apply":false}']
-    assert out["reloads"] == 1
-    assert out["checked"] is False
-
-  def test_server_rejection_reverts_switch_and_shows_message(self):
-    """Failure: the switch goes back to its previous state, the server message is shown, no reload."""
-    out = run_switch(
-      checked=False, click=True,
-      response={"status": 400, "body": {"error": "Scene has no base map"}})
-
-    assert len(out["sent"]) == 1
-    assert out["checked"] is False
-    assert out["alerts"] == ["Apply all GLBs failed: Scene has no base map"]
+    assert len(out["sent"]) == sent
+    assert out["checked"] is checked
+    assert out["alerts"] == [f"Apply all GLBs failed: {message}"]
     assert out["reloads"] == 0
     assert out["disabled"] is False
-
-  def test_failed_turn_off_reverts_to_on(self):
-    """Failure when turning OFF: the switch is restored to ON."""
-    out = run_switch(
-      checked=True, click=False,
-      response={"status": 500, "body": {}})
-
-    assert out["checked"] is True
-    assert out["alerts"] == ["Apply all GLBs failed: Request failed (500)"]
-    assert out["reloads"] == 0
-    assert out["disabled"] is False
-
-  def test_network_failure_reverts_switch_and_shows_message(self):
-    """No silent failure: a dropped connection reverts the switch and is reported."""
-    out = run_switch(
-      checked=False, click=True,
-      response={"networkError": "Failed to fetch"})
-
-    assert out["checked"] is False
-    assert out["alerts"] == ["Apply all GLBs failed: Failed to fetch"]
-    assert out["reloads"] == 0
-
-  def test_missing_csrf_token_sends_nothing_and_reverts(self):
-    """Without a CSRF token the PUT is not sent and the switch is reverted."""
-    out = run_switch(checked=False, click=True, csrf=None)
-
-    assert out["sent"] == []
-    assert out["checked"] is False
-    assert out["alerts"] == ["Apply all GLBs failed: CSRF token not found"]
-    assert out["reloads"] == 0
 
   def test_script_keeps_no_browser_state(self):
     """The switch is not persisted in the browser; the stored server value is the only state."""

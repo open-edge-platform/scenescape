@@ -3,31 +3,19 @@
 
 "use strict";
 
-const vm = require("vm");
-const fs = require("fs");
-const path = require("path");
+const {
+  FakeEl,
+  loadSources,
+  numOrNaN,
+  serveScenarios,
+} = require("./fake_env.js");
 
-const jsDir = path.join(
-  __dirname,
-  "../../../manager/src/manager/static/js/geospatial",
-);
-
-function numOrNaN(x) {
-  if (typeof x === "string" && x === "NaN") return NaN;
-  if (typeof x === "string" && x === "Infinity") return Infinity;
-  if (typeof x === "string" && x === "-Infinity") return -Infinity;
-  return x;
-}
-
-function fakeElement() {
-  return {
-    style: {},
-    src: null,
-    appendChild() {},
-    removeChild() {},
-    children: [],
-  };
-}
+const EXPORTS_TAIL = `;this.__exports = {
+  GeoOverlayMath: typeof GeoOverlayMath !== "undefined" ? GeoOverlayMath : undefined,
+  MapInterface: typeof MapInterface !== "undefined" ? MapInterface : undefined,
+  MapboxPlugin: typeof MapboxPlugin !== "undefined" ? MapboxPlugin : undefined,
+  GoogleMapsPlugin: typeof GoogleMapsPlugin !== "undefined" ? GoogleMapsPlugin : undefined
+};`;
 
 function fakeDocument(createElCb) {
   return {
@@ -38,7 +26,7 @@ function fakeDocument(createElCb) {
       if (tag === "img") {
         createElCb?.();
       }
-      return fakeElement();
+      return new FakeEl();
     },
     head: { appendChild() {} },
     body: { className: "", appendChild() {} },
@@ -49,29 +37,42 @@ function fakeDocument(createElCb) {
 }
 
 function load(files, extra = {}) {
-  const ctx = vm.createContext({
+  const sandbox = {
     console: { log() {}, error() {}, warn() {} },
     document: fakeDocument(extra._createElCb),
     window: {},
-    globalThis: {},
     alert() {},
     ...extra,
-  });
-  ctx.globalThis = ctx;
+  };
+  return loadSources(sandbox, files, EXPORTS_TAIL);
+}
 
-  let src = "";
-  for (const f of files) {
-    src += fs.readFileSync(path.join(jsDir, f), "utf8") + "\n";
+const MAPBOX_FILES = ["map-interface.js", "geo-overlay-math.js", "mapbox-plugin.js"];
+const GOOGLE_FILES = ["map-interface.js", "geo-overlay-math.js", "google-maps-plugin.js"];
+
+// Google LatLng stub: lat() and lng() return the values given to the constructor.
+class FakeLatLng {
+  constructor(lat, lng) {
+    this._lat = lat;
+    this._lng = lng;
   }
-  src += `
-;this.__exports = {
-  GeoOverlayMath: typeof GeoOverlayMath !== "undefined" ? GeoOverlayMath : undefined,
-  MapInterface: typeof MapInterface !== "undefined" ? MapInterface : undefined,
-  MapboxPlugin: typeof MapboxPlugin !== "undefined" ? MapboxPlugin : undefined,
-  GoogleMapsPlugin: typeof GoogleMapsPlugin !== "undefined" ? GoogleMapsPlugin : undefined
-};`;
-  vm.runInContext(src, ctx);
-  return ctx;
+  lat() {
+    return this._lat;
+  }
+  lng() {
+    return this._lng;
+  }
+}
+
+// One scripted plugin call, [op, ...args], shared by the Mapbox and Google scenarios.
+function applyStep(plugin, step) {
+  const op = step[0];
+  if (op === "setOverlay")
+    plugin.setOverlay(step[1], step[2], step[3], null, step[4] ?? "glb-overlay");
+  else if (op === "updateOverlay") plugin.updateOverlay(step[1]);
+  else if (op === "setOverlayOpacity") plugin.setOverlayOpacity(step[1]);
+  else if (op === "setOverlayFrameColor") plugin.setOverlayFrameColor(step[1]);
+  else if (op === "removeOverlay") plugin.removeOverlay(step[1] ?? "glb-overlay");
 }
 
 const GOOGLE_CORNERS = [
@@ -113,23 +114,11 @@ function loadGooglePlugin(noGoogle = false) {
         return this.proj;
       }
     },
-    LatLng: class {
-      constructor(lat, lng) {
-        this._lat = lat;
-        this._lng = lng;
-      }
-      lat() {
-        return this._lat;
-      }
-      lng() {
-        return this._lng;
-      }
-    },
+    LatLng: FakeLatLng,
   };
-  const ctx = load(
-    ["map-interface.js", "geo-overlay-math.js", "google-maps-plugin.js"],
-    { google: noGoogle ? undefined : { maps: googleMaps } },
-  );
+  const ctx = load(GOOGLE_FILES, {
+    google: noGoogle ? undefined : { maps: googleMaps },
+  });
   const plugin = new ctx.__exports.GoogleMapsPlugin();
   plugin.map = {};
   return { ctx, plugin };
@@ -166,11 +155,7 @@ const scenarios = {
   },
 
   mapboxPointToLatLng(steps) {
-    const ctx = load([
-      "map-interface.js",
-      "geo-overlay-math.js",
-      "mapbox-plugin.js",
-    ]);
+    const ctx = load(MAPBOX_FILES);
     const { MapboxPlugin } = ctx.__exports;
     const points = [];
     const fakeMap = {
@@ -249,37 +234,16 @@ const scenarios = {
             return this.proj;
           }
         },
-        LatLng: class {
-          constructor(lat, lng) {
-            this._lat = lat;
-            this._lng = lng;
-          }
-          lat() {
-            return this._lat;
-          }
-          lng() {
-            return this._lng;
-          }
-        },
+        LatLng: FakeLatLng,
       };
     }
-    const ctx = load(
-      ["map-interface.js", "geo-overlay-math.js", "google-maps-plugin.js"],
-      { google: googleMaps ? { maps: googleMaps } : undefined },
-    );
+    const ctx = load(GOOGLE_FILES, {
+      google: googleMaps ? { maps: googleMaps } : undefined,
+    });
     const { GoogleMapsPlugin } = ctx.__exports;
     const plugin = new GoogleMapsPlugin();
     plugin.map = {};
-    plugin.setOverlay(
-      "test.jpg",
-      [
-        { lat: 10, lng: 20 },
-        { lat: 10, lng: 30 },
-        { lat: 20, lng: 30 },
-        { lat: 20, lng: 20 },
-      ],
-      0.5,
-    );
+    plugin.setOverlay("test.jpg", GOOGLE_CORNERS, 0.5);
     for (const [x, y] of steps) {
       const res = plugin.pointToLatLng(x, y);
       points.push(res);
@@ -288,11 +252,7 @@ const scenarios = {
   },
 
   mapbox(steps) {
-    const ctx = load([
-      "map-interface.js",
-      "geo-overlay-math.js",
-      "mapbox-plugin.js",
-    ]);
+    const ctx = load(MAPBOX_FILES);
     const { MapboxPlugin } = ctx.__exports;
     const calls = [];
     const sources = {};
@@ -335,23 +295,7 @@ const scenarios = {
     };
     const plugin = new MapboxPlugin();
     plugin.map = fakeMap;
-    for (const step of steps) {
-      const op = step[0];
-      if (op === "setOverlay")
-        plugin.setOverlay(
-          step[1],
-          step[2],
-          step[3],
-          null,
-          step[4] ?? "glb-overlay",
-        );
-      else if (op === "updateOverlay") plugin.updateOverlay(step[1]);
-      else if (op === "setOverlayOpacity") plugin.setOverlayOpacity(step[1]);
-      else if (op === "setOverlayFrameColor")
-        plugin.setOverlayFrameColor(step[1]);
-      else if (op === "removeOverlay")
-        plugin.removeOverlay(step[1] ?? "glb-overlay");
-    }
+    for (const step of steps) applyStep(plugin, step);
     return {
       ok: true,
       calls,
@@ -363,11 +307,7 @@ const scenarios = {
   },
 
   mapboxLatLngToPoint(steps) {
-    const ctx = load([
-      "map-interface.js",
-      "geo-overlay-math.js",
-      "mapbox-plugin.js",
-    ]);
+    const ctx = load(MAPBOX_FILES);
     const { MapboxPlugin } = ctx.__exports;
     const plugin = new MapboxPlugin();
     plugin.map = {
@@ -382,11 +322,7 @@ const scenarios = {
   },
 
   mapboxViewChange() {
-    const ctx = load([
-      "map-interface.js",
-      "geo-overlay-math.js",
-      "mapbox-plugin.js",
-    ]);
+    const ctx = load(MAPBOX_FILES);
     const { MapboxPlugin } = ctx.__exports;
     const handlers = {};
     const plugin = new MapboxPlugin();
@@ -507,45 +443,19 @@ const scenarios = {
             return this.proj;
           }
         },
-        LatLng: class {
-          constructor(lat, lng) {
-            this._lat = lat;
-            this._lng = lng;
-          }
-          lat() {
-            return this._lat;
-          }
-          lng() {
-            return this._lng;
-          }
-        },
+        LatLng: FakeLatLng,
       };
     }
-    const ctx = load(
-      ["map-interface.js", "geo-overlay-math.js", "google-maps-plugin.js"],
-      {
-        google: googleMaps ? { maps: googleMaps } : undefined,
-        _createElCb: createElCb,
-      },
-    );
+    const ctx = load(GOOGLE_FILES, {
+      google: googleMaps ? { maps: googleMaps } : undefined,
+      _createElCb: createElCb,
+    });
     const { GoogleMapsPlugin } = ctx.__exports;
     const plugin = new GoogleMapsPlugin();
     plugin.map = {};
     const firstOverlay = () => plugin.overlays.values().next().value;
     for (const step of steps) {
-      const op = step[0];
-      if (op === "setOverlay")
-        plugin.setOverlay(
-          step[1],
-          step[2],
-          step[3],
-          null,
-          step[4] ?? "glb-overlay",
-        );
-      else if (op === "updateOverlay") plugin.updateOverlay(step[1]);
-      else if (op === "setOverlayOpacity") plugin.setOverlayOpacity(step[1]);
-      else if (op === "removeOverlay")
-        plugin.removeOverlay(step[1] ?? "glb-overlay");
+      applyStep(plugin, step);
       const layer = firstOverlay()?.getPanes?.()?.overlayLayer;
       snapshots.push({ len: layer?.children.length || 0, created });
     }
@@ -577,18 +487,4 @@ const scenarios = {
   },
 };
 
-let input = "";
-process.stdin.on("data", (d) => (input += d));
-process.stdin.on("end", () => {
-  try {
-    const { scenario, args } = JSON.parse(input);
-    const fn = scenarios[scenario];
-    if (!fn) throw new Error(`Unknown scenario: ${scenario}`);
-    const result = fn(args);
-    console.log(JSON.stringify(result));
-  } catch (e) {
-    console.log(
-      JSON.stringify({ ok: false, error: `${e.name}: ${e.message}` }),
-    );
-  }
-});
+serveScenarios(scenarios, (e) => `${e.name}: ${e.message}`);

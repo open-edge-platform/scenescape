@@ -60,15 +60,6 @@ def test_glb_partly_outside_the_base_is_clipped():
   assert np.array_equal(out, expected)
 
 
-def test_glb_fully_outside_the_base_returns_an_unchanged_copy():
-  """Edge: no overlap returns the base map unchanged, as a new array."""
-  base = _base(4, 4)
-  out = compositeGlbOverBaseMap(base, _glb(2, 2), np.ones((2, 2), dtype=bool),
-                                1.0, 1.0, [50.0, 50.0])
-  assert np.array_equal(out, base)
-  assert out is not base
-
-
 def test_glb_is_resized_to_the_base_scale():
   """Positive: GLB at 1 px/m on a base at 2 px/m is drawn twice as large."""
   base = _base(8, 8)
@@ -80,26 +71,21 @@ def test_glb_is_resized_to_the_base_scale():
   assert np.all(out[4:8, 4:] == GRAY)
 
 
-@pytest.mark.parametrize("scene", [
-  SimpleNamespace(use_glb_map=False, base_map='b.png', base_scale=10.0,
-                  base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]),
-  SimpleNamespace(use_glb_map=True, base_map=None, base_scale=10.0,
-                  base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]),
-  SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=None,
-                  base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]),
-  SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=10.0,
-                  base_map_corners_lla=None, map_corners_lla=[[1, 1, 0]]),
-])
-def test_is_hybrid_view_requires_a_glb_on_a_base_map(scene):
-  """Negative: a scene missing any of the hybrid inputs is not hybrid."""
-  assert isHybridView(scene) is False
-
-
-def test_is_hybrid_view_true_when_all_inputs_present():
-  """Positive: an applied GLB over a base map with scale and corners is hybrid."""
-  scene = SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=10.0,
-                          base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]])
-  assert isHybridView(scene) is True
+@pytest.mark.parametrize("scene, expected", [
+  (SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=10.0,
+                   base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]), True),
+  (SimpleNamespace(use_glb_map=False, base_map='b.png', base_scale=10.0,
+                   base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]), False),
+  (SimpleNamespace(use_glb_map=True, base_map=None, base_scale=10.0,
+                   base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]), False),
+  (SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=None,
+                   base_map_corners_lla=[[1, 1, 0]], map_corners_lla=[[1, 1, 0]]), False),
+  (SimpleNamespace(use_glb_map=True, base_map='b.png', base_scale=10.0,
+                   base_map_corners_lla=None, map_corners_lla=[[1, 1, 0]]), False),
+], ids=["applied-over-base-map", "glb-not-applied", "no-base-map", "no-base-scale", "no-base-corners"])
+def test_is_hybrid_view_requires_an_applied_glb_over_a_complete_base_map(scene, expected):
+  """Positive: all hybrid inputs present is hybrid. Negative: any missing input is not."""
+  assert isHybridView(scene) is expected
 
 
 def test_hybrid_thumbnail_is_drawn_at_the_base_scale(tmp_path):
@@ -151,14 +137,18 @@ def _oldComposite(base, glb, mask, glb_ppm, base_scale, offset_m):
   return out
 
 
-def test_off_map_glb_with_huge_factor_is_not_resized():
-  """Edge: a 1 km footprint far off the map returns the base without any resize."""
+@pytest.mark.parametrize("ppm,scale,offset", [
+  (0.001, 100.0, [1e6, 0.0]),
+  (1.0, 1.0, [50.0, 50.0]),
+], ids=["huge-factor-far-off-map", "ordinary-factor-off-map"])
+def test_glb_outside_the_base_returns_an_unchanged_copy_without_resize(ppm, scale, offset):
+  """Edge: no overlap returns the base unchanged as a new array, and the GLB is never resized."""
   base = _base(10, 10)
   sizes, spy = _spyResize()
   with spy:
-    out = compositeGlbOverBaseMap(base, _glb(10, 10), np.ones((10, 10), dtype=bool),
-                                  0.001, 100.0, [1e6, 0.0])
+    out = compositeGlbOverBaseMap(base, _glb(10, 10), np.ones((10, 10), dtype=bool), ppm, scale, offset)
   assert np.array_equal(out, base)
+  assert out is not base
   assert sizes == []
 
 

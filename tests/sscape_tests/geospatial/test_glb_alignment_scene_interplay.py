@@ -23,6 +23,14 @@ from manager.models import Scene
 from tests.utils.geo_footprint import localFootprintCornersLLA
 
 
+def _corners(center_lat, center_lng, width_m, height_m):
+  """North-up footprint corners as a list, the form stored in map_corners_lla."""
+  return localFootprintCornersLLA(
+    center_lat=center_lat, center_lng=center_lng, heading_deg=0.0,
+    width_m=width_m, height_m=height_m
+  ).tolist()
+
+
 class TestSceneSaveGlbInterplay(TransactionTestCase):
   """Tests Scene.save() behavior with GLB applied/unapplied."""
 
@@ -53,10 +61,7 @@ class TestSceneSaveGlbInterplay(TransactionTestCase):
       use_glb_map=True,
       output_lla=True
     )
-    old_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
+    old_corners = _corners(37.38, -121.96, 100.0, 100.0)
     scene.map_corners_lla = old_corners
     scene.base_map_corners_lla = old_corners
     scene.save()
@@ -66,19 +71,10 @@ class TestSceneSaveGlbInterplay(TransactionTestCase):
     scene.rotation_z = 30.0
 
     # Assign a new PNG map
-    new_png = self._create_png_file("new_map.png")
-    new_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=120.0, height_m=80.0
-    ).tolist()
-
-    scene.map = new_png
+    new_corners = _corners(37.39, -121.97, 120.0, 80.0)
+    scene.map = self._create_png_file("new_map.png")
     scene.map_corners_lla = new_corners
-
-    with patch.object(Scene, 'autoAlignSceneMap'), \
-         patch.object(Scene, 'saveThumbnail'), \
-         patch('manager.models.sendUpdateCommand'):
-      scene.save(send_update_command=False)
+    self._save_with_patches(scene)
 
     # Verify: use_glb_map set False, base_map_corners_lla updated
     assert scene.use_glb_map is False
@@ -90,36 +86,23 @@ class TestSceneSaveGlbInterplay(TransactionTestCase):
   def test_save_new_snapshot_while_not_applied_updates_base_map_corners(self):
     """Test: saving new snapshot while not applied refreshes base_map_corners_lla."""
     old_png = self._create_png_file("old_snap.png")
-    old_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-
     scene = Scene.objects.create(
       name="non_glb",
       map_type="geospatial_map",
       map_center_lat=37.38,
       map_center_lng=-121.96,
       map=old_png,
-      map_corners_lla=old_corners,
+      map_corners_lla=_corners(37.38, -121.96, 100.0, 100.0),
       use_glb_map=False,
       output_lla=True
     )
     scene.save()
 
     # Replace snapshot with new PNG and new corners
-    new_png = self._create_png_file("new_snap.png")
-    new_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=80.0, height_m=80.0
-    ).tolist()
-    scene.map = new_png
+    new_corners = _corners(37.39, -121.97, 80.0, 80.0)
+    scene.map = self._create_png_file("new_snap.png")
     scene.map_corners_lla = new_corners
-
-    with patch.object(Scene, 'autoAlignSceneMap'), \
-         patch.object(Scene, 'saveThumbnail'), \
-         patch('manager.models.sendUpdateCommand'):
-      scene.save(send_update_command=False)
+    self._save_with_patches(scene)
 
     # Verify: base_map_corners_lla updated to new corners
     assert scene.base_map_corners_lla == new_corners
@@ -134,14 +117,8 @@ class TestSceneSaveGlbInterplay(TransactionTestCase):
   def test_unapply_glb_with_unchanged_map_name_syncs_base_map_corners(self):
     """Test: unapplying GLB while the map filename is unchanged still syncs base_map_corners_lla."""
     png = self._create_png_file("unapply_same_map.png")
-    old_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    new_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=80.0, height_m=80.0
-    ).tolist()
+    old_corners = _corners(37.38, -121.96, 100.0, 100.0)
+    new_corners = _corners(37.39, -121.97, 80.0, 80.0)
     scene = Scene.objects.create(
       name="unapply_same_map",
       map_type="geospatial_map",
@@ -168,14 +145,8 @@ class TestSceneSaveGlbInterplay(TransactionTestCase):
   def test_corner_edit_without_glb_keeps_base_map_corners(self):
     """Test: editing corners on a non-GLB scene with the same map leaves base_map_corners_lla alone."""
     png = self._create_png_file("corner_edit_same_map.png")
-    old_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    new_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=80.0, height_m=80.0
-    ).tolist()
+    old_corners = _corners(37.38, -121.96, 100.0, 100.0)
+    new_corners = _corners(37.39, -121.97, 80.0, 80.0)
     scene = Scene.objects.create(
       name="corner_edit_same_map",
       map_type="geospatial_map",
@@ -201,14 +172,8 @@ class TestFrameCornersLlaFallback(TestCase):
 
   def test_frame_corners_lla_returns_base_map_corners_when_set(self):
     """Test: frameCornersLLA() returns base_map_corners_lla if set (geospatial + base_map)."""
-    base_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    map_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=50.0, height_m=50.0
-    ).tolist()
+    base_corners = _corners(37.38, -121.96, 100.0, 100.0)
+    map_corners = _corners(37.39, -121.97, 50.0, 50.0)
 
     scene = Scene.objects.create(
       name="geo_scene",
@@ -222,10 +187,7 @@ class TestFrameCornersLlaFallback(TestCase):
 
   def test_frame_corners_lla_returns_map_corners_when_no_base(self):
     """Test: frameCornersLLA() returns map_corners_lla when base_map_corners_lla is None."""
-    map_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0,
-      width_m=50.0, height_m=50.0
-    ).tolist()
+    map_corners = _corners(37.39, -121.97, 50.0, 50.0)
 
     scene = Scene.objects.create(
       name="geo_scene",
@@ -239,10 +201,7 @@ class TestFrameCornersLlaFallback(TestCase):
 
   def test_frame_corners_lla_returns_map_corners_for_non_geospatial(self):
     """Test: frameCornersLLA() returns map_corners_lla for non-geospatial scenes."""
-    map_corners = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
+    map_corners = _corners(37.38, -121.96, 100.0, 100.0)
     scene = Scene.objects.create(
       name="non_geo",
       map_type="other_type",

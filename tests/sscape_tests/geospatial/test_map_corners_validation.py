@@ -26,21 +26,16 @@ def test_zero_area_corners_rejected(corners):
     validate_map_corners_lla(corners)
 
 
-def test_near_degenerate_corners_accepted():
-  """Boundary: a very small but non-zero square (about 0.1 m side) is accepted."""
-  corners = [
-    [37.0, -122.0, 0.0], [37.000001, -122.0, 0.0],
-    [37.000001, -121.999999, 0.0], [37.0, -121.999999, 0.0],
-  ]
-  assert validate_map_corners_lla(corners) == corners
-
-
-def test_thin_sliver_corners_accepted():
-  """Boundary: a thin rectangle with non-zero area is accepted."""
-  corners = [
-    [37.0, -122.0, 0.0], [37.0 + 1e-9, -122.0, 0.0],
-    [37.0 + 1e-9, -121.999, 0.0], [37.0, -121.999, 0.0],
-  ]
+@pytest.mark.parametrize("corners", [
+  # Very small but non-zero square (about 0.1 m side)
+  [[37.0, -122.0, 0.0], [37.000001, -122.0, 0.0],
+   [37.000001, -121.999999, 0.0], [37.0, -121.999999, 0.0]],
+  # Thin rectangle with non-zero area
+  [[37.0, -122.0, 0.0], [37.0 + 1e-9, -122.0, 0.0],
+   [37.0 + 1e-9, -121.999, 0.0], [37.0, -121.999, 0.0]],
+], ids=["tiny_square", "thin_sliver"])
+def test_tiny_nonzero_area_corners_accepted(corners):
+  """Boundary: corners that enclose a small but non-zero area are accepted."""
   assert validate_map_corners_lla(corners) == corners
 
 

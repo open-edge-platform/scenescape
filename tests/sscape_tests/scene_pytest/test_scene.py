@@ -958,33 +958,6 @@ def test_mapFootprintCorners_glb_posed_mesh():
       "TRS matrix should change when mesh_translation changes"
 
 
-def test_mapFootprintCorners_honours_mesh_scale():
-  """! mapFootprintCorners applies scene.mesh_scale to the GLB footprint.
-
-  Scaling X by 2 under a 90 deg X rotation leaves X untouched by the rotation,
-  so the footprint width doubles and the height is unchanged.
-  """
-  with tempfile.TemporaryDirectory() as tmp_dir:
-    glb_dst = f"{tmp_dir}/scene.glb"
-    shutil.copy("tests/sscape_tests/mesh_util/test_data/scene.glb", glb_dst)
-    scene = scene_module.Scene("test", glb_dst)
-    scene.mesh_rotation = [90, 0, 0]
-    scene.mesh_translation = [0, 0, 0]
-
-    scene.mesh_scale = None
-    base = scene.mapFootprintCorners()
-    base_w = base[:, 0].max() - base[:, 0].min()
-    base_h = base[:, 1].max() - base[:, 1].min()
-
-    scene.mesh_scale = [2.0, 1.0, 1.0]
-    scaled = scene.mapFootprintCorners()
-    scaled_w = scaled[:, 0].max() - scaled[:, 0].min()
-    scaled_h = scaled[:, 1].max() - scaled[:, 1].min()
-
-    assert np.isclose(scaled_w, 2.0 * base_w, atol=1e-6)
-    assert np.isclose(scaled_h, base_h, atol=1e-6)
-
-
 def test_trs_xyz_to_lla_none_without_pose():
   """! GLB map without pose: trs_xyz_to_lla returns None instead of raising, so
   callers treat the georeference as unavailable.
@@ -1012,17 +985,18 @@ def test_updateScene_refreshes_glb_mesh_pose_and_footprint():
       'name': 'test', 'mesh_rotation': [90, 0, 0], 'mesh_translation': [0, 0, 0], 'mesh_scale': [1, 1, 1],
     })
     before = scene.mapFootprintCorners()
-    before_w = before[:, 0].max() - before[:, 0].min()
+    before_w, before_h = np.ptp(before[:, 0]), np.ptp(before[:, 1])
 
     scene.updateScene({
       'name': 'test', 'mesh_rotation': [90, 0, 0], 'mesh_translation': [1, 2, 0], 'mesh_scale': [2, 1, 1],
     })
     after = scene.mapFootprintCorners()
-    after_w = after[:, 0].max() - after[:, 0].min()
+    after_w, after_h = np.ptp(after[:, 0]), np.ptp(after[:, 1])
 
     assert scene.mesh_translation == [1, 2, 0]
     assert scene.mesh_scale == [2, 1, 1]
     assert np.isclose(after_w, 2.0 * before_w, atol=1e-6)
+    assert np.isclose(after_h, before_h, atol=1e-6)
 
 
 def _map_update(map_file, mesh_rotation):

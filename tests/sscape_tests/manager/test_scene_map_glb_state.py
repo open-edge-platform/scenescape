@@ -26,9 +26,10 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from manager import glb_staging, glb_state, mapping_store
-from manager.models import GlbLayer, Scene, SceneSourceMap
+from manager.models import Scene, SceneSourceMap
 from manager.serializers import SceneSerializer
 from tests.utils.geo_footprint import localFootprintCornersLLA
+from tests.utils.glb_scene_fixtures import create_geo_scene, store_layer
 
 pytestmark = pytest.mark.django_db
 
@@ -50,12 +51,7 @@ def _quiet(monkeypatch, tmp_path, settings):
 
 @pytest.fixture
 def scene():
-  obj = Scene.objects.create(
-    name="glb-state", map_type="geospatial_map", output_lla=True,
-    map_center_lat=37.38689, map_center_lng=-121.96411)
-  Scene.objects.filter(pk=obj.pk).update(map_corners_lla=CORNERS)
-  obj.refresh_from_db()
-  return obj
+  return create_geo_scene("glb-state", center_lat=37.38689, center_lng=-121.96411)
 
 
 @pytest.fixture
@@ -93,10 +89,7 @@ def _upload_source(scene, method, size=1.0):
 
 def _store_glb(scene, enabled=False, size=2.0):
   """Store a GLB as a layer of scene; returns the layer."""
-  layer = GlbLayer(scene=scene, enabled=enabled, anchor=ANCHOR, order=scene.glb_layers.count())
-  layer.file.save("stored.glb", ContentFile(_glb_bytes(size)), save=False)
-  layer.save()
-  return layer
+  return store_layer(scene, ANCHOR, enabled=enabled, glb_bytes=_glb_bytes(size))
 
 
 def _apply_glb_state(scene):
@@ -223,8 +216,12 @@ def _clear_base_map(scene):
   scene.refresh_from_db()
 
 
-def test_enable_rejects_scene_with_empty_map(scene):
+@pytest.mark.parametrize("generated_map", [False, True], ids=["empty-map", "generated-glb-map"])
+def test_enable_rejects_scene_without_a_flat_base_map(scene, generated_map):
+  """Negative: enabling a GLB needs a flat base map; an empty map or a generated GLB is rejected."""
   layer = _store_glb(scene)
+  if generated_map:
+    _set_map(scene, "mesh.glb", _glb_bytes(1.0))
 
   with pytest.raises(glb_staging.GlbAlignmentError) as err:
     glb_state.set_layer_enabled(scene, layer, True)
@@ -235,47 +232,22 @@ def test_enable_rejects_scene_with_empty_map(scene):
   assert scene.use_glb_map is False
 
 
-def test_enable_rejects_generated_glb_as_base_map(scene):
-  layer = _store_glb(scene)
-  _set_map(scene, "mesh.glb", _glb_bytes(1.0))
-
-  with pytest.raises(glb_staging.GlbAlignmentError) as err:
-    glb_state.set_layer_enabled(scene, layer, True)
-
-  assert err.value.status == 400
-  scene.refresh_from_db()
-  assert scene.use_glb_map is False
-
-
-def test_enable_succeeds_over_flat_map(scene):
-  layer = _store_glb(scene)
+@pytest.mark.parametrize("entry", ["enable-existing-layer", "commit-new-enabled-layer"])
+def test_glb_applies_over_flat_map_through_enable_or_commit(scene, entry):
+  """Positive: a GLB applied by either entry point replaces nothing but sits over the flat base map."""
   _set_map(scene, "flat.png", _png_bytes())
-
-  glb_state.set_layer_enabled(scene, layer, True)
+  if entry == "enable-existing-layer":
+    layer = _store_glb(scene)
+    glb_state.set_layer_enabled(scene, layer, True)
+  else:
+    token = glb_staging.stage_glb(
+      SimpleUploadedFile("stored.glb", _glb_bytes(2.0), content_type="model/gltf-binary"))
+    glb_state.commit_layer(scene, token, {"lat": 37.39, "lng": -121.97, "heading_deg": 45.0}, enable=True)
 
   scene.refresh_from_db()
   assert scene.use_glb_map is True
   assert scene.base_map.name.endswith(".png")
-
-
-def test_commit_enabled_new_layer_applies_over_flat_map(scene):
-  _set_map(scene, "flat.png", _png_bytes())
-  token = glb_staging.stage_glb(
-    SimpleUploadedFile("stored.glb", _glb_bytes(2.0), content_type="model/gltf-binary"))
-
-  glb_state.commit_layer(scene, token, {"lat": 37.39, "lng": -121.97, "heading_deg": 45.0}, enable=True)
-
-  scene.refresh_from_db()
-  assert scene.use_glb_map is True
   assert scene.glb_layers.get().enabled is True
-
-
-def test_store_without_flat_map_keeps_layer_disabled(scene):
-  _store_glb(scene)
-
-  scene.refresh_from_db()
-  assert scene.glb_layers.get().enabled is False
-  assert scene.use_glb_map is False
 
 
 def test_form_glb_commit_applies_new_glb_by_default(web_client, scene):

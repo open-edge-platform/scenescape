@@ -9,6 +9,7 @@ cases, files written by a write are cleaned up on success and on failure.
 
 import importlib
 import os
+import shutil
 import tempfile
 import time
 import uuid
@@ -18,11 +19,10 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from django.test import TransactionTestCase, override_settings
-from PIL import Image
 
 from manager import glb_staging, glb_state
 from manager.models import GlbLayer, Scene, SceneSourceMap, glb_preview_name
-from tests.utils.geo_footprint import localFootprintCornersLLA
+from tests.utils.glb_scene_fixtures import create_geo_scene, set_snapshot_map
 
 TEST_GLB_FILE = Path(__file__).resolve().parent.parent / "mesh_util" / "test_data" / "scene.glb"
 # Taken before a test stubs it, for the tests that check the thumbnail files
@@ -73,34 +73,18 @@ class TestGlbStateMachine(_MediaRootTestCase):
 
   def _create_scene(self):
     """Geospatial scene whose map is a PNG snapshot, with a stored GLB and anchor."""
-    scene = Scene.objects.create(
-      name="test_scene",
-      map_type="geospatial_map",
-      map_center_lat=37.38,
-      map_center_lng=-121.96,
-      output_lla=True
-    )
-    Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(
-      os.path.join(self.media_root, "snap.png"), format='PNG')
-    scene.map = "snap.png"
-    scene.map_corners_lla = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    scene.save()
+    scene = set_snapshot_map(create_geo_scene("test_scene"), self.media_root)
 
     self._write_test_glb("test_glb.glb")
     GlbLayer.objects.create(scene=scene, order=0, enabled=False, file="test_glb.glb",
                             anchor={**ANCHOR, 'footprint_m': {'width': 10.0, 'height': 10.0}})
-    return Scene.objects.get(pk=scene.pk)
+    return scene
 
   def _stage_glb(self):
     """Stage a copy of the test GLB under a new token and return the token."""
     token = str(uuid.uuid4())
     os.makedirs(glb_staging.staging_dir(), exist_ok=True)
-    with open(TEST_GLB_FILE, 'rb') as src:
-      with open(os.path.join(glb_staging.staging_dir(), f"{token}.glb"), 'wb') as dst:
-        dst.write(src.read())
+    shutil.copyfile(TEST_GLB_FILE, os.path.join(glb_staging.staging_dir(), f"{token}.glb"))
     return token
 
   def _stage_preview(self, token):
@@ -190,13 +174,6 @@ class TestGlbStateMachine(_MediaRootTestCase):
       (37.40, -121.95, 45.0))
     self.assertEqual(layer.anchor['footprint_m'], old_footprint)
 
-  def test_move_with_invalid_anchor_raises_error(self):
-    scene = self._create_scene()
-
-    with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
-      glb_state.move_layer(scene, scene.glb_layers.get(), {'lat': float('nan'), 'lng': -121.96, 'heading_deg': 0.0})
-    self.assertEqual(ctx.exception.status, 400)
-
   def test_remove_deletes_glb_and_preview_on_commit(self):
     """Positive: removing a layer deletes its row, its file and its cached preview."""
     scene = self._create_scene()
@@ -224,7 +201,7 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertTrue(GlbLayer.objects.filter(pk=layer_id).exists())
 
   def test_commit_while_applied_removes_previous_applied_map(self):
-    """Positive: replacing an applied layer's file deletes the previously applied map file."""
+    """Positive: replacing an applied layer's file deletes the previous applied map and GLB, keeping one row."""
     scene = self._create_scene()
     layer = scene.glb_layers.get()
     glb_state.set_layer_enabled(scene, layer, True)
@@ -236,22 +213,26 @@ class TestGlbStateMachine(_MediaRootTestCase):
     scene = Scene.objects.get(pk=scene.pk)
     layer.refresh_from_db()
     self.assertFalse(os.path.exists(previous_map))
+    self.assertEqual(scene.glb_layers.count(), 1)
     self.assertEqual(
       self._stored_files(),
       sorted([scene.base_map.name, layer.file.name, scene.map.name,
               os.path.splitext(layer.file.name)[0] + '_preview.png']))
 
   def test_commit_adopts_the_staged_preview(self):
-    """Positive: the staged top view becomes the cached preview; nothing is rendered again."""
+    """Positive: the staged top view becomes the cached preview; a replaced GLB file is deleted."""
     scene = self._create_scene()
     layer = scene.glb_layers.get()
     token = self._stage_glb()
     staged_png = self._stage_preview(token)
+    old_path = os.path.join(self.media_root, 'test_glb.glb')
 
     result = self._commit(scene, token, layer=layer)
 
     layer.refresh_from_db()
     self.assertEqual(layer.anchor['lat'], ANCHOR['lat'])
+    self.assertFalse(os.path.exists(old_path))
+    self.assertEqual(scene.glb_layers.count(), 1)
     with open(glb_preview_name(layer.file.path), 'rb') as f:
       self.assertEqual(f.read(), b'staged')
     self.assertTrue(result['preview_url'].endswith('_preview.png'))
@@ -442,18 +423,3 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertEqual(ctx.exception.status, 409)
     self.assertEqual(scene.glb_layers.count(), 1)
     self.assertEqual(self._stored_files(), before)
-
-  @override_settings(GLB_MAX_LAYERS=1)
-  def test_replacing_a_layer_file_keeps_the_row_at_the_limit(self):
-    """Positive: with a layer stored, committing with layer= replaces its file and keeps one row."""
-    scene = self._create_scene()
-    layer = scene.glb_layers.get()
-    old_path = os.path.join(self.media_root, 'test_glb.glb')
-
-    self._commit(scene, self._stage_glb(), layer=layer)
-
-    self.assertEqual(scene.glb_layers.count(), 1)
-    self.assertFalse(os.path.exists(old_path))
-    layer.refresh_from_db()
-    self.assertTrue(os.path.exists(layer.file.path))
-

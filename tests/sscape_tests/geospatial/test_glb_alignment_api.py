@@ -21,38 +21,25 @@ GET and POST are covered with the commit flow in tests/sscape_tests/views/test_g
 
 import json
 import os
-import tempfile
 import uuid
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 from django.contrib.auth.models import User
-from django.core.files import File
-from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
 from manager import glb_staging, glb_state
 from manager.models import GlbLayer, Scene, glb_preview_name
-from tests.utils.geo_footprint import localFootprintCornersLLA
+from tests.utils.glb_scene_fixtures import CENTER_ANCHOR, GlbSceneMixin, create_geo_scene, store_layer
 
-TEST_GLB_FILE = Path(__file__).resolve().parent.parent / "mesh_util" / "test_data" / "scene.glb"
 POSE_FIELDS = ("rotation_x", "rotation_y", "rotation_z", "translation_x", "translation_y", "translation_z")
 
 
-def _store_layer(scene, anchor, enabled=False, name='stored.glb'):
-  """Store the test GLB as a layer of the scene; the layer file is written under MEDIA_ROOT."""
-  layer = GlbLayer(scene=scene, anchor=anchor, enabled=enabled, order=scene.glb_layers.count())
-  with open(TEST_GLB_FILE, 'rb') as f_src:
-    layer.file.save(name, File(f_src), save=False)
-  layer.save()
-  return layer
-
-
-class _GlbApplyHelpers:
+class _GlbApplyHelpers(GlbSceneMixin):
   """Helpers that place or take off the stored GLB layer of a scene through the API."""
 
   def _layer_url(self):
@@ -68,46 +55,16 @@ class _GlbApplyHelpers:
         content_type='application/json'
       )
 
-  def _set_snapshot_map(self):
-    """Give the scene a PNG snapshot map, as a geospatial scene has before a GLB is applied."""
-    png_path = os.path.join(self.temp_dir.name, 'snap.png')
-    Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(png_path, format='PNG')
-    self.scene.map = 'snap.png'
-    with patch.object(Scene, 'saveThumbnail'), patch('manager.models.sendUpdateCommand'):
-      self.scene.save()
-    self.scene = Scene.objects.get(pk=self.scene.pk)
-
 
 class TestGeospatialGlbApiPutEndpoint(_GlbApplyHelpers, TransactionTestCase):
   """Tests for PUT /scene/{id}/geospatial-glbs/{layer_id} endpoint."""
 
   def setUp(self):
     """Create superuser, geospatial scene and one stored GLB layer."""
-    self.temp_dir = tempfile.TemporaryDirectory()
-    self.addCleanup(self.temp_dir.cleanup)
-    patcher = override_settings(MEDIA_ROOT=self.temp_dir.name)
-    patcher.enable()
-    self.addCleanup(patcher.disable)
-
+    self._use_media_root()
     self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
-    self.scene = Scene.objects.create(
-      name="patch_test_scene",
-      map_type="geospatial_map",
-      map_center_lat=37.38,
-      map_center_lng=-121.96,
-      output_lla=True
-    )
-    self.scene.map_corners_lla = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    self.scene.save()
-    self.layer = _store_layer(self.scene, {
-      'lat': 37.38,
-      'lng': -121.96,
-      'heading_deg': 0.0,
-      'footprint_m': {'width': 10.0, 'height': 10.0}
-    })
+    self.scene = create_geo_scene("patch_test_scene")
+    self.layer = store_layer(self.scene, CENTER_ANCHOR)
     self.client.force_login(self.user)
 
   def test_put_glb_updates_anchor(self):
@@ -236,31 +193,10 @@ class TestGeospatialGlbUnappliedPreview(_GlbApplyHelpers, TransactionTestCase):
 
   def setUp(self):
     """Create superuser and scene with a stored GLB layer that has no preview yet."""
-    self.temp_dir = tempfile.TemporaryDirectory()
-    self.addCleanup(self.temp_dir.cleanup)
-    patcher = override_settings(MEDIA_ROOT=self.temp_dir.name)
-    patcher.enable()
-    self.addCleanup(patcher.disable)
-
+    self._use_media_root()
     self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
-    self.scene = Scene.objects.create(
-      name="preview_test_scene",
-      map_type="geospatial_map",
-      map_center_lat=37.38,
-      map_center_lng=-121.96,
-      output_lla=True
-    )
-    self.scene.map_corners_lla = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    self.scene.save()
-    self.layer = _store_layer(self.scene, {
-      'lat': 37.38,
-      'lng': -121.96,
-      'heading_deg': 0.0,
-      'footprint_m': {'width': 10.0, 'height': 10.0}
-    })
+    self.scene = create_geo_scene("preview_test_scene")
+    self.layer = store_layer(self.scene, CENTER_ANCHOR)
     self.preview_path = glb_preview_name(self.layer.file.path)
     self.client.force_login(self.user)
 
@@ -348,31 +284,10 @@ class TestGeospatialGlbApiDeleteEndpoint(_GlbApplyHelpers, TransactionTestCase):
 
   def setUp(self):
     """Create superuser, geospatial scene and one stored GLB layer."""
-    self.temp_dir = tempfile.TemporaryDirectory()
-    self.addCleanup(self.temp_dir.cleanup)
-    patcher = override_settings(MEDIA_ROOT=self.temp_dir.name)
-    patcher.enable()
-    self.addCleanup(patcher.disable)
-
+    self._use_media_root()
     self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
-    self.scene = Scene.objects.create(
-      name="delete_test_scene",
-      map_type="geospatial_map",
-      map_center_lat=37.38,
-      map_center_lng=-121.96,
-      output_lla=True
-    )
-    self.scene.map_corners_lla = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    self.scene.save()
-    self.layer = _store_layer(self.scene, {
-      'lat': 37.38,
-      'lng': -121.96,
-      'heading_deg': 0.0,
-      'footprint_m': {'width': 10.0, 'height': 10.0}
-    })
+    self.scene = create_geo_scene("delete_test_scene")
+    self.layer = store_layer(self.scene, CENTER_ANCHOR)
     self.client.force_login(self.user)
 
   def test_delete_glb_removes_stored_glb(self):
@@ -429,23 +344,18 @@ class TestGeospatialGlbApiDeleteEndpoint(_GlbApplyHelpers, TransactionTestCase):
     self.assertEqual(response.status_code, 403)
 
 
-class TestGeospatialGlbDownload(TestCase):
+class TestGeospatialGlbDownload(GlbSceneMixin, TestCase):
   """Tests for GLB download endpoint."""
 
   def setUp(self):
     """Create superuser and scene with one stored GLB layer."""
-    self.temp_dir = tempfile.TemporaryDirectory()
-    self.addCleanup(self.temp_dir.cleanup)
-    patcher = override_settings(MEDIA_ROOT=self.temp_dir.name)
-    patcher.enable()
-    self.addCleanup(patcher.disable)
-
+    self._use_media_root()
     self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
     self.scene = Scene.objects.create(
       name="download_test",
       map_type="geospatial_map"
     )
-    self.layer = _store_layer(self.scene, {'lat': 37.38, 'lng': -121.96, 'heading_deg': 0.0})
+    self.layer = store_layer(self.scene, {'lat': 37.38, 'lng': -121.96, 'heading_deg': 0.0})
     self.client.force_login(self.user)
 
   def _download_url(self, layer_id=None):
@@ -464,7 +374,7 @@ class TestGeospatialGlbDownload(TestCase):
 
   def test_download_glb_filename_sanitized(self):
     """D8: Download filename is sanitised (no CR/LF/quotes/path separators)."""
-    layer = _store_layer(self.scene, {'lat': 37.38, 'lng': -121.96, 'heading_deg': 0.0}, name='safe_name.glb')
+    layer = store_layer(self.scene, {'lat': 37.38, 'lng': -121.96, 'heading_deg': 0.0}, name='safe_name.glb')
 
     response = self.client.get(self._download_url(layer_id=layer.id))
 

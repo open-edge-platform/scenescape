@@ -3,14 +3,23 @@
 
 "use strict";
 
-const vm = require("vm");
-const fs = require("fs");
-const path = require("path");
+const {
+  FakeEl,
+  FakeForm,
+  FakeFormData,
+  fakeResponse,
+  loadSources,
+  numOrNaN,
+  serveScenarios,
+} = require("./fake_env.js");
 
-const jsDir = path.join(
-  __dirname,
-  "../../../manager/src/manager/static/js/geospatial",
-);
+// _wrapDegrees180 lives in geo-overlay-math.js (loaded before this tail).
+const API_TAIL = `;this.__api = {
+  GlbAlignment, pointInPolygon, clampHeading, dragAnchor, angleFromPointer,
+  angleDelta, snapToCardinal, dragHeading, dialRadius, distanceKm,
+  wrapDegrees180: _wrapDegrees180,
+  opacityConstants: () => ({ moving: MOVING_OPACITY, staged: DEFAULT_OPACITY, saved: SAVED_OPACITY }),
+};`;
 
 // Scene-edit form inputs that a server scene_fields payload writes into.
 const SCENE_FORM_IDS = [
@@ -24,111 +33,16 @@ const SCENE_FORM_IDS = [
   "id_map_corners_lla",
 ];
 
-class FakeEl {
-  constructor() {
-    this.style = {};
-    this.value = "";
-    this.children = [];
-    this._text = "";
-    this.disabled = false;
-    this.dataset = {};
-    this.files = [];
-    this.listeners = {};
-    this.attrs = {};
-    this.parentNode = null;
-    this.captured = null;
-    const classes = new Set();
-    this.classList = {
-      toggle: (name, force) => {
-        if (force) classes.add(name);
-        else classes.delete(name);
-      },
-      contains: (name) => classes.has(name),
-    };
-  }
-
-  setAttribute(name, value) {
-    this.attrs[name] = String(value);
-  }
-
-  getAttribute(name) {
-    return this.attrs[name] ?? null;
-  }
-
-  contains(el) {
-    return el === this || this.children.some((c) => c.contains(el));
-  }
-
-  setPointerCapture(id) {
-    this.captured = id;
-  }
-
-  get textContent() {
-    return this._text + this.children.map((c) => c.textContent).join("");
-  }
-
-  set textContent(v) {
-    this._text = String(v);
-    this.children = [];
-  }
-
-  appendChild(el) {
-    el.parent = this;
-    el.parentNode = this;
-    this.children.push(el);
-    return el;
-  }
-
-  replaceChildren(...els) {
-    this.children = [];
-    els.forEach((el) => this.appendChild(el));
-  }
-
-  addEventListener(type, fn) {
-    if (!this.listeners[type]) this.listeners[type] = [];
-    this.listeners[type].push(fn);
-  }
-
-  fire(type, ev) {
-    if (this.listeners[type])
-      for (const fn of this.listeners[type]) fn.call(this, ev);
-  }
-
-  remove() {
-    if (this.parent)
-      this.parent.children = this.parent.children.filter((c) => c !== this);
-  }
-
-  getBoundingClientRect() {
-    return { left: 0, top: 0 };
-  }
-
-  querySelectorAll() {
-    return [];
-  }
-
-  cloneNode() {
-    return new FakeEl();
-  }
-}
-
-class FakeForm extends FakeEl {
-  constructor() {
-    super();
-    this.children = [];
-  }
-
-  appendChild(el) {
-    el.parent = this;
-    this.children.push(el);
-    return el;
-  }
-
-  querySelector(sel) {
-    const name = sel.match(/name="([^"]+)"/)?.[1];
-    return this.children.find((c) => c.name === name) ?? null;
-  }
-}
+// Event stub that records preventDefault / stopPropagation calls on the event itself.
+const evt = (props) =>
+  Object.assign(props, {
+    preventDefault() {
+      this.prevented = true;
+    },
+    stopPropagation() {
+      this.stopped = true;
+    },
+  });
 
 function load(args) {
   const fakeEls = {};
@@ -147,8 +61,8 @@ function load(args) {
       }
       if (id === "glbPanelTemplate")
         fakeEls[id].content = { firstElementChild: new FakeEl() };
-      if (id === "glbSavePosition") fakeEls[id].style.display = "none";
-      if (id === "glbCancel") fakeEls[id].style.display = "none";
+      if (["glbSavePosition", "glbCancel"].includes(id))
+        fakeEls[id].style.display = "none";
       if (id === "mapProvider") fakeEls[id].value = args.provider ?? "google";
       if (id === "id_map_type")
         fakeEls[id].value = args.mapType ?? "geospatial_map";
@@ -160,20 +74,9 @@ function load(args) {
     return fakeEls[id];
   };
 
-  let fetches = [];
+  const fetches = [];
   let fetchIdx = 0;
-  const responses = (
-    args.responses || [{ status: 404, body: { error: "x" } }]
-  ).slice();
-
-  class FakeFormData {
-    constructor() {
-      this.entries = [];
-    }
-    append(k, v) {
-      this.entries.push([k, v]);
-    }
-  }
+  const responses = args.responses || [];
 
   const fakeFetch = async (url, opts = {}) => {
     const record = {
@@ -192,16 +95,8 @@ function load(args) {
       record.body = JSON.parse(opts.body);
     }
     fetches.push(record);
-    const resp = responses[fetchIdx] || { status: 404, body: { error: "x" } };
-    fetchIdx++;
-    return {
-      ok: resp.status < 400,
-      status: resp.status,
-      json: async () => {
-        if (resp.nonJson) throw new SyntaxError("Unexpected token <");
-        return resp.body;
-      },
-    };
+    const resp = responses[fetchIdx++] || { status: 404, body: { error: "x" } };
+    return fakeResponse(resp);
   };
 
   const strategy = {
@@ -250,7 +145,7 @@ function load(args) {
     },
   };
 
-  const ctx = vm.createContext({
+  const sandbox = {
     console: { log() {}, error() {} },
     document: {
       getElementById: docGetElementById,
@@ -283,18 +178,13 @@ function load(args) {
     setTimeout: () => {},
     FormData: FakeFormData,
     fetch: fakeFetch,
-  });
+  };
 
-  ctx.globalThis = ctx;
-
-  let src = fs.readFileSync(path.join(jsDir, "../request.js"), "utf8") + "\n";
-  src +=
-    fs.readFileSync(path.join(jsDir, "geo-overlay-math.js"), "utf8") + "\n";
-  src += fs.readFileSync(path.join(jsDir, "glb-alignment.js"), "utf8") + "\n";
-  src +=
-    ";this.__api = {GlbAlignment, pointInPolygon, clampHeading, dragAnchor, wrapDegrees180: _wrapDegrees180};";
-
-  vm.runInContext(src, ctx);
+  const ctx = loadSources(
+    sandbox,
+    ["../request.js", "geo-overlay-math.js", "glb-alignment.js"],
+    API_TAIL,
+  );
 
   return {
     ctx,
@@ -338,12 +228,7 @@ const scenarios = {
     const sceneFormTrail = [];
     // Fires the form submit like a browser would, recording whether the handler prevented it.
     const submit = () => {
-      const ev = {
-        type: "submit",
-        preventDefault() {
-          this.prevented = true;
-        },
-      };
+      const ev = evt({ type: "submit" });
       fakeForm.fire("submit", ev);
       submits.push({
         prevented: !!ev.prevented,
@@ -351,15 +236,7 @@ const scenarios = {
       });
     };
     const press = (from) => {
-      const ev0 = {
-        type: "pointerdown",
-        clientX: from[0],
-        clientY: from[1],
-        preventDefault() {
-          this.prevented = true;
-        },
-        stopPropagation() {},
-      };
+      const ev0 = evt({ type: "pointerdown", clientX: from[0], clientY: from[1] });
       fakeEls["map"].fire("pointerdown", ev0);
       events.push({ prevented: !!ev0.prevented });
       return ev0;
@@ -388,21 +265,16 @@ const scenarios = {
     const dialEvents = [];
     const lastOpacity = () =>
       strategy.calls.filter((c) => c[0] === "setOverlayOpacity").at(-1)?.[1];
-    const dialPointer = (type, pt, opts = {}) => ({
-      type,
-      clientX: pt[0],
-      clientY: pt[1],
-      pointerId: 7,
-      button: 0,
-      shiftKey: !!opts.shift,
-      target: a.dial.knob,
-      preventDefault() {
-        this.prevented = true;
-      },
-      stopPropagation() {
-        this.stopped = true;
-      },
-    });
+    const dialPointer = (type, pt, opts = {}) =>
+      evt({
+        type,
+        clientX: pt[0],
+        clientY: pt[1],
+        pointerId: 7,
+        button: 0,
+        shiftKey: !!opts.shift,
+        target: a.dial.knob,
+      });
     // Grabs the dial at `from` and moves to `to`; opts.hold keeps the pointer down.
     const dialDrag = (from, to, opts = {}) => {
       const down = dialPointer("pointerdown", from, opts);
@@ -437,12 +309,7 @@ const scenarios = {
           fileEl.fire("change", { target: fileEl });
         } else if (step[0] === "click") {
           const fileEl = fakeEls["glbFileInput"];
-          const ev = {
-            type: "click",
-            preventDefault() {
-              this.prevented = true;
-            },
-          };
+          const ev = evt({ type: "click" });
           fileEl.fire("click", ev);
           clicks.push({ prevented: !!ev.prevented });
         } else if (step[0] === "drag") {
@@ -476,13 +343,7 @@ const scenarios = {
           a.dial.root.fire(step[1], ev);
           dialEvents.push({ stopped: !!ev.stopped, prevented: !!ev.prevented });
         } else if (step[0] === "dialKey") {
-          const ev = {
-            key: step[1],
-            shiftKey: !!step[2],
-            preventDefault() {
-              this.prevented = true;
-            },
-          };
+          const ev = evt({ key: step[1], shiftKey: !!step[2] });
           a.dial.knob.fire("keydown", ev);
           dialEvents.push({ prevented: !!ev.prevented });
         } else if (step[0] === "view") {
@@ -640,41 +501,10 @@ const scenarios = {
   },
 
   helpers(args) {
-    const { ctx } = load(args);
-    const { pointInPolygon, clampHeading, dragAnchor, wrapDegrees180 } =
-      ctx.__api;
-    if (args.fn === "pointInPolygon") {
-      const result = pointInPolygon(args.args[0], args.args[1]);
-      return { ok: true, result };
-    }
-    if (args.fn === "clampHeading") {
-      const result = clampHeading(args.args[0]);
-      return { ok: true, result };
-    }
-    if (args.fn === "dragAnchor") {
-      const result = dragAnchor(args.args[0], args.args[1], args.args[2]);
-      return { ok: true, result };
-    }
-    if (args.fn === "wrapDegrees180") {
-      const result = wrapDegrees180(args.args[0]);
-      return { ok: true, result };
-    }
-    return { ok: false, error: "Unknown helper" };
+    const fn = load(args).ctx.__api[args.fn];
+    if (typeof fn !== "function") return { ok: false, error: "Unknown helper" };
+    return { ok: true, result: fn(...args.args.map(numOrNaN)) };
   },
 };
 
-let input = "";
-process.stdin.on("data", (chunk) => {
-  input += chunk;
-});
-process.stdin.on("end", async () => {
-  try {
-    const { scenario, args } = JSON.parse(input);
-    const handler = scenarios[scenario];
-    if (!handler) throw new Error(`Unknown scenario: ${scenario}`);
-    const result = await handler(args);
-    console.log(JSON.stringify(result));
-  } catch (e) {
-    console.log(JSON.stringify({ ok: false, error: e.message }));
-  }
-});
+serveScenarios(scenarios);
