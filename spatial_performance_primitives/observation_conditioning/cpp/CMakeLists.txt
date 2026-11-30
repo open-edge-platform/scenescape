@@ -40,6 +40,8 @@ add_library(oc_objects OBJECT
   src/depth_map.cpp
   src/device.cpp
   src/scene_geometry.cpp
+  src/detail/truncnorm.cpp
+  third_party/xsf/normal_cdf.cpp
 )
 target_include_directories(oc_objects SYSTEM PUBLIC $<BUILD_INTERFACE:${OC_FG_INCLUDE_DIR}>)
 target_include_directories(oc_objects

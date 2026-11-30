@@ -14,6 +14,7 @@ add_executable(oc_tests
   corpus_test.cpp
   depth_map_test.cpp
   geometry_test.cpp
+  truncnorm_test.cpp
 )
 target_include_directories(oc_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(oc_tests PRIVATE ${OC_NUMERIC_FLAGS} ${OC_WARNING_FLAGS})

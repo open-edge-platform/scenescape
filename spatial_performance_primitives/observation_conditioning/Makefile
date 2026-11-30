@@ -34,7 +34,7 @@ REFERENCE_NUMERICS_ENV := OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 \
 WITH_PYTHONPATH = PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}"
 
 .PHONY: venv test-container test-in-container test test-python test-service configure-cpp build-cpp \
-	test-cpp baseline-original baseline-original-in-container
+	test-cpp baseline-original baseline-original-in-container truncnorm-grid truncnorm-grid-in-container
 
 venv: $(VENV)/.stamp
 
@@ -97,3 +97,10 @@ baseline-original:
 baseline-original-in-container: test-container
 	$(RUN_IN_CONTAINER) make baseline-original
 
+# SciPy truncated-normal grid read by the C++ truncnorm test (run in the container).
+truncnorm-grid:
+	$(REFERENCE_NUMERICS_ENV) $(WITH_PYTHONPATH) \
+	  $(PYTHON) tests/tools/generate_truncnorm_grid.py --out $(BASELINE_DIR)/truncnorm-grid.ocb
+
+truncnorm-grid-in-container: test-container
+	$(RUN_IN_CONTAINER) make truncnorm-grid
