@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 - **Date**: 2026-11-26
 - **Status**: `Proposed`
 - **Related ADRs**: [ADR-0019 — Probabilistic Tracking Association](../adr/0019-probabilistic-tracking-association.md), [ADR 13 — Controller Breakdown into Microservices](../adr/0013-controller-breakdown-microservices.md)
-- **Plan**: [plan-observation-conditioning-cpp-port.md](../../.github/plans/plan-observation-conditioning-cpp-port.md) (ITEP-98737). The plan holds the MVP analysis, the porting challenges (C1–C7), the decisions (D1–D4) and the terminology.
+- **Plan**: [plan-observation-conditioning-cpp-port.md](../../.github/plans/plan-observation-conditioning-cpp-port.md) (ITEP-98737). The plan holds the MVP analysis, the porting challenges (C1–C7), the decisions (D1–D8), the issues (I1–I13) and the terminology.
 
 ---
 
@@ -117,7 +117,7 @@ flowchart LR
 
 | C++ type | Responsibility | Lifetime and threading |
 | --- | --- | --- |
-| `oc::Device` | Owns the `RTCDevice`. Config: max ISA (`auto` or `avx2` for parity), build threads. | Shared via `shared_ptr`. `Device::default_instance()` is lazily created and thread-safe. |
+| `oc::Device` | Owns the `RTCDevice`. Config: max ISA (`auto` or `avx2` for parity), build threads. | Shared via `shared_ptr`. `Device::default_instance()` is lazily created, thread-safe and never destroyed (a leaked `shared_ptr`), so no Embree thread is joined during static destruction or Python finalization. |
 | `oc::SceneGeometry` | Copies the mesh (float32 vertices, uint32 indices), validates it, and builds the Embree scene with `RTC_SCENE_FLAG_ROBUST` and the default build quality, committed eagerly. | Immutable after construction. Shared by all `DepthMap`s of a scene (one BVH per mesh, where the MVP builds one per camera). Thread-safe queries. |
 | `oc::DepthMap` | Bakes the per-pixel range (`t_hit`) and normal maps with L peeled layers. Provides `query` (world points → map lookups) and `cast` (arbitrary rays). | Immutable after the bake. Thread-safe. |
 | `oc::AmodalReasoner` | Holds world-up and a `DepthMap`. `condition()` is the C++ form of `generate`. | Immutable. `condition()` is `const`, re-entrant and allocation-free per object. |
@@ -168,9 +168,13 @@ enum DecisionFlags : uint16_t {
 };
 struct DecisionTrace {                   // optional, per call (no instance state)
     uint16_t flags;
-    double   occlusion_depth, wall_depth;     // NaN when absent
-    double   total_occlusion_fraction;
-    double   alpha, beta, sigma_pre;          // truncation inputs (NaN when not updated)
+    // Same fields as the reference's trace["decisions"] (and the baseline's dec/* arrays),
+    // so the parity test compares them one to one.
+    double   signed_angle;                    // centroid-hit signed wall angle (deg)
+    double   total_occ_fraction;              // blocked fraction of the 9-target column
+    double   occlusion_pre, wall_pre;         // stage outputs (NaN or inf when absent)
+    double   occlusion_post, wall_post;       // bounds after the total-occlusion override
+    double   beta;                            // upper truncation bound (inf when no wall); selects the I13 tolerance
 };
 
 enum class Status : uint8_t { Ok, InvalidArgument, NonFiniteInput };
@@ -236,7 +240,7 @@ public:
 | `DepthMap.query` | `DepthMap::query` | Uses `pose_inv`, then K, then perspective divide, then `std::nearbyint` (half-to-even) and the in-frame and `z > 0` checks. |
 | `_get_free_3d_mask` | inline | Lower probe, layer 0. |
 | `_get_occlusion_depth` (naive) | inline | Uses `std::fmin` and explicit NaN masks. |
-| `_signed_wall_angle`, `_wall_spectrum`, `_get_wall_depth` (cleaned) | `detail::wall` | Signed band [75°, 115°); 8-ray spectrum with unsigned 75° and 0.1 m rise. |
+| `_signed_wall_angle`, `_wall_spectrum`, `_get_wall_depth` (cleaned) | `detail::wall` | Signed band [75°, 115°) (fires on back-facing hits only, I5); 8-ray spectrum with unsigned 75° and 0.1 m rise. |
 | `_total_occlusion` | `detail::total_occlusion` | 9 targets; frac ≥ 0.9; 0.1 m margin. |
 | `_update_depth_gaussian` + `truncnorm.stats` | `detail::update`, `detail::truncnorm_mv` | Port of SciPy's algorithm (§5.5). |
 
@@ -244,28 +248,33 @@ The constants come from `constants.hpp`, which mirrors `constants.py` one-to-one
 
 ### 5.5 Numerics and parity contract
 
-- **Dtype-faithful.** Each expression is evaluated at the precision NumPy uses for it under NEP 50 promotion: float32 where the MVP is float32 (for example the normalized ray `e1`, peeling arithmetic, ray-cast inputs), float64 elsewhere. The casts to float32 happen at the same points as in the MVP.
-- **Compiler flags.** `-fno-fast-math -ffp-contract=off`, and no `-march=native` by default. The ISA comes only from Embree's runtime dispatch.
-- **Ray casting** (C1). Embree 4.3.3, `RTC_SCENE_FLAG_ROBUST`, `tnear=0`, `tfar=inf`, `rtcIntersect1`, and normals = the normalized `Ng`.
+- **Dtype-faithful.** Each expression is evaluated at the precision NumPy uses for it under NEP 50 promotion: float32 where the MVP is float32 (for example `ray * depth_est` in the centroid, the normalized ray `e1`, peeling arithmetic, ray-cast inputs), float64 elsewhere. The casts to float32 happen at the same points as in the MVP.
+- **Not bit-faithful to NumPy.** The MVP's float64 `@` products (Λ = FᵀΣF, `query`'s pose and K products, the bake's pixel rays) run through OpenBLAS, which picks an FMA or non-FMA kernel per CPU, and NumPy dispatches some float64 math to AVX-512 on Xeon. The MVP's own results therefore change in the last bits from host to host (2.6e-10 on `out/var` with a non-FMA kernel), and C++ does not try to match them bit for bit. Float32 casts absorb most of the difference before ray casting; the rest is covered by decision-exact comparison plus tolerances.
+- **Compiler flags.** `-fno-fast-math -ffp-contract=off`, and no `-march=native` by default, so the C++ results are the same for every compiler and host. The ISA comes only from Embree's runtime dispatch.
+- **NaN semantics.** `np.fmin` skips NaN (`std::fmin`); `np.maximum` propagates it (write `std::max(v, 0.0)` with `v` first, or an explicit `isnan` check). Pixel bounds are tested on the rounded double before any integer conversion (NumPy's `astype(int)` of NaN or ±inf yields `INT64_MIN`, which fails the bounds).
+- **Ray casting** (C1). Embree 4.3.3, `RTC_SCENE_FLAG_ROBUST`, `tnear=0`, `tfar=inf`, `rtcIntersect1`, and normals = `Ng · (1.f / std::sqrt(Ng·Ng))` in float, exactly as Open3D writes them (a multiply by the reciprocal, not a division). Ng is Embree's CCW normal `(v1 − v0) × (v2 − v0)`.
   - Miss conventions: `cast` returns 0 normals; the bake and `query` return NaN normals and inf `t_hit`.
   - Peeling uses the float32 nudge `t_total + 1e-4`, as in `_peel_rays`.
-- **Truncated normal** (`detail::truncnorm_mv`) ports `scipy.stats.truncnorm._stats`:
-  - The log mass uses the left, right and central cases.
-  - `log_ndtr(x)` is `log1p(-erfc(x/√2)/2)` for x ≥ −1, `log(erfc(−x/√2)/2)` down to the erfc underflow, and an asymptotic series below that.
-  - The variance uses the stable form `1 + (a−μ)pA − (b−μ)pB`, with the `±inf` guards.
+- **Truncated normal** (`detail::truncnorm_mv`) ports `scipy.stats.truncnorm.stats(moments="mv")` operation by operation. The executable specification is `tests/oc_corpus/truncnorm_spec.py`:
+  - NaN unless `a < b`, `scale > 0` and `loc == loc` (SciPy's argument check).
+  - The log mass uses the left (`b ≤ 0`), right (`a > 0`, by symmetry) and central (`log1p(−ndtr(a) − ndtr(−b))`) cases. `_log_diff(p, q)` is the real part of SciPy's complex `logsumexp`: `log(hypot(1 − e, e·sin π)) + p`, `e = exp(q − p)`.
+  - `log_ndtr(x)` is `log(erfcx(−x/√2)/2) − x²/2` for x < −1, otherwise `log1p(−erfc(x/√2)/2)`. It uses SciPy's primitives: the Faddeeva `erfcx` (MIT, vendored, listed in the third-party inventory) and Cephes `ndtr`.
+  - `pA`, `pB` are `exp((−x²/2 − log√(2π)) − log_mass)`, 0 at ±inf. `mu = pA − pB`, `mu2 = 1 + (pA(a−mu) + (−pB)(b−mu))` with zero-probability terms dropped. The outputs are `mu·scale + loc` and `(mu2·scale)·scale`.
   - The MVP's empty-interval fallback (midpoint, inflated variance) is kept.
-  - It is validated against SciPy on a dense grid that includes ±inf and tails to |x| = 1e3.
+  - It is validated against SciPy on a dense grid with ±inf, tails to |x| = 1e3 and narrow intervals. The specification already meets rtol 1e-12 there (96% bit-equal, max 2.7e-14). Replacing `erfcx` by `log(std::erfc)` plus an asymptotic series does not: 3e-11 at β = −8, 3e-7 at β = −40.
+  - The formula itself is inaccurate for β ≪ 0 (I13): off by 1.7e-5 at β = −100 and negative at −1000. The port keeps it (D1); the fix is a follow-up for both implementations.
 - **Tolerances** (Phase 4 confirms them, Phase 5 reports them):
 
 | Quantity | Target |
 | --- | --- |
-| Per-object decision flags | Identical. A flip is allowed only where the MVP's decision margin is within 1e-6 relative of its threshold; the test computes that margin. |
-| `updated_depth`, `updated_var` | rtol 1e-6, atol 1e-9 when the decisions match |
+| Per-object decision flags | Identical. A flip fails the test and is investigated with the trace: the stored `signed_angle`, `total_occ_fraction` and pre/post bounds show which threshold it crossed. The corpus margins that the baseline records are far above ULP noise (signed angle ≥ 8.5e-5° from the band edges in `wall_angle_sweep`, wall-drop ≥ 7 cm, whole column counts). The free-3D, occlusion, spectrum-rise and pixel-rounding margins are not traced, so no automatic margin exemption is made. |
+| `updated_depth` | rtol 1e-6, atol 1e-9 when the decisions match |
+| `updated_var` | rtol 1e-6, atol 1e-9 when the decisions match and β ≥ −100. Below that the variance is ill-conditioned (I13): the difference is reported, not gated, until the I13 fix. |
 | `t_hit` maps vs Open3D | ≤ 4 float32 ULP, with ≥ 99.99% of pixels exactly equal |
 | `truncnorm_mv` vs SciPy | rtol 1e-12 |
 
-- **Inverse matrices.** NumPy's `inv` (LAPACK) and Eigen's differ by ULPs. Ray directions and pixel rounding depend on them, so the binding passes `K_inv` and `pose_inv` from NumPy. Standalone C++ computes them itself and is checked with tolerance only.
-- **Precision of origins.** Parity is bit-faithful for the OP contract: `mu` is the float64 camera origin and the other fields are float32. With other dtype mixes (for example a float32 `mu` in library tests), outputs are equal within the tolerances.
+- **Inverse matrices.** NumPy's `inv` (OpenBLAS LAPACK) and Eigen's differ by ULPs. Ray directions and pixel rounding depend on them, so the binding passes `K_inv` and `pose_inv` from NumPy, which removes one source of difference. The matrix products that follow still differ (see *Not bit-faithful*). Standalone C++ computes the inverses itself and is checked with tolerance only.
+- **Precision of origins.** The OP contract is a float64 camera origin `mu` and float32 for the other fields; the binding keeps that mix. Other dtype mixes (for example a float32 `mu` in library tests) are converted at the boundary and compared with the same tolerances.
 
 ### 5.6 Python package and drop-in
 
@@ -295,7 +304,7 @@ The constants come from `constants.hpp`, which mirrors `constants.py` one-to-one
 - **Threading runtime, decided (D8): oneTBB.** This is the same runtime as `fg`. The Tracker and robot_vision use OpenMP today; they move to oneTBB in follow-ups, so the end state has one runtime per process. The follow-ups are ordered so a mixed TBB + OpenMP Tracker process never ships (§8).
 - **No oversubscription.** With `ExecutionOptions::max_threads > 0`, the bake and `condition()` run in a `tbb::task_arena`. `Device` takes Embree `threads=` for the BVH build.
 - **Intel HW hooks** (C7):
-  - Embree is built with SSE4.2, AVX2 and AVX-512 kernels and dispatches at runtime, so Xeon uses AVX-512 (Open3D's build caps at AVX2). `Device` accepts `isa=avx2` for parity runs.
+  - Embree is built with SSE4.2, AVX, AVX2 and AVX-512 kernels and dispatches at runtime, so Xeon uses AVX-512. Open3D 0.19's Linux x86 build has AVX and AVX2 only (verified in its `embree.cmake`). `Device` accepts `isa=avx2` for parity runs.
   - icpx multi-ISA builds (`-ax`) are supported by the CMake, as in `fg`.
   - Hybrid P/E-core placement is a documented extension point: `ExecutionOptions` can grow oneTBB core-type constraints. It is not implemented in this ticket.
 - **Embree sourcing (C5), decided (D5).** `cmake/embree.cmake` does an `ExternalProject` build of the pinned 4.3.3 release tarball (SHA256-checked) as a **static, PIC, `EMBREE_TASKING_SYSTEM=INTERNAL`** library with only triangle geometry. This is the Open3D configuration plus AVX-512.
@@ -340,7 +349,7 @@ The pool sizes default to the CPUs in the process affinity mask. CPU quotas (for
 
 | Resource | Shared by | Mutability | Protection |
 | --- | --- | --- | --- |
-| `oc::Device` (`RTCDevice`, build threads) | All geometries | Internal only (the Embree scheduler) | `shared_ptr`. `default_instance()` is a function-local static, so initialization is thread-safe. |
+| `oc::Device` (`RTCDevice`, build threads) | All geometries | Internal only (the Embree scheduler) | `shared_ptr`. `default_instance()` is a function-local static (thread-safe initialization) that is intentionally leaked, so process exit never joins Embree threads. |
 | `SceneGeometry` (owned vertex and index copies, BVH) | All `DepthMap`s of a mesh | Immutable after `create` | `shared_ptr<const>` with an atomic reference count. The last owner frees it. |
 | `DepthMap` maps (`t_hit`, normals) | All callers of a reasoner, and NumPy views | Immutable after the bake | Read-only. NumPy views hold a reference to the owner, so they can outlive the Python wrapper. |
 | `AmodalReasoner` (world-up, options) | All callers | Immutable | No member state is written after construction. The decision trace is per call (I9 avoided). |
