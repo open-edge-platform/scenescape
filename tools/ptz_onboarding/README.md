@@ -131,6 +131,11 @@ cp camera.example.json local/camera.json
 
 Everything in `local/` stays on your machine and is ignored by Git.
 
+> **Note:** Python 3.13+ rejects CA certificates without a key usage
+> extension (`CA cert does not include key usage extension`). If your
+> SceneScape CA lacks it, create the environment with Python 3.12 instead:
+> `python3.12 -m venv .venv`.
+
 ## Step 5: Fill in the configuration
 
 ### Accounts
