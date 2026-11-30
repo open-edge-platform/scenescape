@@ -19,7 +19,9 @@ const NON_FINITE = { NaN: NaN, Infinity: Infinity };
 
 // JSON has no NaN/Infinity literals, so the harnesses receive them as strings.
 function numOrNaN(x) {
-  return typeof x === "string" && Object.hasOwn(NON_FINITE, x) ? NON_FINITE[x] : x;
+  return typeof x === "string" && Object.hasOwn(NON_FINITE, x)
+    ? NON_FINITE[x]
+    : x;
 }
 
 class FakeEl {

@@ -47,8 +47,16 @@ function load(files, extra = {}) {
   return loadSources(sandbox, files, EXPORTS_TAIL);
 }
 
-const MAPBOX_FILES = ["map-interface.js", "geo-overlay-math.js", "mapbox-plugin.js"];
-const GOOGLE_FILES = ["map-interface.js", "geo-overlay-math.js", "google-maps-plugin.js"];
+const MAPBOX_FILES = [
+  "map-interface.js",
+  "geo-overlay-math.js",
+  "mapbox-plugin.js",
+];
+const GOOGLE_FILES = [
+  "map-interface.js",
+  "geo-overlay-math.js",
+  "google-maps-plugin.js",
+];
 
 // Google LatLng stub: lat() and lng() return the values given to the constructor.
 class FakeLatLng {
@@ -68,11 +76,18 @@ class FakeLatLng {
 function applyStep(plugin, step) {
   const op = step[0];
   if (op === "setOverlay")
-    plugin.setOverlay(step[1], step[2], step[3], null, step[4] ?? "glb-overlay");
+    plugin.setOverlay(
+      step[1],
+      step[2],
+      step[3],
+      null,
+      step[4] ?? "glb-overlay",
+    );
   else if (op === "updateOverlay") plugin.updateOverlay(step[1]);
   else if (op === "setOverlayOpacity") plugin.setOverlayOpacity(step[1]);
   else if (op === "setOverlayFrameColor") plugin.setOverlayFrameColor(step[1]);
-  else if (op === "removeOverlay") plugin.removeOverlay(step[1] ?? "glb-overlay");
+  else if (op === "removeOverlay")
+    plugin.removeOverlay(step[1] ?? "glb-overlay");
 }
 
 const GOOGLE_CORNERS = [

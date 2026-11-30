@@ -236,7 +236,11 @@ const scenarios = {
       });
     };
     const press = (from) => {
-      const ev0 = evt({ type: "pointerdown", clientX: from[0], clientY: from[1] });
+      const ev0 = evt({
+        type: "pointerdown",
+        clientX: from[0],
+        clientY: from[1],
+      });
       fakeEls["map"].fire("pointerdown", ev0);
       events.push({ prevented: !!ev0.prevented });
       return ev0;
