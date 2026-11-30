@@ -22,6 +22,10 @@ CONAN ?= conan
 USE_CONAN ?= 0
 CPP_BUILD_DIR ?= build-tests
 CPP_BUILD_TYPE ?= RelWithDebInfo
+COVERAGE_BUILD_DIR ?= build-coverage
+GCOVR ?= gcovr
+CPP_COVERAGE_LINE_MIN ?= 90
+CPP_COVERAGE_BRANCH_MIN ?= 50
 CMAKE_GENERATOR_ARGS ?= $(if $(shell command -v ninja),-G Ninja,)
 JOBS ?= $(shell nproc)
 # Reference numerics (design §5.9): NumPy's float64 `@` runs through OpenBLAS, whose kernel is
@@ -34,7 +38,8 @@ REFERENCE_NUMERICS_ENV := OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 \
 WITH_PYTHONPATH = PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}"
 
 .PHONY: venv test-container test-in-container test test-python test-service configure-cpp build-cpp \
-	test-cpp baseline-original baseline-original-in-container truncnorm-grid truncnorm-grid-in-container
+	test-cpp coverage-cpp coverage-cpp-in-container baseline-original baseline-original-in-container \
+	truncnorm-grid truncnorm-grid-in-container
 
 venv: $(VENV)/.stamp
 
@@ -59,7 +64,8 @@ define RUN_IN_CONTAINER
 docker run --rm --user $(shell id -u):$(shell id -g) \
   -v $(REPO_ROOT):/work -w /work/spatial_performance_primitives/observation_conditioning \
   -e OC_PYTHONPATH=/work/spatial_performance_primitives/observation_conditioning/python -e OC_BASELINE_STRICT=1 -e HOME=/tmp \
-  -e CPP_BUILD_DIR=build-container -e http_proxy -e https_proxy -e no_proxy $(TEST_IMAGE)
+  -e CPP_BUILD_DIR=build-container -e COVERAGE_BUILD_DIR=build-container-coverage \
+  -e http_proxy -e https_proxy -e no_proxy $(TEST_IMAGE)
 endef
 
 test: test-python test-service test-cpp
@@ -88,6 +94,21 @@ build-cpp: configure-cpp
 
 test-cpp: build-cpp
 	$(CTEST) --test-dir $(CPP_BUILD_DIR) --output-on-failure --parallel $(JOBS)
+
+# C++ coverage gates (design §5.9). TBB threads update the gcov counters concurrently, so they
+# are atomic (-fprofile-update=atomic); otherwise gcov reports negative hit counts and fails.
+coverage-cpp:
+	$(CMAKE) -S cpp -B $(COVERAGE_BUILD_DIR) -DCMAKE_BUILD_TYPE=Debug -DOC_BUILD_TESTS=ON $(CMAKE_GENERATOR_ARGS) \
+	  "-DCMAKE_CXX_FLAGS=--coverage -fprofile-update=atomic" -DCMAKE_EXE_LINKER_FLAGS=--coverage \
+	  -DCMAKE_SHARED_LINKER_FLAGS=--coverage
+	$(CMAKE) --build $(COVERAGE_BUILD_DIR) --parallel $(JOBS)
+	find $(COVERAGE_BUILD_DIR) -name '*.gcda' -delete
+	$(CTEST) --test-dir $(COVERAGE_BUILD_DIR) --output-on-failure --parallel $(JOBS)
+	$(GCOVR) -r cpp $(COVERAGE_BUILD_DIR) --filter cpp/src --filter cpp/include --exclude-throw-branches \
+	  --print-summary --fail-under-line $(CPP_COVERAGE_LINE_MIN) --fail-under-branch $(CPP_COVERAGE_BRANCH_MIN)
+
+coverage-cpp-in-container: test-container
+	$(RUN_IN_CONTAINER) make coverage-cpp
 
 # Regenerate the frozen baseline from the original MVP (run in the container).
 baseline-original:
