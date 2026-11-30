@@ -15,7 +15,7 @@ initModels:
   image:
     repository: docker.io
     name: python
-    tag: 3.13-slim@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419
+    tag: 3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
     pullPolicy: IfNotPresent
   # Model precisions - comma-separated list of: FP32, FP16, INT8
   modelPrecisions: FP32
@@ -33,7 +33,7 @@ modelDownload:
   image:
     repository: docker.io
     name: intel/model-download
-    tag: 2026.3.0-rc2
+    tag: 2026.3.0-rc2@sha256:510c41fdad3bc6091350570ca2c6ac1d45cbfa382fbacf22853fdafb3cb566ca
     pullPolicy: IfNotPresent
   commandArgs: "--plugins omz,huggingface,ultralytics"
   parallelDownloads: false
@@ -51,20 +51,20 @@ ntpserv:
   image:
     repository: docker.io
     name: dockurr/chrony
-    tag: 4.8@sha256:3f26c43b64744e57f09a7816ba04c3ba8de1e4c4992cec677101c5225a005947
+    tag: 4.9@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
     pullPolicy: IfNotPresent
   ntpServers: "0.pool.ntp.org,1.pool.ntp.org,2.pool.ntp.org,3.pool.ntp.org"
 
 broker:
   image: eclipse-mosquitto
-  tag: "2.1-alpine"
+  tag: "2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4"
   pullPolicy: IfNotPresent
   uid: 1000
   gid: 1000
 
 pgserver:
   image: postgres
-  tag: 17.6
+  tag: 17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
   pullPolicy: IfNotPresent
   repository: "docker.io"
   storage: 500Mi
@@ -132,7 +132,7 @@ kubeclient:
   vaPipeline:
     repository: docker.io
     image: intel/dlstreamer-pipeline-server
-    tag: "2026.3.0-ubuntu24-rc3"
+    tag: "2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056"
     pullPolicy: IfNotPresent
 
 models:
@@ -154,13 +154,13 @@ reid:
     image:
       repository: docker.io
       name: intellabs/vdms
-      tag: v2.12.0
+      tag: v2.12.0@sha256:7b8a655ac3d42e5e86daa012762bd4d7f6e6a9faf842b0db7857fd39ea9eb45f
       pullPolicy: IfNotPresent
   qdrant:
     image:
       repository: docker.io
       name: qdrant/qdrant
-      tag: v1.13.2
+      tag: v1.13.2@sha256:81bdf0a9deedbeec68eed207145ade0b9d5db15e2f84069180711aa9698445b1
       pullPolicy: IfNotPresent
 
 clusterAnalytics:
@@ -229,7 +229,7 @@ mapping:
 busyboxImage:
   repository: docker.io
   name: busybox
-  tag: 1.37.0
+  tag: 1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
   pullPolicy: IfNotPresent
 
 # media folder pvc details

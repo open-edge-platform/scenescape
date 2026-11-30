@@ -9,7 +9,7 @@ secrets:
 
 services:
   queuing-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056
     networks:
       scenescape-test:
     tty: true

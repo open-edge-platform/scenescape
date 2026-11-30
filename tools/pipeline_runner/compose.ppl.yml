@@ -14,7 +14,7 @@ secrets:
 
 services:
   mediaserver:
-    image: bluenviron/mediamtx:1.21.3
+    image: bluenviron/mediamtx:1.21.3@sha256:59e43552f3be43695b70c19424dc2a42fcec18075f88d91561a24ac5d70a586c
     profiles:
       - rtsp
     networks:
@@ -28,7 +28,7 @@ services:
     pids_limit: 1000
 
   queuing-cam-rtsp:
-    image: linuxserver/ffmpeg:version-9.0-cli
+    image: linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702
     profiles:
       - rtsp
     command: -nostdin -re -stream_loop -1 -i /workspace/media/qcam1.ts -map 0:v -c copy -f rtsp -rtsp_transport tcp rtsp://mediaserver:8554/queuing-cam1
@@ -42,7 +42,7 @@ services:
     pids_limit: 1000
 
   broker:
-    image: eclipse-mosquitto
+    image: eclipse-mosquitto:2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     # using 1884 to avoid conflicts with broker running on docker compose or kubernetes cluster
     ports:
       - "1884:1883"
@@ -88,7 +88,7 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
 
   video-pipeline:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056
     networks:
       ppl_runner:
     tty: true

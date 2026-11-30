@@ -34,7 +34,7 @@ services:
   # if a scene with this name already exists (e.g. on a restart without a
   # volume reset), so it's safe to run on every `make demo-lidar`.
   lidar-scene-init:
-    image: alpine:3.24
+    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     networks:
       scenescape:
     depends_on:
@@ -83,7 +83,7 @@ services:
   # Only the `image/`/`velodyne/` subdirectories are mounted (not the full
   # `infrastructure-side/` tree).
   lidar-data-init:
-    image: python:3.15-slim
+    image: python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
     environment:
       - HTTPS_PROXY=${HTTPS_PROXY}
       - https_proxy=${https_proxy}
@@ -117,7 +117,7 @@ services:
   # generic model_download flow since PointPillars is built from source
   # (openvino_contrib), not downloaded from OMZ.
   lidar-model-init:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056
     user: root
     entrypoint: ["/bin/bash", "/model_installer/install-pointpillars"]
     environment:
@@ -135,7 +135,7 @@ services:
     pids_limit: 1000
 
   lidar-stream:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056
     networks:
       scenescape:
     tty: true

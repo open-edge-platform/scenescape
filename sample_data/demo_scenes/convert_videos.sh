@@ -8,11 +8,11 @@ set -euo pipefail
 # tools/pipeline_runner/video) to ts so the gstreamer pipeline can loop them
 # infinitely without deallocating buffers.
 
-docker pull intel/intel-optimized-ffmpeg:avx3
+docker pull intel/intel-optimized-ffmpeg:avx3@sha256:df5eb08b70e0b62979e9add3b47c3fc968cc8be1e1f5019b431a30471143b7c4
 
 DIRNAME=${PWD}
 FFMPEG_DIR="/app/data"
-FFMPEG_IMAGE="intel/intel-optimized-ffmpeg:avx3"
+FFMPEG_IMAGE="intel/intel-optimized-ffmpeg:avx3@sha256:df5eb08b70e0b62979e9add3b47c3fc968cc8be1e1f5019b431a30471143b7c4"
 EXTENSION=${1:-mp4}
 
 for mfile in "$DIRNAME"/sample_data/demo_scenes/*/video/*."${EXTENSION}" "$DIRNAME"/tools/pipeline_runner/video/*."${EXTENSION}"; do
