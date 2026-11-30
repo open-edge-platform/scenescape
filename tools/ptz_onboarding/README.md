@@ -270,8 +270,10 @@ seen. It then returns home and writes:
   filled in. Your original `camera.json` is not changed.
 
 Review both files. Use `camera.discovered.json` for all following steps.
-If discovery finds no usable area, add tags or choose a different home —
-do not just widen the safe limits.
+Positions without enough tags are skipped and listed in a warning with tips;
+your limits are never changed. Only the area where tags were seen is measured.
+If discovery finds no usable area around home, add tags or choose a different
+home — do not just widen the safe limits.
 
 ## Step 8: Measure the camera (moves the camera)
 

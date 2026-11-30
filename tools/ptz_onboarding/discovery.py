@@ -9,7 +9,7 @@ from itertools import product
 import numpy as np
 
 from config import load_config, write_json
-from devices import Camera, Manager, Tags, TagCoverageError
+from devices import CalibrationRejected, Camera, Manager, Tags, TagCoverageError
 
 
 def grid(motion, steps):
@@ -25,23 +25,36 @@ def grid(motion, steps):
 
 
 def select_rectangle(pans, tilts, observations, motion):
-  """Choose the largest fully sampled rectangle including home and its approach."""
+  """Choose the largest fully sampled rectangle including home."""
   usable = {(s["requested_pan"], s["requested_tilt"]) for s in observations if s["usable"]}
-  required = []
-  for i, values in enumerate((pans, tilts)):
-    home = motion["home"][i]
-    before = home + (1 if motion["approach"][i] == "decreasing" else -1) * motion["approach_offset"][i]
-    required.append(sorted((values.index(home), values.index(before))))
+  # The approach point is only passed through, so it needs no tag visibility.
+  required = [[values.index(motion["home"][i])] * 2 for i, values in enumerate((pans, tilts))]
   candidates = []
   for xs, ys in product(_intervals(pans, required[0]), _intervals(tilts, required[1])):
     if all((x, y) in usable for x in xs for y in ys):
       area = (xs[-1] - xs[0]) * (ys[-1] - ys[0])
       candidates.append((area, len(xs) * len(ys), xs, ys))
   if not candidates:
-    raise ValueError("No sampled 3x3 tag-visible rectangle includes home and its approach. "
-                     "Improve tags, choose another home, or refine the safe discovery grid.")
+    raise ValueError("No sampled 3x3 tag-visible rectangle includes home. Add tags around "
+                     "the home view, check they are in the scene map, or choose another home.")
   _, _, xs, ys = max(candidates)
   return xs, ys
+
+
+def report(observations, xs, ys):
+  """Tell the operator which parts of their limits could not be measured, and why."""
+  rejected = [s for s in observations if not s["usable"]]
+  print(f"Measurement area: pan {xs[0]:.4f}..{xs[-1]:.4f}, tilt {ys[0]:.4f}..{ys[-1]:.4f} "
+        f"({len(observations) - len(rejected)} of {len(observations)} positions had enough tags).")
+  if not rejected:
+    return
+  pans = sorted({s["requested_pan"] for s in rejected})
+  tilts = sorted({s["requested_tilt"] for s in rejected})
+  print(f"WARNING: {len(rejected)} positions inside your limits had too few usable tags "
+        f"(pan {pans[0]:.4f}..{pans[-1]:.4f}, tilt {tilts[0]:.4f}..{tilts[-1]:.4f}); see "
+        "coverage.json. Your limits are unchanged, but accuracy there is not measured.\n"
+        "  To measure there: place more tags visible from those directions, make sure every "
+        "visible tag is in the scene map, improve lighting, then run discover again.")
 
 
 def _intervals(values, required):
@@ -53,9 +66,11 @@ def _intervals(values, required):
 def discover(config, output_dir, steps):
   """Probe a bounded grid, report rejected views and write a separate proposed config."""
   directory = output_dir
-  directory.mkdir(mode=0o700)
+  if directory.exists():
+    raise FileExistsError(f"{directory} already exists; choose a new --output-dir")
   Manager(config).camera(config["camera_uid"])
   camera, tags = Camera(config), Tags(config)
+  directory.mkdir(mode=0o700)
   motion = config["motion"]
   pans, tilts = grid(motion, steps)
   observations = []
@@ -71,7 +86,7 @@ def discover(config, output_dir, steps):
         observation = {"requested_pan": pan, "requested_tilt": tilt, "actual": actual}
         try:
           stop = tags.collect()
-        except TagCoverageError as error:
+        except (TagCoverageError, CalibrationRejected) as error:
           observation.update(usable=False, reason=str(error))
           print(f"pan={pan:.6f} tilt={tilt:.6f}: REJECTED: {error}", flush=True)
         else:
@@ -88,6 +103,7 @@ def discover(config, output_dir, steps):
         "camera_uid": config["camera_uid"], "pans": pans, "tilts": tilts,
         "home": motion["home"], "observations": observations})
   xs, ys = select_rectangle(pans, tilts, observations, motion)
+  report(observations, xs, ys)
   proposed = copy.deepcopy(config)
   selected = proposed["motion"]
   for i, (axis, values) in enumerate((("pan", xs), ("tilt", ys))):

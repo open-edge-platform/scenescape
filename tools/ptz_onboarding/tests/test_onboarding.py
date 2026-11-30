@@ -360,6 +360,23 @@ class DiscoveryTests(unittest.TestCase):
       self.assertEqual(config.read_json(output / "coverage.json")["observations"], [])
       self.assertFalse((output / "camera.discovered.json").exists())
 
+  def test_calibration_rejection_during_grid_is_recorded_and_discovery_continues(self):
+    stop = {"points_2d": [[1, 2]] * 6, "resolution": [1280, 960]}
+    with tempfile.TemporaryDirectory() as directory, \
+         patch("discovery.Camera") as camera, patch("discovery.Manager"), \
+         patch("discovery.Tags") as tags, contextlib.redirect_stdout(io.StringIO()):
+      camera.return_value.move.return_value = [0, 0]
+      tags.return_value.collect.side_effect = [
+        stop, devices.CalibrationRejected("AprilTag calibration failed: 3 tags"),
+        *[stop] * 100]
+      output = Path(directory) / "coverage"
+      with contextlib.suppress(ValueError):
+        discovery.discover(settings(), output, 3)
+      observations = config.read_json(output / "coverage.json")["observations"]
+      self.assertGreater(len(observations), 1)
+      self.assertFalse(observations[0]["usable"])
+      self.assertIn("3 tags", observations[0]["reason"])
+
   def test_fresh_frame_timeout_aborts_discovery_instead_of_becoming_a_visibility_gap(self):
     stop = {"points_2d": [[1, 2]] * 6, "resolution": [1280, 960]}
     with tempfile.TemporaryDirectory() as directory, \

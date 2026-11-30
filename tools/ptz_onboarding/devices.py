@@ -18,6 +18,10 @@ class TagCoverageError(ValueError):
   """A valid calibration request completed without usable AprilTag coverage."""
 
 
+class CalibrationRejected(RuntimeError):
+  """The calibration service answered with status "error" for this frame."""
+
+
 class StaleFrameError(ValueError):
   """A timestamped frame cannot prove freshness at the stationary capture boundary."""
 
@@ -168,7 +172,7 @@ class Tags:
     account = read_json(config["mqtt"]["auth"])
     client.username_pw_set(account["user"], account["password"])
     client.tls_set(ca_certs=config["ca_cert"])
-    received, state = [], {"subscribed": False, "requested_at": None, "retry": False}
+    received, state = [], {"subscribed": False, "requested_at": None, "retry": False, "stale": 0}
 
     def connected(client, userdata, flags, reason, properties):
       if reason.is_failure:
@@ -186,8 +190,9 @@ class Tags:
         try:
           _validate_frame_timestamp(payload, state["requested_at"], time.time(),
                                     config["mqtt"].get("max_clock_skew_s", 0.1))
-        except StaleFrameError as error:
-          print(f"{error}; discarding and requesting another frame", flush=True)
+        except StaleFrameError:
+          # Frames already queued in the pipeline are expected; only report them on timeout.
+          state["stale"] += 1
           state["retry"] = True
           return
         received.append(payload)
@@ -212,7 +217,10 @@ class Tags:
       request_image()
       while not received:
         if time.monotonic() >= deadline:
-          raise TimeoutError("No fresh calibration image; check the camera pipeline")
+          raise TimeoutError(
+            "No fresh calibration image; check the camera pipeline"
+            + (f" ({state['stale']} stale frames discarded: check pipeline backlog and "
+               "clock synchronization)" if state["stale"] else ""))
         if client.loop(timeout=0.2) != mqtt.MQTT_ERR_SUCCESS:
           raise RuntimeError("MQTT connection lost while waiting for image")
         if state["retry"] and not received:
@@ -244,9 +252,9 @@ class Tags:
           f"AprilTag coverage unavailable: {result.get('message', 'no details')}")
       if result.get("status") in ("success", "error"):
         if result.get("status") == "error":
-          # The service uses this status for internal failures too; no structured
-          # coverage error code is currently available to classify it safely.
-          raise RuntimeError(
+          # The service also uses this status for internal failures; discovery records it
+          # as an unusable position, every other command aborts.
+          raise CalibrationRejected(
             f"AprilTag calibration failed: {result.get('message', 'no details')}")
         stop = {"points_2d": result.get("calibration_points_2d", []),
                 "points_3d": result.get("calibration_points_3d", [])}
