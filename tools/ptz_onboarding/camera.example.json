@@ -1,20 +1,20 @@
 {
   "_license": "SPDX-FileCopyrightText: (C) 2026 Intel Corporation; SPDX-License-Identifier: Apache-2.0",
   "camera_uid": "replace-with-manager-camera-uid",
-  "manager_url": "https://manager.example/api/v1",
-  "manager_auth": "/absolute/path/to/controller.auth",
-  "autocalibration_url": "https://autocalibration.example:8443/v1",
-  "ca_cert": "/absolute/path/to/scenescape-ca.pem",
+  "manager_url": "https://web.scenescape.intel.com/api/v1",
+  "manager_auth": "../../../manager/secrets/controller.auth",
+  "autocalibration_url": "https://autocalibration.scenescape.intel.com:8443/v1",
+  "ca_cert": "../../../manager/secrets/certs/scenescape-ca.pem",
   "mqtt": {
-    "host": "broker.example",
+    "host": "broker.scenescape.intel.com",
     "port": 1883,
     "max_clock_skew_s": 0.1,
-    "auth": "/absolute/path/to/browser.auth"
+    "auth": "../../../manager/secrets/browser.auth"
   },
   "onvif": {
-    "host": "camera.example",
+    "host": "replace-with-camera-ip",
     "port": 80,
-    "auth": "/absolute/path/to/camera-account.json",
+    "auth": "camera-onvif.json",
     "profile_token": null
   },
   "motion": {

@@ -125,7 +125,7 @@ From the SceneScape repository root (Python 3.10+):
 cd tools/ptz_onboarding
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-install -d -m 700 local
+mkdir -p -m 700 local
 cp camera.example.json local/camera.json
 ```
 
@@ -133,18 +133,30 @@ Everything in `local/` stays on your machine and is ignored by Git.
 
 ## Step 5: Fill in the configuration
 
-### Passwords
+### Accounts
 
-The tool needs three accounts. Each is a small JSON file; never paste
-passwords into chat, command lines, screenshots or Git.
+The tool logs in to three places. Each login is stored in a small JSON file,
+and `local/camera.json` only points to these files. Never paste passwords into
+chat, command lines, screenshots or Git.
 
-| Account                         | File                                       | Keys                   |
-| ------------------------------- | ------------------------------------------ | ---------------------- |
-| Camera ONVIF (to move camera)   | Create `local/camera-onvif.json`           | `username`, `password` |
-| Manager (to read/save camera)   | Existing `manager/secrets/controller.auth` | `user`, `password`     |
-| MQTT broker (to request images) | Existing `manager/secrets/browser.auth`    | `user`, `password`     |
+| Login to                                 | File                                 | You need to                   |
+| ---------------------------------------- | ------------------------------------ | ----------------------------- |
+| The camera (ONVIF, to move it)           | `local/camera-onvif.json`            | **Create it** (steps 1–2)     |
+| SceneScape Manager (to read/save camera) | `manager/secrets/controller.auth`    | Nothing, it already exists    |
+| SceneScape broker (to request images)    | `manager/secrets/browser.auth`       | Nothing, it already exists    |
 
-Create the camera account file:
+All commands below run in `tools/ptz_onboarding`.
+
+**1. Prepare the camera account.** In the camera's web UI, enable ONVIF and
+pick (or create) an account allowed to read the camera status and move it.
+
+**2. Save the camera account.** Create the file in a text editor:
+
+```sh
+nano local/camera-onvif.json
+```
+
+Type your camera's ONVIF username and password, then save:
 
 ```json
 {
@@ -153,33 +165,48 @@ Create the camera account file:
 }
 ```
 
+Make the file readable only by you:
+
 ```sh
 chmod 600 local/camera-onvif.json
 ```
 
-Enable ONVIF in the camera's web UI. The account needs permission to read
-status and move the camera.
+The SceneScape account files were created when SceneScape was deployed;
+`local/camera.json` (copied from `camera.example.json`) already points to them.
 
 ### `local/camera.json`
 
-Paths in this file are relative to the file itself.
+The example is pre-filled for a default Docker Compose deployment on the same
+machine. Paths are relative to `local/camera.json` itself.
 
-| Setting                 | What to enter                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------- |
-| `camera_uid`            | Camera UID from Manager                                                                       |
-| `manager_url`           | Manager API address, ending in `/api/v1`                                                      |
-| `autocalibration_url`   | Auto-calibration API address, ending in `/v1`                                                 |
-| `ca_cert`               | SceneScape CA certificate file                                                                |
-| `manager_auth`          | Path to `controller.auth`                                                                     |
-| `mqtt`                  | Broker `host`, `port` (check your deployment, often `1883`) and `auth` path to `browser.auth` |
-| `mqtt.max_clock_skew_s` | Maximum clock difference in seconds your NTP setup guarantees (default `0.1`)                 |
-| `onvif`                 | Camera `host`, ONVIF `port`, and `auth`: `camera-onvif.json`                                  |
-| `onvif.profile_token`   | Camera PTZ profile; `null` if the camera has only one (see `inspect` below)                   |
-| `max_rms_px`            | Largest acceptable average error in pixels (cannot exceed Manager's limit, default `12`)      |
-| `motion`                | Leave for now; filled in Step 6                                                               |
+| Setting                 | Pre-filled value                                       | Change it?                                                   |
+| ----------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| `camera_uid`            | placeholder                                            | **Yes:** camera UID from Manager                             |
+| `onvif.host`            | placeholder                                            | **Yes:** camera IP address                                   |
+| `onvif.port`            | `80`                                                   | If your camera's ONVIF port differs                          |
+| `onvif.profile_token`   | `null`                                                 | Only if `inspect` shows several PTZ profiles                 |
+| `manager_url`           | `https://web.scenescape.intel.com/api/v1`              | Only for a different deployment                              |
+| `autocalibration_url`   | `https://autocalibration.scenescape.intel.com:8443/v1` | Only for a different deployment                              |
+| `mqtt.host`, `port`     | `broker.scenescape.intel.com`, `1883`                  | Only for a different deployment                              |
+| `ca_cert`, `*auth`      | `../../../manager/secrets/...`, `camera-onvif.json`    | Only if your files are elsewhere                             |
+| `mqtt.max_clock_skew_s` | `0.1`                                                  | Maximum clock difference your NTP setup guarantees           |
+| `max_rms_px`            | `12`                                                   | Your accepted average error; cannot exceed Manager's limit   |
+| `motion`                | empty                                                  | Filled in Step 6                                             |
 
-Use host names that match the TLS certificates. The tool always checks
-certificates; do not disable this.
+The SceneScape host names exist only inside the Docker network. To reach them
+from your machine, map them to the containers' addresses in `/etc/hosts`
+(needs sudo), for example:
+
+```sh
+for s in web broker autocalibration; do
+  echo "$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' scenescape-$s-1)  $s.scenescape.intel.com"
+done
+```
+
+Add the printed lines to `/etc/hosts`. Container addresses can change after a
+restart. If you use a proxy, add these host names and the camera IP to
+`NO_PROXY`. Keep the host names: the tool always checks TLS certificates
+against them; do not disable this.
 
 ## Step 6: Choose safe camera positions
 
