@@ -994,7 +994,8 @@ class SceneSerializer(NonNullSerializer):
     try:
       hierarchy.ensure_no_cycle(parent_scene, child_scene)
     except hierarchy.HierarchyError as error:
-      raise serializers.ValidationError(str(error)) from error
+      logger.warning("Circular dependency validation failed.", exc_info=error)
+      raise serializers.ValidationError("Invalid scene hierarchy.") from error
     return
 
   def link_parent(self, parent_uid, child_scene):
