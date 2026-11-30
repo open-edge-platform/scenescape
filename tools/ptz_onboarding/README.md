@@ -144,11 +144,11 @@ The tool logs in to three places. Each login is stored in a small JSON file,
 and `local/camera.json` only points to these files. Never paste passwords into
 chat, command lines, screenshots or Git.
 
-| Login to                                 | File                                 | You need to                   |
-| ---------------------------------------- | ------------------------------------ | ----------------------------- |
-| The camera (ONVIF, to move it)           | `local/camera-onvif.json`            | **Create it** (steps 1–2)     |
-| SceneScape Manager (to read/save camera) | `manager/secrets/controller.auth`    | Nothing, it already exists    |
-| SceneScape broker (to request images)    | `manager/secrets/browser.auth`       | Nothing, it already exists    |
+| Login to                                 | File                              | You need to                |
+| ---------------------------------------- | --------------------------------- | -------------------------- |
+| The camera (ONVIF, to move it)           | `local/camera-onvif.json`         | **Create it** (steps 1–2)  |
+| SceneScape Manager (to read/save camera) | `manager/secrets/controller.auth` | Nothing, it already exists |
+| SceneScape broker (to request images)    | `manager/secrets/browser.auth`    | Nothing, it already exists |
 
 All commands below run in `tools/ptz_onboarding`.
 
@@ -184,19 +184,19 @@ The SceneScape account files were created when SceneScape was deployed;
 The example is pre-filled for a default Docker Compose deployment on the same
 machine. Paths are relative to `local/camera.json` itself.
 
-| Setting                 | Pre-filled value                                       | Change it?                                                   |
-| ----------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
-| `camera_uid`            | placeholder                                            | **Yes:** camera UID from Manager                             |
-| `onvif.host`            | placeholder                                            | **Yes:** camera IP address                                   |
-| `onvif.port`            | `80`                                                   | If your camera's ONVIF port differs                          |
-| `onvif.profile_token`   | `null`                                                 | Only if `inspect` shows several PTZ profiles                 |
-| `manager_url`           | `https://web.scenescape.intel.com/api/v1`              | Only for a different deployment                              |
-| `autocalibration_url`   | `https://autocalibration.scenescape.intel.com:8443/v1` | Only for a different deployment                              |
-| `mqtt.host`, `port`     | `broker.scenescape.intel.com`, `1883`                  | Only for a different deployment                              |
-| `ca_cert`, `*auth`      | `../../../manager/secrets/...`, `camera-onvif.json`    | Only if your files are elsewhere                             |
-| `mqtt.max_clock_skew_s` | `0.1`                                                  | Maximum clock difference your NTP setup guarantees           |
-| `max_rms_px`            | `12`                                                   | Your accepted average error; cannot exceed Manager's limit   |
-| `motion`                | empty                                                  | Filled in Step 6                                             |
+| Setting                 | Pre-filled value                                       | Change it?                                                 |
+| ----------------------- | ------------------------------------------------------ | ---------------------------------------------------------- |
+| `camera_uid`            | placeholder                                            | **Yes:** camera UID from Manager                           |
+| `onvif.host`            | placeholder                                            | **Yes:** camera IP address                                 |
+| `onvif.port`            | `80`                                                   | If your camera's ONVIF port differs                        |
+| `onvif.profile_token`   | `null`                                                 | Only if `inspect` shows several PTZ profiles               |
+| `manager_url`           | `https://web.scenescape.intel.com/api/v1`              | Only for a different deployment                            |
+| `autocalibration_url`   | `https://autocalibration.scenescape.intel.com:8443/v1` | Only for a different deployment                            |
+| `mqtt.host`, `port`     | `broker.scenescape.intel.com`, `1883`                  | Only for a different deployment                            |
+| `ca_cert`, `*auth`      | `../../../manager/secrets/...`, `camera-onvif.json`    | Only if your files are elsewhere                           |
+| `mqtt.max_clock_skew_s` | `0.1`                                                  | Maximum clock difference your NTP setup guarantees         |
+| `max_rms_px`            | `12`                                                   | Your accepted average error; cannot exceed Manager's limit |
+| `motion`                | empty                                                  | Filled in Step 6                                           |
 
 The SceneScape host names exist only inside the Docker network. To reach them
 from your machine, map them to the containers' addresses in `/etc/hosts`
@@ -289,11 +289,11 @@ output directory for each run.
 It runs three capture rounds, one after another. Each prints `N/total: X matched
 points` per position and returns home at the end:
 
-| Round        | Positions                                           |
-| ------------ | --------------------------------------------------- |
-| 1. Lens      | `len(lens_pan) × len(lens_tilt)`                    |
-| 2. Pan/tilt  | `1 + len(pan_path) + len(tilt_path)`                |
-| 3. Check     | same as round 2, captured again                     |
+| Round       | Positions                            |
+| ----------- | ------------------------------------ |
+| 1. Lens     | `len(lens_pan) × len(lens_tilt)`     |
+| 2. Pan/tilt | `1 + len(pan_path) + len(tilt_path)` |
+| 3. Check    | same as round 2, captured again      |
 
 For example, 5 × 6 lens positions and 12 + 14 path offsets give
 30 + 27 + 27 = 84 positions. Each position takes the move time plus `settle_s`
@@ -406,17 +406,17 @@ starts without the camera. For Kubernetes, use the generated values in the
 
 ## Troubleshooting
 
-| Problem                         | What to do                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `ONVIF connection ... failed`   | Add the camera IP to `NO_PROXY`/`no_proxy`; check the ONVIF account, port and camera clock      |
-| `check` gets no image           | Check pipeline is running, UID matches, broker address/port and accounts                       |
-| Frames rejected as old / future | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                               |
-| Too few tags found              | Add tags, improve lighting, check tag size and map in Manager                                  |
-| Lens result not accepted        | Add tags near image edges and at different distances                                           |
-| Error (RMS) too high            | Check captures and map; measure a larger area. Do not just raise the limit                     |
-| Backlash not fully taken up     | Increase `approach_offset`                                                                     |
+| Problem                             | What to do                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ONVIF connection ... failed`       | Add the camera IP to `NO_PROXY`/`no_proxy`; check the ONVIF account, port and camera clock        |
+| `check` gets no image               | Check pipeline is running, UID matches, broker address/port and accounts                          |
+| Frames rejected as old / future     | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                                  |
+| Too few tags found                  | Add tags, improve lighting, check tag size and map in Manager                                     |
+| Lens result not accepted            | Add tags near image edges and at different distances                                              |
+| Error (RMS) too high                | Check captures and map; measure a larger area. Do not just raise the limit                        |
+| Backlash not fully taken up         | Increase `approach_offset`                                                                        |
 | `apply`: `threshold_not_configured` | Set Manager's `PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX` (Step 10), then retry with a new `--backup` |
-| TLS/certificate error           | Use host names matching the certificates and a correctly issued CA. Never disable verification |
+| TLS/certificate error               | Use host names matching the certificates and a correctly issued CA. Never disable verification    |
 
 Onboard again after moving the camera, changing lens, zoom, resolution,
 firmware, or the scene/tags.

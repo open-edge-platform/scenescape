@@ -24,7 +24,8 @@ def positioning_files(config, resolver_id, assignments):
   positioning = {
     # The Controller drops detections newer than the latest pose, so poll often.
     "resolver_id": resolver_id, "poll_interval_s": POLL_INTERVAL_S, "max_pose_age_s": 0.5,
-    "max_timestamp_uncertainty_s": 0.01, "max_clock_offset_s": 0.05,
+    # Slow ONVIF replies while moving would be rejected and reset the backlash state.
+    "max_timestamp_uncertainty_s": 0.1, "max_clock_offset_s": 0.05,
     # Same limit the model was verified against, so an accepted model yields poses.
     "target_reprojection_rms_px": config["max_rms_px"],
     # Positioning requires the ring to hold the model's backlash history.
