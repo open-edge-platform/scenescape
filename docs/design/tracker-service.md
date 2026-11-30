@@ -89,11 +89,18 @@ calibration. A 3D position is expressed in the sensor frame associated with the
 registered sensor ID in the topic, in metres; Tracker transforms it into world
 coordinates using that sensor's configured pose. `size` is
 `[length, width, height]` in metres. Optional `rotation` is a sensor-frame
-quaternion in `[x, y, z, w]` order. Tracker composes it with the sensor pose and
-supplies the resulting world Z-yaw to the tracking filter; pitch and roll are
-not tracked. A zero-norm quaternion is treated as absent orientation.
+quaternion in `[x, y, z, w]` order (inclusive component bounds; identity
+`[0, 0, 0, 1]` is valid). Tracker composes it with the sensor pose, feeds
+**world Z-yaw** into the floor-plane Kalman filter, and retains the full world
+attitude for **pitch/roll passthrough on publish** (Phase 1: published
+`rotation` is filtered or velocity yaw composed with the latest orienting
+attitude). Pitch and roll are not Kalman states yet (Phase 2). A zero-norm
+quaternion is treated as absent orientation.
 
-See [Known Issues](#known-issues).
+See [Known Issues](#known-issues). Also see
+[ADR-0017](../adr/0017-selective-yaw-observation-multisensor-fusion.md) and the
+[probabilistic-tracking plan](../../.github/plans/plan-probabilistic-tracking.md)
+(Full orientation section).
 
 Example sensor-frame 3D detection:
 

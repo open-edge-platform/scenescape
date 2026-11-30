@@ -219,6 +219,11 @@ void applyOrientingYaw(const std::vector<std::pair<size_t, size_t>> &matches,
   {
     fusedObject.yaw = best->yaw;
     orientation::setHasOrientation(fusedObject, true);
+    if (const auto attitude = orientation::attitudeQuat(*best))
+    {
+      orientation::setAttitudeQuat(fusedObject, (*attitude)[0], (*attitude)[1], (*attitude)[2],
+                                   (*attitude)[3]);
+    }
     if (fusedObject.measurementNoiseCov)
     {
       auto &noise = *fusedObject.measurementNoiseCov;

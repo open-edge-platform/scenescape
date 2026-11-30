@@ -302,11 +302,11 @@
         "rotation": {
           "title": "Rotation",
           "type": "array",
-          "description": "Rotation of the object in quaternion",
+          "description": "Rotation of the object as a unit quaternion [x, y, z, w]. Component bounds are inclusive so identity [0, 0, 0, 1] is valid.",
           "items": {
             "type": "number",
-            "exclusiveMinimum": -1,
-            "exclusiveMaximum": 1
+            "minimum": -1,
+            "maximum": 1
           },
           "minItems": 4,
           "maxItems": 4

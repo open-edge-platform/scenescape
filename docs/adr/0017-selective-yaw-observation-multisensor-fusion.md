@@ -10,7 +10,7 @@
 
 ## TLDR
 
-Treat track kinematics as **(x, y, z, yaw)** with **selective yaw observations**. Orienting sensors (e.g. LiDAR 3D boxes) update Kalman yaw; non-orienting sensors (e.g. monocular cameras) update position/size only and let yaw **predict**. Velocity-inferred heading remains a first-class **published** orientation when no measured yaw exists, but is never injected as a Kalman yaw measurement. Pitch/roll stay out of the filter until sensors measure them.
+Treat track kinematics as **(x, y, z, yaw)** with **selective yaw observations**. Orienting sensors (e.g. LiDAR 3D boxes) update Kalman yaw; non-orienting sensors (e.g. monocular cameras) update position/size only and let yaw **predict**. Velocity-inferred heading remains a first-class **published** orientation when no measured yaw exists, but is never injected as a Kalman yaw measurement. Pitch/roll stay out of the filter for now; Phase 1 **passthrough** publishes them with the filtered/velocity yaw when an orienting attitude is available.
 
 ## Context
 
@@ -33,7 +33,9 @@ We need camera↔LiDAR co-observation without orientation flicker, without expan
 ### Track state and observation model
 
 - Keep the existing 7D measurement model **(x, y, z, length, width, height, yaw)**.
-- Do **not** add pitch/roll Kalman states in this decision.
+- Do **not** add pitch/roll Kalman states in this decision (Phase 1 publishes
+  pitch/roll by passthrough only; Phase 2 Kalman attitude is tracked in the
+  [probabilistic-tracking plan](../../.github/plans/plan-probabilistic-tracking.md)).
 - The CTRV motion model turns yaw with the estimated turn rate in predict (new with this decision), so yaw follows a turning target between orienting detections.
 - Mark measurements with attribute `has_orientation=true` when the SceneScape detection carried detector `rotation` (`MovingObject.has_detection_rotation`).
 - On Kalman **correct**:
@@ -55,9 +57,11 @@ We need camera↔LiDAR co-observation without orientation flicker, without expan
 
 | Track condition                                                                                                           | Published orientation                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Track has `orientation_observed` / orienting link, and \|velocity heading − Kalman yaw\| ≤ ~0.6 rad (or speed &lt; 1 m/s) | Kalman-filtered yaw → quaternion                                                                                                           |
-| Track has `orientation_observed` / orienting link, and velocity heading disagrees beyond ~0.6 rad while speed ≥ 1 m/s     | **Publish velocity heading** (does not write back into Kalman)                                                                             |
+| Track has `orientation_observed` / orienting link, and \|velocity heading − Kalman yaw\| ≤ ~0.6 rad (or speed &lt; 1 m/s) | Kalman-filtered yaw composed with passthrough pitch/roll from the latest orienting attitude when present (`R_z(Δyaw) * R_att`; Phase 1)    |
+| Track has `orientation_observed` / orienting link, and velocity heading disagrees beyond ~0.6 rad while speed ≥ 1 m/s     | **Publish velocity heading** with the same pitch/roll passthrough (does not write back into Kalman)                                        |
 | Otherwise                                                                                                                 | Velocity-inferred heading with existing speed hysteresis when the object class enables `rotation_from_velocity`; identity when it does not |
+
+Pitch/roll stay out of the Kalman state until Phase 2 (see `.github/plans/plan-probabilistic-tracking.md`).
 
 **Locked rule for velocity heading:** it is a legitimate published orientation for camera-only periods (hysteresis filters flicker), but it is **derived from the same filter’s velocity**. Feeding it back into `correct()` would double-count. CTRV integrates attitude yaw with yaw-rate in the **process** model; when yaw-rate was never observed (brief orienting sensor then a camera-driven curve), the publish disagreement rule above covers the visual lag.
 
@@ -83,7 +87,11 @@ flowchart LR
 
 ## Alternatives Considered
 
-- **Full xyz + roll/pitch/yaw Kalman** — Rejected for now. PointPillars and camera pipelines do not provide independent pitch/roll; motion models are planar (CV/CA/CTRV). Unused attitude DOFs would absorb noise without observability.
+- **Full xyz + roll/pitch/yaw Kalman** — Deferred to orientation Phase 2 in the
+  [probabilistic-tracking plan](../../.github/plans/plan-probabilistic-tracking.md).
+  Until then, pitch/roll are publish-time passthrough only. PointPillars and many
+  camera pipelines still lack reliable independent pitch/roll; motion models remain
+  planar (CV/CA/CTRV).
 - **Last-sensor-wins for all kinematics (status quo)** — Rejected. Breaks LiDAR orientation whenever a non-orienting sensor is last in the batch.
 - **Always publish velocity heading; ignore detector yaw on output** — Rejected. Sensor-measured orientation is more trustworthy than derived heading when available.
 - **Inject velocity heading as a soft yaw measurement (large R)** — Rejected. Circular with the velocity state; hysteresis does not make it an independent observation.
@@ -101,7 +109,7 @@ flowchart LR
 ### Negative / limitations
 
 - Tracks that never see an orienting sensor still rely on velocity heading (and hysteresis thresholds).
-- Pitch/roll remain display/default constants until a future ADR if 6-DOF measurements appear.
+- Pitch/roll are passthrough on publish (Phase 1) and remain outside the filter until Phase 2 Kalman attitude.
 - Sticky `orientation_observed` does not currently expire; a long camera-only gap after an orienting sensor still prefers Kalman yaw unless velocity heading disagrees while moving (publish fallback).
 - Without orienting detections the yaw variance keeps growing (fastest for standing objects, whose CTRV turn rate is unobserved), so the first orienting detection sets yaw almost directly.
 - Kinematic gate needs usable track velocity (≥ ~1 m/s); slow or stationary objects still accept detector yaw (including π ambiguity via `deltaTheta`).
@@ -121,14 +129,18 @@ flowchart LR
     projects pixel boxes or transforms sensor-frame XYZ with `pose_matrix_`,
     and copies 3D `size` into the RobotVision measurement. Its
     `applyDetectionRotation` helper normalizes the quaternion, composes
-    `camera_rotation_ * detection_rotation`, extracts world Z-yaw, and sets
-    `has_orientation`; zero norm does not discard the measurement.
+    `camera_rotation_ * detection_rotation`, extracts world Z-yaw, stores sticky
+    `attitude_xyzw`, and sets `has_orientation`; zero norm does not discard the
+    measurement. `composeYawWithAttitude` rebuilds the published quaternion.
   - `tracker/src/tracking_worker.cpp::select_track_rotation`, called by
     `convert_tracks`, publishes velocity heading when speed ≥ `rv::tracking::orientation::MIN_SPEED_FOR_YAW_GATE` and
-    the wrapped residual > `rv::tracking::orientation::MAX_YAW_VELOCITY_RESIDUAL`; otherwise Kalman yaw. Tracks without observed
+    the wrapped residual > `rv::tracking::orientation::MAX_YAW_VELOCITY_RESIDUAL`; otherwise Kalman yaw —
+    each composed with sticky pitch/roll when `attitude_xyzw` is present. Tracks without observed
     orientation use the asset-controlled `rotation_from_velocity` fallback
     (with hysteresis), or identity when disabled.
-- Python: `IntelLabsTracking.to_rv_object` / `from_tracked_object` in `controller/ilabs_tracking.py` (unified ~0.6 rad publish disagreement for all linked sensors).
+- Python: `IntelLabsTracking.to_rv_object` / `from_tracked_object` in `controller/ilabs_tracking.py`
+  (`_compose_yaw_with_attitude`; unified ~0.6 rad publish disagreement for all linked sensors).
+- Detector schema: inclusive quaternion component bounds `[-1, 1]` so identity `[0,0,0,1]` validates.
 - Tests: `OrientationFusionTests.cpp`, `test_mqtt.py`, `tracking_worker_test.cpp`, `coordinate_transformer_test.cpp`, `tests/sscape_tests/scenescape/test_ilabs_tracking.py`.
 - Publishers (LiDAR demo, external sources, etc.) forward detector rotation without modality-specific yaw smoothing.
 

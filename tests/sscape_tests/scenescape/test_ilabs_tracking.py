@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from controller.ilabs_tracking import (IntelLabsTracking, _quaternion_to_yaw,
+from controller.ilabs_tracking import (IntelLabsTracking, _compose_yaw_with_attitude,
+                                       _quaternion_to_yaw, _quaternion_to_zyx_euler,
                                        _yaw_to_quaternion,
                                        association_match_params,
                                        build_association_window,
@@ -473,6 +474,7 @@ def _make_sscape_object(uuid_value, has_detection_rotation, rotation=None):
     rotation=rotation if rotation is not None else [0.0, 0.0, 0.0, 1.0],
     velocity=None,
     setGID=lambda gid: None,
+    setPrevious=lambda other: None,
     metadata={},
   )
   obj.inferRotationFromVelocity = lambda: setattr(obj, 'velocity_inferred', True)
@@ -662,6 +664,79 @@ def test_from_tracked_object_overwrites_rotation_when_detection_rotation_present
   assert result.rotation == pytest.approx(_yaw_to_quaternion(yaw))
   assert result.association_window['shape'] == 'circle'
   assert result.association_window['radius_m'] == pytest.approx(2.0)
+
+
+def _pitch_quaternion(pitch):
+  """Intrinsic ZYX pitch about Y: [0, sin(p/2), 0, cos(p/2)]."""
+  return [0.0, math.sin(pitch / 2.0), 0.0, math.cos(pitch / 2.0)]
+
+
+def test_compose_yaw_with_attitude_passthrough_pitch_roll():
+  # Moderate pitch: extracted yaw is well-defined.
+  pitch = -math.pi / 4.0
+  pure_pitch = _pitch_quaternion(pitch)
+  assert _compose_yaw_with_attitude(0.0, pure_pitch) == pytest.approx(pure_pitch)
+
+  published = _compose_yaw_with_attitude(math.pi / 4.0, pure_pitch)
+  yaw, out_pitch, out_roll = _quaternion_to_zyx_euler(published)
+  assert yaw == pytest.approx(math.pi / 4.0)
+  assert out_pitch == pytest.approx(pitch)
+  assert out_roll == pytest.approx(0.0)
+
+  # Lying-patient pitch (-90°): euler yaw is gimbal-locked; pitch magnitude remains.
+  lie = _pitch_quaternion(-math.pi / 2.0)
+  lie_published = _compose_yaw_with_attitude(math.pi / 4.0, lie)
+  _, lie_pitch, _ = _quaternion_to_zyx_euler(lie_published)
+  assert lie_pitch == pytest.approx(-math.pi / 2.0)
+  assert lie_published != pytest.approx(lie)
+
+
+def test_from_tracked_object_passthrough_pitch_with_filtered_yaw():
+  """Phase 1: pitch survives; published yaw comes from the filter when observable."""
+  pitch = -math.pi / 4.0
+  filter_yaw = math.pi / 6.0
+  tracked_object = _make_tracked_object("uuid-lie", yaw=filter_yaw)
+  sscape_object = _make_sscape_object(
+    "uuid-lie", has_detection_rotation=True, rotation=_pitch_quaternion(pitch))
+
+  tracker = IntelLabsTracking.__new__(IntelLabsTracking)
+  tracker.all_tracker_objects = []
+  tracker.uuid_manager = SimpleNamespace(assignID=lambda obj: None)
+  tracker.association_config = normalize_association_config()
+
+  result = tracker.from_tracked_object(tracked_object, [sscape_object])
+
+  assert result.rotation == pytest.approx(_compose_yaw_with_attitude(filter_yaw, _pitch_quaternion(pitch)))
+  yaw, out_pitch, out_roll = _quaternion_to_zyx_euler(result.rotation)
+  assert yaw == pytest.approx(filter_yaw)
+  assert out_pitch == pytest.approx(pitch)
+  assert out_roll == pytest.approx(0.0)
+  assert result.filter_yaw_published is True
+
+
+def test_from_tracked_object_sticky_pitch_when_camera_link_has_no_rotation():
+  pitch = -math.pi / 4.0
+  filter_yaw = math.pi / 5.0
+  prior_attitude = _compose_yaw_with_attitude(0.0, _pitch_quaternion(pitch))
+  tracked_object = _make_tracked_object(
+    "uuid-sticky", yaw=filter_yaw, attributes={'orientation_observed': 'true'})
+  prior = _make_sscape_object("uuid-sticky", has_detection_rotation=False, rotation=prior_attitude)
+  prior.rv_id = 42
+  tracked_object.id = 42
+  sscape_object = _make_sscape_object("uuid-sticky", has_detection_rotation=False)
+
+  tracker = IntelLabsTracking.__new__(IntelLabsTracking)
+  tracker.all_tracker_objects = [prior]
+  tracker.uuid_manager = SimpleNamespace(assignID=lambda obj: None)
+  tracker.association_config = normalize_association_config()
+
+  result = tracker.from_tracked_object(tracked_object, [sscape_object])
+
+  assert result.rotation == pytest.approx(_compose_yaw_with_attitude(filter_yaw, prior_attitude))
+  yaw, out_pitch, out_roll = _quaternion_to_zyx_euler(result.rotation)
+  assert yaw == pytest.approx(filter_yaw)
+  assert out_pitch == pytest.approx(pitch)
+  assert out_roll == pytest.approx(0.0)
 
 
 def test_from_tracked_object_uses_kalman_yaw_when_orientation_observed_on_track():

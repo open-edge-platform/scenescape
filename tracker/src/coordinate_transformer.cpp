@@ -32,11 +32,34 @@ cv::Matx33d quaternionToRotationMatrix(const std::array<double, 4>& quaternion) 
                        2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y));
 }
 
+std::array<double, 4> rotationMatrixToQuaternion(const cv::Matx33d& matrix) {
+    // Shepperd's method; prefer the largest diagonal contribution for stability.
+    const double trace = matrix(0, 0) + matrix(1, 1) + matrix(2, 2);
+    if (trace > 0.0) {
+        const double s = 0.5 / std::sqrt(trace + 1.0);
+        return {(matrix(2, 1) - matrix(1, 2)) * s, (matrix(0, 2) - matrix(2, 0)) * s,
+                (matrix(1, 0) - matrix(0, 1)) * s, 0.25 / s};
+    }
+    if (matrix(0, 0) > matrix(1, 1) && matrix(0, 0) > matrix(2, 2)) {
+        const double s = 2.0 * std::sqrt(1.0 + matrix(0, 0) - matrix(1, 1) - matrix(2, 2));
+        return {0.25 * s, (matrix(0, 1) + matrix(1, 0)) / s, (matrix(0, 2) + matrix(2, 0)) / s,
+                (matrix(2, 1) - matrix(1, 2)) / s};
+    }
+    if (matrix(1, 1) > matrix(2, 2)) {
+        const double s = 2.0 * std::sqrt(1.0 + matrix(1, 1) - matrix(0, 0) - matrix(2, 2));
+        return {(matrix(0, 1) + matrix(1, 0)) / s, 0.25 * s, (matrix(1, 2) + matrix(2, 1)) / s,
+                (matrix(0, 2) - matrix(2, 0)) / s};
+    }
+    const double s = 2.0 * std::sqrt(1.0 + matrix(2, 2) - matrix(0, 0) - matrix(1, 1));
+    return {(matrix(0, 2) + matrix(2, 0)) / s, (matrix(1, 2) + matrix(2, 1)) / s, 0.25 * s,
+            (matrix(1, 0) - matrix(0, 1)) / s};
+}
+
 /**
  * Normalize sensor-frame [x, y, z, w] rotation, compose with the camera-to-world
- * rotation, and set world yaw and has_orientation. Missing rotation leaves the
- * object unchanged. Requires a valid camera rotation and, when present, a finite
- * quaternion with norm > 1e-12, as guaranteed by the message parser.
+ * rotation, and set world yaw, sticky attitude_xyzw, and has_orientation. Missing
+ * rotation leaves the object unchanged. Requires a valid camera rotation and, when
+ * present, a finite quaternion with norm > 1e-12, as guaranteed by the message parser.
  */
 void applyDetectionRotation(const Detection& detection, const cv::Matx33d& cameraRotation,
                             rv::tracking::TrackedObject& object) {
@@ -47,6 +70,9 @@ void applyDetectionRotation(const Detection& detection, const cv::Matx33d& camer
     const cv::Matx33d worldRotation =
         cameraRotation * quaternionToRotationMatrix(*detection.rotation);
     object.yaw = std::atan2(worldRotation(1, 0), worldRotation(0, 0));
+    const auto worldQuat = rotationMatrixToQuaternion(worldRotation);
+    rv::tracking::orientation::setAttitudeQuat(object, worldQuat[0], worldQuat[1], worldQuat[2],
+                                               worldQuat[3]);
     rv::tracking::orientation::setHasOrientation(object, true);
 }
 
@@ -323,6 +349,36 @@ CoordinateTransformer::transformDetections(std::span<const Detection> detections
 std::array<double, 4> CoordinateTransformer::yawToQuaternion(double yaw_radians) {
     double half_yaw = yaw_radians / 2.0;
     return {0.0, 0.0, std::sin(half_yaw), std::cos(half_yaw)};
+}
+
+std::array<double, 4>
+CoordinateTransformer::composeYawWithAttitude(double yaw_radians,
+                                              const std::array<double, 4>& attitude) {
+    const double norm =
+        std::hypot(std::hypot(attitude[0], attitude[1]), std::hypot(attitude[2], attitude[3]));
+    if (!(norm > 0.0) || !std::isfinite(norm)) {
+        return yawToQuaternion(yaw_radians);
+    }
+    const double x = attitude[0] / norm;
+    const double y = attitude[1] / norm;
+    const double z = attitude[2] / norm;
+    const double w = attitude[3] / norm;
+
+    // Same yaw extraction as Scene Controller `_quaternion_to_yaw`.
+    const double attitude_yaw = std::atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
+    const double yaw_delta = yaw_radians - attitude_yaw;
+    if (yaw_delta == 0.0) {
+        return {x, y, z, w};
+    }
+
+    // R_z(yaw_delta) * R_att preserves pitch/roll without Euler gimbal lock.
+    const auto delta = yawToQuaternion(yaw_delta);
+    const double lx = delta[0];
+    const double ly = delta[1];
+    const double lz = delta[2];
+    const double lw = delta[3];
+    return {lw * x + lx * w + ly * z - lz * y, lw * y - lx * z + ly * w + lz * x,
+            lw * z + lx * y - ly * x + lz * w, lw * w - lx * x - ly * y - lz * z};
 }
 
 cv::Point3d CoordinateTransformer::getCameraOrigin() const {

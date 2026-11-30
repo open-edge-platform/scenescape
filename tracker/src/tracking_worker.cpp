@@ -136,7 +136,15 @@ std::array<double, 4> update_velocity_rotation(double vx, double vy, VelocityRot
 
 TrackRotation select_track_rotation(const rv::tracking::TrackedObject& track,
                                     bool rotation_from_velocity, VelocityRotationState& state) {
+    using rv::tracking::orientation::attitudeQuat;
     using rv::tracking::orientation::orientationObserved;
+
+    auto publish_yaw = [&track](double yaw, bool filter_yaw) -> TrackRotation {
+        if (const auto attitude = attitudeQuat(track)) {
+            return {CoordinateTransformer::composeYawWithAttitude(yaw, *attitude), filter_yaw};
+        }
+        return {CoordinateTransformer::yawToQuaternion(yaw), filter_yaw};
+    };
 
     if (orientationObserved(track)) {
         const double speed = std::hypot(track.vx, track.vy);
@@ -144,10 +152,10 @@ TrackRotation select_track_rotation(const rv::tracking::TrackedObject& track,
             const double velocity_heading = std::atan2(track.vy, track.vx);
             const double yaw_error = std::abs(rv::angleDifference(velocity_heading, track.yaw));
             if (yaw_error > rv::tracking::orientation::MAX_YAW_VELOCITY_RESIDUAL) {
-                return {CoordinateTransformer::yawToQuaternion(velocity_heading), false};
+                return publish_yaw(velocity_heading, false);
             }
         }
-        return {CoordinateTransformer::yawToQuaternion(track.yaw), true};
+        return publish_yaw(track.yaw, true);
     }
 
     if (!rotation_from_velocity) {
