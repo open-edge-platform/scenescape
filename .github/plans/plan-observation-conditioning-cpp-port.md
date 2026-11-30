@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: Tomasz Dorau
 - **Date**: 2026-11-26
-- **Status**: Phase 4 in progress (WP 4.0–4.2 done; review corrections of 2026-11-30 applied)
+- **Status**: Phase 4 in progress (WP 4.0–4.5 done; review corrections of 2026-11-30 applied)
 - **Epic**: ITEP-98710 — probabilistic tracking ([plan](plan-probabilistic-tracking.md), [ADR-0019](../../docs/adr/0019-probabilistic-tracking-association.md), [design](../../docs/design/probabilistic-tracking-association.md))
 - **Service context**: [Observation Processor design](../../docs/design/observation-processor-service.md)
 - **Design (C++)**: [docs/design/observation-conditioning-cpp.md](../../docs/design/observation-conditioning-cpp.md)
@@ -19,7 +19,7 @@ Each phase ends with a review checkpoint.
 1. [x] **MVP analysis**: features, limitations, issues, test coverage, dependencies → [MVP](#mvp)
 2. [x] **Porting challenges**: Python dependencies with no C++ equivalent, test gaps, parity risks → [Porting challenges](#porting-challenges)
 3. [x] **Design and plan**: C++ design that meets the acceptance criteria and scales on HW → [Porting plan](#porting-plan) + design doc
-4. [ ] **Implementation** (in progress, WP 4.0–4.2 done): C++ library, Python bindings, unit, regression and parity tests, reference baselines
+4. [ ] **Implementation** (in progress, WP 4.0–4.5 done): C++ library, Python bindings, unit, regression and parity tests, reference baselines
 5. [ ] **Evaluation**: parity and performance against the Python MVP → [Evaluation](#evaluation)
 
 ### Acceptance criteria (ITEP-98737)
@@ -309,6 +309,16 @@ The design is in [docs/design/observation-conditioning-cpp.md](../../docs/design
 | **4.7 Service integration and harness** | The OP Dockerfile builds the wheel (Embree build stage). `DEFAULT_NUM_LAYERS = 1`. In-process gRPC harness test with both backends. Log the active backend. | Harness responses aligned (§5.9). The image builds, and `make run_sscape_unit_suite` is green. |
 | **4.8 Benchmarks, coverage and docs** | Google Benchmark suite, Python backend comparison script, gcovr and pytest-cov gates in the package `Makefile`, OP design doc §5.2 update, README and AGENTS for the C++ API. | C++ line ≥ 90%, branch ≥ 50%. Benchmarks run locally. |
 | **4.9 CI** (D6) | Path-filtered workflow: C++ build, gtest, coverage, Python parity, harness. | Workflow green on the PR. |
+
+### Phase 4 progress
+
+| WP | Result |
+| --- | --- |
+| 4.0–4.2 | Done (see the review corrections in C1, C2, I5, I13). |
+| 4.3 | `cpp/`: pinned Embree 4.3.3 source build, `Device`, `SceneGeometry`, `DepthMap`, camera math. The bake's `t_hit` maps equal Open3D's at all 40 704 baseline samples (0 ULP), and `query` and `cast` match on every scenario. Packet traversal and the CMake install/export move to WP 4.8. Test dependencies: Debian packages in the container, or `make test-cpp USE_CONAN=1`. |
+| 4.4 | `detail::truncnorm_mv` on the vendored xsf subset (`cpp/third_party/xsf/`, MIT + BSD-3-Clause). It matches the SciPy grid (`tests/data/truncnorm-grid.ocb`, 3123 rows) within rtol 1e-12, 94.5% bit-equal. |
+| 4.5 | `AmodalReasoner::condition`, one `detail::` function per MVP stage, `DecisionTrace`, `constants.hpp`, the TBB path and `max_threads` arenas. Against `mvp-original.ocb`: decisions identical on all 764 objects, 694 bit-exact in depth and variance, max relative difference 2.7e-15 (depth) and 2.6e-10 (variance, the β = −22 tail). The 6 objects with β < −100 in `total_occlusion_deep` are bit-exact too. Results do not depend on the thread count or the number of concurrent callers. Same numbers with GCC 12.2 (container) and GCC 13.3. |
+| 4.8 (early) | `make coverage-cpp` (gcovr gates line ≥ 90%, branch ≥ 50%, with atomic gcov counters for the TBB threads): 97.4% lines, 86.6% branches. |
 
 **Phase 5 (Evaluation)** reports three things:
 

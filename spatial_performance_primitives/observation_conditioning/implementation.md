@@ -208,7 +208,7 @@ is the only one it cannot, and the baseline records it as unreachable
 (`unreachable_flags` in `tests/data/mvp-original.ocb`).
 
 **Decision:** unlike §1 and §2, this is a cheap defensive branch in the update step itself, so
-the C++ port keeps it and tests it directly at the unit level (`detail::update`), not through
+the C++ port keeps it and tests it directly at the unit level (`detail::truncated_moments`), not through
 the corpus. **Open for the authors:** keep it as a guard, or remove it together with the
 midpoint heuristic.
 
