@@ -99,12 +99,12 @@ If the room, tags or map change later, repeat the onboarding.
    - the **same UID** as in Manager,
    - your deployment's SceneScape publisher settings (broker, TLS certificate).
 
-   If you have not done this before, follow
+   Follow
    [How to Configure DL Streamer Video Pipeline](../../docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md):
-   use the _Manual Video Pipeline Configuration_ section for Docker Compose,
-   or the camera calibration page for Kubernetes. The bundled Queuing demo
-   pipeline is a working RTSP example. How calibration images are requested
-   and returned is described in
+   [Manual Video Pipeline Configuration](../../docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md#manual-video-pipeline-configuration-in-docker-compose-deployment)
+   shows an RTSP pipeline example for Docker Compose; for Kubernetes, use the
+   [camera calibration page](../../docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md#video-pipeline-configuration-in-ui-camera-calibration-page-in-kubernetes-deployment).
+   How calibration images are requested and returned is described in
    [Camera Calibration Support](../../docs/user-guide/how-to-guides/integrate-cameras-and-sensors.md#camera-calibration-support).
 
    The pipeline must answer SceneScape calibration image requests
@@ -114,7 +114,8 @@ If the room, tags or map change later, repeat the onboarding.
 5. **Synchronize clocks** (NTP) between the computer that runs the tool and the
    pipeline host. The tool uses image timestamps to reject old frames.
 
-Keep pipeline configuration files private: they contain RTSP passwords.
+Pipeline configuration files and logs can contain RTSP passwords: keep them
+private and do not share them unredacted.
 
 ## Step 4: Install the tool
 
@@ -124,7 +125,7 @@ From the SceneScape repository root (Python 3.10+):
 cd tools/ptz_onboarding
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-mkdir -m 700 local
+install -d -m 700 local
 cp camera.example.json local/camera.json
 ```
 
