@@ -85,9 +85,10 @@ def test_stable_gid_across_three_controllers():
   Stable global ID across three controllers
 
   ## Objective
-  Verify that after warm-up, interleaved scene messages from all three
-  controllers contain exactly one nonempty global ID for the single injected
-  object across the full capture window.
+  Verify that after warm-up, scene messages published by the three
+  controllers, which share one topic and carry no controller identifier,
+  contain exactly one nonempty global ID for the single injected object
+  across the full capture window.
 
   ## Labels
   - Functional
@@ -95,13 +96,12 @@ def test_stable_gid_across_three_controllers():
   - Multi-Controller
 
   ## Steps
-  1. Confirm each of the three controllers is schema-ready against the shared empty VDMS.
-  2. Keep publishing the same person detection and embedding through enrollment.
+  1. Start publishing the same valid 256-dimensional person detection and embedding through enrollment. Controllers infer dimensions from the first embedding, so the schema is initialized only once publishing begins.
+  2. While publishing continues, wait up to 30 s for each controller's log to show the schema created or verified against the shared empty VDMS, and fail naming any that does not.
   3. Exclude warm-up, pending_collection, and initial query-no-match messages from the identity set.
-  4. Open a bounded post-warmup capture window and keep detections flowing.
-  5. Assert at least one qualifying publication is attributed to each controller.
-  6. Assert the set of nonempty target global IDs has exactly one member.
-  7. Fail if that set is empty, and include the full observed set when it has more than one ID.
+  4. Open a bounded post-warmup capture window and keep detections flowing; scene messages cannot be attributed to a controller, so per-controller participation rests on the logs checked in step 2.
+  5. Assert the set of nonempty target global IDs has exactly one member.
+  6. Fail if that set is empty, and include the full observed set when it has more than one ID.
   """
   pass
 
