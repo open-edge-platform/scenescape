@@ -165,3 +165,17 @@ def test_legacy_backups_reproduce_the_original_outputs(name):
   for key, value in decisions.items():
     if not key.startswith("dec/_"):
       assert_same(value, stored[key], f"{name}/{key}")
+
+
+def test_mesh_builder_winding():
+  """Open3D's Ng is the CCW normal, so MeshBuilder surfaces face away from `normal`."""
+  import open3d as o3d
+  from oc_corpus.scenarios import MeshBuilder
+  builder = MeshBuilder()
+  builder.floor(normal_up=True)
+  vertices, indices = builder.result()
+  scene = o3d.t.geometry.RaycastingScene()
+  scene.add_triangles(o3d.core.Tensor(vertices), o3d.core.Tensor(indices))
+  ray = o3d.core.Tensor(np.array([[0.3, 0.2, 5.0, 0.0, 0.0, -1.0]], dtype=np.float32))
+  normal = scene.cast_rays(ray)["primitive_normals"].numpy()[0]
+  np.testing.assert_allclose(normal, [0.0, 0.0, -1.0], atol=1e-6)
