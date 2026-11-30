@@ -209,9 +209,24 @@ done
 ```
 
 Add the printed lines to `/etc/hosts`. Container addresses can change after a
-restart. If you use a proxy, add these host names and the camera IP to
-`NO_PROXY`. Keep the host names: the tool always checks TLS certificates
-against them; do not disable this.
+restart. Keep the host names: the tool always checks TLS certificates against
+them; do not disable this.
+
+**If your shell uses a proxy** (`HTTP_PROXY`/`HTTPS_PROXY` are set), exclude
+the three host names and the camera IP from it, in every terminal you run the
+tool in. Set both the upper- and lowercase variable: Python uses `no_proxy`
+when it is set and ignores `NO_PROXY`. Replace `<camera-ip>`:
+
+```sh
+export NO_PROXY="$NO_PROXY,web.scenescape.intel.com,broker.scenescape.intel.com,autocalibration.scenescape.intel.com,<camera-ip>"
+export no_proxy="$NO_PROXY"
+echo "$no_proxy"
+```
+
+Without this, requests go through the proxy and may fail with
+`CERTIFICATE_VERIFY_FAILED` or an ONVIF connection
+error (camera). To make it permanent, add both lines with the full list
+written out to `~/.bashrc`.
 
 ## Step 6: Choose safe camera positions
 
@@ -408,7 +423,7 @@ starts without the camera. For Kubernetes, use the generated values in the
 
 | Problem                             | What to do                                                                                        |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `ONVIF connection ... failed`       | Add the camera IP to `NO_PROXY`/`no_proxy`; check the ONVIF account, port and camera clock        |
+| `ONVIF connection ... failed`       | Add the camera IP to `NO_PROXY` and `no_proxy` (Step 5); check the ONVIF account, port and clock  |
 | `check` gets no image               | Check pipeline is running, UID matches, broker address/port and accounts                          |
 | Frames rejected as old / future     | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                                  |
 | Too few tags found                  | Add tags, improve lighting, check tag size and map in Manager                                     |
@@ -416,7 +431,8 @@ starts without the camera. For Kubernetes, use the generated values in the
 | Error (RMS) too high                | Check captures and map; measure a larger area. Do not just raise the limit                        |
 | Backlash not fully taken up         | Increase `approach_offset`                                                                        |
 | `apply`: `threshold_not_configured` | Set Manager's `PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX` (Step 10), then retry with a new `--backup` |
-| TLS/certificate error               | Use host names matching the certificates and a correctly issued CA. Never disable verification    |
+| `CERTIFICATE_VERIFY_FAILED`         | Usually the proxy: set `NO_PROXY` and `no_proxy` as in Step 5. Never disable verification         |
+| Other TLS/certificate error         | Use host names matching the certificates and a correctly issued CA                                |
 
 Onboard again after moving the camera, changing lens, zoom, resolution,
 firmware, or the scene/tags.
