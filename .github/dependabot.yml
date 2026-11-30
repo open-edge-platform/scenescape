@@ -62,7 +62,6 @@ updates:
       - "/sample_data/sample_app"
       - "/scene_common"
       - "/tests/security/fuzzing"
-      - "/tools/ptz_onboarding"
       - "/tools/v2x"
       - "/tracker"
       - "/tracker/test/load"
