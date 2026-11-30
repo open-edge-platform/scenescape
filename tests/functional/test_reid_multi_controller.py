@@ -60,7 +60,10 @@ def test_concurrent_schema_init_on_empty_vdms():
   - Multi-Controller
 
   ## Steps
-  1. Repeat K iterations (default 10, at least 5); each recreates VDMS with a new empty volume and unique descriptor-set name, then restarts all three controllers so no process-local schema state carries over.
+  1. Repeat K iterations (default 10, at least 5). The VDMS service has no named volume, so the test itself resets state at the start of every iteration through the Compose client of the test stack; the fresh_stack marker is not used because it applies once per test, not per iteration. The descriptor-set name stays the fixed reid_vector. Each iteration:
+     a. Stop and remove the three controllers and the vdms service together with their anonymous volumes, so no controller writes to the old VDMS and no process-local schema state carries over.
+     b. Recreate vdms, which starts with an empty database, then start the three controllers against it.
+     c. Wait for VDMS to accept host connections and for every service to pass its readiness check before continuing.
   2. Start three controllers sharing endpoint, descriptor set, scene, and ReID config (COSINE scoring, which creates IP descriptor sets), with a compose-overlay-only hook that wraps the schema create call and is inert when its env var is unset.
   3. Barrier A: before the VDMS create call, each hook writes an arrival record to a shared directory and blocks until all three records exist, within a 30 s bounded wait.
   4. Subscribe to scenescape/data/scene/<scene_id>/+, then republish the same valid 256-dimensional embedding until all three controllers have arrived; one publish is not enough because delivery order is not controlled.
