@@ -14,6 +14,8 @@ import fitting
 from config import numbers, validate_points
 from lens import fit_lens
 
+BACKLASH_HISTORY_S = 10.0
+
 
 def digest(value):
   """Identify the exact local calibration bundle being verified."""
@@ -132,7 +134,7 @@ def solve_model(data, lens, degree=1):
       "curve": [float(v) for v in curves[axis]],
       "home_position": data["home"][i], "approach_direction": data["approach"][i],
       "backlash": fitting.backlash_config(backlash[axis]),
-      "backlash_home_tolerance_deg": 0.2, "backlash_history_s": 10.0,
+      "backlash_home_tolerance_deg": 0.2, "backlash_history_s": BACKLASH_HISTORY_S,
     }
   calibration = {
     "parameterization_version": "v1",

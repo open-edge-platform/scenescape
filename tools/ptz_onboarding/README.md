@@ -375,20 +375,30 @@ camera movement, no repository files changed):
 ```
 
 This writes `positioning.json` (the camera as an ONVIF source),
-`positioning-assignments.json` (existing assignments plus this camera) and
-`compose.positioning.yml`, which mounts both files and your
-`local/camera-onvif.json` into the containers. It prints the command to start
-them; for Docker Compose, from the repository root:
+`positioning-assignments.json` (existing assignments plus this camera),
+`ptz-consumer-config.json` (Controller limits) and `compose.positioning.yml`,
+which mounts these files and your `local/camera-onvif.json` into the
+containers and turns on PTZ pose use in the Controller
+(`CONTROLLER_PTZ_ENABLED`, see
+[PTZ Pose Consumption](../../docs/user-guide/microservices/controller/ptz-pose-consumption.md)).
+Without it, the Controller places detections as if the camera were always at
+home. It prints the command to start them; for Docker Compose, from the
+repository root:
 
 ```sh
 docker compose -f docker-compose.yml \
   -f tools/ptz_onboarding/local/positioning-01/compose.positioning.yml \
   --profile controller up -d --no-deps positioning scene
 docker logs scenescape-positioning-1
+docker logs scenescape-scene-1
 ```
 
-The log must show `PTZ source <camera-uid> connected` and then
-`ready (stationary)` with your `calibration_version`. Add the same `-f` file
+The Positioning log must show `PTZ source <camera-uid> connected` and then
+`ready (stationary)` with your `calibration_version`. The Controller log must
+show `PTZ pose consumption: ENFORCE mode`, and after each move
+`PTZ camera <camera-uid>: pose applied (enforce)`. The Controller limits are
+the documented starting values; measure your pipeline latency and adjust
+`max_detection_pipeline_latency_s` if needed. Add the same `-f` file
 whenever you restart SceneScape with Docker Compose, otherwise Positioning
 starts without the camera. For Kubernetes, use the generated values in the
 `positioning.*` Helm values instead; see

@@ -722,6 +722,18 @@ class PositioningSetupTests(unittest.TestCase):
     self.assertEqual(assignments, {"other-cam": "other-resolver",
                                    "my-camera": "positioning-default"})
 
+  def test_write_setup_enables_controller_ptz(self):
+    with tempfile.TemporaryDirectory() as directory, \
+         patch("positioning_setup.read_json", return_value={}), \
+         contextlib.redirect_stdout(io.StringIO()):
+      output = Path(directory) / "setup"
+      positioning_setup.write_setup(settings(), output, "positioning-default")
+      override = (output / "compose.positioning.yml").read_text()
+      self.assertIn('CONTROLLER_PTZ_ENABLED: "true"', override)
+      self.assertIn(str(output.resolve() / "ptz-consumer-config.json"), override)
+      consumer = config.read_json(output / "ptz-consumer-config.json")
+      self.assertEqual(consumer["shadow"]["run_id"], "my-camera")
+
   def test_camera_owned_by_another_resolver_is_refused(self):
     with self.assertRaisesRegex(ValueError, "already assigned"):
       positioning_setup.positioning_files(settings(), "positioning-default",
