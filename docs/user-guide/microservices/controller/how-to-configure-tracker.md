@@ -476,8 +476,8 @@ between updates instead of letting them flicker or disappear.
   - List entries are either a plain attribute name (`"color"`) or a `{parent: "sub,fields"}` dict
     for nested/sub-attributes (e.g., a `license` object with `plate` and `state` fields) — only the
     listed sub-fields are persisted, not the whole nested object.
-  - Only list attributes that actually appear in the detection pipeline's output metadata;
-    persisting a key that never appears has no effect.
+  - Only list attributes that actually appear in the detection pipeline's output metadata
+    (for example `metadata.license_plate`); persisting a key that never appears has no effect.
 
 - **How to set it:** Add the `persist_attributes` key to `controller/config/tracker-config.json`
   (or `tracker-config-immediate.json`), alongside the timing/motion parameters above, and restart

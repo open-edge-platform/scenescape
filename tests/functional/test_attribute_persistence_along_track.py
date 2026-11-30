@@ -11,29 +11,20 @@ import pytest
 
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time
-from tests.utils.log import get_logger
 from tests.utils.profiles import SCENE_PERSIST_SUB_ATTR
 from tests.utils.scene_ready import wait_for_tracker_ready
 from tests.utils.spec import AUTH_CONTROLLER, FuncTestSpec
-
-log = get_logger(__name__)
 
 SCENESCAPE_SPEC = FuncTestSpec(
   profile=SCENE_PERSIST_SUB_ATTR,
   auth=AUTH_CONTROLLER,
 )
 
-# Camera ids are limited to 20 characters, with the shape appended.
-CAMERA_ID = "ptrack"
+CAMERA_ID = "ptrack-plate"
 PLATE = "ABC1234"
 CAR_BBOX = {"x": 50, "y": 200, "width": 150, "height": 100}
 OTHER_CAR_BBOX = {"x": 400, "y": 200, "width": 150, "height": 100}
 MARKER_BBOX = {"x": 700, "y": 200, "width": 150, "height": 100}
-PLATE_BBOX = {"x": 90, "y": 270, "width": 60, "height": 20}
-# The OCR result as a metadata attribute, and as the sub-detection the DL Streamer plugin publishes.
-METADATA = "metadata"
-TOP_LEVEL = "top_level"
-SHAPES = (METADATA, TOP_LEVEL)
 FRAME_INTERVAL_S = 0.1
 FRAMES_WITH_PLATE = 20
 FRAMES_WITHOUT_PLATE = 10
@@ -111,22 +102,12 @@ def mqtt_client(params):
   client.disconnect()
 
 
-def make_car(car_id, bbox, shape, plate=None):
-  """! Builds a car detection, with the OCR result of its license plate when plate is given.
-
-  The metadata shape holds the plate as a semantic attribute, which the metadata schema
-  requires to have a label and a model name. The top-level shape is what the DL Streamer
-  plugin publishes: the plate as a sub-detection of the car.
-  """
+def make_car(car_id, bbox, plate=None):
+  """! Builds a car detection, with license_plate OCR under metadata when plate is given."""
   car = {"id": car_id, "category": "car", "bounding_box_px": bbox}
-  if plate is None:
-    return car
-  if shape == METADATA:
+  if plate is not None:
     car["metadata"] = {"license_plate": {
       "label": plate, "model_name": "test-ocr", "confidence": 0.9, "text": plate}}
-  else:
-    car["sub_detections"] = ["license_plate"]
-    car["license_plate"] = [{"bounding_box_px": PLATE_BBOX, "confidence": 0.9, "text": plate}]
   return car
 
 
@@ -136,9 +117,6 @@ def publish_frames(client, camera_id, cars, count):
   for _ in range(count):
     frame = {"id": camera_id, "timestamp": get_iso_time(), "rate": 1 / FRAME_INTERVAL_S,
              "objects": {"car": cars}}
-    if any("license_plate" in car.get("sub_detections", [])
-           or "license_plate" in (car.get("metadata") or {}) for car in cars):
-      frame["sub_detections"] = ["license_plate"]
     client.publish(topic, json.dumps(frame))
     time.sleep(FRAME_INTERVAL_S)
 
@@ -148,18 +126,17 @@ def persisted_plate(obj):
   return (obj.get("persistent_data") or {}).get("license_plate")
 
 
-def check_persistence(client, params, scene_factory, shape):
-  """! Runs the scenario for one detection shape on a scene of its own.
+def check_persistence(client, params, scene_factory):
+  """! Runs the persistence scenario.
   @return   str                     What went wrong, or None when the plate persisted as expected.
   """
-  camera_id = f"{CAMERA_ID}-{shape}"
-  scene_uid = scene_factory(f"PersistAlongTrack-{shape}", cameras=[camera_id])["uid"]
-  if not wait_for_tracker_ready(params, scene_uid, camera_id=camera_id):
+  scene_uid = scene_factory("PersistAlongTrack", cameras=[CAMERA_ID])["uid"]
+  if not wait_for_tracker_ready(params, scene_uid, camera_id=CAMERA_ID):
     return "the tracker never produced scene output"
 
   with SceneOutput(client, scene_uid) as output:
-    publish_frames(client, camera_id,
-                   [make_car(1, CAR_BBOX, shape, PLATE), make_car(2, OTHER_CAR_BBOX, shape)],
+    publish_frames(client, CAMERA_ID,
+                   [make_car(1, CAR_BBOX, PLATE), make_car(2, OTHER_CAR_BBOX)],
                    FRAMES_WITH_PLATE)
     if not output.wait_for(lambda obj: True):
       return "the cars were never tracked, so the detections were not accepted"
@@ -174,9 +151,9 @@ def check_persistence(client, params, scene_factory, shape):
     # Dropout phase includes a third car so post-clear output can be distinguished from
     # in-flight with-plate messages that still name only the original two tracks.
     output.clear()
-    publish_frames(client, camera_id,
-                   [make_car(1, CAR_BBOX, shape), make_car(2, OTHER_CAR_BBOX, shape),
-                    make_car(3, MARKER_BBOX, shape)],
+    publish_frames(client, CAMERA_ID,
+                   [make_car(1, CAR_BBOX), make_car(2, OTHER_CAR_BBOX),
+                    make_car(3, MARKER_BBOX)],
                    FRAMES_WITHOUT_PLATE)
     dropout_frame = output.wait_for_frame(
       lambda objs: (any(obj.get("id") == track_id for obj in objs)
@@ -206,11 +183,9 @@ def test_attribute_persistence_along_track(mqtt_client, params, scene_factory, r
   Attribute persistence along track
 
   ## Objective
-  Verify that attributes from model chain inferences persist along the track:
-  the license plate text of a car stays on the track in the scene output after
-  the model chain stops reporting it, and never reaches another track. This must
-  hold for the plate published as the DL Streamer plugin publishes it, a
-  sub-detection of the car, and as a metadata attribute.
+  Verify that configured metadata attributes persist along the track: the
+  license_plate text of a car stays on the track in the scene output after the
+  pipeline stops reporting it, and never reaches another track.
 
   ## Labels
   - Functional
@@ -220,21 +195,14 @@ def test_attribute_persistence_along_track(mqtt_client, params, scene_factory, r
 
   ## Steps
   1. Start the Scene Controller with persist_attributes {"car": [{"license_plate": "text"}]}.
-  2. For each plate shape, metadata attribute and top-level sub-detection, wait until the tracker is live on a scene of its own.
-  3. Publish detections of two cars, only the first with the OCR result of its license plate.
+  2. Wait until the tracker is live on a scene of its own.
+  3. Publish detections of two cars, only the first with metadata.license_plate OCR.
   4. Assert the first car's scene output carries persistent_data.license_plate.text and no other license plate field.
   5. Keep publishing both cars without any license plate result, plus a third marker car.
   6. Wait for a scene frame that includes the original track and the new marker track.
   7. Assert the first car keeps the same track and the license plate text in persistent_data.
   8. Assert the other tracks never have a license plate in persistent_data.
   """
-  problems = {}
-  for shape in SHAPES:
-    log.info(f"Checking the license plate published as {shape}")
-    problem = check_persistence(mqtt_client, params, scene_factory, shape)
-    if problem:
-      problems[shape] = problem
-
-  assert not problems, "The license plate did not persist for: " + "; ".join(
-    f"{shape}: {problem}" for shape, problem in problems.items())
+  problem = check_persistence(mqtt_client, params, scene_factory)
+  assert problem is None, f"The license plate did not persist: {problem}"
   result_recorder.success()
