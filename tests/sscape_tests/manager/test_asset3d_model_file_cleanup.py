@@ -4,12 +4,14 @@
 """Asset3D.model_3d files are removed from media when cleared, replaced or deleted."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
 from django.conf import settings as django_settings
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 
 from manager import models
 from manager.models import Asset3D
@@ -160,3 +162,66 @@ def test_rolled_back_delete_keeps_file(django_capture_on_commit_callbacks):
 
   restored = Asset3D.objects.get(pk=pk)
   assert os.path.exists(_media_path(restored.model_3d.name))
+
+
+def test_queryset_delete_reclaims_only_unshared_files(monkeypatch, django_capture_on_commit_callbacks):
+  unique = _create_asset("unique", "unique.glb")
+  shared = _create_asset("shared", "shared.glb")
+  survivor = Asset3D.objects.create(name="survivor", model_3d=shared.model_3d.name)
+  Asset3D.objects.create(name="duplicate", model_3d=unique.model_3d.name)
+  notify = Mock()
+  monkeypatch.setattr(models, "sendUpdateCommand", notify)
+  with django_capture_on_commit_callbacks(execute=True) as callbacks:
+    Asset3D.objects.filter(name__in=["unique", "shared", "duplicate"]).delete()
+    assert os.path.exists(unique.model_3d.path)
+    assert os.path.exists(shared.model_3d.path)
+    notify.assert_not_called()
+
+  assert not os.path.exists(unique.model_3d.path)
+  assert os.path.exists(Asset3D.objects.get(pk=survivor.pk).model_3d.path)
+  notify.assert_called_once_with()
+  assert len(callbacks) == 2
+
+
+def test_cannot_attach_file_after_cleanup(django_capture_on_commit_callbacks):
+  asset = _create_asset("box", "box.glb")
+  filename = asset.model_3d.name
+  with django_capture_on_commit_callbacks(execute=True):
+    asset.delete()
+
+  with pytest.raises(ValidationError):
+    Asset3D.objects.create(name="late", model_3d=filename)
+  assert not Asset3D.objects.filter(name="late").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_writer_cannot_attach_between_reference_check_and_delete(monkeypatch):
+  asset = _create_asset("box", "box.glb")
+  storage = asset.model_3d.storage
+  delete_file = storage.delete
+  blocked = []
+
+  def attach(name):
+    try:
+      with connection.cursor() as cursor:
+        if connection.vendor == 'postgresql':
+          cursor.execute("SET lock_timeout = '300ms'")
+        else:
+          cursor.execute('PRAGMA busy_timeout = 300')
+      Asset3D.objects.create(name="concurrent", model_3d=name)
+    except OperationalError as error:
+      blocked.append(str(error).lower())
+    finally:
+      connection.close()
+
+  def delete_while_writer_contends(name):
+    with ThreadPoolExecutor(max_workers=1) as pool:
+      pool.submit(attach, name).result(timeout=10)
+    delete_file(name)
+
+  monkeypatch.setattr(storage, "delete", delete_while_writer_contends)
+  asset.delete()
+
+  assert len(blocked) == 1 and 'lock' in blocked[0]
+  assert not Asset3D.objects.filter(name="concurrent").exists()
+  assert not storage.exists("box.glb")
