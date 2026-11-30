@@ -45,6 +45,7 @@
 **Improved:**
 
 - Default models: person detection uses YOLOX-S instead of `person-detection-retail-0013`, and re-identification uses `mars-small128` instead of `person-reidentification-retail-0277`. Default pipelines and the downloaded model set are updated
+- Simpler setup for pose-based occlusion mitigation: `make install-models` now downloads the `yolo11n-pose` model, so it no longer needs to be downloaded manually
 - Scene upload through the REST API, with the scene uploader CLI included in the Manager image and configurable import and scene-processing timeouts
 - Faster import of GLB scene maps
 - The Scene Controller follows pagination when it reads REST configuration, so large scenes are loaded in full
