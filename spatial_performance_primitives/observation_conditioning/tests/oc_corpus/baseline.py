@@ -80,6 +80,10 @@ def pack_scenario(scenario, core, decisions):
     f"mesh/{mesh_id}/vertices": scenario.vertices, f"mesh/{mesh_id}/indices": scenario.indices,
   }
   prefix = f"s/{scenario.name}/"
+  # Scenario parameters as arrays too, so readers need no JSON (the C++ corpus test).
+  arrays[prefix + "info/mesh"] = np.frombuffer(mesh_id.encode("utf-8"), dtype=np.uint8)
+  arrays[prefix + "info/num_layers"] = np.array([scenario.num_layers], dtype=np.uint32)
+  arrays[prefix + "info/map_stride"] = np.array([scenario.map_stride], dtype=np.uint32)
   arrays[prefix + "cam/K"] = scenario.K
   arrays[prefix + "cam/pose"] = scenario.pose
   arrays[prefix + "cam/size"] = np.array([scenario.width, scenario.height], dtype=np.uint32)
