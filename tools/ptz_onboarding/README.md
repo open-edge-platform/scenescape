@@ -5,13 +5,36 @@ SPDX-License-Identifier: Apache-2.0
 
 # Onboard a PTZ camera with AprilTags
 
-These tools measure how **your** PTZ camera sees **your** scene and save the
-result in SceneScape Manager. Using AprilTags placed in the room, they:
+These tools use AprilTags placed in the room to measure how **your** PTZ
+camera sees **your** scene. The result is checked on new, independent
+pictures and saved to the camera in SceneScape Manager only when you confirm.
 
-1. Measure the camera lens (focal length and distortion).
-2. Measure how the image moves when the camera pans and tilts.
-3. Check the result on new, independent pictures.
-4. Save the checked result to the camera in Manager — only when you confirm.
+**What is measured and saved to the camera in Manager:**
+
+| Data               | Meaning                                                                  |
+| ------------------ | ------------------------------------------------------------------------ |
+| Lens (intrinsics)  | `fx`, `fy`, `cx`, `cy` and lens distortion                               |
+| Home pose          | Where the camera is and where it looks in the scene at its home pan/tilt |
+| PTZ movement model | The `ptz_calibration` block, see below                                   |
+
+The PTZ movement model (`ptz_calibration`) contains, per pan and tilt axis:
+
+- **Curve** — converts the camera's ONVIF pan/tilt values into rotation angles.
+- **Axis** — the real rotation axis, which corrects a slightly tilted mount.
+- **Backlash** — gear play when the camera changes direction, and the
+  direction the camera always approaches home from.
+- **Home position** and the camera's ONVIF **position space** (value ranges).
+
+It also stores a unique `calibration_version`, the measured error
+(`quality.reprojection_rms_px`) and `provenance` (which tool and data made it).
+
+The **Positioning service** reads this model and calculates the camera's live
+pose whenever it pans or tilts, so detections stay correctly placed on the map.
+See:
+
+- [Positioning Service](../../docs/user-guide/microservices/positioning/positioning.md) — how the live pose is computed and published.
+- [PTZ calibration format](../../docs/user-guide/positioning-api-reference.md#ptz-calibration-json) — every field of `ptz_calibration`.
+- [Onboard PTZ cameras](../../docs/user-guide/how-to-guides/calibrate-cameras/onboard-ptz-cameras.md) — general onboarding requirements and checking the live pose in the UI.
 
 **Overview:**
 
@@ -43,30 +66,18 @@ SceneScape finds each tag's position by detecting the tags in the scene map
 itself, so the tags must be in place **before** you create the map, and must
 be clearly visible in it when seen from above.
 
-The scene map can be either:
-
-- **A 3D scan `.glb` (recommended).** It keeps each tag's real height, so
-  tags can be on the floor, tables or other surfaces at different heights.
-- **A top-down image (`.png`/`.jpg`).** Simpler, but every tag is treated as
-  lying on the floor, so place all tags flat on the floor.
-
-**Option A — 3D scan (recommended):**
-
 1. Scan the room with the tags in place (for example, a phone or tablet with
    LiDAR) and export a `.glb` file in meters.
-2. In Manager, create a scene and upload the `.glb` as the scene map.
+2. In Manager, create a scene and upload the `.glb` as the scene map
+   (recommended: it keeps each tag's real height).
+3. Set **Calibration Type** to `AprilTag` and enter the tag size in meters.
 
-**Option B — top-down image:**
-
-1. Get a top-down image of the room with all tags clearly visible, for
-   example an orthographic top view exported from a 3D scan. Note its scale in
-   pixels per meter (a 1 m grid helps).
-2. In Manager, create a scene. Upload the image as the scene map and enter
-   its pixels-per-meter scale.
-3. Optional: upload a `.glb` as **Map 3d** for 3D display (X rotation `90`).
-
-**For both options:** set **Calibration Type** to `AprilTag` and enter the tag
-size in meters.
+> **Reminder:** a 2D top-down image (`.png`/`.jpg`) can be used as the scene
+> map instead. Create it from the `.glb` as an orthographic top view and enter
+> its pixels-per-meter scale, as described in
+> [Generate Scene Floor Plan](../../docs/user-guide/how-to-guides/calibrate-cameras/autocalibrate-cameras-using-apriltags.md#4-generate-scene-floor-plan).
+> With a 2D map every tag is treated as lying on the floor, so place all tags
+> flat on the floor.
 
 Details and screenshots: [AprilTag scene setup guide](../../docs/user-guide/how-to-guides/calibrate-cameras/autocalibrate-cameras-using-apriltags.md).
 If the room, tags or map change later, repeat the onboarding.
@@ -238,7 +249,7 @@ output directory for each run.
 | --------------------------------------- | -------------------------------------------------------------- |
 | `lens-capture.json`, `ptz-capture.json` | Positions visited and tags found                               |
 | `lens.json`                             | Measured lens values and whether they were accepted            |
-| `model.json`                            | Home pose and pan/tilt movement model                          |
+| `model.json`                            | Home pose and `ptz_calibration` (curves, axes, backlash)       |
 | `verification.json`                     | **Final check:** average error (RMS) and worst error in pixels |
 
 The result is good when `verification.json` passes your `max_rms_px`. Also
