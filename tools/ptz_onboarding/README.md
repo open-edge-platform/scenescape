@@ -292,25 +292,6 @@ firmware, or the scene/tags.
 
 ## Advanced
 
-### Run in Docker
-
-Use this when the broker or auto-calibration service is only reachable inside
-the Docker Compose network:
-
-```sh
-docker build -t scenescape-ptz-onboarding:local .
-docker run --rm --user "$(id -u):$(id -g)" \
-  --network <your-compose-network> \
-  --mount type=bind,src="$PWD/local",dst=/work \
-  --mount type=bind,src=/absolute/path/to/manager/secrets,dst=/run/secrets,readonly \
-  scenescape-ptz-onboarding:local --config /work/camera.json check
-```
-
-In `camera.json` use `/run/secrets/controller.auth`, `/run/secrets/browser.auth`
-and `/run/secrets/certs/scenescape-ca.pem`, and service names (not container
-IPs) for addresses. Write results under `/work`. Replace `check` with any other
-command.
-
 ### Run single steps
 
 ```sh
