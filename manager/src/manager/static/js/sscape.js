@@ -75,6 +75,8 @@ var activeEditGroup = null;
 var mergeVertexSelection = [];
  // Tripwire endpoint picked with ctrl+click; the next pick on another tripwire merges them
 var tripwireMergePick = null;
+// The tripwire being edited or moved; it is drawn above all other analytics
+var activeTripwire = null;
 // Max pixel distance from a polygon edge for a click to be treated as "insert a point here"
 var EDGE_INSERT_THRESHOLD_PX = 15;
 // Window for two right-clicks on a region to count as a double right-click
@@ -1005,6 +1007,7 @@ function polyCenter(pts) {
 function editPolygon(group) {
   if (group.data("editing")) return;
 
+  if (activeTripwire) deselectTripwire();
   if (activeEditGroup && activeEditGroup.node !== group.node) {
     exitEditMode(activeEditGroup);
   }
@@ -1401,6 +1404,29 @@ function clearMergeSelection() {
   }
 }
 
+/** Whether a click target belongs to a tripwire (its line or an endpoint). */
+function isTripwireElement(node) {
+  return !!(node && node.closest && node.closest(".tripwire"));
+}
+
+/** Endpoint of a tripwire other than pick's group, under the pointer; null if none. */
+function otherTripwirePointAt(evt, pick) {
+  var pickGroup = pick.parent().node;
+  var hits = document.elementsFromPoint(evt.clientX, evt.clientY);
+  for (var i = 0; i < hits.length; i++) {
+    var group = hits[i].parentNode;
+    if (
+      hits[i].tagName === "circle" &&
+      group &&
+      group !== pickGroup &&
+      group.classList.contains("tripwire")
+    ) {
+      return Snap(hits[i]);
+    }
+  }
+  return null;
+}
+
 /** Ctrl+click an endpoint of one tripwire, then an endpoint of another, to merge them. */
 function handleTripwireMergeClick(circle) {
   var first = tripwireMergePick;
@@ -1621,8 +1647,38 @@ function syncTripwireLine(group) {
   });
 }
 
+/** Moves a group to the top after the mouse gesture; moving it on mousedown cancels its click. */
+function raiseAfterGesture(group) {
+  document.addEventListener(
+    "mouseup",
+    function () {
+      setTimeout(function () {
+        if (group.node.parentNode) group.appendTo(svgCanvas);
+      }, 0);
+    },
+    { once: true },
+  );
+}
+
+/** Select a tripwire: it moves above all other analytics and any region leaves edit mode. */
+function selectTripwire(group) {
+  if (!tripwireMergePick) clearMergeSelection();
+  if (activeEditGroup) {
+    exitEditMode(activeEditGroup);
+    stringifyRois();
+  }
+  activeTripwire = group;
+  raiseAfterGesture(group);
+}
+
+function deselectTripwire() {
+  activeTripwire = null;
+  clearMergeSelection();
+}
+
 function startDragTripwireBody() {
   var group = this.parent();
+  selectTripwire(group);
   ["point_0", "point_1"].forEach(function (cls) {
     var c = group.select("." + cls);
     c.data("origX", parseFloat(c.attr("cx")));
@@ -1646,6 +1702,7 @@ function dragTripwireBody(dx, dy) {
 }
 
 function startDragTripwire() {
+  selectTripwire(this.parent());
   this.data("origX", parseInt(this.attr("cx")));
   this.data("origY", parseInt(this.attr("cy")));
 }
@@ -1707,7 +1764,8 @@ function newTripwire(e, index, type = "tripwire") {
         cir.click(function (evt) {
           if (!evt.ctrlKey && !evt.metaKey) return;
           evt.stopPropagation();
-          handleTripwireMergeClick(cir);
+          var other = tripwireMergePick && otherTripwirePointAt(evt, tripwireMergePick);
+          handleTripwireMergeClick(other || cir);
         });
       }
     });
@@ -1915,9 +1973,10 @@ function saveRois(roi_values) {
 
 if (svgCanvas) {
   // Clicking empty canvas deselects the region being edited and drops merge picks
-  svgCanvas.click(function () {
+  svgCanvas.click(function (evt) {
     if (adding || dragging || wasDragging) return;
-    clearMergeSelection();
+    // Clicks on tripwires keep a pending tripwire merge pick; anything else drops it
+    if (!tripwireMergePick || !isTripwireElement(evt.target)) clearMergeSelection();
     if (!activeEditGroup) return;
     exitEditMode(activeEditGroup);
     stringifyRois();

@@ -128,7 +128,8 @@ By default, Regions of Interest trigger events when the center point of each obj
 2. Click on the tripwire to edit on the scene.
 3. Click and drag an endpoint to change the length or orientation of the tripwire.
 4. Click and drag the line between the two endpoints to move the whole tripwire.
-5. Click `Save Regions and Tripwires` to persist your changes.
+5. The selected tripwire is drawn above all other tripwires and regions. Selecting a region or another tripwire deselects the previous one.
+6. Click `Save Regions and Tripwires` to persist your changes.
 
 #### Delete a Tripwire
 
@@ -136,7 +137,7 @@ Double right-click the tripwire on the scene to delete it, or click its trash bu
 
 #### Merge Tripwires
 
-To replace two tripwires that meet at an endpoint with one tripwire, use `Ctrl+click` (or `Cmd+click` on macOS) on an endpoint of the first tripwire, then `Ctrl+click` an endpoint of the second. Both picked endpoints are removed and the two remaining endpoints are joined. The first tripwire keeps its name and type, and the second tripwire is removed. The merged tripwire starts at the first tripwire's remaining endpoint, so check its flag direction after merging.
+To replace two tripwires that meet at an endpoint with one tripwire, use `Ctrl+click` (or `Cmd+click` on macOS) on an endpoint of the first tripwire, then `Ctrl+click` an endpoint of the second. Both picked endpoints are removed and the two remaining endpoints are joined. The first tripwire keeps its name and type, and the second tripwire is removed. The merged tripwire starts at the first tripwire's remaining endpoint, so check its flag direction after merging. While the first endpoint is picked, you can click other tripwires (including overlapping endpoints) without losing the pick. Clicking the background or a non-tripwire element cancels the merge.
 
 Click `Save Regions and Tripwires` to persist the merge.
 

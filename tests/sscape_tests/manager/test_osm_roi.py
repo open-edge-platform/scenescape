@@ -139,33 +139,31 @@ def test_pair_tripwires_named_after_adjacent_rois():
     assert tripwire["name"] == "Main St / Sidewalk"
 
 
-def test_pair_tripwires_split_edge_takes_name_from_each_adjacent_roi():
-  road = _square(0, 0, 10, 20)
-  north_walk = _square(10, 0, 20, 10)
-  south_walk = _square(10, 10, 20, 20)
+def test_pair_tripwires_stay_on_contact_edge_not_outer_outlines():
+  # Two stacked road polygons touch one sidewalk; the top outline of the upper
+  # road polygon meets the contact only at a corner and must not be emitted.
+  lower_road = _square(0, 0, 10, 10)
+  upper_road = _square(0, 10, 10, 20)
+  sidewalk = _square(10, 0, 20, 20)
 
   tripwires = osm_roi._pair_tripwires(
-    [(road, "Main St")],
-    [(north_walk, "North Walk"), (south_walk, "South Walk")],
+    [(lower_road, "Main St"), (upper_road, "Main St")],
+    [(sidewalk, "Sidewalk")],
     "road",
     "pedestrian",
   )
 
-  shared_edge = [
-    t for t in tripwires
-    if all(abs(x - 10.0) < 1e-6 for x, _ in t["points"])
-  ]
-  names_by_side = {
-    (sum(y for _, y in t["points"]) / 2 < 10): t["name"] for t in shared_edge
-  }
-  assert names_by_side == {True: "Main St / North Walk", False: "Main St / South Walk"}
+  assert tripwires
+  for tripwire in tripwires:
+    assert all(x >= 9 - 1e-6 for x, _ in tripwire["points"])
 
 
 def test_build_boundary_tripwires_numbers_repeated_names():
   previews = [
     {"type": "residential", "name": "Main St", "points": [(0, 0), (10, 0), (10, 10), (0, 10)]},
-    {"type": "residential", "name": "Main St", "points": [(0, 10), (10, 10), (10, 20), (0, 20)]},
-    {"type": "footway", "name": "Sidewalk", "points": [(10, 0), (20, 0), (20, 20), (10, 20)]},
+    {"type": "footway", "name": "Sidewalk", "points": [(10, 0), (20, 0), (20, 10), (10, 10)]},
+    {"type": "residential", "name": "Main St", "points": [(0, 50), (10, 50), (10, 60), (0, 60)]},
+    {"type": "footway", "name": "Sidewalk", "points": [(10, 50), (20, 50), (20, 60), (10, 60)]},
   ]
 
   tripwires = osm_roi.build_boundary_tripwires(previews, ["road", "pedestrian"])

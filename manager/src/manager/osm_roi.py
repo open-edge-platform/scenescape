@@ -18,7 +18,7 @@ import uuid
 import numpy as np
 from shapely import BufferCapStyle
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import linemerge, unary_union
 
 from scene_common.earth_lla import convertLLAToECEF
 
@@ -442,7 +442,6 @@ TRIPWIRE_ADJACENCY_TOL_M = 1.0
 # Boundary fragments shorter than this are dropped as noise.
 MIN_TRIPWIRE_LENGTH_M = 1.0
 TRIPWIRE_SIMPLIFY_TOL_M = 0.1
-TRIPWIRE_EDGE_TOL_M = 1e-6
 # Offset used to probe which side of a tripwire faces the second category.
 TRIPWIRE_ORIENT_PROBE_M = 0.5
 
@@ -547,11 +546,9 @@ def _pair_tripwires(
   if first_union is None or second_union is None:
     return []
   edge = first_union.boundary.intersection(second_union.buffer(TRIPWIRE_ADJACENCY_TOL_M))
-  if edge.is_empty:
-    return []
-  # Split the edge wherever ROI outlines meet so each piece borders one pair of ROIs.
-  outlines = unary_union([edge, *(polygon.boundary for polygon, _ in first_polygons + second_polygons)])
-  parts = [piece for piece in _line_parts(outlines) if piece.distance(edge) < TRIPWIRE_EDGE_TOL_M]
+  parts = _line_parts(edge)
+  if len(parts) > 1:
+    parts = _line_parts(linemerge(parts))
 
   group = f"{category_label(first)} -> {category_label(second)}"
   tripwires = []
