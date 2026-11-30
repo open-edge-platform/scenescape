@@ -190,3 +190,7 @@ under `tests/` and the Observation Processor loopback tests for regression cover
 - `python/observation_conditioning/amodal_reasoner.py` — `AmodalReasoner` (the pipeline).
 - `python/observation_conditioning/intersection_map.py` — `DepthMap` (`populate`, `query`, `cast_np`).
 - `python/observation_conditioning/constants.py` — every tuning value in effect (the C++ `constants.hpp` mirrors it).
+- `cpp/` — the C++20 library (`oc::AmodalReasoner`, `oc::DepthMap`) that reproduces this package for
+  C++ services and, via bindings, for the Observation Processor; design in
+  [`docs/design/observation-conditioning-cpp.md`](../../docs/design/observation-conditioning-cpp.md).
+  Build and test with `make test-cpp`.

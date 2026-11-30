@@ -36,6 +36,11 @@ python/observation_conditioning/
   intersection_map.py           — DepthMap: dense ray-cast depth/normal bake + query
   constants.py                  — every tuning value in effect (single source, mirrored in C++)
   __init__.py                   — lazy exports: AmodalReasoner, DepthMap
+cpp/                            — C++20 library (namespace oc), design: docs/design/observation-conditioning-cpp.md
+  include/observation_conditioning/  public API (pimpl; no Embree/TBB headers)
+  src/, src/detail/             — implementation; detail/stages.* holds one function per MVP stage
+  third_party/xsf/              — vendored SciPy primitives for the truncated normal (see its README)
+  tests/                        — gtest: unit, stages, corpus regression vs tests/data, concurrency
 tests/                          — unit tests, scenario corpus (oc_corpus), frozen baselines (data/)
 Makefile, Dockerfile.test       — test environments (make venv / test-container / test-in-container)
 README.md                       — quick start
@@ -125,6 +130,16 @@ intermediates (tests / debugging only).
 
 ---
 
+## C++ library invariants
+
+The C++ port reproduces the cleaned Python reference; the Python code stays the parity oracle.
+
+- A behaviour change goes into both implementations together and regenerates nothing silently:
+  `tests/data/mvp-original.ocb` is the frozen original MVP (`make baseline-original-in-container`).
+- Numerics follow design §5.5: `-ffp-contract=off`, NumPy's evaluation order and precision
+  (`src/detail/vec3.hpp`, `detail::pairwise_sum`), SciPy's primitives (`third_party/xsf`).
+- Tuning values live in `constants.py` and `constants.hpp`; a C++ test compares the two files.
+
 ## Build and test
 
 ```bash
@@ -133,7 +148,10 @@ PYTHONPATH="spatial_performance_primitives/observation_conditioning/python${PYTH
   tests/.venv/bin/python -m pytest \
   spatial_performance_primitives/observation_conditioning/tests -q
 
-# Reference environment (Debian 12, GCC 12, Python 3.11), from the package directory:
+# C++ library and gtest (builds the pinned Embree once, ~3 min), from the package directory:
+make test-cpp
+
+# Reference environment (Debian 12, GCC 12, Python 3.11; Python, OP and C++ suites):
 make test-in-container
 
 # Or via the Observation Processor unit suite (also exercises integration):
