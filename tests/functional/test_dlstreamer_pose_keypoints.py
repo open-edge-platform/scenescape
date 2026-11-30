@@ -4,6 +4,7 @@
 """Verify sscape_policies publishes pose keypoints from a live DLStreamer pose pipeline."""
 
 import json
+import subprocess
 import time
 
 import pytest
@@ -25,12 +26,28 @@ MIN_PERSONS_PER_CAMERA = 5
 MESSAGE_TIMEOUT = 120
 # Bbox-relative coordinates may sit marginally outside the box.
 COORD_TOLERANCE = 0.05
+MODELS_VOLUME = 'scenescape_vol-models'
+# Path loaded by queuing-config-pose.json, relative to the models volume root.
+POSE_MODEL_PATH = 'ultralytics/public/yolo11n-pose/FP32/yolo11n-pose.xml'
 
 
 @pytest.fixture
 def docker_backend(request):
   if request.config.getoption('--backend') != 'docker':
     pytest.skip('Pose pipeline compose override is Docker-only')
+
+
+@pytest.fixture
+def pose_model(install_shared_models):
+  result = subprocess.run(
+    ['docker', 'run', '--rm', '-v', f'{MODELS_VOLUME}:/models:ro', 'alpine:3.23',
+     'test', '-f', f'/models/{POSE_MODEL_PATH}'],
+    capture_output=True, text=True)
+  if result.returncode != 0:
+    pytest.fail(
+      f'{POSE_MODEL_PATH} not found in {MODELS_VOLUME}; remove model_configs/model_config.json '
+      f'from {MODELS_VOLUME} and re-run make install-models. {result.stderr.strip()}',
+      pytrace=False)
 
 
 def _collect_persons(params, cameras):
@@ -98,7 +115,8 @@ def _check_keypoints(camera_id, obj):
 
 
 @pytest.mark.test_name('NEX-T31987')
-def test_pose_pipeline_publishes_keypoints(docker_backend, scenescape_env, params, result_recorder):
+def test_pose_pipeline_publishes_keypoints(docker_backend, pose_model, scenescape_env, params,
+                                           result_recorder):
   """
   ## Name
   DLStreamer pose pipeline publishes per-person keypoints on the camera data topic
