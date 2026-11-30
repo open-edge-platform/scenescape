@@ -311,7 +311,9 @@ def _wall_angle_sweep():
       r = _unit(cent - origin)
       e_h = _unit(np.cross(r, UP))
       horizontal = np.cross(e_h, UP)               # e_h x z
-      theta = np.radians(angle)
+      # MeshBuilder emits Ng = -normal and `horizontal` points toward the camera, so a slab
+      # built at 180 - angle has the signed angle `angle` the reasoner measures.
+      theta = np.radians(180.0 - angle)
       normal = np.cos(theta) * UP + np.sin(theta) * horizontal
       point = origin + r * (np.linalg.norm(cent - origin) + 0.8)
       u = np.cross(normal, UP) if abs(angle - 0.0) > 1e-9 else e_h
