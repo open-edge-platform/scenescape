@@ -48,9 +48,10 @@ STABILIZE_MIN_WAIT_S = 5 * 60   # wait for at least one full video loop (~179s) 
 STABILIZE_MAX_WAIT_S = 10 * 60
 
 # Stopping ingestion
-FREE_SETTLE_S = 90                # seconds to observe after stopping ingestion
+FREE_SETTLE_S = 300               # seconds to observe, must span one VDMS memory sawtooth (~250s)
 FREE_POLL_S = 15                  # seconds between post-stop probes
 FREE_LEAK_SLOPE_MB_H = 10.0       # post-stop growth above this (MB/h) => leak
+FREE_LEAK_MIN_GROWTH_MB = 5.0     # ...and net growth must also exceed this (or 10% of baseline)
 
 # Crash-safety ceiling
 CEILING_RATIO = 0.90
@@ -74,13 +75,14 @@ class REIDPerformanceDegradation(BackendFunctionalTest):
                docker=None, project_name=None,
                duration=SMOKE_DURATION_S, mode="smoke"):
     super().__init__(testName, request, recordXMLAttribute)
-    self.reid_connect(use_tls=False)
+    self.reid_connect()
 
     self.docker = docker
     self.project_name = project_name
     self.duration = duration
     self.mode = mode
     self.baseline = {}
+    self.embedding_dims = None
 
     self.connected = False
     self.scenes_updates = {
@@ -162,9 +164,14 @@ class REIDPerformanceDegradation(BackendFunctionalTest):
     return psutil.cpu_percent(interval=1)
 
   def get_vdms_time(self):
+    if self.embedding_dims is None:
+      _, self.embedding_dims, _ = self.vdb._readSchemaMarker()
     start_time = time.time()
-    self.get_similarity_comparison(20)
+    response, _ = self.get_similarity_comparison(20, vsize=self.embedding_dims)
     end_time = time.time()
+    # A failed transaction returns quickly and would hide real latency.
+    assert response and all(item.get("status") == 0 for item in response), \
+      f"VDMS similarity query failed: {response}"
     return end_time - start_time
 
   @staticmethod
@@ -343,14 +350,17 @@ class REIDPerformanceDegradation(BackendFunctionalTest):
       ys = [p[1] for p in points]
       slope_per_hour = self._linear_slope(xs, ys) * 3600
       base = self.baseline.get(service) or 0.0
+      net_growth = ys[-1] - ys[0]
+      min_growth = max(FREE_LEAK_MIN_GROWTH_MB, base * LEAK_TOLERANCE_RATIO)
       log.info(
         f"-> {service} after ingestion stop: {ys[-1]:.1f}MB "
-        f"(baseline={base:.1f}MB, post-stop trend={slope_per_hour:+.2f}MB/h)"
+        f"(baseline={base:.1f}MB, post-stop trend={slope_per_hour:+.2f}MB/h, "
+        f"net={net_growth:+.1f}MB)"
       )
-      if slope_per_hour > FREE_LEAK_SLOPE_MB_H:
+      if slope_per_hour > FREE_LEAK_SLOPE_MB_H and net_growth > min_growth:
         log.error(
-          f"{service} keeps growing ({slope_per_hour:+.2f}MB/h) after ingestion "
-          "stopped; memory is being retained (leak)."
+          f"{service} keeps growing ({slope_per_hour:+.2f}MB/h, {net_growth:+.1f}MB) "
+          "after ingestion stopped; memory is being retained (leak)."
         )
         ok = False
     return ok
