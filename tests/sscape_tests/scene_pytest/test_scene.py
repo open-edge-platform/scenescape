@@ -100,9 +100,9 @@ def test_visible(scene_obj, camera_obj, detectionType, jdata, when):
     {'id': 'obj2', 'type': 'vehicle'},
     {
       'bounding_box_px': {'x': 150, 'y': 250, 'width': 60, 'height': 90},
-      'sub_detections': ['license_plates', 'faces'],
-      'license_plates': [{'bounding_box_px': {'x': 160, 'y': 260, 'width': 30, 'height': 15}},
-                          {'id': 'lp2', 'type': 'license_plate'}],
+      'sub_detections': ['license_plate', 'faces'],
+      'license_plate': [{'bounding_box_px': {'x': 160, 'y': 260, 'width': 30, 'height': 15}},
+                        {'id': 'lp2', 'type': 'license_plate'}],
       'faces': [{'bounding_box_px': {'x': 170, 'y': 270, 'width': 40, 'height': 45}},
                  {'id': 'face1', 'type': 'face'}]
     }
