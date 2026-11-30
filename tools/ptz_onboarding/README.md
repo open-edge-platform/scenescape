@@ -9,10 +9,6 @@ Optional, standalone tools to measure **your camera in your scene**. They fit
 lens intrinsics/distortion, pan/tilt curves, pan-axis alignment and backlash,
 then verify the model against a new AprilTag capture.
 
-No lab cameras, scene archives, credentials, measured models, deployment
-overlays or legacy pose service are included. These tools do not install,
-configure or change Positioning. Runtime service setup is a separate task.
-
 ## 1. Prepare your camera and scene
 
 - Create your own scene and camera in Manager. Add correctly sized AprilTags
