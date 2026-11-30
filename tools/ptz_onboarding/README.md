@@ -334,11 +334,15 @@ Manager only accepts a PTZ model if its error limit
 `PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX` is set (see
 [Manager Import Threshold](../../docs/user-guide/positioning-api-reference.md#manager-import-threshold)).
 With Docker Compose, the limit is lost if the variable is not set when
-SceneScape starts. Check it, and if nothing is printed, restart Manager with
-the limit (from the repository root):
+SceneScape starts. Check it:
 
 ```sh
 docker exec scenescape-web-1 printenv PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
+```
+
+and if nothing is printed, restart Manager with the limit (from the repository root):
+
+```sh
 PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX=12.0 docker compose --profile controller up -d web
 ```
 
