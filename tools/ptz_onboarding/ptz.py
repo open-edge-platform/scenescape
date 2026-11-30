@@ -145,8 +145,12 @@ def main(argv=None):
   sub.add_argument("--verification", required=True)
   sub.add_argument("--backup", required=True)
   sub.add_argument("--yes", action="store_true", help="Confirm Manager calibration replacement")
+  sub = commands.add_parser("positioning", help="Write a local Positioning setup for this camera; no moves")
+  sub.add_argument("--output-dir", required=True, help="New directory for the generated files")
+  sub.add_argument("--resolver-id", default="positioning-default")
   args = parser.parse_args(argv)
-  mode = {"inspect": "probe", "discover": "planning", "check": "probe"}.get(args.command, "full")
+  mode = {"inspect": "probe", "discover": "planning", "check": "probe",
+          "positioning": "probe"}.get(args.command, "full")
   config = load_config(args.config, motion_mode=mode)
   if args.command in ("discover", "onboard", "capture-lens", "capture-ptz", "verify", "apply") and not args.yes:
     parser.error("Explicit --yes is required; read the motion/write warnings in README.md")
@@ -172,6 +176,9 @@ def execute(args, config):
   elif args.command == "discover":
     from discovery import discover
     discover(config, Path(args.output_dir), args.steps)
+  elif args.command == "positioning":
+    from positioning_setup import write_setup
+    write_setup(config, args.output_dir, args.resolver_id)
   elif args.command == "onboard":
     directory = Path(args.output_dir)
     directory.mkdir(mode=0o700)

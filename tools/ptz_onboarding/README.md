@@ -40,7 +40,7 @@ See:
 
 ```text
 Place tags -> Create scene map -> Add camera + video stream -> Configure tool
-  -> inspect -> check -> discover -> onboard -> review -> apply
+  -> inspect -> check -> discover -> onboard -> review -> apply -> positioning
 ```
 
 > **Warning:** `discover`, `onboard`, `verify` and `capture-*` physically move
@@ -315,7 +315,37 @@ where tags were seen, at the measured zoom.
 
 ## Step 10: Save to Manager
 
+Manager only accepts a PTZ model if its error limit
+`PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX` is set (see
+[Manager Import Threshold](../../docs/user-guide/positioning-api-reference.md#manager-import-threshold)).
+With Docker Compose, the limit is lost if the variable is not set when
+SceneScape starts. Check it, and if nothing is printed, restart Manager with
+the limit (from the repository root):
+
+```sh
+docker exec scenescape-web-1 printenv PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
+PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX=12.0 docker compose --profile controller up -d web
+```
+
+Your `max_rms_px` must not be larger than this limit.
+
 The camera must be at home with the same zoom as during measurement.
+`onboard` leaves it there, but check before importing (no movement):
+
+```sh
+.venv/bin/python ptz.py --config local/camera.json inspect
+python3 -c 'import json; m = json.load(open("local/run-01/model.json")); print("home", m["home"], "zoom", m["zoom"])'
+```
+
+`pan`, `tilt` and `zoom` from `inspect` must match the printed home and zoom.
+If not, do not move the camera by hand: run `verify` (moves the camera and
+returns it to home the calibrated way), then use its new verification file in
+`apply`:
+
+```sh
+.venv/bin/python ptz.py --config local/coverage-01/camera.discovered.json verify \
+  --model local/run-01/model.json --output local/run-01/verification-2.json --yes
+```
 
 ```sh
 .venv/bin/python ptz.py --config local/coverage-01/camera.discovered.json apply \
@@ -330,7 +360,39 @@ one request and reads them back. It refuses if anything changed since
 measurement (camera, scene, zoom, position) or the error is above your limit.
 
 To undo, restore the values from the backup file in Manager. If the network
-fails during `apply`, check the camera in Manager before retrying.
+fails during `apply`, check the camera in Manager before retrying. To retry
+`apply`, use a new `--backup` file name: existing files are never overwritten.
+
+## Step 11: Turn on live positioning for the camera
+
+The Positioning service calculates the camera's live pose from the imported
+model, but only for cameras it is configured for. Generate its setup (no
+camera movement, no repository files changed):
+
+```sh
+.venv/bin/python ptz.py --config local/camera.json positioning \
+  --output-dir local/positioning-01
+```
+
+This writes `positioning.json` (the camera as an ONVIF source),
+`positioning-assignments.json` (existing assignments plus this camera) and
+`compose.positioning.yml`, which mounts both files and your
+`local/camera-onvif.json` into the containers. It prints the command to start
+them; for Docker Compose, from the repository root:
+
+```sh
+docker compose -f docker-compose.yml \
+  -f tools/ptz_onboarding/local/positioning-01/compose.positioning.yml \
+  --profile controller up -d --no-deps positioning scene
+docker logs scenescape-positioning-1
+```
+
+The log must show `PTZ source <camera-uid> connected` and then
+`ready (stationary)` with your `calibration_version`. Add the same `-f` file
+whenever you restart SceneScape with Docker Compose, otherwise Positioning
+starts without the camera. For Kubernetes, use the generated values in the
+`positioning.*` Helm values instead; see
+[Positioning Service](../../docs/user-guide/microservices/positioning/positioning.md#deploy).
 
 ## Troubleshooting
 
@@ -343,6 +405,7 @@ fails during `apply`, check the camera in Manager before retrying.
 | Lens result not accepted        | Add tags near image edges and at different distances                                           |
 | Error (RMS) too high            | Check captures and map; measure a larger area. Do not just raise the limit                     |
 | Backlash not fully taken up     | Increase `approach_offset`                                                                     |
+| `apply`: `threshold_not_configured` | Set Manager's `PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX` (Step 10), then retry with a new `--backup` |
 | TLS/certificate error           | Use host names matching the certificates and a correctly issued CA. Never disable verification |
 
 Onboard again after moving the camera, changing lens, zoom, resolution,

@@ -21,6 +21,7 @@ import devices
 import discovery
 import fitting
 import model
+import positioning_setup
 import ptz
 
 
@@ -707,6 +708,24 @@ class DeviceWorkflowTests(unittest.TestCase):
       self.assertEqual(config.read_json(backup)["name"], "User camera")
       manager.return_value.request.assert_called_once()
       self.assertEqual(manager.return_value.request.call_args.args[0], "PUT")
+
+
+class PositioningSetupTests(unittest.TestCase):
+  def test_source_and_assignment_keep_other_cameras(self):
+    value = settings()
+    positioning, assignments = positioning_setup.positioning_files(
+      value, "positioning-default", {"other-cam": "other-resolver"})
+    source = positioning["sources"]["my-camera"]
+    self.assertEqual(source["scheme"], "http")
+    self.assertEqual(source["credentials_file"], "/run/secrets/onvif/my-camera.json")
+    self.assertEqual(positioning["target_reprojection_rms_px"], value["max_rms_px"])
+    self.assertEqual(assignments, {"other-cam": "other-resolver",
+                                   "my-camera": "positioning-default"})
+
+  def test_camera_owned_by_another_resolver_is_refused(self):
+    with self.assertRaisesRegex(ValueError, "already assigned"):
+      positioning_setup.positioning_files(settings(), "positioning-default",
+                                          {"my-camera": "other-resolver"})
 
 
 if __name__ == "__main__":

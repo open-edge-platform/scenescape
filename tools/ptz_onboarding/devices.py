@@ -58,7 +58,10 @@ class Manager:
   def request(self, method, path, **kwargs):
     """Make an API request and raise on any failed response."""
     reply = self.session.request(method, f"{self.url}/{path}", timeout=60, **kwargs)
-    reply.raise_for_status()
+    if not reply.ok:
+      raise requests.HTTPError(
+        f"Manager {method} {path} failed with {reply.status_code}: {reply.text[:1000]}",
+        response=reply)
     return reply.json()
 
   def camera(self, uid):
