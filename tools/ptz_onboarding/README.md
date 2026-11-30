@@ -99,6 +99,14 @@ If the room, tags or map change later, repeat the onboarding.
    - the **same UID** as in Manager,
    - your deployment's SceneScape publisher settings (broker, TLS certificate).
 
+   If you have not done this before, follow
+   [How to Configure DL Streamer Video Pipeline](../../docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md):
+   use the _Manual Video Pipeline Configuration_ section for Docker Compose,
+   or the camera calibration page for Kubernetes. The bundled Queuing demo
+   pipeline is a working RTSP example. How calibration images are requested
+   and returned is described in
+   [Camera Calibration Support](../../docs/user-guide/how-to-guides/integrate-cameras-and-sensors.md#camera-calibration-support).
+
    The pipeline must answer SceneScape calibration image requests
    (`getcalibrationimage`). Seeing live video or detections in Manager is not
    enough proof — the tool's `check` command (Step 6) tests this.
