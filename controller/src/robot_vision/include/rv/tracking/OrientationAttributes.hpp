@@ -6,7 +6,9 @@
 #include "rv/Utils.hpp"
 #include "rv/tracking/TrackedObject.hpp"
 
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -17,6 +19,8 @@ namespace orientation {
 
 constexpr const char *HAS_ORIENTATION = "has_orientation";
 constexpr const char *ORIENTATION_OBSERVED = "orientation_observed";
+// World-frame detection attitude [x,y,z,w] as "x,y,z,w" for pitch/roll passthrough.
+constexpr const char *ATTITUDE_QUAT = "attitude_xyzw";
 constexpr const char *TRUE_VALUE = "true";
 
 // Match Scene Controller publish hysteresis (moving_object.SPEED_THRESHOLD_ON).
@@ -60,9 +64,50 @@ inline void markOrientationObserved(TrackedObject &object)
   object.attributes[ORIENTATION_OBSERVED] = TRUE_VALUE;
 }
 
+inline void setAttitudeQuat(TrackedObject &object, double x, double y, double z, double w)
+{
+  object.attributes[ATTITUDE_QUAT] = std::to_string(x) + "," + std::to_string(y) + ","
+    + std::to_string(z) + "," + std::to_string(w);
+}
+
+inline std::optional<std::array<double, 4>> attitudeQuat(const TrackedObject &object)
+{
+  const auto it = object.attributes.find(ATTITUDE_QUAT);
+  if (it == object.attributes.end())
+  {
+    return std::nullopt;
+  }
+  double values[4];
+  const char *cursor = it->second.c_str();
+  for (int index = 0; index < 4; ++index)
+  {
+    char *end = nullptr;
+    values[index] = std::strtod(cursor, &end);
+    if (end == cursor || !std::isfinite(values[index]))
+    {
+      return std::nullopt;
+    }
+    cursor = end;
+    if (index < 3)
+    {
+      if (*cursor != ',')
+      {
+        return std::nullopt;
+      }
+      ++cursor;
+    }
+    else if (*cursor != '\0')
+    {
+      return std::nullopt;
+    }
+  }
+  return std::array<double, 4>{values[0], values[1], values[2], values[3]};
+}
+
 /**
  * @brief After replacing track attributes with a measurement, preserve sticky
  * orientation_observed and mirror has_orientation from the measurement.
+ * Sticky attitude_xyzw keeps pitch/roll for camera-only updates (phase 1).
  */
 inline void mergeOrientationAttributes(const TrackedObject &priorState,
                                        const TrackedObject &measurement,
@@ -80,6 +125,25 @@ inline void mergeOrientationAttributes(const TrackedObject &priorState,
   if (observed)
   {
     outState.attributes[ORIENTATION_OBSERVED] = TRUE_VALUE;
+  }
+  const auto measurementAttitude = attitudeQuat(measurement);
+  if (measurementAttitude)
+  {
+    setAttitudeQuat(outState, (*measurementAttitude)[0], (*measurementAttitude)[1],
+                    (*measurementAttitude)[2], (*measurementAttitude)[3]);
+  }
+  else
+  {
+    const auto priorAttitude = attitudeQuat(priorState);
+    if (priorAttitude)
+    {
+      setAttitudeQuat(outState, (*priorAttitude)[0], (*priorAttitude)[1], (*priorAttitude)[2],
+                      (*priorAttitude)[3]);
+    }
+    else
+    {
+      outState.attributes.erase(ATTITUDE_QUAT);
+    }
   }
 }
 

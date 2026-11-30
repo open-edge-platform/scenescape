@@ -202,6 +202,47 @@ rotation selection; do not invent `uncertainty.angular_velocity` until a consume
 
 ---
 
+## Full orientation (pitch / roll) — phased
+
+Robot Vision keeps a floor-plane motion model and filters **yaw only** (ADR-0017).
+3D detectors (overhead depth, LiDAR boxes) can still supply a full quaternion.
+
+### Phase 1 — Passthrough pitch/roll (publish path)
+
+**Status:** Implemented. Kalman / `rotation_from_velocity` still own yaw. When an
+orienting detection (or sticky prior attitude) is available, publish
+`R_z(yaw_pub - yaw_det) * R_att` so pitch/roll pass through. Detector schema
+quaternion bounds are inclusive `[-1, 1]` (identity `[0,0,0,1]` accepted).
+
+| Task                                        | Location                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| Inclusive detector `rotation` bounds + test | `metadata.schema.json`, `tests/sscape_tests/schema/test_schema.py`       |
+| Compose filtered/velocity yaw with attitude | `ilabs_tracking.py`, `coordinate_transformer.cpp`, `tracking_worker.cpp` |
+| Sticky `attitude_xyzw` on tracks            | `OrientationAttributes.hpp`, fuse + Kalman attribute merge               |
+| Unit tests (lying-patient pitch, sticky)    | `test_ilabs_tracking.py`, `coordinate_transformer_test.cpp`              |
+
+### Phase 2 — Kalman filter pitch and roll
+
+**Status:** Not started. Expand track state / measurement model beyond yaw when
+sensors provide observable pitch/roll (healthcare 3D boxes, etc.). Keep Phase 1
+passthrough as rollback until eval sign-off.
+
+| Task                                                                      | Location                                                                 |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ADR / design: SO(3) or Euler pitch/roll states, observability, Q/R        | new ADR or ADR-0017 follow-on; `docs/design/probabilistic-tracking-*.md` |
+| Extend `StateIndex` / measurement rows for pitch, roll (and rates?)       | `robot_vision` UKF / IMM / CTRV-family models                            |
+| Selective correct: update pitch/roll only when the detection carries them | `OrientationAttributes`, `MultiModelKalmanEstimator`                     |
+| Publish filter attitude (retire passthrough compose when trusted)         | Controller `ilabs_tracking.py`, Tracker `select_track_rotation`          |
+| Evaluation on non-planar orientation datasets                             | `tools/tracker/evaluation/`                                              |
+
+#### Exit criteria
+
+- [ ] Pitch/roll in filter state with selective observation (cameras without attitude leave them out of the update)
+- [ ] Controller and Tracker publish filtered full orientation with parity tests
+- [ ] Phase 1 passthrough remains available or is clearly superseded in docs
+
+---
+
 ## Publish `angular_velocity` (controller + tracker)
 
 **Goal:** See [design §5.8](../../docs/design/probabilistic-tracking-association.md#58-angular-velocity-in-the-output). **Status:** implemented. Always-on `angular_velocity` `[ωx, ωy, ωz]` rad/s from filter yaw rate (`TrackedObject.w`); only `ωz` is estimated.
@@ -320,6 +361,8 @@ cd tracker && make test-unit test-robot-vision
 14. [x] Black-box mahalanobis companion configs (`*_mahalanobis.yaml`, `--association`)
 15. [x] Publish `angular_velocity` (filter yaw rate as `[0,0,ωz]`) on Controller + Tracker + Analytics
 16. [ ] Deferred: `uncertainty.yaw` when published rotation is the filter yaw
+17. [x] Orientation Phase 1: passthrough pitch/roll with filtered/velocity yaw; inclusive detector quat bounds
+18. [ ] Orientation Phase 2: Kalman pitch/roll (see Full orientation section)
 
 ```mermaid
 gantt

@@ -131,6 +131,12 @@ public:
     static std::array<double, 4> yawToQuaternion(double yaw_radians);
 
     /**
+     * @brief Replace Z-yaw of an attitude quaternion; keep pitch/roll (phase 1 passthrough).
+     */
+    static std::array<double, 4> composeYawWithAttitude(double yaw_radians,
+                                                        const std::array<double, 4>& attitude);
+
+    /**
      * @brief Get the camera position in world coordinates.
      */
     cv::Point3d getCameraOrigin() const;

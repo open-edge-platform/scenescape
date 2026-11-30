@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <opencv2/calib3d.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -285,6 +286,25 @@ TEST(YawToQuaternionTest, UnitQuaternion) {
         double norm = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
         EXPECT_NEAR(norm, 1.0, 1e-12) << "Yaw " << tc.yaw_radians << " rad: non-unit quaternion";
     }
+}
+
+TEST(ComposeYawWithAttitudeTest, PreservesPitchWhenReplacingYaw) {
+    // Moderate pitch keeps euler yaw observable; avoid ±90° gimbal lock here.
+    const double pitch = -std::numbers::pi / 4.0;
+    const double half_pitch = pitch / 2.0;
+    const std::array<double, 4> attitude{0.0, std::sin(half_pitch), 0.0, std::cos(half_pitch)};
+    const double yaw = std::numbers::pi / 4.0;
+
+    const auto published = CoordinateTransformer::composeYawWithAttitude(yaw, attitude);
+
+    const double x = published[0];
+    const double y = published[1];
+    const double z = published[2];
+    const double w = published[3];
+    const double out_yaw = std::atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
+    const double out_pitch = std::asin(std::clamp(2.0 * (w * y - z * x), -1.0, 1.0));
+    EXPECT_NEAR(out_yaw, yaw, kRotationTolerance);
+    EXPECT_NEAR(out_pitch, pitch, kRotationTolerance);
 }
 
 //

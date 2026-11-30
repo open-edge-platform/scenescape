@@ -270,6 +270,20 @@ def build_association_window(association_config, measurement_covariance=None,
   }
 
 
+def _normalized_quaternion(rotation):
+  """Return a finite unit ``[x, y, z, w]`` quaternion, or ``None`` when invalid."""
+  try:
+    quaternion = np.asarray(rotation, dtype=float)
+  except (TypeError, ValueError):
+    return None
+  if quaternion.shape != (4,) or not np.all(np.isfinite(quaternion)):
+    return None
+  norm = np.linalg.norm(quaternion)
+  if norm == 0.0:
+    return None
+  return quaternion / norm
+
+
 def _quaternion_to_yaw(rotation):
   """Return Z-axis yaw in radians from an ``[x, y, z, w]`` quaternion.
 
@@ -279,26 +293,68 @@ def _quaternion_to_yaw(rotation):
   per call (~3.5us vs ~8.0us) since it avoids scipy's Cython overhead which
   is amortized only with batch processing.
   """
-  try:
-    quaternion = np.asarray(rotation, dtype=float)
-  except (TypeError, ValueError):
-    return 0.0
-  if quaternion.shape != (4,) or not np.all(np.isfinite(quaternion)):
+  quaternion = _normalized_quaternion(rotation)
+  if quaternion is None:
     return 0.0
 
-  norm = np.linalg.norm(quaternion)
-  if norm == 0.0:
-    return 0.0
-
-  x, y, z, w = quaternion / norm
+  x, y, z, w = quaternion
   sin_yaw_cos_pitch = 2.0 * (w * z + x * y)
   cos_yaw_cos_pitch = 1.0 - 2.0 * (y * y + z * z)
   return math.atan2(sin_yaw_cos_pitch, cos_yaw_cos_pitch)
 
 
+def _quaternion_to_zyx_euler(rotation):
+  """Return ``(yaw, pitch, roll)`` radians for intrinsic ZYX from ``[x, y, z, w]``."""
+  quaternion = _normalized_quaternion(rotation)
+  if quaternion is None:
+    return 0.0, 0.0, 0.0
+
+  x, y, z, w = quaternion
+  sin_roll_cos_pitch = 2.0 * (w * x + y * z)
+  cos_roll_cos_pitch = 1.0 - 2.0 * (x * x + y * y)
+  roll = math.atan2(sin_roll_cos_pitch, cos_roll_cos_pitch)
+
+  sin_pitch = 2.0 * (w * y - z * x)
+  sin_pitch = max(-1.0, min(1.0, sin_pitch))
+  pitch = math.asin(sin_pitch)
+
+  yaw = _quaternion_to_yaw(quaternion)
+  return yaw, pitch, roll
+
+
 def _yaw_to_quaternion(yaw):
   """Return an ``[x, y, z, w]`` quaternion for a Z-axis-only ``yaw`` in radians."""
   return [0.0, 0.0, math.sin(yaw / 2.0), math.cos(yaw / 2.0)]
+
+
+def _multiply_quaternions(left, right):
+  """Hamilton product ``left ⊗ right`` for ``[x, y, z, w]`` quaternions."""
+  lx, ly, lz, lw = left
+  rx, ry, rz, rw = right
+  return [
+    lw * rx + lx * rw + ly * rz - lz * ry,
+    lw * ry - lx * rz + ly * rw + lz * rx,
+    lw * rz + lx * ry - ly * rx + lz * rw,
+    lw * rw - lx * rx - ly * ry - lz * rz,
+  ]
+
+
+def _compose_yaw_with_attitude(yaw, attitude_rotation):
+  """Publish filtered/velocity ``yaw`` with passthrough pitch/roll from ``attitude_rotation``.
+
+  Phase 1 orientation policy: Robot Vision still filters yaw only under the
+  floor-plane model. When an orienting detection (or sticky prior publish)
+  supplies a full quaternion, keep its pitch and roll by left-multiplying a
+  Z-yaw delta (``R_z(yaw - yaw_det) * R_att``). Without a usable attitude,
+  fall back to a pure yaw quaternion.
+  """
+  attitude = _normalized_quaternion(attitude_rotation)
+  if attitude is None:
+    return _yaw_to_quaternion(yaw)
+  yaw_delta = yaw - _quaternion_to_yaw(attitude)
+  if yaw_delta == 0.0:
+    return attitude.tolist()
+  return _multiply_quaternions(_yaw_to_quaternion(yaw_delta), attitude)
 
 
 # When sticky Kalman yaw lags a smooth camera-driven turn (common under
@@ -653,25 +709,34 @@ class IntelLabsTracking(Tracking):
     #
     # If motion heading disagrees with Kalman yaw while moving, publish
     # velocity heading (covers stale/frozen detector yaw on any modality).
+    # Phase 1: compose that yaw with passthrough pitch/roll from the current
+    # detection quaternion, or the previously published attitude when this
+    # frame has no detection rotation.
     use_kalman_yaw = _uses_kalman_yaw(tracked_object, sscape_object)
+    detection_attitude = (
+      list(sscape_object.rotation) if sscape_object.has_detection_rotation else None)
 
     sscape_object.rv_id = tracked_object.id
     found = False
+    previous_attitude = None
     for obj in self.all_tracker_objects:
       if hasattr(obj, 'rv_id') and sscape_object.rv_id == obj.rv_id:
         found = True
+        previous_attitude = list(obj.rotation) if obj.rotation is not None else None
         sscape_object.setPrevious(obj)
         break
     if not found:
       sscape_object.setGID(object_uuid)
 
+    attitude = detection_attitude if detection_attitude is not None else previous_attitude
+
     sscape_object.filter_yaw_published = False
     if use_kalman_yaw:
       if _kalman_yaw_disagrees_with_velocity(tracked_object):
         heading = math.atan2(tracked_object.vy, tracked_object.vx)
-        sscape_object.rotation = _yaw_to_quaternion(heading)
+        sscape_object.rotation = _compose_yaw_with_attitude(heading, attitude)
       else:
-        sscape_object.rotation = _yaw_to_quaternion(tracked_object.yaw)
+        sscape_object.rotation = _compose_yaw_with_attitude(tracked_object.yaw, attitude)
         sscape_object.filter_yaw_published = True
     else:
       sscape_object.inferRotationFromVelocity()

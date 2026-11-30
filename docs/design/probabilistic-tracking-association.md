@@ -214,6 +214,13 @@ Both services publish the covariance of the track's published state for external
 `rotation` is the filter yaw (not for the velocity-heading fallback or the identity quaternion).
 Tracked in the [implementation plan](../../.github/plans/plan-probabilistic-tracking.md).
 
+**Published `rotation` (orientation Phase 1):** the filter state remains yaw-only under the
+floor-plane model ([ADR-0017](../adr/0017-selective-yaw-observation-multisensor-fusion.md)).
+Published quaternions use filtered or velocity yaw composed with passthrough pitch/roll from
+the latest orienting detection attitude (`attitude_xyzw` / detection `rotation`). Pitch/roll
+Kalman states are Phase 2 in the
+[implementation plan](../../.github/plans/plan-probabilistic-tracking.md).
+
 ### 5.8 Angular velocity in the output
 
 Both services always publish `angular_velocity` `[ωx, ωy, ωz]` in rad/s alongside linear

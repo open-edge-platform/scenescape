@@ -431,22 +431,28 @@ The following live in the main source tree (not as detachable patches):
 
 ## Rotation/orientation handling
 
-LiDAR gives real 3-D orientation (`rotation` on each detection) directly from
-PointPillars, used as-is. The Controller's existing (unpatched) camera-only
-heading inference (`inferRotationFromVelocity()`, gated by
-`has_detection_rotation` being false and the class's `rotation_from_velocity`
-flag) still applies to `intersection-cam1`'s 2-D detections: when enabled,
-heading is inferred from the Kalman-estimated velocity direction with
-hysteresis (`SPEED_THRESHOLD_ON`/`OFF`) to avoid flapping at low speed.
+LiDAR detections carry a full 3-D `rotation` quaternion from PointPillars.
+The Scene Controller / Tracker **filter yaw only** (floor-plane model):
+orienting detections update Kalman yaw; published `rotation` uses that
+filtered yaw (or velocity heading when it disagrees while moving) composed
+with **passthrough pitch/roll** from the latest orienting attitude
+([ADR-0017](../../adr/0017-selective-yaw-observation-multisensor-fusion.md)).
+Camera-only frames without `rotation` keep sticky pitch/roll when the track
+has already seen an orienting sensor.
+
+For `intersection-cam1`'s 2-D detections (no detector `rotation`), heading
+comes from `inferRotationFromVelocity()` when the class enables
+`rotation_from_velocity`, with hysteresis (`SPEED_THRESHOLD_ON`/`OFF`) to
+avoid flapping at low speed. That path does not invent pitch/roll.
 
 The `vehicle`/`cyclist` default assets seeded by patch `0001` (above) set
 `rotation_from_velocity=true` so this existing feature is active out of the
-box for this demo's camera-sourced tracks. No LiDAR-specific rotation fix is
-applied - PointPillars' own front/back heading ambiguity (a known limitation
-of oriented-bbox 3-D detectors) is not corrected here. If you reset the
-objects library or add these classes another way, re-enable it per class
-from the Manager UI's asset config (or `manager_asset3d.rotation_from_velocity`
-directly) to keep this behavior.
+box for this demo's camera-sourced tracks. No LiDAR-specific π-disambiguation
+beyond the shared kinematic yaw gate is applied — PointPillars' own
+front/back heading ambiguity (a known limitation of oriented-bbox 3-D
+detectors) remains. If you reset the objects library or add these classes
+another way, re-enable `rotation_from_velocity` per class from the Manager
+UI's asset config (or `manager_asset3d.rotation_from_velocity` directly).
 
 ## LiDAR/camera stream synchronization (recorded-playback only)
 
@@ -525,9 +531,10 @@ lidar-scene-init` if needed.
   (front/back) even while moving in a straight line:** this is a known
   PointPillars/oriented-bbox-detector limitation (see
   [Rotation/orientation handling](#rotationorientation-handling)) and is not
-  corrected in this demo - it only affects LiDAR-sourced tracks, since
-  camera-sourced tracks infer heading from velocity instead of a raw detector
-  yaw. If a camera-sourced track's heading looks frozen or jumpy instead,
+  corrected in this demo - it mainly affects LiDAR-sourced tracks (Kalman yaw
+  plus pitch/roll passthrough from the detector). Camera-sourced tracks without
+  detector `rotation` infer heading from velocity instead. If a camera-sourced
+  track's heading looks frozen or jumpy instead,
   confirm `rotation_from_velocity` is still `true` for that class in the
   Manager's asset config (Django `manager_asset3d` table).
 - **`intersection-cam1` shows "offline"/no picture in the UI:** the Manager

@@ -63,6 +63,17 @@ def test_validateDetectorAcceptsNormalizedCameraBox(schemaObject, objData, box):
 
   assert schemaObject.validateMessage("detector", objData)
 
+@pytest.mark.parametrize("rotation", [
+  [0.0, 0.0, 0.0, 1.0],
+  [1.0, 0.0, 0.0, 0.0],
+  [-1.0, 0.0, 0.0, 0.0],
+])
+def test_validateDetectorAcceptsUnitQuaternionEndpoints(schemaObject, objData3D, rotation):
+  """Inclusive [-1, 1] bounds must accept identity and ±1 axis components."""
+  objData3D["objects"]["person"][0]["rotation"] = rotation
+
+  assert schemaObject.validateMessage("detector", objData3D)
+
 @pytest.mark.parametrize("data, expected, format", [("objData3D", True, False),
                                             ("objData3D", False, False),
                                             ("objData3D", True, True)])

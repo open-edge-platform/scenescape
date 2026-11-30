@@ -69,7 +69,7 @@
         },
         "rotation": {
           "type": "array",
-          "description": "Sensor-frame orientation quaternion [x, y, z, w]",
+          "description": "Sensor-frame orientation quaternion [x, y, z, w]. Inclusive bounds; identity [0,0,0,1] is valid. World Z-yaw updates the filter; pitch/roll pass through on publish.",
           "items": { "type": "number", "minimum": -1, "maximum": 1 },
           "minItems": 4,
           "maxItems": 4

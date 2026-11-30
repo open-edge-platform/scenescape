@@ -404,7 +404,11 @@ Failed calls and invalid replies do not stop the service. They are counted in
 validation failure in the `reason` attribute, and logged as a warning at most every 10 seconds per
 scene and category. An unobservable depth is not counted. See [How to Enable Observability](../../other-topics/how-to-enable-observability.md).
 
-A remote measurement replaces the position and size of its detection; detector yaw is kept.
+A remote measurement replaces the position and size of its detection; detector
+yaw is kept for the filter. Published `rotation` still follows the Scene
+Controller / Tracker rule: filtered or velocity yaw with passthrough pitch/roll
+from the latest orienting attitude when available (Kalman is yaw-only until
+orientation Phase 2).
 
 `make demo-spp` deploys the Tracker service with the observation processor on a scene with non-planar terrain (a synthetic person walking over rolling terrain);
 see [`sample_data/spp_demo`](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/spp_demo/README.md).
