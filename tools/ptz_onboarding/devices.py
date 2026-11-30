@@ -66,14 +66,20 @@ class Camera:
   """Bounded absolute ONVIF moves preserving zoom."""
 
   def __init__(self, config, validate_limits=True):
-    from onvif import ONVIFCamera
+    from onvif import ONVIFCamera, ONVIFError
     from zeep.transports import Transport
 
     account = read_json(config["onvif"]["auth"])
     device = config["onvif"]
     self.motion = config["motion"]
-    camera = ONVIFCamera(device["host"], device["port"], account["username"], account["password"],
-                        transport=Transport(timeout=10, operation_timeout=10))
+    try:
+      camera = ONVIFCamera(device["host"], device["port"], account["username"], account["password"],
+                           transport=Transport(timeout=10, operation_timeout=10))
+    except ONVIFError as error:
+      raise RuntimeError(
+        f"ONVIF connection to {device['host']}:{device['port']} failed ({error}). Check the ONVIF "
+        "account (cameras often keep ONVIF users separate from web/RTSP users), ONVIF port and "
+        "that the camera clock is synchronized") from None
     self.ptz = camera.create_ptz_service()
     # Bound transport reads, including status polling.
     self.ptz.zeep_client.transport.operation_timeout = 10
