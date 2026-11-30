@@ -5,6 +5,7 @@
 #   make venv               pinned Python venv for fast local iteration
 #   make test-container     build the reference test container (common-base: GCC 12, Python 3.11)
 #   make test-in-container  run `make test` inside the container (authoritative)
+#   make test-cpp           build the C++ library (pinned Embree source build) and run gtest
 
 PYTHON ?= python3
 VENV ?= .venv
@@ -15,6 +16,14 @@ TEST_IMAGE ?= intel/scenescape-observation-conditioning-test:$(VERSION)
 OC_PYTHONPATH ?= $(abspath python)
 REPO_ROOT := $(abspath ../..)
 BASELINE_DIR := tests/data
+CMAKE ?= cmake
+CTEST ?= ctest
+CONAN ?= conan
+USE_CONAN ?= 0
+CPP_BUILD_DIR ?= build-tests
+CPP_BUILD_TYPE ?= RelWithDebInfo
+CMAKE_GENERATOR_ARGS ?= $(if $(shell command -v ninja),-G Ninja,)
+JOBS ?= $(shell nproc)
 # Reference numerics (design §5.9): NumPy's float64 `@` runs through OpenBLAS, whose kernel is
 # chosen per CPU (FMA or not), and NumPy dispatches some float64 math to AVX-512 on Xeon. Both
 # change the MVP's last bits, so the bit-exact baseline checks and the baseline generator pin
@@ -22,9 +31,10 @@ BASELINE_DIR := tests/data
 NPY_AVX512 := AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR
 REFERENCE_NUMERICS_ENV := OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 \
   NPY_DISABLE_CPU_FEATURES="$(NPY_AVX512)"
+WITH_PYTHONPATH = PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}"
 
-.PHONY: venv test-container test-in-container test test-python test-service baseline-original \
-	baseline-original-in-container
+.PHONY: venv test-container test-in-container test test-python test-service configure-cpp build-cpp \
+	test-cpp baseline-original baseline-original-in-container
 
 venv: $(VENV)/.stamp
 
@@ -40,20 +50,22 @@ test-container:
 	  --build-arg no_proxy=$(no_proxy) \
 	  -t $(TEST_IMAGE) $(REPO_ROOT)
 
-# The whole repository is mounted: tests read the terrain dataset and the MVP sources.
+# The whole repository is mounted: tests read the terrain dataset and the MVP sources. The C++
+# build uses its own directory (container toolchain); the proxy reaches the Embree download.
 test-in-container: test-container
 	$(RUN_IN_CONTAINER) make test
 
 define RUN_IN_CONTAINER
 docker run --rm --user $(shell id -u):$(shell id -g) \
   -v $(REPO_ROOT):/work -w /work/spatial_performance_primitives/observation_conditioning \
-  -e OC_PYTHONPATH=/work/spatial_performance_primitives/observation_conditioning/python -e OC_BASELINE_STRICT=1 -e HOME=/tmp $(TEST_IMAGE)
+  -e OC_PYTHONPATH=/work/spatial_performance_primitives/observation_conditioning/python -e OC_BASELINE_STRICT=1 -e HOME=/tmp \
+  -e CPP_BUILD_DIR=build-container -e http_proxy -e https_proxy -e no_proxy $(TEST_IMAGE)
 endef
 
-test: test-python test-service
+test: test-python test-service test-cpp
 
 test-python:
-	$(REFERENCE_NUMERICS_ENV) PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest tests -q
+	$(REFERENCE_NUMERICS_ENV) $(WITH_PYTHONPATH) $(PYTHON) -m pytest tests -q
 
 # Observation Processor service unit suite (uses the package through its public API). The
 # Controller-side client test needs Controller dependencies and is not part of this suite.
@@ -62,10 +74,26 @@ test-service:
 	  --ignore=$(REPO_ROOT)/tests/sscape_tests/observation_processor/test_observation_processor_client.py \
 	  --rootdir=$(REPO_ROOT)/tests -q -p no:cacheprovider
 
+# Test dependencies come from system packages (the container); USE_CONAN=1 installs them with
+# conan instead (conanfile.txt), as frustum_gaussian does.
+configure-cpp:
+ifeq ($(USE_CONAN),1)
+	$(CONAN) install . --output-folder=$(CPP_BUILD_DIR) --build=missing -s build_type=$(CPP_BUILD_TYPE)
+endif
+	$(CMAKE) -S cpp -B $(CPP_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(CPP_BUILD_TYPE) -DOC_BUILD_TESTS=ON \
+	  $(CMAKE_GENERATOR_ARGS) $(if $(filter 1,$(USE_CONAN)),-DCMAKE_TOOLCHAIN_FILE=$(abspath $(CPP_BUILD_DIR))/conan_toolchain.cmake)
+
+build-cpp: configure-cpp
+	$(CMAKE) --build $(CPP_BUILD_DIR) --parallel $(JOBS)
+
+test-cpp: build-cpp
+	$(CTEST) --test-dir $(CPP_BUILD_DIR) --output-on-failure --parallel $(JOBS)
+
 # Regenerate the frozen baseline from the original MVP (run in the container).
 baseline-original:
-	$(REFERENCE_NUMERICS_ENV) PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" \
+	$(REFERENCE_NUMERICS_ENV) $(WITH_PYTHONPATH) \
 	  $(PYTHON) tests/tools/generate_baseline.py --out $(BASELINE_DIR)/mvp-original.ocb
 
 baseline-original-in-container: test-container
 	$(RUN_IN_CONTAINER) make baseline-original
+

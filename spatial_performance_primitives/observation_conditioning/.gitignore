@@ -2,4 +2,6 @@
 /build/
 /build-tests/
 /build-coverage/
+/build-container/
+/build-conan/
 __pycache__
