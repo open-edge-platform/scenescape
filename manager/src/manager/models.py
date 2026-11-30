@@ -24,6 +24,7 @@ from django.dispatch import receiver
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.utils.text import get_valid_filename
 from django.core.files import File
 
@@ -1333,10 +1334,16 @@ def _lock_asset_table(using, *, reclaim=False):
 
   On PostgreSQL, writers take compatible ROW EXCLUSIVE table locks. Cleanup
   and bulk deletion use SHARE ROW EXCLUSIVE to exclude writers but allow reads.
+  On MySQL, writers and cleanup serialize on the permanent Django content-type
+  row for Asset3D. InnoDB holds that row lock even when no assets remain.
   On SQLite, the zero-row UPDATE reserves the database's single writer slot
   without changing any rows. Both backends hold the lock until the transaction ends.
   """
   connection = connections[using]
+  if connection.vendor == 'mysql':
+    ContentType.objects.using(using).select_for_update().get(
+      app_label=Asset3D._meta.app_label, model=Asset3D._meta.model_name)
+    return
   table = connection.ops.quote_name(Asset3D._meta.db_table)
   with connection.cursor() as cursor:
     if connection.vendor == 'postgresql':
@@ -1345,7 +1352,7 @@ def _lock_asset_table(using, *, reclaim=False):
     elif connection.vendor == 'sqlite':
       cursor.execute(f'UPDATE {table} SET name = name WHERE 1 = 0')
     else:
-      raise NotImplementedError('Asset file locking requires PostgreSQL or SQLite')
+      raise NotImplementedError(f'Asset file locking is not implemented for {connection.vendor}')
 
 
 class Asset3DQuerySet(models.QuerySet):

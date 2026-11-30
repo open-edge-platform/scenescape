@@ -206,6 +206,8 @@ def test_writer_cannot_attach_between_reference_check_and_delete(monkeypatch):
       with connection.cursor() as cursor:
         if connection.vendor == 'postgresql':
           cursor.execute("SET lock_timeout = '300ms'")
+        elif connection.vendor == 'mysql':
+          cursor.execute('SET SESSION innodb_lock_wait_timeout = 1')
         else:
           cursor.execute('PRAGMA busy_timeout = 300')
       Asset3D.objects.create(name="concurrent", model_3d=name)
