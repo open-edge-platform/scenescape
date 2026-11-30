@@ -41,6 +41,9 @@ def main():
   parser.add_argument("--out", required=True, type=Path)
   args = parser.parse_args()
   require_original_sources()
+  missing = baseline.reference_numerics_missing()
+  if missing:
+    raise SystemExit(f"missing reference numerics {missing}; run `make baseline-original`")
   AmodalReasoner = load_legacy().AmodalReasoner
 
   arrays, scenarios_meta = {}, {}

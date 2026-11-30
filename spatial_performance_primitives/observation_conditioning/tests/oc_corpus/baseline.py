@@ -4,6 +4,7 @@
 """Pack scenarios and their results into an OCB1 baseline, and unpack them again."""
 
 import hashlib
+import os
 import platform
 import subprocess
 from pathlib import Path
@@ -24,6 +25,9 @@ OBSERVATION_KEYS = ("mu", "Sigma", "ray", "depth_est", "depth_sigma", "depth_lo"
                     "score", "edge_valid")
 # Flags that cannot be raised through generate() (see implementation.md).
 UNREACHABLE_FLAGS = ("EMPTY_INTERVAL",)
+# Process settings that make the MVP's float64 results host-independent (the package Makefile's
+# REFERENCE_NUMERICS_ENV): one OpenBLAS kernel and no AVX-512 dispatch in NumPy.
+REFERENCE_NUMERICS_ENV = {"OPENBLAS_CORETYPE": "Haswell", "OPENBLAS_NUM_THREADS": "1"}
 
 
 def sha256(data):
@@ -40,13 +44,32 @@ def git_show(commit, path):
     return None
 
 
+def reference_numerics_missing():
+  """The reference-numerics settings this process lacks (empty when all are in effect)."""
+  missing = [f"{key}={value}" for key, value in REFERENCE_NUMERICS_ENV.items()
+             if os.environ.get(key) != value]
+  if "AVX512F" not in os.environ.get("NPY_DISABLE_CPU_FEATURES", "").replace(",", " ").split():
+    missing.append("NPY_DISABLE_CPU_FEATURES with AVX512F")
+  return missing
+
+
+def numerics_meta():
+  """Which BLAS kernel and NumPy SIMD paths produced the numbers."""
+  from numpy._core._multiarray_umath import __cpu_features__
+  keys = (*REFERENCE_NUMERICS_ENV, "NPY_DISABLE_CPU_FEATURES")
+  return {
+    "env": {key: os.environ.get(key, "") for key in keys},
+    "numpy_cpu_features": sorted(name for name, on in __cpu_features__.items() if on),
+  }
+
+
 def environment_meta():
   import numpy
   import open3d
   import scipy
   return {
     "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
-    "open3d": open3d.__version__, "machine": platform.machine(),
+    "open3d": open3d.__version__, "machine": platform.machine(), "numerics": numerics_meta(),
   }
 
 

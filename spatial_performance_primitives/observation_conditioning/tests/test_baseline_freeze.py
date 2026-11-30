@@ -6,9 +6,13 @@
 `tests/data/mvp-original.ocb` records what the original MVP (commit 5cc7f08a8) computes on
 the scenario corpus. These tests check that the corpus still produces the recorded inputs,
 that every decision branch is reached, and that the current Python implementation still
-reproduces the recorded outputs. Set OC_BASELINE_STRICT=1 (the container does when
-regenerating) to demand bit-identical floats; otherwise a tiny tolerance absorbs BLAS
-differences between CPUs.
+reproduces the recorded outputs.
+
+OC_BASELINE_STRICT=1 (set by `make test-in-container`) demands bit-identical floats. The MVP's
+float64 results depend on the OpenBLAS kernel and NumPy's SIMD dispatch, which differ by CPU, so
+strict mode needs the reference-numerics settings (`make test-python` applies them; see the
+package Makefile). Without strict mode a tolerance absorbs those differences: they are ULPs,
+except where the truncated-normal variance is ill-conditioned (beta far below 0, plan I13).
 """
 
 import os
@@ -31,6 +35,9 @@ from oc_corpus.scenarios import FLAGS, build_corpus  # noqa: E402
 
 BASELINE = Path(__file__).resolve().parent / "data" / "mvp-original.ocb"
 STRICT = os.getenv("OC_BASELINE_STRICT") == "1"
+# Non-strict float64 tolerance. A non-FMA OpenBLAS kernel moves `out/var` by up to 2.6e-10
+# relative on the corpus (truncation bound beta = -22, see plan I13); 1e-9 keeps a margin.
+RTOL_F64 = 1e-9
 
 ARRAYS, META = read_ocb(BASELINE)
 SCENARIOS = sorted(META["scenarios"])
@@ -42,10 +49,17 @@ def assert_same(actual, expected, label):
   if actual.dtype.kind != "f" or STRICT:
     np.testing.assert_array_equal(actual, expected, err_msg=label)
     return
-  rtol = 1e-12 if actual.dtype == np.float64 else 1e-6
+  rtol = RTOL_F64 if actual.dtype == np.float64 else 1e-6
   np.testing.assert_array_equal(np.isnan(actual), np.isnan(expected), err_msg=label)
   np.testing.assert_array_equal(np.isinf(actual), np.isinf(expected), err_msg=label)
   np.testing.assert_allclose(actual, expected, rtol=rtol, atol=1e-30, err_msg=label)
+
+
+def test_strict_mode_runs_with_reference_numerics():
+  if not STRICT:
+    pytest.skip("tolerant mode")
+  missing = baseline.reference_numerics_missing()
+  assert not missing, f"OC_BASELINE_STRICT=1 needs {missing}; run `make test-python`"
 
 
 def test_ocb_roundtrip_is_exact_and_deterministic(tmp_path):
