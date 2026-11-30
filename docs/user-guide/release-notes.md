@@ -39,7 +39,7 @@
   - The Scene Controller still uses its in-process ReID path
 - **Track GID labels on camera images:** The video pipeline can draw scene track GIDs on the annotated JPEG used by live view. Off by default. See [Track GID labels](./other-topics/how-to-configure-dlstreamer-video-pipeline.md#track-gid-labels-on-camera-images)
 - **Sample application:** Added a Node-RED sample (`make sample-app-up`) that subscribes to scene counts, ROI occupancy, and tripwire crossings, plus a guide for building an application on Scenescape MQTT and REST. See [Build Applications with Scenescape](./how-to-guides/build-applications-with-scenescape.md)
-- **Experimental MLOps flow:** Superusers can store GStreamer pipelines, import them from ViPPET, and run a selected pipeline on DL Streamer Pipeline Server 2.0. Off by default, enabled with an experimental flag in Manager and supported on Docker Compose only. See [How to Use the MLOps Flow](./other-topics/how-to-use-mlops-flow.md)
+- **Experimental MLOps flow:** Superusers can store GStreamer pipelines, import them from [ViPPET](https://github.com/open-edge-platform/edge-ai-libraries/tree/release-2026.3.0/tools/visual-pipeline-and-platform-evaluation-tool), and run a selected pipeline on [DL Streamer Pipeline Server 2.0](https://github.com/open-edge-platform/edge-ai-libraries/tree/release-2026.3.0/microservices/dlstreamer-pipeline-server). Off by default, enabled with an experimental flag in Manager and supported on Docker Compose only. See [How to Use the MLOps Flow](./other-topics/how-to-use-mlops-flow.md)
 - **Offline ReID model evaluator:** Scores a ReID model on labeled person crops or cached embeddings without touching a live gallery, using retrieval and open-set metrics. See the [tool README](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tools/reid_evaluation/README.md)
 
 **Improved:**
@@ -54,7 +54,7 @@
   - Accepts 3D detections (`translation`, `size`, and optional `rotation`) in addition to pixel boxes
   - Projects TYPE_2 object classes and undistorts bounding boxes from two corner points, the same way as the Scene Controller
   - Object heading from velocity (`rotation_from_velocity` per object class), with speed hysteresis that keeps the heading stable when an object slows down or stops
-- Out-of-box demo refactor: video sources and their pipeline configs moved from the main Compose file into per-scene Compose files under `sample_data/demo_scenes/`, and the Kubernetes chart no longer ships the demo media server and sample-data jobs. Custom deployments that reference the old services or config paths need updating. See [Deploy the Demo](./how-to-guides/deployment/deploy-demo.md)
+- Out-of-box demo refactor: the main Compose file now covers only Scenescape and its direct dependencies, which makes clean installations easier. Video sources and their pipeline configs moved from the main Compose file into per-scene Compose files under `sample_data/demo_scenes/`, and the Kubernetes chart no longer ships the demo media server and sample-data jobs. Custom deployments that reference the old services or config paths need updating. See [Deploy the Demo](./how-to-guides/deployment/deploy-demo.md)
 - Testing and documentation:
   - Automated 3D UI coverage for regions, tripwires, camera deletion, and camera position
   - Pre-merge test coverage check
