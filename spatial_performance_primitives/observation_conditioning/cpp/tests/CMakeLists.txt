@@ -11,9 +11,13 @@ add_executable(oc_tests
   support/fixtures.cpp
   support/ocb.cpp
   camera_test.cpp
+  concurrency_test.cpp
+  constants_test.cpp
   corpus_test.cpp
   depth_map_test.cpp
   geometry_test.cpp
+  reasoner_test.cpp
+  stages_test.cpp
   truncnorm_test.cpp
 )
 target_include_directories(oc_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

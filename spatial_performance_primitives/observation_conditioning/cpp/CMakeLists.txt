@@ -36,10 +36,12 @@ set(OC_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-co
 # All sources are compiled once into an object library: the shared library is the product, the
 # static archive gives the tests access to the internal (hidden) detail:: functions.
 add_library(oc_objects OBJECT
+  src/amodal_reasoner.cpp
   src/camera.cpp
   src/depth_map.cpp
   src/device.cpp
   src/scene_geometry.cpp
+  src/detail/stages.cpp
   src/detail/truncnorm.cpp
   third_party/xsf/normal_cdf.cpp
 )
