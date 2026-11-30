@@ -15,6 +15,13 @@ TEST_IMAGE ?= intel/scenescape-observation-conditioning-test:$(VERSION)
 OC_PYTHONPATH ?= $(abspath python)
 REPO_ROOT := $(abspath ../..)
 BASELINE_DIR := tests/data
+# Reference numerics (design §5.9): NumPy's float64 `@` runs through OpenBLAS, whose kernel is
+# chosen per CPU (FMA or not), and NumPy dispatches some float64 math to AVX-512 on Xeon. Both
+# change the MVP's last bits, so the bit-exact baseline checks and the baseline generator pin
+# them to what every x86-64-v3 host runs. Benchmarks must not use these settings.
+NPY_AVX512 := AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR
+REFERENCE_NUMERICS_ENV := OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 \
+  NPY_DISABLE_CPU_FEATURES="$(NPY_AVX512)"
 
 .PHONY: venv test-container test-in-container test test-python test-service baseline-original \
 	baseline-original-in-container
@@ -46,7 +53,7 @@ endef
 test: test-python test-service
 
 test-python:
-	PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest tests -q
+	$(REFERENCE_NUMERICS_ENV) PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" $(PYTHON) -m pytest tests -q
 
 # Observation Processor service unit suite (uses the package through its public API). The
 # Controller-side client test needs Controller dependencies and is not part of this suite.
@@ -57,7 +64,7 @@ test-service:
 
 # Regenerate the frozen baseline from the original MVP (run in the container).
 baseline-original:
-	PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" \
+	$(REFERENCE_NUMERICS_ENV) PYTHONPATH="$(OC_PYTHONPATH)$${PYTHONPATH:+:$$PYTHONPATH}" \
 	  $(PYTHON) tests/tools/generate_baseline.py --out $(BASELINE_DIR)/mvp-original.ocb
 
 baseline-original-in-container: test-container
