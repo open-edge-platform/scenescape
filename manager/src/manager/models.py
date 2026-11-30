@@ -16,7 +16,7 @@ from PIL import Image
 
 from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.db.models import Q
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
@@ -1324,6 +1324,7 @@ def default_friction_coefficients():
   return [0.5, 0.4]
 
 class Asset3D(models.Model):
+  _loaded_model_name = models.DEFERRED
   name = models.CharField("Class Name", max_length=200, unique=True)
   x_size = models.FloatField("Object size in x-axis", default=1.0, validators=[MinValueValidator(0.0)])
   y_size = models.FloatField("Object size in y-axis", default=1.0, validators=[MinValueValidator(0.0)])
@@ -1388,23 +1389,60 @@ class Asset3D(models.Model):
   def __str__(self):
     return self.name
 
-  def delete(self, *args, **kwargs):
-    # Check if a 3D model also needs to be deleted
-    if self.model_3d:
-      storage, path = self.model_3d.storage, self.model_3d.path
-      # Delete the model before the file
-      super().delete(*args, **kwargs)
-      # Delete the file after the model
-      storage.delete(path)
-    else:
-      super().delete(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
-    return
+  @classmethod
+  def from_db(cls, db, field_names, values):
+    asset = super().from_db(db, field_names, values)
+    if 'model_3d' in field_names:
+      asset._loaded_model_name = asset.model_3d.name
+    return asset
 
-  def save(self, *args, **kwargs):
-    super().save(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
-    return
+  def refresh_from_db(self, using=None, fields=None, **kwargs):
+    fields = None if fields is None else tuple(fields)
+    super().refresh_from_db(using=using, fields=fields, **kwargs)
+    if 'model_3d' in self.__dict__ and (fields is None or 'model_3d' in fields):
+      self._loaded_model_name = self.model_3d.name
+
+  def _locked_model_name(self, using):
+    row = Asset3D.objects.using(using).select_for_update().filter(pk=self.pk)
+    return row.values_list('model_3d', flat=True).first()
+
+  def _prepare_model_file(self, using):
+    if self.pk is None:
+      return None
+    old_name = self._locked_model_name(using)
+    model_file = self.model_3d
+    if model_file._committed and model_file.name == self._loaded_model_name:
+      self.model_3d = old_name
+    return old_name
+
+  def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+    using = using or router.db_for_write(type(self), instance=self)
+    update_fields = None if update_fields is None else frozenset(update_fields)
+    writes_file = 'model_3d' in self.__dict__ and (update_fields is None or 'model_3d' in update_fields)
+    with transaction.atomic(using=using):
+      old_name = self._prepare_model_file(using) if writes_file else None
+      super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)
+      if writes_file:
+        self._loaded_model_name = self.model_3d.name
+        if old_name and old_name != self._loaded_model_name:
+          _schedule_asset_file_cleanup(old_name, using)
+      transaction.on_commit(sendUpdateCommand, using=using)
+
+
+def _schedule_asset_file_cleanup(name, using):
+  def delete_unreferenced_file():
+    if not Asset3D.objects.using(using).filter(model_3d=name).exists():
+      Asset3D._meta.get_field('model_3d').storage.delete(name)
+
+  transaction.on_commit(delete_unreferenced_file, using=using, robust=True)
+
+
+@receiver(pre_delete, sender=Asset3D)
+def schedule_deleted_asset_cleanup(sender, instance, using, **kwargs):
+  name = instance._locked_model_name(using)
+  if name:
+    _schedule_asset_file_cleanup(name, using)
+  transaction.on_commit(sendUpdateCommand, using=using)
 
 class DatabaseStatus(models.Model):
   is_ready = models.BooleanField(default=False)
