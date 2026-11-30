@@ -26,6 +26,7 @@ import {
 } from "/static/js/utils.js";
 import { plot } from "/static/js/marks.js";
 import { setupChildScene } from "/static/js/childscene.js";
+import { setupChildLinks } from "/static/js/child-links.js";
 import { addSceneMaps } from "/static/js/scene-archive.js";
 import {
   initializeCalibration,
@@ -2980,6 +2981,7 @@ $(document).ready(function () {
   });
 
   setupChildScene();
+  setupChildLinks();
 
   if (
     document.getElementById("assetCreateForm") ||
