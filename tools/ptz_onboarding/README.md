@@ -91,6 +91,7 @@ If the room, tags or map change later, repeat the onboarding.
    The pipeline must answer SceneScape calibration image requests
    (`getcalibrationimage`). Seeing live video or detections in Manager is not
    enough proof — the tool's `check` command (Step 6) tests this.
+
 5. **Synchronize clocks** (NTP) between the computer that runs the tool and the
    pipeline host. The tool uses image timestamps to reject old frames.
 
@@ -117,11 +118,11 @@ Everything in `local/` stays on your machine and is ignored by Git.
 The tool needs three accounts. Each is a small JSON file; never paste
 passwords into chat, command lines, screenshots or Git.
 
-| Account                        | File                                     | Keys                     |
-| ------------------------------ | ---------------------------------------- | ------------------------ |
-| Camera ONVIF (to move camera)  | Create `local/camera-onvif.json`         | `username`, `password`   |
-| Manager (to read/save camera)  | Existing `manager/secrets/controller.auth` | `user`, `password`     |
-| MQTT broker (to request images) | Existing `manager/secrets/browser.auth`  | `user`, `password`       |
+| Account                         | File                                       | Keys                   |
+| ------------------------------- | ------------------------------------------ | ---------------------- |
+| Camera ONVIF (to move camera)   | Create `local/camera-onvif.json`           | `username`, `password` |
+| Manager (to read/save camera)   | Existing `manager/secrets/controller.auth` | `user`, `password`     |
+| MQTT broker (to request images) | Existing `manager/secrets/browser.auth`    | `user`, `password`     |
 
 Create the camera account file:
 
@@ -143,19 +144,19 @@ status and move the camera.
 
 Paths in this file are relative to the file itself.
 
-| Setting               | What to enter                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| `camera_uid`          | Camera UID from Manager                                                                       |
-| `manager_url`         | Manager API address, ending in `/api/v1`                                                      |
-| `autocalibration_url` | Auto-calibration API address, ending in `/v1`                                                 |
-| `ca_cert`             | SceneScape CA certificate file                                                                |
-| `manager_auth`        | Path to `controller.auth`                                                                     |
-| `mqtt`                | Broker `host`, `port` (check your deployment, often `1883`) and `auth` path to `browser.auth` |
-| `mqtt.max_clock_skew_s` | Maximum clock difference in seconds your NTP setup guarantees (default `0.1`)               |
-| `onvif`               | Camera `host`, ONVIF `port`, and `auth`: `camera-onvif.json`                                  |
-| `onvif.profile_token` | Camera PTZ profile; `null` if the camera has only one (see `inspect` below)                   |
-| `max_rms_px`          | Largest acceptable average error in pixels (cannot exceed Manager's limit, default `12`)      |
-| `motion`              | Leave for now; filled in Step 6                                                               |
+| Setting                 | What to enter                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `camera_uid`            | Camera UID from Manager                                                                       |
+| `manager_url`           | Manager API address, ending in `/api/v1`                                                      |
+| `autocalibration_url`   | Auto-calibration API address, ending in `/v1`                                                 |
+| `ca_cert`               | SceneScape CA certificate file                                                                |
+| `manager_auth`          | Path to `controller.auth`                                                                     |
+| `mqtt`                  | Broker `host`, `port` (check your deployment, often `1883`) and `auth` path to `browser.auth` |
+| `mqtt.max_clock_skew_s` | Maximum clock difference in seconds your NTP setup guarantees (default `0.1`)                 |
+| `onvif`                 | Camera `host`, ONVIF `port`, and `auth`: `camera-onvif.json`                                  |
+| `onvif.profile_token`   | Camera PTZ profile; `null` if the camera has only one (see `inspect` below)                   |
+| `max_rms_px`            | Largest acceptable average error in pixels (cannot exceed Manager's limit, default `12`)      |
+| `motion`                | Leave for now; filled in Step 6                                                               |
 
 Use host names that match the TLS certificates. The tool always checks
 certificates; do not disable this.
@@ -180,15 +181,15 @@ values from another camera model.
 Move the camera (with its own UI) to a good **home** view where many tags are
 visible. Then set:
 
-| Field                     | What to enter                                                                                       |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `home`                    | `[pan, tilt]` of the home view. Keep it away from the travel ends                                    |
-| `pan_range`, `tilt_range` | `[min, max]` the camera may **safely** move to. Stay inside the advertised limits                   |
-| `approach`                | Direction the camera always arrives at home from, per axis: `increasing` or `decreasing`           |
-| `approach_offset`         | How far (positive) to go past home before arriving; large enough to take up gear play (backlash)    |
-| `settle_s`                | Seconds to wait after arriving before taking a picture; increase for slow cameras                   |
-| `timeout_s`, `tolerance`  | Time allowed to reach a position, and how close counts as arrived                                   |
-| `lens_pan`, `lens_tilt`, `pan_path`, `tilt_path` | Leave empty `[]` — `discover` fills them in                              |
+| Field                                            | What to enter                                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `home`                                           | `[pan, tilt]` of the home view. Keep it away from the travel ends                                |
+| `pan_range`, `tilt_range`                        | `[min, max]` the camera may **safely** move to. Stay inside the advertised limits                |
+| `approach`                                       | Direction the camera always arrives at home from, per axis: `increasing` or `decreasing`         |
+| `approach_offset`                                | How far (positive) to go past home before arriving; large enough to take up gear play (backlash) |
+| `settle_s`                                       | Seconds to wait after arriving before taking a picture; increase for slow cameras                |
+| `timeout_s`, `tolerance`                         | Time allowed to reach a position, and how close counts as arrived                                |
+| `lens_pan`, `lens_tilt`, `pan_path`, `tilt_path` | Leave empty `[]` — `discover` fills them in                                                      |
 
 Choose a continuous area; full-circle wrap-around is not supported.
 
@@ -233,12 +234,12 @@ output directory for each run.
 
 ## Step 9: Review the results
 
-| File                                       | What to look at                                     |
-| ------------------------------------------ | --------------------------------------------------- |
-| `lens-capture.json`, `ptz-capture.json`    | Positions visited and tags found                    |
-| `lens.json`                                | Measured lens values and whether they were accepted |
-| `model.json`                               | Home pose and pan/tilt movement model               |
-| `verification.json`                        | **Final check:** average error (RMS) and worst error in pixels |
+| File                                    | What to look at                                                |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `lens-capture.json`, `ptz-capture.json` | Positions visited and tags found                               |
+| `lens.json`                             | Measured lens values and whether they were accepted            |
+| `model.json`                            | Home pose and pan/tilt movement model                          |
+| `verification.json`                     | **Final check:** average error (RMS) and worst error in pixels |
 
 The result is good when `verification.json` passes your `max_rms_px`. Also
 look at the worst single-point error. Accuracy is only proven for the area
@@ -265,15 +266,15 @@ fails during `apply`, check the camera in Manager before retrying.
 
 ## Troubleshooting
 
-| Problem                          | What to do                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `check` gets no image            | Check pipeline is running, UID matches, broker address/port and accounts                        |
-| Frames rejected as old / future  | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                                |
-| Too few tags found               | Add tags, improve lighting, check tag size and map in Manager                                   |
-| Lens result not accepted         | Add tags near image edges and at different distances                                            |
-| Error (RMS) too high             | Check captures and map; measure a larger area. Do not just raise the limit                      |
-| Backlash not fully taken up      | Increase `approach_offset`                                                                     |
-| TLS/certificate error            | Use host names matching the certificates and a correctly issued CA. Never disable verification |
+| Problem                         | What to do                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `check` gets no image           | Check pipeline is running, UID matches, broker address/port and accounts                       |
+| Frames rejected as old / future | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                               |
+| Too few tags found              | Add tags, improve lighting, check tag size and map in Manager                                  |
+| Lens result not accepted        | Add tags near image edges and at different distances                                           |
+| Error (RMS) too high            | Check captures and map; measure a larger area. Do not just raise the limit                     |
+| Backlash not fully taken up     | Increase `approach_offset`                                                                     |
+| TLS/certificate error           | Use host names matching the certificates and a correctly issued CA. Never disable verification |
 
 Onboard again after moving the camera, changing lens, zoom, resolution,
 firmware, or the scene/tags.
