@@ -794,7 +794,7 @@ class RegionSerializer(NonNullSerializer):
 class TripwireSerializer(RegionSerializer):
   class Meta:
     model = Tripwire
-    fields = ['uid', 'name', 'points', 'height', 'scene', 'visible']
+    fields = ['uid', 'name', 'points', 'height', 'scene', 'visible', 'tripwire_type']
 
 class TransformSerializerField(serializers.DictField):
   def to_representation(self, obj):

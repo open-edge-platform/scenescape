@@ -33,7 +33,7 @@ import {
  * snapshot is captured rotated by the scene's bearing, so preview points
  * need the same rotation to line up with it on the canvas.
  */
-function rotatePointAroundPivot(point, pivot, bearingDeg) {
+export function rotatePointAroundPivot(point, pivot, bearingDeg) {
   if (!bearingDeg) return point;
   const rad = (bearingDeg * Math.PI) / 180;
   const cos = Math.cos(rad);

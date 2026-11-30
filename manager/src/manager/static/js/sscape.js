@@ -45,6 +45,10 @@ import {
   roiGroupColorForKey,
 } from "/static/js/regions/roi-groups.js";
 import {
+  initTripwireGroups,
+  regroupTripwireFields,
+} from "/static/js/regions/tripwire-groups.js";
+import {
   beginSelectArea,
   clearSelectionArea,
   getSelectionBoundsPx,
@@ -95,6 +99,10 @@ initRoiGroups({
   isColoringEnabled: function () {
     return is_coloring_enabled;
   },
+});
+
+initTripwireGroups({
+  onChange: stringifyTripwires,
 });
 
 const socket = io({
@@ -755,6 +763,7 @@ function numberTripwires() {
     $("#no-tripwires").show();
   }
 
+  regroupTripwireFields();
   stringifyTripwires();
   numberTabs();
 }
@@ -864,6 +873,12 @@ function stringifyTripwires() {
   var groups = svgCanvas.selectAll(".tripwire");
 
   groups.forEach(function (g) {
+    // A hidden (deselected group) OSM tripwire suggestion is not saved; saved
+    // tripwires are never affected by the group toggle.
+    if (g.data("deselected") && g.data("osm_derived")) {
+      return;
+    }
+
     var i = g.attr("id");
     var title = $("#form-" + i + " input").val();
     var l = g.select(".tripline");
@@ -887,11 +902,38 @@ function stringifyTripwires() {
       ],
     };
 
+    // Tripwire type; the input is only present on the superuser form
+    const typeElement = document.querySelector("#form-" + i + " .tripwire-type");
+    if (typeElement) {
+      entry.type = typeElement.value.trim();
+    }
+
     tripwires.push(entry);
   });
 
   // Update hidden field
   $("#tripwires").val(JSON.stringify(tripwires));
+}
+
+/**
+ * Draw an OSM-derived tripwire proposal from scene-local meter points.
+ * Proposals are staged like any other tripwire and only persist on Save.
+ */
+function drawOsmTripwire(entry) {
+  var points = entry.points.map(function (p) {
+    return metersToPixels(p, scale, scene_y_max);
+  });
+  newTripwire(
+    { title: entry.name, points: points, type: entry.type },
+    entry.uuid,
+    "tripwire",
+  );
+
+  var group = Snap.select("#tripwire_" + entry.uuid);
+  if (!group) return;
+  group.addClass("proposed-tripwire");
+  group.data("osm_derived", true);
+  $("#form-tripwire_" + entry.uuid).addClass("proposed-tripwire");
 }
 
 function stringifySingletonColorRange() {
@@ -1585,6 +1627,12 @@ function newTripwire(e, index, type = "tripwire") {
         .text(
           APP_NAME + "/event/tripwire/" + scene_id + "/" + index + "/objects",
         );
+
+      if (e.type !== undefined) {
+        $("#form-" + i)
+          .find(".tripwire-type")
+          .val(e.type);
+      }
     } else {
       var text = g.select("text");
       text.textContent = e.from_child_scene + " " + e.title;
@@ -2864,10 +2912,14 @@ $(document).ready(function () {
         var r = confirm("Are you sure you wish to remove this tripwire?");
 
         if (r == true) {
+          var isProposal = $group.hasClass("proposed-tripwire");
           $("#" + $group.attr("for")).remove();
           $group.remove();
           numberTripwires();
-          saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+          // Removing an unsaved OSM proposal must not persist the other staged proposals.
+          if (!isProposal) {
+            saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+          }
         }
       });
     }
@@ -3057,4 +3109,5 @@ export {
   editPolygon,
   getSelectionBoundsMeters,
   clearSelectionArea,
+  drawOsmTripwire,
 };

@@ -75,6 +75,7 @@ def _valid_points(points, min_points):
 
 REGION_NAME_MAX_LENGTH = Region._meta.get_field('name').max_length
 REGION_TYPE_MAX_LENGTH = Region._meta.get_field('roi_type').max_length
+TRIPWIRE_TYPE_MAX_LENGTH = Tripwire._meta.get_field('tripwire_type').max_length
 
 
 def _scoped_uuid(model, query_uuid, scene):
@@ -230,9 +231,14 @@ def sceneDetail(request, scene_id):
   elif not os.environ.get(osm_query.API_KEY_ENV_VAR):
     osm_roi_disabled_reason = f"OSM API key ({osm_query.API_KEY_ENV_VAR}) is not configured"
 
+  osm_tripwire_categories = [
+    {'key': key, 'label': label} for key, label in osm_roi.TRIPWIRE_CATEGORY_LABELS.items()
+  ]
+
   return render(request, 'sscape/sceneDetail.html', {'scene': scene, 'child_rois': child_rois,
                                                      'child_tripwires': child_trips, 'child_sensors': child_sensors,
-                                                     'osm_roi_disabled_reason': osm_roi_disabled_reason})
+                                                     'osm_roi_disabled_reason': osm_roi_disabled_reason,
+                                                     'osm_tripwire_categories': osm_tripwire_categories})
 
 @login_required(login_url="sign_in")
 def child_scene_metadata(request, scene_id):
@@ -300,8 +306,12 @@ def saveTripwireData(scene, form):
     trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
     trip_title = _dedupe_name(trip_title, seen_names)
 
+    trip_type = str(getattr(trip, 'type', '') or '')
+    if len(trip_type) > TRIPWIRE_TYPE_MAX_LENGTH:
+      raise ValueError(f'Tripwire type must be at most {TRIPWIRE_TYPE_MAX_LENGTH} characters')
+
     tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults={
-        'scene':scene, 'name':trip_title,
+        'scene':scene, 'name':trip_title, 'tripwire_type':trip_type,
       })
     current_tripwire_ids.add(tripwire.uuid)
 
@@ -1238,6 +1248,78 @@ class OsmRoiPreviews(APIView):
       return JsonResponse({'error': 'Unable to fetch OSM data for ROI preview'}, status=400)
     except Exception as e:
       log.error(f"Error previewing OSM ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+class OsmTripwirePreviews(APIView):
+  """Preview OSM-derived tripwires along the boundaries between region categories.
+
+  Body: {"types": [category, ...]} with at least two distinct categories (see
+  osm_roi.TRIPWIRE_CATEGORY_LABELS). Every ordered pair of categories yields
+  tripwires on the edge where the first touches the second; crossing from the
+  first into the second reports +1 in the controller.
+
+  Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) keeps any
+  tripwire that at least partially overlaps the selection, as in OsmRoiPreviews.
+
+  Nothing is persisted; tripwires are saved through the scene's Trips form.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    try:
+      categories = osm_roi.normalize_tripwire_categories(request.data.get('types'))
+      if categories is None:
+        return JsonResponse({
+          'error': 'types must list at least 2 distinct supported categories'
+        }, status=400)
+
+      bounds = request.data.get('bounds')
+      if _invalid_bounds(bounds):
+        return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
+
+      # Get the scene; 404 if not found or invalid UUID
+      try:
+        scene = Scene.objects.get(pk=scene_uid)
+      except (Scene.DoesNotExist, ValueError):
+        return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+      if not scene.map_corners_lla:
+        return JsonResponse({
+          'error': 'Scene map corners not set. '
+                   'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
+        }, status=400)
+
+      previews = osm_roi.build_roi_previews(scene)
+      tripwires = osm_roi.build_boundary_tripwires(previews, categories)
+      if bounds is not None:
+        tripwires = osm_roi.filter_tripwires_by_bounds(tripwires, bounds)
+
+      center_x, center_y = _bearing_pivot(scene)
+
+      return JsonResponse({
+        'tripwires': tripwires,
+        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
+        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
+      })
+
+    except osm_roi.OsmRoiError as e:
+      log.error(f"OSM tripwire preview validation error: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to preview tripwires from OSM with the provided scene data'}, status=400)
+    except osm_query.FeatureLimitError as e:
+      log.warning(f"OSM feature limit exceeded while previewing tripwires: {e}")
+      return JsonResponse({
+        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
+      }, status=400)
+    except osm_query.OsmQueryError as e:
+      log.error(f"OSM query error while previewing tripwires: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to fetch OSM data for tripwire preview'}, status=400)
+    except Exception as e:
+      log.error(f"Error previewing OSM tripwires: {e}")
       log.error(f"Traceback: {traceback.format_exc()}")
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
 

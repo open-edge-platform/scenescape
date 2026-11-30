@@ -235,13 +235,28 @@ polygon {
 .tripwire line,
 .child_tripwire line {
   stroke-width: 2px;
+}
+
+/* Tripwires take their type-group color via --tripwire-color (set in tripwire-groups.js) */
+.tripwire line {
+  stroke: var(--tripwire-color, #00aa00);
+}
+
+.child_tripwire line {
   stroke: #00aa00;
 }
 
 .tripwire circle,
 .child_tripwire circle {
-  fill: #00aa00;
   cursor: crosshair;
+}
+
+.tripwire circle {
+  fill: var(--tripwire-color, #00aa00);
+}
+
+.child_tripwire circle {
+  fill: #00aa00;
 }
 
 .roi text,
@@ -1015,6 +1030,10 @@ ul.errorlist {
 }
 
 /* Proposed ROIs (from OSM generation) */
+.tripwire.proposed-tripwire line {
+  stroke-dasharray: 6, 4;
+}
+
 .roi.proposed-roi polygon {
   stroke-dasharray: 6, 4;
 }
@@ -1056,7 +1075,8 @@ ul.errorlist {
   border-bottom: 1px solid #ccc;
 }
 
-.roi-group-type-input {
+.roi-group-type-input,
+.tripwire-group-type-input {
   font-weight: bold;
   border: none;
   background: transparent;
@@ -1064,7 +1084,8 @@ ul.errorlist {
   min-width: 0;
 }
 
-.roi-group-color-input {
+.roi-group-color-input,
+.tripwire-group-color-input {
   width: 28px;
   height: 24px;
   padding: 0;
@@ -1075,7 +1096,8 @@ ul.errorlist {
   flex: 0 0 auto;
 }
 
-.roi-group-type-input:focus {
+.roi-group-type-input:focus,
+.tripwire-group-type-input:focus {
   background: #fff;
   border: 1px solid #ccc;
 }
@@ -1090,7 +1112,8 @@ ul.errorlist {
   padding: 10px;
 }
 
-.roi-group-body .form-roi {
+.roi-group-body .form-roi,
+.roi-group-body .form-tripwire {
   margin-bottom: 10px;
 }
 

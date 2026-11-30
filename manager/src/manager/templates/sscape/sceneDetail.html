@@ -620,6 +620,38 @@ SPDX-License-Identifier: Apache-2.0
           {% endif %}
         </h5>
         <div class="card-body">
+          {% if user.is_superuser %}
+            <div id="osm-tripwire-panel" class="mb-3">
+              <div class="font-weight-bold mb-2">Suggest tripwires from OSM</div>
+              <div class="mb-2">
+                {% for category in osm_tripwire_categories %}
+                  <div class="form-check form-check-inline">
+                    <input
+                      type="checkbox"
+                      class="form-check-input osm-tripwire-type"
+                      value="{{ category.key }}"
+                      id="osm-tripwire-type-{{ forloop.counter }}"
+                    />
+                    <label
+                      class="form-check-label"
+                      for="osm-tripwire-type-{{ forloop.counter }}"
+                      >{{ category.label }}</label
+                    >
+                  </div>
+                {% endfor %}
+              </div>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                id="generateTripwiresBtn"
+                title="{% if osm_roi_disabled_reason %}{{ osm_roi_disabled_reason }}{% else %}Suggest tripwires along the boundaries between the selected categories{% endif %}"
+                {% if osm_roi_disabled_reason %}disabled{% endif %}
+              >
+                Suggest Tripwires with OSM
+              </button>
+              <div id="osmTripwireStatus" class="mt-2"></div>
+            </div>
+          {% endif %}
           <div id="tripwire-fields" class="top-buffer"></div>
           <div id="no-tripwires">
             No Tripwires defined. Click "+ New Tripwire" to create one.
@@ -1277,6 +1309,16 @@ SPDX-License-Identifier: Apache-2.0
             placeholder="Tripwire Name"
             required
           />
+          <div class="input-group-append ml-2">
+            <span class="input-group-text">Type</span>
+          </div>
+          <input
+            type="text"
+            class="form-control tripwire-type"
+            placeholder="Tripwire Type"
+            maxlength="150"
+            style="width: 150px;"
+          />
           <div class="input-group-append">
             <button
               class="btn btn-secondary tripwire-remove"
@@ -1307,5 +1349,9 @@ SPDX-License-Identifier: Apache-2.0
   <script
     type="module"
     src="/static/js/geospatial/scene-update-osm-roi.js"
+  ></script>
+  <script
+    type="module"
+    src="/static/js/geospatial/scene-update-osm-tripwire.js"
   ></script>
 {% endblock %}

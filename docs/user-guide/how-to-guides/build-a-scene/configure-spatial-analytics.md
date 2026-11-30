@@ -129,6 +129,27 @@ By default, Regions of Interest trigger events when the center point of each obj
 3. Click and drag to change position and orientation.
 4. Click `Save Regions and Tripwires` to persist your changes.
 
+#### Group Tripwires by Type
+
+Tripwires can have an optional `Type` (up to 150 characters) that groups related lines together, the same way Regions of Interest are grouped by type. Each group appears as its own box in the `Tripwires` tab, and its tripwires are drawn in that group's color on the map. Tripwires without a type are listed under `Uncategorized`.
+
+1. Click on the `Tripwires` tab below the scene map view.
+2. In a tripwire's `Type` field, enter a label such as `entrance`. Tripwires with the same label are grouped together.
+3. In a group header, use the checkbox to show or hide the group on the map, use the color picker to change its color, or edit the group name to rename the type for every tripwire in that group.
+4. Click `Save Regions and Tripwires` to persist your changes.
+
+> **Note:** The `Type` field is available in the tripwire form for superuser accounts.
+
+#### Auto-Generate Tripwires from OpenStreetMap (Geospatial Scenes)
+
+For scenes using a geospatial map, Scenescape can propose tripwires along the boundaries between the `Road`, `Pedestrian`, and `Bike` areas in OpenStreetMap. This works independently of the ROI suggestions. The prerequisites are the same as for [Auto-Generate ROIs from OpenStreetMap](#auto-generate-rois-from-openstreetmap-geospatial-scenes).
+
+1. Click on the `Tripwires` tab below the scene map view.
+2. In the `Suggest tripwires from OSM` panel, select at least two categories.
+3. Click `Suggest Tripwires with OSM`. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and is oriented so that crossing from the first category into the second reports a direction of `1`.
+4. Suggested tripwires are editable like any other tripwire. Hiding a suggested group before saving excludes it from the save.
+5. Click `Save Regions and Tripwires` to persist the suggestions. They are not saved until you do.
+
 #### Verify the Results
 
 1. Use a tool like [MQTT Explorer](https://mqtt-explorer.com/) or [Eclipse Paho](https://eclipse.dev/paho/) to observe data published to MQTT. The tripwire event topic is shown under the name of the tripwire in the user interface. For example: `/scenescape/event/tripwire/${scene_uuid}/${tripwire_uuid}/objects`

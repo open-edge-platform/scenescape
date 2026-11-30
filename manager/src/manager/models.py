@@ -459,7 +459,8 @@ class Scene(models.Model):
   def tripwireJSON(self):
     jdata = []
     for tripwire in self.tripwires.all():
-      rdict = {'title': tripwire.name, 'points': [], 'uuid':str(tripwire.uuid)}
+      rdict = {'title': tripwire.name, 'points': [], 'uuid':str(tripwire.uuid),
+               'type': tripwire.tripwire_type}
       for point in tripwire.points.all():
         # FIXME - UI should be handling scaling
         rdict['points'].append([point.x, point.y])
@@ -1303,6 +1304,7 @@ class Tripwire(BoundingBox):
   scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="tripwires")
   height = models.FloatField(default=1.0, null=False, blank=False)
   visible = models.BooleanField(default=False)
+  tripwire_type = models.CharField(max_length=150, default='', blank=True, help_text='Type or category of the tripwire')
 
 class TripwirePoint(BoundingBoxPoints):
   tripwire = models.ForeignKey(Tripwire, on_delete=models.CASCADE, related_name="points")

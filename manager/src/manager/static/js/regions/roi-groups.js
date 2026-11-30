@@ -67,13 +67,14 @@ function roiGroupColorForKey(key) {
  * key already resolved in the same pass (tracked via usedColors), as long as
  * there are enough palette colors to go around. Reassigns a key's sticky
  * color only when it collides with another currently active group's color.
+ * overrides and autoColors are the caller's own maps (ROI or tripwire groups).
  */
-function resolveUniqueRoiGroupColor(key, usedColors) {
-  if (roiGroupColorOverrides[key]) {
-    return roiGroupColorOverrides[key];
+function resolveUniqueGroupColor(key, usedColors, overrides, autoColors) {
+  if (overrides[key]) {
+    return overrides[key];
   }
 
-  var sticky = roiGroupAutoColors[key];
+  var sticky = autoColors[key];
   if (sticky && !usedColors.has(sticky)) {
     return sticky;
   }
@@ -81,14 +82,14 @@ function resolveUniqueRoiGroupColor(key, usedColors) {
   for (var i = 0; i < ROI_GROUP_COLOR_PALETTE.length; i++) {
     var candidate = ROI_GROUP_COLOR_PALETTE[i];
     if (!usedColors.has(candidate)) {
-      roiGroupAutoColors[key] = candidate;
+      autoColors[key] = candidate;
       return candidate;
     }
   }
 
   // More distinct types than palette colors: no free slot left, so a repeat is unavoidable.
   var fallback = getRoiGroupColor(key);
-  roiGroupAutoColors[key] = fallback;
+  autoColors[key] = fallback;
   return fallback;
 }
 
@@ -133,7 +134,12 @@ function regroupRoiFields() {
   orderedKeys.forEach(function (key) {
     var rowsInGroup = groupsByKey[key];
     var selected = !deselectedRoiGroups.has(key);
-    var color = resolveUniqueRoiGroupColor(key, usedColors);
+    var color = resolveUniqueGroupColor(
+      key,
+      usedColors,
+      roiGroupColorOverrides,
+      roiGroupAutoColors,
+    );
     usedColors.add(color);
 
     var $box = $('<div class="roi-group-box"></div>')
@@ -262,4 +268,9 @@ $(document).on("change", ".roi-group-type-input", function () {
   hooks.onChange();
 });
 
-export { initRoiGroups, regroupRoiFields, roiGroupColorForKey };
+export {
+  initRoiGroups,
+  regroupRoiFields,
+  roiGroupColorForKey,
+  resolveUniqueGroupColor,
+};
