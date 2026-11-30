@@ -242,6 +242,18 @@ polygon {
   stroke: var(--tripwire-color, #00aa00);
 }
 
+/* Invisible wide line over the tripwire so the whole tripwire can be dragged, not just its endpoints */
+.tripwire line.tripline-hit,
+.child_tripwire line.tripline-hit {
+  stroke: transparent;
+  stroke-width: 12px;
+  cursor: move;
+}
+
+.tripwire.proposed-tripwire line.tripline-hit {
+  stroke-dasharray: none;
+}
+
 .child_tripwire line {
   stroke: #00aa00;
 }
@@ -253,6 +265,12 @@ polygon {
 
 .tripwire circle {
   fill: var(--tripwire-color, #00aa00);
+}
+
+/* Endpoint picked with ctrl+click for merging two tripwires */
+.tripwire circle.merge-vertex {
+  fill: #0066ff;
+  opacity: 1;
 }
 
 .child_tripwire circle {

@@ -18,7 +18,7 @@ import uuid
 import numpy as np
 from shapely import BufferCapStyle
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import linemerge, unary_union
+from shapely.ops import unary_union
 
 from scene_common.earth_lla import convertLLAToECEF
 
@@ -442,6 +442,7 @@ TRIPWIRE_ADJACENCY_TOL_M = 1.0
 # Boundary fragments shorter than this are dropped as noise.
 MIN_TRIPWIRE_LENGTH_M = 1.0
 TRIPWIRE_SIMPLIFY_TOL_M = 0.1
+TRIPWIRE_EDGE_TOL_M = 1e-6
 # Offset used to probe which side of a tripwire faces the second category.
 TRIPWIRE_ORIENT_PROBE_M = 0.5
 
@@ -468,9 +469,9 @@ def normalize_tripwire_categories(categories: Any) -> Optional[List[str]]:
   return unique
 
 
-def _category_union(previews: List[Dict[str, Any]], category: str):
-  """Union of the buffered polygons in one category, or None if there are none."""
-  polygons = []
+def _category_polygons(previews: List[Dict[str, Any]], category: str) -> List[Tuple[Polygon, str]]:
+  """Valid, non-empty buffered polygons in one category, each paired with its ROI name."""
+  named = []
   for preview in previews:
     if way_category(preview["type"]) != category:
       continue
@@ -478,7 +479,13 @@ def _category_union(previews: List[Dict[str, Any]], category: str):
     if not polygon.is_valid:
       polygon = polygon.buffer(0)
     if not polygon.is_empty:
-      polygons.append(polygon)
+      named.append((polygon, preview["name"]))
+  return named
+
+
+def _union_of(named_polygons: List[Tuple[Polygon, str]]):
+  """Union of the polygons in a named list, or None if the list is empty."""
+  polygons = [polygon for polygon, _ in named_polygons]
   return unary_union(polygons) if polygons else None
 
 
@@ -493,6 +500,19 @@ def _line_parts(geometry) -> List[LineString]:
   return []
 
 
+def _side_probes(line: LineString) -> Tuple[Point, Point]:
+  """Points just off a tripwire's midpoint on its left and right sides."""
+  (x0, y0), (x1, y1) = line.coords[0], line.coords[1]
+  length = math.hypot(x1 - x0, y1 - y0)
+  mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
+  if length == 0:
+    return Point(mid_x, mid_y), Point(mid_x, mid_y)
+  nx, ny = (y1 - y0) / length, -(x1 - x0) / length  # unit right-hand normal
+  right = Point(mid_x + nx * TRIPWIRE_ORIENT_PROBE_M, mid_y + ny * TRIPWIRE_ORIENT_PROBE_M)
+  left = Point(mid_x - nx * TRIPWIRE_ORIENT_PROBE_M, mid_y - ny * TRIPWIRE_ORIENT_PROBE_M)
+  return left, right
+
+
 def _orient_toward(line: LineString, target) -> LineString:
   """Orient a tripwire so its right-hand side faces target.
 
@@ -500,27 +520,38 @@ def _orient_toward(line: LineString, target) -> LineString:
   a tripwire to its right side reports +1. With the second category on the
   right, a crossing from the first category into the second reports +1.
   """
-  (x0, y0), (x1, y1) = line.coords[0], line.coords[1]
-  length = math.hypot(x1 - x0, y1 - y0)
-  if length == 0:
-    return line
-  nx, ny = (y1 - y0) / length, -(x1 - x0) / length  # unit right-hand normal
-  mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
-  right = Point(mid_x + nx * TRIPWIRE_ORIENT_PROBE_M, mid_y + ny * TRIPWIRE_ORIENT_PROBE_M)
-  left = Point(mid_x - nx * TRIPWIRE_ORIENT_PROBE_M, mid_y - ny * TRIPWIRE_ORIENT_PROBE_M)
+  left, right = _side_probes(line)
   if target.distance(left) < target.distance(right):
     return LineString(list(line.coords)[::-1])
   return line
 
 
-def _pair_tripwires(first_union, second_union, first: str, second: str) -> List[Dict[str, Any]]:
-  """Tripwires along the edge where the first category touches the second."""
+def _nearest_roi_name(point: Point, named_polygons: List[Tuple[Polygon, str]]) -> str:
+  """Name of the polygon closest to point; the first one wins ties."""
+  _, name = min(named_polygons, key=lambda item: item[0].distance(point))
+  return name
+
+
+def _pair_tripwires(
+  first_polygons: List[Tuple[Polygon, str]],
+  second_polygons: List[Tuple[Polygon, str]],
+  first: str,
+  second: str,
+) -> List[Dict[str, Any]]:
+  """Tripwires along the edge where the first category touches the second.
+
+  Each tripwire is named "<first ROI> / <second ROI>" after the ROIs on its two sides.
+  """
+  first_union = _union_of(first_polygons)
+  second_union = _union_of(second_polygons)
   if first_union is None or second_union is None:
     return []
   edge = first_union.boundary.intersection(second_union.buffer(TRIPWIRE_ADJACENCY_TOL_M))
-  parts = _line_parts(edge)
-  if len(parts) > 1:
-    parts = _line_parts(linemerge(parts))
+  if edge.is_empty:
+    return []
+  # Split the edge wherever ROI outlines meet so each piece borders one pair of ROIs.
+  outlines = unary_union([edge, *(polygon.boundary for polygon, _ in first_polygons + second_polygons)])
+  parts = [piece for piece in _line_parts(outlines) if piece.distance(edge) < TRIPWIRE_EDGE_TOL_M]
 
   group = f"{category_label(first)} -> {category_label(second)}"
   tripwires = []
@@ -533,14 +564,16 @@ def _pair_tripwires(first_union, second_union, first: str, second: str) -> List[
       if segment.length < MIN_TRIPWIRE_LENGTH_M:
         continue
       oriented = _orient_toward(segment, second_union)
+      left, right = _side_probes(oriented)
+      first_name = _nearest_roi_name(left, first_polygons)
+      second_name = _nearest_roi_name(right, second_polygons)
       tripwires.append({
         "uuid": str(uuid.uuid4()),
         "group": group,
         "type": group,
+        "name": f"{first_name} / {second_name}",
         "points": [[x, y] for x, y in oriented.coords],
       })
-  for ordinal, tripwire in enumerate(tripwires, start=1):
-    tripwire["name"] = f"{group} {ordinal}"
   return tripwires
 
 
@@ -552,12 +585,23 @@ def build_boundary_tripwires(
   For a pair (A, B) the tripwire lies on A's edge touching B and is oriented so
   that crossing from A into B reports +1. Categories must already be validated.
   """
-  unions = {category: _category_union(previews, category) for category in categories}
+  named = {category: _category_polygons(previews, category) for category in categories}
   tripwires = []
   for index, first in enumerate(categories):
     for second in categories[index + 1:]:
-      tripwires.extend(_pair_tripwires(unions[first], unions[second], first, second))
+      tripwires.extend(_pair_tripwires(named[first], named[second], first, second))
+  _number_repeated_names(tripwires)
   return tripwires
+
+
+def _number_repeated_names(tripwires: List[Dict[str, Any]]) -> None:
+  """Append -2, -3, ... to repeated tripwire names, matching ROI de-duplication."""
+  seen = defaultdict(int)
+  for tripwire in tripwires:
+    name = tripwire["name"]
+    seen[name] += 1
+    if seen[name] > 1:
+      tripwire["name"] = f"{name}-{seen[name]}"
 
 
 def tripwire_overlaps_bounds(points: List[Tuple[float, float]], bounds: Dict[str, float]) -> bool:

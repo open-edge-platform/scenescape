@@ -126,8 +126,19 @@ By default, Regions of Interest trigger events when the center point of each obj
 
 1. Click on the `Tripwires` tab below the scene map view.
 2. Click on the tripwire to edit on the scene.
-3. Click and drag to change position and orientation.
-4. Click `Save Regions and Tripwires` to persist your changes.
+3. Click and drag an endpoint to change the length or orientation of the tripwire.
+4. Click and drag the line between the two endpoints to move the whole tripwire.
+5. Click `Save Regions and Tripwires` to persist your changes.
+
+#### Delete a Tripwire
+
+Double right-click the tripwire on the scene to delete it, or click its trash button in the `Tripwires` tab. Deleting saves the change immediately.
+
+#### Merge Tripwires
+
+To replace two tripwires that meet at an endpoint with one tripwire, use `Ctrl+click` (or `Cmd+click` on macOS) on an endpoint of the first tripwire, then `Ctrl+click` an endpoint of the second. Both picked endpoints are removed and the two remaining endpoints are joined. The first tripwire keeps its name and type, and the second tripwire is removed. The merged tripwire starts at the first tripwire's remaining endpoint, so check its flag direction after merging.
+
+Click `Save Regions and Tripwires` to persist the merge.
 
 #### Group Tripwires by Type
 
@@ -136,7 +147,7 @@ Tripwires can have an optional `Type` (up to 150 characters) that groups related
 1. Click on the `Tripwires` tab below the scene map view.
 2. In a tripwire's `Type` field, enter a label such as `entrance`. Tripwires with the same label are grouped together.
 3. In a group header, use the checkbox to show or hide the group on the map, use the color picker to change its color, or edit the group name to rename the type for every tripwire in that group.
-4. Click `Save Regions and Tripwires` to persist your changes.
+4. Click `Save Regions and Tripwires` to persist your changes. Tripwires in a hidden group are removed from the scene on save, including saved ones. Show the group again before saving to keep them.
 
 > **Note:** The `Type` field is available in the tripwire form for superuser accounts.
 
@@ -146,7 +157,7 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
 
 1. Click on the `Tripwires` tab below the scene map view.
 2. In the `Suggest tripwires from OSM` panel, select at least two categories.
-3. Click `Suggest Tripwires with OSM`. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and is oriented so that crossing from the first category into the second reports a direction of `1`.
+3. Click `Suggest Tripwires with OSM`. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and is oriented so that crossing from the first category into the second reports a direction of `1`. Each suggestion is named after the two ROIs it separates, for example `Main St / Sidewalk`. If several suggestions share the same name, the later ones get a number suffix, such as `Main St / Sidewalk-2`.
 4. Suggested tripwires are editable like any other tripwire. Hiding a suggested group before saving excludes it from the save.
 5. Click `Save Regions and Tripwires` to persist the suggestions. They are not saved until you do.
 

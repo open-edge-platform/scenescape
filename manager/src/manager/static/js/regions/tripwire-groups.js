@@ -83,7 +83,7 @@ function regroupTripwireFields() {
       .css("border-left-color", color);
     var $header = $('<div class="roi-group-header"></div>');
     var $toggle = $(
-      '<input type="checkbox" class="tripwire-group-toggle" title="Show/hide this group on the map. Hidden OSM suggestions are not saved; saved tripwires are kept.">',
+      '<input type="checkbox" class="tripwire-group-toggle" title="Show/hide this group on the map. Tripwires in a hidden group are removed from the scene when you save.">',
     ).prop("checked", selected);
     var $colorInput = $(
       '<input type="color" class="tripwire-group-color-input" title="Change this group\'s color">',
@@ -113,7 +113,7 @@ function regroupTripwireFields() {
 
 /**
  * Show/hide a group's tripwires on the map and mark them (via SVG group .data())
- * so stringifyTripwires() excludes deselected OSM proposals from what gets saved.
+ * so stringifyTripwires() leaves deselected tripwires out of what gets saved.
  */
 function applyTripwireGroupSelectionState($groupBox, selected) {
   $groupBox.find(".form-tripwire").each(function () {
@@ -145,8 +145,8 @@ function applyTripwireGroupColor($groupBox, color) {
   });
 }
 
-// Toggle a whole group's selection: hides its tripwires on the map and excludes
-// deselected OSM proposals from the next save, without removing their form rows.
+// Toggle a whole group's selection: hides its tripwires on the map and removes them
+// from the next save, without removing their form rows.
 $(document).on("change", ".tripwire-group-toggle", function () {
   var $box = $(this).closest(".tripwire-group-box");
   var key = $box.data("group-key");

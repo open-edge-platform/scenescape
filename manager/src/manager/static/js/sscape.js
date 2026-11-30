@@ -73,6 +73,8 @@ var scale = 30.0; // Default map scale in pixels/meter
 var activeEditGroup = null;
 // Vertices picked with ctrl+click for merging: two on one region, then two on another
 var mergeVertexSelection = [];
+ // Tripwire endpoint picked with ctrl+click; the next pick on another tripwire merges them
+var tripwireMergePick = null;
 // Max pixel distance from a polygon edge for a click to be treated as "insert a point here"
 var EDGE_INSERT_THRESHOLD_PX = 15;
 // Window for two right-clicks on a region to count as a double right-click
@@ -726,6 +728,20 @@ function numberRois() {
   numberTabs();
 }
 
+function deleteTripwire(id) {
+  var $formRow = $("#form-" + id);
+  var isProposal = $formRow.hasClass("proposed-tripwire");
+
+  $("#" + id).remove();
+  $formRow.remove();
+  clearMergeSelection();
+  numberTripwires();
+  // Removing an unsaved OSM proposal must not persist the other staged proposals.
+  if (!isProposal) {
+    saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+  }
+}
+
 function numberTripwires() {
   var groups = svgCanvas.selectAll("g.tripwire");
 
@@ -873,9 +889,9 @@ function stringifyTripwires() {
   var groups = svgCanvas.selectAll(".tripwire");
 
   groups.forEach(function (g) {
-    // A hidden (deselected group) OSM tripwire suggestion is not saved; saved
-    // tripwires are never affected by the group toggle.
-    if (g.data("deselected") && g.data("osm_derived")) {
+    // Tripwires in a deselected group are left out of the payload, so saving
+    // removes them from the scene (saved and proposed alike).
+    if (g.data("deselected")) {
       return;
     }
 
@@ -1378,6 +1394,59 @@ function clearMergeSelection() {
     sel.circle.removeClass("merge-vertex");
   });
   mergeVertexSelection = [];
+
+  if (tripwireMergePick) {
+    tripwireMergePick.removeClass("merge-vertex");
+    tripwireMergePick = null;
+  }
+}
+
+/** Ctrl+click an endpoint of one tripwire, then an endpoint of another, to merge them. */
+function handleTripwireMergeClick(circle) {
+  var first = tripwireMergePick;
+
+  if (first && first.node === circle.node) {
+    clearMergeSelection();
+    return;
+  }
+  if (!first) {
+    tripwireMergePick = circle;
+    circle.addClass("merge-vertex");
+    return;
+  }
+  // Both picks must be on different tripwires
+  if (first.parent().node === circle.parent().node) return;
+
+  clearMergeSelection();
+  mergeTripwires(first, circle);
+}
+
+/**
+ * Join two tripwires at their picked endpoints: the picked endpoints are dropped and
+ * the remaining endpoints are connected. The first tripwire keeps its form row; the
+ * second is removed.
+ */
+function mergeTripwires(pickA, pickB) {
+  var groupA = pickA.parent();
+  var groupB = pickB.parent();
+  var keepA = groupA.select(pickA.hasClass("point_0") ? ".point_1" : ".point_0");
+  var keepB = groupB.select(pickB.hasClass("point_0") ? ".point_1" : ".point_0");
+  var removedId = groupB.attr("id");
+
+  pickA.remove();
+  groupA.node.appendChild(keepB.node);
+  [keepA, keepB].forEach(function (c, idx) {
+    c.removeClass("point_0");
+    c.removeClass("point_1");
+    c.attr("point", idx).addClass("point_" + idx);
+  });
+
+  groupB.remove();
+  $("#form-" + removedId).remove();
+
+  syncTripwireLine(groupA);
+  updateArrow(groupA);
+  numberTripwires();
 }
 
 function dropMergeSelectionsFor(group) {
@@ -1525,25 +1594,54 @@ function stop1() {
 
 function dragTripwire(dx, dy) {
   var group = this.parent();
-  var line = group.select("line");
 
   this.attr({
     cx: this.data("origX") + dx,
     cy: this.data("origY") + dy,
   });
 
-  if (this.attr("point") == 0) {
-    line.attr({
-      x1: this.data("origX") + dx,
-      y1: this.data("origY") + dy,
-    });
-  } else if (this.attr("point") == 1) {
-    line.attr({
-      x2: this.data("origX") + dx,
-      y2: this.data("origY") + dy,
-    });
-  }
+  syncTripwireLine(group);
+  updateArrow(group);
+}
 
+/**
+ * Copy the endpoint circle positions onto the visible tripwire line and its
+ * wide hit line, so both always match the handles.
+ */
+function syncTripwireLine(group) {
+  var p0 = group.select(".point_0");
+  var p1 = group.select(".point_1");
+  group.selectAll(".tripline, .tripline-hit").forEach(function (l) {
+    l.attr({
+      x1: p0.attr("cx"),
+      y1: p0.attr("cy"),
+      x2: p1.attr("cx"),
+      y2: p1.attr("cy"),
+    });
+  });
+}
+
+function startDragTripwireBody() {
+  var group = this.parent();
+  ["point_0", "point_1"].forEach(function (cls) {
+    var c = group.select("." + cls);
+    c.data("origX", parseFloat(c.attr("cx")));
+    c.data("origY", parseFloat(c.attr("cy")));
+  });
+}
+
+// Dragging the line between the two endpoints moves the whole tripwire
+function dragTripwireBody(dx, dy) {
+  var group = this.parent();
+  ["point_0", "point_1"].forEach(function (cls) {
+    var c = group.select("." + cls);
+    c.attr({
+      cx: c.data("origX") + dx,
+      cy: c.data("origY") + dy,
+    });
+  });
+
+  syncTripwireLine(group);
   updateArrow(group);
 }
 
@@ -1560,11 +1658,6 @@ function newTripwire(e, index, type = "tripwire") {
   var i = type + "_" + index;
 
   if (type == "child_tripwire" && document.getElementById(i)) {
-    var line = document.getElementById(i).querySelector("line");
-    line.setAttribute("x1", e.points[0][0]);
-    line.setAttribute("y1", e.points[0][1]);
-    line.setAttribute("x2", e.points[1][0]);
-    line.setAttribute("y2", e.points[1][1]);
     document
       .getElementById(i)
       .querySelectorAll("circle")
@@ -1572,6 +1665,7 @@ function newTripwire(e, index, type = "tripwire") {
         c.setAttribute("cx", e.points[idx][0]);
         c.setAttribute("cy", e.points[idx][1]);
       });
+    syncTripwireLine(svgCanvas.select("#" + i));
     updateArrow(svgCanvas.select("#" + i));
     var text = document.getElementById(i).querySelector("text");
     text.textContent = e.from_child_scene + " " + e.title;
@@ -1593,16 +1687,47 @@ function newTripwire(e, index, type = "tripwire") {
     );
     line.addClass("tripline");
 
+    // Wide transparent line on top of the visible one so the whole tripwire is easy to grab
+    var hit = g.line(
+      e.points[0][0],
+      e.points[0][1],
+      e.points[1][0],
+      e.points[1][1],
+    );
+    hit.addClass("tripline-hit");
+    hit.drag(dragTripwireBody, startDragTripwireBody, stopDragTripwire);
+
     e.points.forEach(function (p, n) {
       var cir = g.circle(p[0], p[1], radius);
 
       cir.attr("point", n).addClass("point_" + n);
       cir.drag(dragTripwire, startDragTripwire, stopDragTripwire);
+
+      if (type == "tripwire") {
+        cir.click(function (evt) {
+          if (!evt.ctrlKey && !evt.metaKey) return;
+          evt.stopPropagation();
+          handleTripwireMergeClick(cir);
+        });
+      }
     });
 
     updateArrow(g);
 
     if (type == "tripwire") {
+      var lastRightClick = 0;
+      g.node.addEventListener("contextmenu", function (evt) {
+        evt.preventDefault();
+        evt.stopPropagation();
+
+        var now = Date.now();
+        if (now - lastRightClick <= RIGHT_DOUBLE_CLICK_MS) {
+          deleteTripwire(i);
+          return;
+        }
+        lastRightClick = now;
+      });
+
       $("#tripwire-template")
         .clone(true)
         .attr({
@@ -1622,7 +1747,7 @@ function newTripwire(e, index, type = "tripwire") {
           id: "label-" + i,
           for: "input-" + i,
         })
-        .closest(".input-group")
+        .closest(".form-tripwire")
         .find(".topic")
         .text(
           APP_NAME + "/event/tripwire/" + scene_id + "/" + index + "/objects",
@@ -2912,14 +3037,7 @@ $(document).ready(function () {
         var r = confirm("Are you sure you wish to remove this tripwire?");
 
         if (r == true) {
-          var isProposal = $group.hasClass("proposed-tripwire");
-          $("#" + $group.attr("for")).remove();
-          $group.remove();
-          numberTripwires();
-          // Removing an unsaved OSM proposal must not persist the other staged proposals.
-          if (!isProposal) {
-            saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
-          }
+          deleteTripwire($group.attr("for"));
         }
       });
     }
