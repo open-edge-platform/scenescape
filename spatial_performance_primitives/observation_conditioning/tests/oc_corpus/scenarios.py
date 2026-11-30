@@ -56,7 +56,14 @@ def _unit(v):
 
 
 class MeshBuilder:
-  """Accumulates triangles. Every face is oriented so Embree's Ng equals `normal`."""
+  """Accumulates triangles. Every face is wound so its geometric normal Ng is `-normal`.
+
+  Open3D (Embree) reports Ng = cross(v1 - v0, v2 - v0), the right-handed CCW normal. The
+  builder was meant to produce Ng == `normal` but produces the opposite, so every synthetic
+  surface is back-facing toward the side `normal` names; test_mesh_builder_winding pins this.
+  The corpus is frozen as built: only the signed wall test reads the orientation (wall_vertical
+  vs wall_flipped, plan I5), and real scenes (the terrain GLB) are front-facing.
+  """
 
   def __init__(self):
     self.vertices, self.triangles = [], []
@@ -66,14 +73,14 @@ class MeshBuilder:
     base = len(self.vertices)
     self.vertices.extend(corners.tolist())
     quad = [(0, 1, 2), (0, 2, 3)]
-    # Embree's Ng is the *negated* CCW normal: flip a triangle whose Ng disagrees.
+    # Flip a triangle whose CCW normal (= Ng) agrees with `normal`, so Ng = -normal.
     ccw = np.cross(corners[1] - corners[0], corners[2] - corners[0])
     flip = np.dot(-ccw, normal) < 0
     for a, b, c in quad:
       self.triangles.append((base + a, base + (c if flip else b), base + (b if flip else c)))
 
   def quad(self, center, normal, u, half_u, half_v):
-    """Rectangle around `center`, spanned by unit `u` and normal x u, facing Ng = normal."""
+    """Rectangle around `center`, spanned by unit `u` and normal x u, with Ng = -normal."""
     normal, u = _unit(normal), _unit(u)
     v = np.cross(normal, u)
     c = np.asarray(center, dtype=np.float64)
@@ -82,7 +89,7 @@ class MeshBuilder:
     self._add(corners, normal)
 
   def box(self, lo, hi, flipped=False):
-    """Axis-aligned box. Outward Ng (flipped=True: inward) like a solid or a room."""
+    """Axis-aligned box. Ng points inward (flipped=True: outward, like a closed solid)."""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
     c, h = (lo + hi) / 2, (hi - lo) / 2
     sign = -1.0 if flipped else 1.0
@@ -98,6 +105,7 @@ class MeshBuilder:
         self.quad(center, normal, u, h[u_axis], h[v_axis])
 
   def floor(self, z=0.0, half=20.0, normal_up=True):
+    """Square at height z; normal_up=True gives Ng pointing down (see the class docstring)."""
     self.quad([0, 0, z], [0, 0, 1.0 if normal_up else -1.0], [1, 0, 0], half, half)
 
   def result(self):
@@ -205,7 +213,7 @@ def _wall_vertical():
   def build(m):
     m.floor()
     m.box([6.0, -8.0, 0.0], [6.2, 8.0, 3.0])
-  return _scene("wall_vertical", "wall behind objects, normal reads as vertical",
+  return _scene("wall_vertical", "back-facing wall behind objects: the signed test reads it as vertical",
                 build, _grid([4.5, 5.0, 5.5], [-1.5, 0.0, 1.5], 0.9), ["WALL_VERTICAL"], seed=3)
 
 
@@ -213,7 +221,7 @@ def _wall_flipped():
   def build(m):
     m.floor()
     m.box([6.0, -8.0, 0.0], [6.2, 8.0, 3.0], flipped=True)
-  return _scene("wall_flipped", "same wall with inverted winding: signed test fails (I5)",
+  return _scene("wall_flipped", "same wall facing the camera: the signed test fails, the spectrum finds it (I5)",
                 build, _grid([4.5, 5.0, 5.5], [-1.5, 0.0, 1.5], 0.9), ["WALL_SPECTRUM"], seed=4)
 
 
@@ -338,6 +346,19 @@ def _total_occlusion_sweep():
                 build, cents, ["TOTAL_OCCLUSION"], seed=13, sigma_v=sigma_v)
 
 
+def _total_occlusion_deep():
+  """Total occlusion with a small depth sigma: the blocker sits tens to hundreds of sigmas in
+  front of depth_est (truncation bound beta from about -17 to -1000), where SciPy's
+  truncated-normal variance loses accuracy and can turn negative (plan I13)."""
+  def build(m):
+    m.floor()
+    m.box([1.0, -6.0, 0.0], [1.2, 6.0, 4.5])
+  cents = _grid([5.0, 6.5], [-2.0, -1.0, 0.0, 1.0, 2.0], 0.9)
+  sigma_d = np.tile([0.3, 0.1, 0.03, 0.01, 0.005], 2)
+  return _scene("total_occlusion_deep", "total occlusion far in front of a sharp depth prior (I13)",
+                build, cents, ["TOTAL_OCCLUSION"], seed=16, sigma_d=sigma_d)
+
+
 def _random_fuzz():
   rng = np.random.default_rng(14)
   n = 384
@@ -411,7 +432,7 @@ def build_corpus(include_terrain=True):
   builders = [_floor_only, _occluder_box, _wall_vertical, _wall_flipped, _occluder_face,
               _total_occlusion, _slope_spectrum, _degenerate_up_ray, _intrinsics_3x4,
               _behind_out_of_frame, _peeled_layers, _wall_angle_sweep, _total_occlusion_sweep,
-              _random_fuzz]
+              _random_fuzz, _total_occlusion_deep]
   corpus = {s.name: s for s in (b() for b in builders)}
   if include_terrain:
     for camera in ("cam_front_left", "cam_back_right"):
