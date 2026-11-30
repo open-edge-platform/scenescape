@@ -315,6 +315,7 @@ fails during `apply`, check the camera in Manager before retrying.
 
 | Problem                         | What to do                                                                                     |
 | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ONVIF connection ... failed`   | Add the camera IP to `NO_PROXY`/`no_proxy`; check the ONVIF account, port and camera clock      |
 | `check` gets no image           | Check pipeline is running, UID matches, broker address/port and accounts                       |
 | Frames rejected as old / future | Fix NTP clock sync; increase `settle_s`; reduce stream buffering                               |
 | Too few tags found              | Add tags, improve lighting, check tag size and map in Manager                                  |

@@ -77,9 +77,9 @@ class Camera:
                            transport=Transport(timeout=10, operation_timeout=10))
     except ONVIFError as error:
       raise RuntimeError(
-        f"ONVIF connection to {device['host']}:{device['port']} failed ({error}). Check the ONVIF "
-        "account (cameras often keep ONVIF users separate from web/RTSP users), ONVIF port and "
-        "that the camera clock is synchronized") from None
+        f"ONVIF connection to {device['host']}:{device['port']} failed ({error}). Check that the "
+        "camera is excluded from your proxy (NO_PROXY), the ONVIF account (cameras often keep "
+        "ONVIF users separate from web/RTSP users), ONVIF port and the camera clock") from None
     self.ptz = camera.create_ptz_service()
     # Bound transport reads, including status polling.
     self.ptz.zeep_client.transport.operation_timeout = 10
