@@ -34,7 +34,7 @@ pose, resolution)`. Rebuild if the mesh or camera geometry changes.
 python/observation_conditioning/
   amodal_reasoner.py            — AmodalReasoner pipeline (generate)
   intersection_map.py           — DepthMap: dense ray-cast depth/normal bake + query
-  constants.py                  — PLANE_DECISION_NML_WEIGHT, class PRIORS
+  constants.py                  — every tuning value in effect (single source, mirrored in C++)
   __init__.py                   — lazy exports: AmodalReasoner, DepthMap
 tests/                          — unit tests, scenario corpus (oc_corpus), frozen baselines (data/)
 Makefile, Dockerfile.test       — test environments (make venv / test-container / test-in-container)
@@ -114,8 +114,8 @@ documenting changes in Future Work over silent retunes.
 `width`, `height`, optional `num_layers` (default 1, first hit only; `> 1` enables depth peeling, which no
 step reads beyond the front hit).
 
-**`generate(gaus_rays)` reads:** `mu`, `Sigma`, `ray`, `depth_est`, `depth_lo`,
-`depth_hi`. Other frustum fields (`depth_sigma`, `score`, `edge_valid`) may be
+**`generate(gaus_rays)` reads:** `mu`, `Sigma`, `ray`, `depth_est`, `depth_hi`.
+Other frustum fields (`depth_lo`, `depth_sigma`, `score`, `edge_valid`) may be
 present but are not consumed today.
 
 **Returns:** `(updated_depth, updated_var)` each shape `(N,)`.
@@ -140,7 +140,7 @@ make test-in-container
 make run_sscape_unit_suite
 ```
 
-Dependencies: Python ≥ 3.12, `numpy`, `open3d` (> 0.19), `scipy`, `pytest`.
+Dependencies: Python ≥ 3.11, `numpy`, `open3d` (> 0.19), `scipy`, `pytest`.
 
 ---
 

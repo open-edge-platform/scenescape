@@ -15,7 +15,7 @@ here.
 
 ## 1. Install / dependencies
 
-Requires Python 3.12, `numpy`, `open3d` (> 0.19), `scipy`, and `pytest` (tests). With the repo's
+Requires Python ≥ 3.11 (the Observation Processor image runs 3.11), `numpy`, `open3d` (> 0.19), `scipy`, and `pytest` (tests). With the repo's
 virtualenv:
 
 ```bash
@@ -66,16 +66,16 @@ gaus_rays = {
     "Sigma":      float32 (N, 3, 3),# world-frame covariance (depth variance drives σ_d)
     "ray":        float32 (N, 3),   # unit world direction from the camera to the centroid
     "depth_est":  float32 (N,),     # along-ray distance to the centroid
-    "depth_lo":   float32 (N,),     # near depth band (used for pin-dropping)
-    "depth_hi":   float32 (N,),     # far depth band (used for FREE_3D + pins)
+    "depth_lo":   float32 (N,),     # near depth band (carried-through, not read by generate)
+    "depth_hi":   float32 (N,),     # far depth band (used for FREE_3D)
     "depth_sigma": float32 (N,),    # carried-through (not read by generate)
     "score":      float32 (N,),     # carried-through (not read by generate)
     "edge_valid": uint8   (N,),     # carried-through (not read by generate)
 }
 ```
 
-**Read by `generate()`:** `mu`, `Sigma`, `ray`, `depth_est`, `depth_lo`, `depth_hi`. The depth
-variance `σ_d²` comes from `Sigma` projected onto `ray` (not from `depth_sigma`). `depth_sigma`,
+**Read by `generate()`:** `mu`, `Sigma`, `ray`, `depth_est`, `depth_hi`. The depth
+variance `σ_d²` comes from `Sigma` projected onto `ray` (not from `depth_sigma`). `depth_lo`, `depth_sigma`,
 `score`, and `edge_valid` are part of the frustum-gaussian schema but are **not** consumed here.
 
 ---
@@ -189,4 +189,4 @@ under `tests/` and the Observation Processor loopback tests for regression cover
 - [`amodal_reasoner_algorithm.md`](amodal_reasoner_algorithm.md) — full algorithm (Steps 0–10) and the **Future Work** list.
 - `python/observation_conditioning/amodal_reasoner.py` — `AmodalReasoner` (the pipeline).
 - `python/observation_conditioning/intersection_map.py` — `DepthMap` (`populate`, `query`, `cast_np`).
-- `python/observation_conditioning/constants.py` — per-class shape `PRIORS` and `PLANE_DECISION_NML_WEIGHT`.
+- `python/observation_conditioning/constants.py` — every tuning value in effect (the C++ `constants.hpp` mirrors it).
