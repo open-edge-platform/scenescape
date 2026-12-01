@@ -35,6 +35,13 @@ def positioning_files(config, resolver_id, assignments):
   owner = assignments.get(uid)
   if owner not in (None, resolver_id):
     raise ValueError(f"{uid} is already assigned to resolver '{owner}'")
+  other_cameras = sorted(
+    source_id for source_id, owner in assignments.items()
+    if not source_id.startswith("$") and owner == resolver_id and source_id != uid)
+  if other_cameras:
+    raise ValueError(
+      f"Resolver '{resolver_id}' already owns other cameras: {', '.join(other_cameras)}. "
+      "Merge this camera into the existing resolver sources and credential mounts instead.")
   return positioning, {**assignments, uid: resolver_id}
 
 
