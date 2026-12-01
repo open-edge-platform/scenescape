@@ -48,7 +48,7 @@ STABILIZE_MIN_WAIT_S = 5 * 60   # wait for at least one full video loop (~179s) 
 STABILIZE_MAX_WAIT_S = 10 * 60
 
 # Stopping ingestion
-FREE_SETTLE_S = 300               # seconds to observe, must span one VDMS memory sawtooth (~250s)
+FREE_SETTLE_S = 300               # seconds to observe
 FREE_POLL_S = 15                  # seconds between post-stop probes
 FREE_LEAK_SLOPE_MB_H = 10.0       # post-stop growth above this (MB/h) => leak
 FREE_LEAK_MIN_GROWTH_MB = 5.0     # ...and net growth must also exceed this (or 10% of baseline)
