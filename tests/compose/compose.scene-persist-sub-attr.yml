@@ -5,4 +5,4 @@
 services:
   scene:
     volumes:
-      - ./controller/config/tracker-config-persist-sub-attr.json:/home/scenescape/Scenescape/tracker-config.json
+      - ./tests/compose/persist/tracker-config-persist-sub-attr.json:/home/scenescape/Scenescape/tracker-config.json
