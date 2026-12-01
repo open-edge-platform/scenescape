@@ -38,6 +38,7 @@ import {
   unionPolygons,
   bridgeRings,
   closestPointOnSegment,
+  segmentIntersectsBox,
 } from "/static/js/regions/polygon-geometry.js";
 import {
   initRoiGroups,
@@ -45,13 +46,12 @@ import {
   roiGroupColorForKey,
 } from "/static/js/regions/roi-groups.js";
 import {
-  beginSelectArea,
-  clearSelectionArea,
-  getSelectionBoundsPx,
-  selectionBoundsToMeters,
-  selectionMouseDown,
-  selectionMouseMove,
-  selectionMouseUp,
+  initTripwireGroups,
+  regroupTripwireFields,
+} from "/static/js/regions/tripwire-groups.js";
+import {
+  roiAreaSelect,
+  tripwireAreaSelect,
 } from "/static/js/regions/area-select.js";
 import { PTZ_AWAY_MESSAGE } from "/static/js/ptzpose.js";
 
@@ -69,6 +69,10 @@ var scale = 30.0; // Default map scale in pixels/meter
 var activeEditGroup = null;
 // Vertices picked with ctrl+click for merging: two on one region, then two on another
 var mergeVertexSelection = [];
+// Tripwire endpoint picked with ctrl+click; the next pick on another tripwire merges them
+var tripwireMergePick = null;
+// The tripwire being edited or moved; it is drawn above all other analytics
+var activeTripwire = null;
 // Max pixel distance from a polygon edge for a click to be treated as "insert a point here"
 var EDGE_INSERT_THRESHOLD_PX = 15;
 // Window for two right-clicks on a region to count as a double right-click
@@ -95,6 +99,10 @@ initRoiGroups({
   isColoringEnabled: function () {
     return is_coloring_enabled;
   },
+});
+
+initTripwireGroups({
+  onChange: stringifyTripwires,
 });
 
 const socket = io({
@@ -519,7 +527,7 @@ function addPoly() {
     exitEditMode(activeEditGroup);
   }
   clearMergeSelection();
-  clearSelectionArea();
+  clearAllSelectionAreas();
 
   $("#svgout").addClass("adding-roi");
   adding = true;
@@ -531,7 +539,7 @@ function cancelAddPoly() {
 }
 
 function addTripwire() {
-  clearSelectionArea();
+  clearAllSelectionAreas();
   $("#svgout").addClass("adding-tripwire");
   adding = true;
 }
@@ -541,24 +549,61 @@ function cancelAddTripwire() {
   adding = false;
 }
 
-/**
- * Begin dragging out a rectangular selection area on the map, used to scope
- * the "delete" and "Suggest ROIs with OSM" actions to a sub-region of the scene.
- * Exits any other in-progress tool first, since only one can be active at a time.
- */
-function startSelectArea() {
+/** Drops the selection box of both tabs; used when another tool takes over the canvas. */
+function clearAllSelectionAreas() {
+  roiAreaSelect.clear();
+  tripwireAreaSelect.clear();
+}
+
+/** Exits whichever other canvas tool is in progress, so only one is active at a time. */
+function exitOtherTools() {
   if (activeEditGroup) {
     exitEditMode(activeEditGroup);
   }
   clearMergeSelection();
   cancelAddPoly();
   cancelAddTripwire();
-  beginSelectArea();
+}
+
+/**
+ * Begin dragging out a rectangular selection area on the map, used to scope
+ * the "delete" and "Suggest ROIs with OSM" actions to a sub-region of the scene.
+ * Exits any other in-progress tool first, since only one can be active at a time.
+ */
+function startSelectArea() {
+  exitOtherTools();
+  tripwireAreaSelect.clear();
+  roiAreaSelect.begin();
+}
+
+/**
+ * Same as startSelectArea for the Tripwires tab. The two tabs keep separate
+ * selections, and starting one drops the other.
+ */
+function startTripwireSelectArea() {
+  exitOtherTools();
+  roiAreaSelect.clear();
+  tripwireAreaSelect.begin();
 }
 
 /** Selection area in scene-local meters, or null if none is active. Used to scope OSM ROI generation. */
 function getSelectionBoundsMeters() {
-  return selectionBoundsToMeters(scale, scene_y_max);
+  return roiAreaSelect.boundsToMeters(scale, scene_y_max);
+}
+
+/** Tripwire-tab selection area in scene-local meters, or null if none is active. */
+function getTripwireSelectionBoundsMeters() {
+  return tripwireAreaSelect.boundsToMeters(scale, scene_y_max);
+}
+
+/** Drops the Regions-tab selection box; used by the OSM ROI generator after it consumed it. */
+function clearSelectionArea() {
+  roiAreaSelect.clear();
+}
+
+/** Drops the Tripwires-tab selection box; used by the OSM tripwire generator after it consumed it. */
+function clearTripwireSelectionArea() {
+  tripwireAreaSelect.clear();
 }
 
 /**
@@ -566,7 +611,7 @@ function getSelectionBoundsMeters() {
  * (bound to the Backspace key). No-op if there is no active selection.
  */
 function deleteRoisInSelection() {
-  var bounds = getSelectionBoundsPx();
+  var bounds = roiAreaSelect.getBoundsPx();
   if (!bounds) return;
 
   var matched = [];
@@ -602,7 +647,7 @@ function deleteRoisInSelection() {
  * no active selection.
  */
 function createRoiFromSelection() {
-  var b = getSelectionBoundsPx();
+  var b = roiAreaSelect.getBoundsPx();
   if (!b) return;
   if (activeEditGroup) {
     exitEditMode(activeEditGroup);
@@ -631,10 +676,50 @@ function createRoiFromSelection() {
   closePolygon();
 }
 
-// Backspace deletes every ROI inside the current selection area. Ignored while
-// typing in a form field so it doesn't hijack normal text editing.
+/**
+ * Delete every tripwire that touches the current Tripwires-tab selection area
+ * (bound to the Backspace key). A tripwire is in the selection when its segment
+ * intersects the box, the same rule the server uses to scope OSM suggestions;
+ * unlike ROIs, whose centers are tested. Hidden (deselected) groups are skipped.
+ * The removal is staged, like the double right-click: it is saved with the form.
+ */
+function deleteTripwiresInSelection() {
+  var bounds = tripwireAreaSelect.getBoundsPx();
+  if (!bounds) return;
+
+  var matched = [];
+
+  svgCanvas.selectAll(".tripwire").forEach(function (group) {
+    if (group.data("deselected")) return;
+
+    var line = group.select(".tripline").node;
+    var start = [line.x1.baseVal.value, line.y1.baseVal.value];
+    var end = [line.x2.baseVal.value, line.y2.baseVal.value];
+    if (segmentIntersectsBox(start, end, bounds)) {
+      matched.push(group);
+    }
+  });
+
+  if (
+    matched.length > 0 &&
+    confirm("Delete " + matched.length + " tripwire(s) in the selected area?")
+  ) {
+    matched.forEach(function (group) {
+      removeTripwireLocal(group.attr("id"));
+    });
+  }
+  tripwireAreaSelect.clear();
+}
+
+// Backspace deletes what is inside the selection of the active tab: tripwires on
+// the Tripwires tab, ROIs elsewhere. Ignored while typing in a form field so it
+// doesn't hijack normal text editing.
 document.addEventListener("keydown", function (e) {
-  if (e.key !== "Backspace" || !getSelectionBoundsPx()) return;
+  if (e.key !== "Backspace") return;
+
+  var onTripwiresTab = $("#trips").hasClass("active");
+  var areaSelect = onTripwiresTab ? tripwireAreaSelect : roiAreaSelect;
+  if (!areaSelect.getBoundsPx()) return;
 
   var tag = (document.activeElement && document.activeElement.tagName) || "";
   if (
@@ -646,7 +731,11 @@ document.addEventListener("keydown", function (e) {
   }
 
   e.preventDefault();
-  deleteRoisInSelection();
+  if (onTripwiresTab) {
+    deleteTripwiresInSelection();
+  } else {
+    deleteRoisInSelection();
+  }
 });
 
 function initArea(a) {
@@ -718,6 +807,38 @@ function numberRois() {
   numberTabs();
 }
 
+/**
+ * Remove a tripwire from the canvas and the form, without saving: the removal is
+ * staged like handleRegionDelete's and only persists with "Save Regions and
+ * Tripwires". Used by the double right-click and the Tripwires-tab selection delete.
+ */
+function removeTripwireLocal(id) {
+  var group = svgCanvas.select("#" + id);
+  if (group && activeTripwire && activeTripwire.node === group.node) {
+    activeTripwire = null;
+  }
+
+  $("#" + id).remove();
+  $("#form-" + id).remove();
+  clearMergeSelection();
+  // Renumbers and re-stringifies the hidden #tripwires field
+  numberTripwires();
+}
+
+/**
+ * Trash-button removal (the caller has already confirmed): saves the scene right
+ * away, unlike the staged gesture above.
+ */
+function deleteTripwire(id) {
+  var isProposal = $("#form-" + id).hasClass("proposed-tripwire");
+
+  removeTripwireLocal(id);
+  // Removing an unsaved OSM proposal must not persist the other staged proposals.
+  if (!isProposal) {
+    saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+  }
+}
+
 function numberTripwires() {
   var groups = svgCanvas.selectAll("g.tripwire");
 
@@ -733,7 +854,7 @@ function numberTripwires() {
       }
     } else {
       if (text) {
-        text.node.innerHTML = title;
+        text.node.textContent = title;
       } else {
         var line = e.select("line");
         var mid = [
@@ -755,6 +876,7 @@ function numberTripwires() {
     $("#no-tripwires").show();
   }
 
+  regroupTripwireFields();
   stringifyTripwires();
   numberTabs();
 }
@@ -864,6 +986,13 @@ function stringifyTripwires() {
   var groups = svgCanvas.selectAll(".tripwire");
 
   groups.forEach(function (g) {
+    // Tripwires in a deselected group are left out of the payload, so saving
+    // removes them from the scene (saved and proposed alike). Deliberate, and
+    // unlike ROIs, which keep saved regions when hidden (see stringifyRois).
+    if (g.data("deselected")) {
+      return;
+    }
+
     var i = g.attr("id");
     var title = $("#form-" + i + " input").val();
     var l = g.select(".tripline");
@@ -887,11 +1016,40 @@ function stringifyTripwires() {
       ],
     };
 
+    // Tripwire type; the input is only present on the superuser form
+    const typeElement = document.querySelector(
+      "#form-" + i + " .tripwire-type",
+    );
+    if (typeElement) {
+      entry.type = typeElement.value.trim();
+    }
+
     tripwires.push(entry);
   });
 
   // Update hidden field
   $("#tripwires").val(JSON.stringify(tripwires));
+}
+
+/**
+ * Draw an OSM-derived tripwire proposal from scene-local meter points.
+ * Proposals are staged like any other tripwire and only persist on Save.
+ */
+function drawOsmTripwire(entry) {
+  var points = entry.points.map(function (p) {
+    return metersToPixels(p, scale, scene_y_max);
+  });
+  newTripwire(
+    { title: entry.name, points: points, type: entry.type },
+    entry.uuid,
+    "tripwire",
+  );
+
+  var group = Snap.select("#tripwire_" + entry.uuid);
+  if (!group) return;
+  group.addClass("proposed-tripwire");
+  group.data("osm_derived", true);
+  $("#form-tripwire_" + entry.uuid).addClass("proposed-tripwire");
 }
 
 function stringifySingletonColorRange() {
@@ -947,6 +1105,7 @@ function polyCenter(pts) {
 function editPolygon(group) {
   if (group.data("editing")) return;
 
+  if (activeTripwire) deselectTripwire();
   if (activeEditGroup && activeEditGroup.node !== group.node) {
     exitEditMode(activeEditGroup);
   }
@@ -1336,6 +1495,86 @@ function clearMergeSelection() {
     sel.circle.removeClass("merge-vertex");
   });
   mergeVertexSelection = [];
+
+  if (tripwireMergePick) {
+    tripwireMergePick.removeClass("merge-vertex");
+    tripwireMergePick = null;
+  }
+}
+
+/** Whether a click target belongs to a tripwire (its line or an endpoint). */
+function isTripwireElement(node) {
+  return !!(node && node.closest && node.closest(".tripwire"));
+}
+
+/** Endpoint of a tripwire other than pick's group, under the pointer; null if none. */
+function otherTripwirePointAt(evt, pick) {
+  var pickGroup = pick.parent().node;
+  var hits = document.elementsFromPoint(evt.clientX, evt.clientY);
+  for (var i = 0; i < hits.length; i++) {
+    var group = hits[i].parentNode;
+    if (
+      hits[i].tagName === "circle" &&
+      group &&
+      group !== pickGroup &&
+      group.classList.contains("tripwire")
+    ) {
+      return Snap(hits[i]);
+    }
+  }
+  return null;
+}
+
+/** Ctrl+click an endpoint of one tripwire, then an endpoint of another, to merge them. */
+function handleTripwireMergeClick(circle) {
+  var first = tripwireMergePick;
+
+  if (first && first.node === circle.node) {
+    clearMergeSelection();
+    return;
+  }
+  if (!first) {
+    tripwireMergePick = circle;
+    circle.addClass("merge-vertex");
+    return;
+  }
+  // Both picks must be on different tripwires
+  if (first.parent().node === circle.parent().node) return;
+
+  clearMergeSelection();
+  mergeTripwires(first, circle);
+}
+
+/**
+ * Join two tripwires at their picked endpoints: the picked endpoints are dropped and
+ * the remaining endpoints are connected. The first tripwire keeps its form row; the
+ * second is removed.
+ */
+function mergeTripwires(pickA, pickB) {
+  var groupA = pickA.parent();
+  var groupB = pickB.parent();
+  var keepA = groupA.select(
+    pickA.hasClass("point_0") ? ".point_1" : ".point_0",
+  );
+  var keepB = groupB.select(
+    pickB.hasClass("point_0") ? ".point_1" : ".point_0",
+  );
+  var removedId = groupB.attr("id");
+
+  pickA.remove();
+  groupA.node.appendChild(keepB.node);
+  [keepA, keepB].forEach(function (c, idx) {
+    c.removeClass("point_0");
+    c.removeClass("point_1");
+    c.attr("point", idx).addClass("point_" + idx);
+  });
+
+  groupB.remove();
+  $("#form-" + removedId).remove();
+
+  syncTripwireLine(groupA);
+  updateArrow(groupA);
+  numberTripwires();
 }
 
 function dropMergeSelectionsFor(group) {
@@ -1483,29 +1722,89 @@ function stop1() {
 
 function dragTripwire(dx, dy) {
   var group = this.parent();
-  var line = group.select("line");
 
   this.attr({
     cx: this.data("origX") + dx,
     cy: this.data("origY") + dy,
   });
 
-  if (this.attr("point") == 0) {
-    line.attr({
-      x1: this.data("origX") + dx,
-      y1: this.data("origY") + dy,
-    });
-  } else if (this.attr("point") == 1) {
-    line.attr({
-      x2: this.data("origX") + dx,
-      y2: this.data("origY") + dy,
-    });
-  }
+  syncTripwireLine(group);
+  updateArrow(group);
+}
 
+/**
+ * Copy the endpoint circle positions onto the visible tripwire line and its
+ * wide hit line, so both always match the handles.
+ */
+function syncTripwireLine(group) {
+  var p0 = group.select(".point_0");
+  var p1 = group.select(".point_1");
+  group.selectAll(".tripline, .tripline-hit").forEach(function (l) {
+    l.attr({
+      x1: p0.attr("cx"),
+      y1: p0.attr("cy"),
+      x2: p1.attr("cx"),
+      y2: p1.attr("cy"),
+    });
+  });
+}
+
+/** Moves a group to the top after the mouse gesture; moving it on mousedown cancels its click. */
+function raiseAfterGesture(group) {
+  document.addEventListener(
+    "mouseup",
+    function () {
+      setTimeout(function () {
+        if (group.node.parentNode) group.appendTo(svgCanvas);
+      }, 0);
+    },
+    { once: true },
+  );
+}
+
+/** Select a tripwire: it moves above all other analytics and any region leaves edit mode. */
+function selectTripwire(group) {
+  if (!tripwireMergePick) clearMergeSelection();
+  if (activeEditGroup) {
+    exitEditMode(activeEditGroup);
+    stringifyRois();
+  }
+  activeTripwire = group;
+  raiseAfterGesture(group);
+}
+
+function deselectTripwire() {
+  activeTripwire = null;
+  clearMergeSelection();
+}
+
+function startDragTripwireBody() {
+  var group = this.parent();
+  selectTripwire(group);
+  ["point_0", "point_1"].forEach(function (cls) {
+    var c = group.select("." + cls);
+    c.data("origX", parseFloat(c.attr("cx")));
+    c.data("origY", parseFloat(c.attr("cy")));
+  });
+}
+
+// Dragging the line between the two endpoints moves the whole tripwire
+function dragTripwireBody(dx, dy) {
+  var group = this.parent();
+  ["point_0", "point_1"].forEach(function (cls) {
+    var c = group.select("." + cls);
+    c.attr({
+      cx: c.data("origX") + dx,
+      cy: c.data("origY") + dy,
+    });
+  });
+
+  syncTripwireLine(group);
   updateArrow(group);
 }
 
 function startDragTripwire() {
+  selectTripwire(this.parent());
   this.data("origX", parseInt(this.attr("cx")));
   this.data("origY", parseInt(this.attr("cy")));
 }
@@ -1518,11 +1817,6 @@ function newTripwire(e, index, type = "tripwire") {
   var i = type + "_" + index;
 
   if (type == "child_tripwire" && document.getElementById(i)) {
-    var line = document.getElementById(i).querySelector("line");
-    line.setAttribute("x1", e.points[0][0]);
-    line.setAttribute("y1", e.points[0][1]);
-    line.setAttribute("x2", e.points[1][0]);
-    line.setAttribute("y2", e.points[1][1]);
     document
       .getElementById(i)
       .querySelectorAll("circle")
@@ -1530,6 +1824,7 @@ function newTripwire(e, index, type = "tripwire") {
         c.setAttribute("cx", e.points[idx][0]);
         c.setAttribute("cy", e.points[idx][1]);
       });
+    syncTripwireLine(svgCanvas.select("#" + i));
     updateArrow(svgCanvas.select("#" + i));
     var text = document.getElementById(i).querySelector("text");
     text.textContent = e.from_child_scene + " " + e.title;
@@ -1551,16 +1846,50 @@ function newTripwire(e, index, type = "tripwire") {
     );
     line.addClass("tripline");
 
+    // Wide transparent line on top of the visible one so the whole tripwire is easy to grab
+    var hit = g.line(
+      e.points[0][0],
+      e.points[0][1],
+      e.points[1][0],
+      e.points[1][1],
+    );
+    hit.addClass("tripline-hit");
+    hit.drag(dragTripwireBody, startDragTripwireBody, stopDragTripwire);
+
     e.points.forEach(function (p, n) {
       var cir = g.circle(p[0], p[1], radius);
 
       cir.attr("point", n).addClass("point_" + n);
       cir.drag(dragTripwire, startDragTripwire, stopDragTripwire);
+
+      if (type == "tripwire") {
+        cir.click(function (evt) {
+          if (!evt.ctrlKey && !evt.metaKey) return;
+          evt.stopPropagation();
+          var other =
+            tripwireMergePick && otherTripwirePointAt(evt, tripwireMergePick);
+          handleTripwireMergeClick(other || cir);
+        });
+      }
     });
 
     updateArrow(g);
 
     if (type == "tripwire") {
+      var lastRightClick = 0;
+      g.node.addEventListener("contextmenu", function (evt) {
+        evt.preventDefault();
+        evt.stopPropagation();
+
+        var now = Date.now();
+        if (now - lastRightClick <= RIGHT_DOUBLE_CLICK_MS) {
+          // Staged removal, saved only with the form (the trash button saves at once)
+          removeTripwireLocal(i);
+          return;
+        }
+        lastRightClick = now;
+      });
+
       $("#tripwire-template")
         .clone(true)
         .attr({
@@ -1580,11 +1909,17 @@ function newTripwire(e, index, type = "tripwire") {
           id: "label-" + i,
           for: "input-" + i,
         })
-        .closest(".input-group")
+        .closest(".form-tripwire")
         .find(".topic")
         .text(
           APP_NAME + "/event/tripwire/" + scene_id + "/" + index + "/objects",
         );
+
+      if (e.type !== undefined) {
+        $("#form-" + i)
+          .find(".tripwire-type")
+          .val(e.type);
+      }
     } else {
       var text = g.select("text");
       text.textContent = e.from_child_scene + " " + e.title;
@@ -1742,23 +2077,34 @@ function saveRois(roi_values) {
 
 if (svgCanvas) {
   // Clicking empty canvas deselects the region being edited and drops merge picks
-  svgCanvas.click(function () {
+  svgCanvas.click(function (evt) {
     if (adding || dragging || wasDragging) return;
-    clearMergeSelection();
+    // Clicks on tripwires keep a pending tripwire merge pick; anything else drops it
+    if (!tripwireMergePick || !isTripwireElement(evt.target))
+      clearMergeSelection();
     if (!activeEditGroup) return;
     exitEditMode(activeEditGroup);
     stringifyRois();
   });
 
-  // Drag out the selection-area rectangle while the "Select Area" tool is active
+  // Drag out the selection-area rectangle while a "Select Area" tool is active
   svgCanvas.mousedown(function (e) {
-    selectionMouseDown(svgCanvas, e);
+    roiAreaSelect.mouseDown(svgCanvas, e);
+    tripwireAreaSelect.mouseDown(svgCanvas, e);
   });
 
-  svgCanvas.mousemove(selectionMouseMove);
+  svgCanvas.mousemove(function (e) {
+    roiAreaSelect.mouseMove(e);
+    tripwireAreaSelect.mouseMove(e);
+  });
 
   svgCanvas.mouseup(function (e) {
-    if (selectionMouseUp(e, DRAG_SLOP_PX)) return;
+    if (
+      roiAreaSelect.mouseUp(e, DRAG_SLOP_PX) ||
+      tripwireAreaSelect.mouseUp(e, DRAG_SLOP_PX)
+    ) {
+      return;
+    }
 
     if (dragging || !adding) return;
     drawing = true;
@@ -1810,6 +2156,9 @@ if (svgCanvas) {
           ],
         };
         var tripwireIndex = $(".tripwire").length;
+        while (document.getElementById("tripwire_" + tripwireIndex) !== null) {
+          tripwireIndex++;
+        }
 
         var imageWidth = $("#svgout image")[0].width.baseVal.value;
         var imageHeight = $("#svgout image")[0].height.baseVal.value;
@@ -2828,7 +3177,7 @@ $(document).ready(function () {
       $("#new-roi").on("click", function () {
         // A finished selection box becomes a ready-made rectangular ROI instead
         // of starting the click-by-click polygon tool.
-        if (getSelectionBoundsPx()) {
+        if (roiAreaSelect.getBoundsPx()) {
           createRoiFromSelection();
         } else {
           addPoly();
@@ -2841,6 +3190,10 @@ $(document).ready(function () {
 
       $("#select-roi-area").on("click", function () {
         startSelectArea();
+      });
+
+      $("#select-tripwire-area").on("click", function () {
+        startTripwireSelectArea();
       });
 
       // Single-item removal via the trash icon is a direct, final action (unlike
@@ -2864,10 +3217,7 @@ $(document).ready(function () {
         var r = confirm("Are you sure you wish to remove this tripwire?");
 
         if (r == true) {
-          $("#" + $group.attr("for")).remove();
-          $group.remove();
-          numberTripwires();
-          saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+          deleteTripwire($group.attr("for"));
         }
       });
     }
@@ -3057,4 +3407,7 @@ export {
   editPolygon,
   getSelectionBoundsMeters,
   clearSelectionArea,
+  getTripwireSelectionBoundsMeters,
+  clearTripwireSelectionArea,
+  drawOsmTripwire,
 };

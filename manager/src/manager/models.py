@@ -450,7 +450,7 @@ class Scene(models.Model):
       rdict['sectors'] = {'thresholds':thresholds, 'range_max':range_max}
 
       # provide points in the right order, so ROI polygon is formed properly
-      for point in region.points.all().order_by('sequence'):
+      for point in region.points.all().order_by('sequence', 'id'):
         # FIXME - UI should be handling scaling
         rdict['points'].append([point.x, point.y])
       jdata.append(rdict)
@@ -459,8 +459,9 @@ class Scene(models.Model):
   def tripwireJSON(self):
     jdata = []
     for tripwire in self.tripwires.all():
-      rdict = {'title': tripwire.name, 'points': [], 'uuid':str(tripwire.uuid)}
-      for point in tripwire.points.all():
+      rdict = {'title': tripwire.name, 'points': [], 'uuid':str(tripwire.uuid),
+               'type': tripwire.tripwire_type}
+      for point in tripwire.points.all().order_by('sequence', 'id'):
         # FIXME - UI should be handling scaling
         rdict['points'].append([point.x, point.y])
       jdata.append(rdict)
@@ -540,7 +541,7 @@ class Scene(models.Model):
     if hasattr(region, 'singleton_type'):
       info['singleton_type'] = region.singleton_type
 
-    uiPoints = region.points.all()
+    uiPoints = region.points.all().order_by('sequence', 'id')
     if len(uiPoints):
       info['points'] = [(pt.x, pt.y) for pt in uiPoints]
     elif info['area'] == "poly":
@@ -573,7 +574,7 @@ class Scene(models.Model):
     oldTripwires = list(mScene.tripwires.keys())
     info = {}
     for tripwire in self.tripwires.all():
-      uiPoints = tripwire.points.all()
+      uiPoints = tripwire.points.all().order_by('sequence', 'id')
       if len(uiPoints) == 0:
         continue
 
@@ -1303,6 +1304,7 @@ class Tripwire(BoundingBox):
   scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="tripwires")
   height = models.FloatField(default=1.0, null=False, blank=False)
   visible = models.BooleanField(default=False)
+  tripwire_type = models.CharField(max_length=150, default='', blank=True, help_text='Type or category of the tripwire')
 
 class TripwirePoint(BoundingBoxPoints):
   tripwire = models.ForeignKey(Tripwire, on_delete=models.CASCADE, related_name="points")

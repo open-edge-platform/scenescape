@@ -992,7 +992,8 @@ class TestCatalogPublish:
   def test_publish_tripwires_is_retained(self):
     service = _service()
     service.cache_manager.data_source.getTripwires.return_value = self._tripwire_result([
-      {'name': 'tw', 'uid': 'u1', 'points': [[0, 0], [1, 1]]},
+      {'name': 'tw', 'uid': 'u1', 'points': [[0, 0], [1, 1]], 'tripwire_type': 'Road -> Bike'},
+      {'name': 'untyped', 'uid': 'u2', 'points': [[2, 2], [3, 3]]},
     ])
 
     service.publishTripwiresForScene(SimpleNamespace(uid='scene1'))
@@ -1004,7 +1005,8 @@ class TestCatalogPublish:
     assert kwargs['qos'] == 1
     assert kwargs['retain'] is True
     assert orjson.loads(payload) == [
-      {'title': 'tw', 'uuid': 'u1', 'points': [[0, 0], [1, 1]]},
+      {'title': 'tw', 'uuid': 'u1', 'points': [[0, 0], [1, 1]], 'type': 'Road -> Bike'},
+      {'title': 'untyped', 'uuid': 'u2', 'points': [[2, 2], [3, 3]], 'type': ''},
     ]
 
   def test_publish_tripwires_skips_when_rest_fails(self):

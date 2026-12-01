@@ -274,8 +274,11 @@ class PipelineTests(TestCase):
   def test_migration_matches_pipeline_model(self):
     executor = MigrationExecutor(connection)
     self.assertEqual(executor.loader.detect_conflicts(), {})
-    self.assertEqual(executor.loader.graph.leaf_nodes('manager'),
-                     [('manager', '0013_dlsps_pipeline_integration')])
+    # Later migrations may follow 0013; it only has to stay on the single migration chain.
+    leaf_nodes = executor.loader.graph.leaf_nodes('manager')
+    self.assertEqual(len(leaf_nodes), 1)
+    self.assertIn(('manager', '0013_dlsps_pipeline_integration'),
+                  executor.loader.graph.forwards_plan(leaf_nodes[0]))
     state = executor.loader.project_state()
     historical = state.apps.get_model('manager', 'Pipeline')
     for name in ('id', 'name', 'pipeline', 'vippet_pipeline_id'):
