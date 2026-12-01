@@ -36,7 +36,7 @@ configs:
 
 services:
   mediaserver:
-    image: bluenviron/mediamtx:1.21.3
+    image: bluenviron/mediamtx:1.21.3@sha256:59e43552f3be43695b70c19424dc2a42fcec18075f88d91561a24ac5d70a586c
     networks:
       scenescape:
         aliases:
@@ -49,7 +49,7 @@ services:
     pids_limit: 1000
 
   queuing-cams:
-    image: linuxserver/ffmpeg:version-9.0-cli
+    image: linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702
     command: -nostdin -re -stream_loop -1 -i /workspace/media/qcam1.ts -re -stream_loop -1 -i /workspace/media/qcam2.ts -map 0:v -c copy -f rtsp -rtsp_transport tcp rtsp://mediaserver:8554/queuing-cam1 -map 1:v -c copy -f rtsp -rtsp_transport tcp rtsp://mediaserver:8554/queuing-cam2
     volumes:
       - ./sample_data/demo_scenes/Queuing/video:/workspace/media:ro
@@ -61,7 +61,7 @@ services:
     pids_limit: 1000
 
   queuing-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3@sha256:e0f3a89d5a121040fb4e449f13cb4f1a6c32a6dc2cc87929c2777ee0ae452056
     networks:
       scenescape:
     tty: true
