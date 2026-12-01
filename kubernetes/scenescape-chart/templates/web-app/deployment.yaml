@@ -116,6 +116,10 @@ spec:
           - name: PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
             value: {{ .Values.web.ptzCalibrationResidualThresholdPx | quote }}
           {{- end }}
+          {{- if .Values.web.osmMaxTripwires }}
+          - name: OSM_MAX_TRIPWIRES
+            value: {{ .Values.web.osmMaxTripwires | quote }}
+          {{- end }}
           - name: SUPASS
             valueFrom:
               secretKeyRef:

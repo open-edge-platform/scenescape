@@ -370,6 +370,14 @@ def test_number_repeated_names_with_three_or_more():
   assert [t["name"] for t in tripwires] == ["A / B", "A / B-2", "A / B-3", "A / B-4", "C / D"]
 
 
+def test_number_repeated_names_skips_suffixes_already_in_use():
+  tripwires = [{"name": "A / B"}, {"name": "A / B"}, {"name": "A / B-2"}]
+
+  osm_tripwire._number_repeated_names(tripwires)
+
+  assert [t["name"] for t in tripwires] == ["A / B", "A / B-3", "A / B-2"]
+
+
 @pytest.mark.parametrize(
   ("road_name", "walk_name", "copies", "base"),
   [

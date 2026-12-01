@@ -45,7 +45,7 @@ export OHSOME_API_KEY="your_ohsome_api_key_here"
 
 Optionally, set `OSM_MAX_ROI_FEATURES` to change the maximum number of OpenStreetMap ways processed per query (default `200`, allowed range `1`–`1000`). Queries returning more ways fail with a request to select a smaller area. Invalid values fall back to the default.
 
-Optionally, set `OSM_MAX_TRIPWIRES` to change the maximum number of tripwires one `Suggest Tripwires with OSM` request may return (default `200`, allowed range `1`–`2000`). Each straight segment of a boundary between two categories is one tripwire, so a request can hit this limit even when it stays under `OSM_MAX_ROI_FEATURES`. Requests above the limit fail with a request to select a smaller area or fewer categories. Invalid values fall back to the default.
+Optionally, set `OSM_MAX_TRIPWIRES` to change the maximum number of tripwires one `Suggest Tripwires with OSM` request may return (default `200`, allowed range `1`–`2000`). Each straight segment of a boundary between two categories is one tripwire, so a request can hit this limit even when it stays under `OSM_MAX_ROI_FEATURES`. Requests above the limit fail with a request to select a smaller area or fewer categories. Invalid values fall back to the default. In Helm deployments, set `web.osmMaxTripwires` in `values.yaml` to pass this variable to the web service.
 
 ### Docker Deployment
 

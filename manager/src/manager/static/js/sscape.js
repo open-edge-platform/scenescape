@@ -854,7 +854,7 @@ function numberTripwires() {
       }
     } else {
       if (text) {
-        text.node.innerHTML = title;
+        text.node.textContent = title;
       } else {
         var line = e.select("line");
         var mid = [
@@ -2156,6 +2156,9 @@ if (svgCanvas) {
           ],
         };
         var tripwireIndex = $(".tripwire").length;
+        while (document.getElementById("tripwire_" + tripwireIndex) !== null) {
+          tripwireIndex++;
+        }
 
         var imageWidth = $("#svgout image")[0].width.baseVal.value;
         var imageHeight = $("#svgout image")[0].height.baseVal.value;

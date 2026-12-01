@@ -14,7 +14,6 @@ import math
 import re
 import uuid
 
-from collections import defaultdict
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
@@ -373,14 +372,26 @@ def build_boundary_tripwires(
 
 
 def _number_repeated_names(tripwires: List[Dict[str, Any]]) -> None:
-  """Append -2, -3, ... to repeated tripwire names, matching ROI de-duplication."""
-  seen = defaultdict(int)
+  """Make names unique by appending -2, -3, ... to repeats, never reusing an existing name."""
+  original_names = {tripwire["name"] for tripwire in tripwires}
+  taken = set()
   for tripwire in tripwires:
     name = tripwire["name"]
-    seen[name] += 1
-    if seen[name] > 1:
-      suffix = f"-{seen[name]}"
-      tripwire["name"] = name[:TRIPWIRE_NAME_MAX_LENGTH - len(suffix)] + suffix
+    if name in taken:
+      name = _unused_suffixed_name(name, taken | original_names)
+    taken.add(name)
+    tripwire["name"] = name
+
+
+def _unused_suffixed_name(name: str, unavailable: set) -> str:
+  """First -N suffixed form of name, within the name limit, that is not in unavailable."""
+  number = 2
+  while True:
+    suffix = f"-{number}"
+    candidate = name[:TRIPWIRE_NAME_MAX_LENGTH - len(suffix)] + suffix
+    if candidate not in unavailable:
+      return candidate
+    number += 1
 
 
 def tripwire_overlaps_bounds(points: List[Tuple[float, float]], bounds: Dict[str, float]) -> bool:
