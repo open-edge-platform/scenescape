@@ -27,7 +27,7 @@ OTHER_CAR_BBOX = {"x": 400, "y": 200, "width": 150, "height": 100}
 MARKER_BBOX = {"x": 700, "y": 200, "width": 150, "height": 100}
 FRAME_INTERVAL_S = 0.1
 FRAMES_WITH_PLATE = 20
-FRAMES_WITHOUT_PLATE = 10
+FRAMES_WITHOUT_PLATE = 30
 OUTPUT_TIMEOUT_S = 20
 
 
@@ -72,6 +72,11 @@ class SceneOutput:
           return obj
       time.sleep(0.2)
     return None
+
+  def distinct_id_sets(self):
+    """! The distinct sets of track ids (shortened) seen across collected frames."""
+    with self._lock:
+      return sorted({tuple(sorted(obj.get("id", "?")[:8] for obj in frame)) for frame in self._frames})
 
   def wait_for_frame(self, predicate, timeout=OUTPUT_TIMEOUT_S):
     """! Returns the first scene-output object list matching predicate, else None."""
@@ -160,7 +165,7 @@ def check_persistence(client, params, scene_factory):
                     and any(obj.get("id") not in tracks_with_plate for obj in objs)))
     if dropout_frame is None:
       return ("no scene output from the no-plate phase was observed "
-              "(track may have been lost, or only leftover with-plate frames arrived)")
+              f"original track {track_id[:8]}, id sets seen: {output.distinct_id_sets()}")
     objects = dropout_frame
 
   first = [obj for obj in objects if obj["id"] == track_id]
@@ -183,9 +188,9 @@ def test_attribute_persistence_along_track(mqtt_client, params, scene_factory, r
   Attribute persistence along track
 
   ## Objective
-  Verify that configured metadata attributes persist along the track: the
-  license_plate text of a car stays on the track in the scene output after the
-  pipeline stops reporting it, and never reaches another track.
+  Verify that a configured metadata attribute persists along the track: the
+  metadata.license_plate text of a car stays on the track in the scene output
+  after the pipeline stops reporting it, and never reaches another track.
 
   ## Labels
   - Functional
