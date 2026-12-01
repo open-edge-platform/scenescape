@@ -194,6 +194,19 @@ def test_cannot_attach_file_after_cleanup(django_capture_on_commit_callbacks):
   assert not Asset3D.objects.filter(name="late").exists()
 
 
+def test_first_asset_write_can_retry_after_rollback():
+  models.AssetFileLock.objects.all().delete()
+  with transaction.atomic():
+    Asset3D.objects.create(name="first")
+    assert models.AssetFileLock.objects.filter(pk=1).exists()
+    transaction.set_rollback(True)
+
+  assert not models.AssetFileLock.objects.exists()
+  Asset3D.objects.create(name="first")
+  Asset3D.objects.create(name="second")
+  assert list(models.AssetFileLock.objects.values_list('pk', flat=True)) == [1]
+
+
 @pytest.mark.django_db(transaction=True)
 def test_writer_cannot_attach_between_reference_check_and_delete(monkeypatch):
   asset = _create_asset("box", "box.glb")
