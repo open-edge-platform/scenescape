@@ -15,7 +15,7 @@ from django.contrib.auth.models import User
 
 from manager.models import Scene, Region, RegionPoint
 from manager.osm_query import API_KEY_ENV_VAR
-from manager.osm_roi import STANDARD_LANE_WIDTH_M
+from manager.osm_roi import STANDARD_LANE_WIDTH_M, TRS_MATRIX_NOT_READY_MSG
 from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints
 
 
@@ -290,8 +290,8 @@ class TestOsmRoiPreviews(TestCase):
     self.assertEqual(response.status_code, 400)
     result = json.loads(response.content)
     self.assertIn("error", result)
-    # Message is intentionally generic, no internal field names leaked
-    self.assertIn("Unable to preview ROIs", result["error"])
+    # The user can act on this one, so it is shown instead of the generic message
+    self.assertEqual(result["error"], TRS_MATRIX_NOT_READY_MSG)
     # Verify we didn't call the upstream query (fail fast)
     mock_query.assert_not_called()
 
@@ -343,6 +343,24 @@ class TestOsmRoiPreviews(TestCase):
     response = _post_previews(self.client, self.scene.id)
 
     self.assertEqual(response.status_code, 403)
+
+  def test_preview_rejects_non_dict_json_body(self):
+    """A JSON list or scalar must be a 400, not a 500 from calling .get on it."""
+    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+
+    for body in ([], ["bounds"], "text", 7):
+      with self.subTest(body=body):
+        response = _post_previews(self.client, self.scene.id, body)
+        self.assertEqual(response.status_code, 400)
+
+  def test_preview_rejects_malformed_json_body(self):
+    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+
+    response = self.client.post(
+      reverse("osm_roi_previews", kwargs={"scene_uid": self.scene.id}),
+      data="{not json", content_type="application/json")
+
+    self.assertEqual(response.status_code, 400)
 
   def test_preview_includes_bearing_for_canvas_rotation(self):
     """Test that preview response includes map bearing for canvas alignment."""
@@ -468,6 +486,30 @@ class TestSceneDetailOsmRoiState(TestCase):
     self.assertEqual(response.status_code, 200)
     self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
 
+  def test_scene_detail_lists_tripwire_categories(self):
+    response = self._get_scene_detail("geospatial_map")
+
+    keys = [c["key"] for c in response.context["osm_tripwire_categories"]]
+    self.assertEqual(keys, ["road", "pedestrian", "bike"])
+
+  def test_save_roi_error_page_keeps_osm_controls_state(self):
+    """The 400 page from a rejected save must still disable the OSM buttons and list categories."""
+    scene = Scene.objects.create(name="test_scene_error_page", map_type="map_upload")
+
+    with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
+      response = self.client.post(reverse("save-roi", args=[scene.id]), data={
+        "rois": json.dumps([{"title": "bad", "points": [[0, 0]], "uuid": "x"}]),
+        "tripwires": json.dumps([]),
+      })
+
+    self.assertEqual(response.status_code, 400)
+    self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
+    self.assertEqual(
+      [c["key"] for c in response.context["osm_tripwire_categories"]],
+      ["road", "pedestrian", "bike"])
+    self.assertEqual(response.context["scene"], scene)
+    self.assertIn("form", response.context)
+
 
 class TestOsmRois(TestCase):
   """Verifies osm-rois persists posted ROIs without touching other regions."""
@@ -510,6 +552,18 @@ class TestOsmRois(TestCase):
 
   def test_accept_requires_nonempty_rois_list(self):
     response = self._post({"rois": []})
+    self.assertEqual(response.status_code, 400)
+
+  def test_accept_rejects_non_dict_json_body(self):
+    for body in ([], ["rois"], "text", 7):
+      with self.subTest(body=body):
+        self.assertEqual(self._post(body).status_code, 400)
+
+  def test_accept_rejects_malformed_json_body(self):
+    response = self.client.post(
+      reverse("osm_rois", kwargs={"scene_uid": self.scene.id}),
+      data="{not json", content_type="application/json")
+
     self.assertEqual(response.status_code, 400)
 
   def test_accept_rejects_roi_with_too_few_points(self):

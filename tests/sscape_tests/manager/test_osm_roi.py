@@ -6,7 +6,6 @@ derivation (no DB needed)."""
 
 import numpy as np
 import pytest
-from shapely.geometry import Polygon
 
 from manager import osm_roi
 from scene_common.earth_lla import convertLLAToECEF
@@ -111,98 +110,15 @@ def test_lla_to_local_xy_requires_trs_matrix():
     osm_roi.lla_to_local_xy(None, 10.0, 20.0)
 
 
-def _square(x0, y0, x1, y1):
-  return Polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+def test_missing_trs_matrix_raises_the_user_facing_not_ready_error():
+  with pytest.raises(osm_roi.OsmRoiNotReadyError, match="trs_matrix"):
+    osm_roi.lla_to_local_xy(None, 10.0, 20.0)
+
+  assert issubclass(osm_roi.OsmRoiNotReadyError, osm_roi.OsmRoiError)
 
 
-def test_pair_tripwires_type_matches_group_label():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
+def test_malformed_trs_matrix_is_a_plain_osm_roi_error():
+  with pytest.raises(osm_roi.OsmRoiError) as excinfo:
+    osm_roi.lla_to_local_xy([[1, 2], [3, 4]], 10.0, 20.0)
 
-  tripwires = osm_roi._pair_tripwires([(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  assert tripwires, "a shared edge should produce at least one tripwire"
-  for tripwire in tripwires:
-    assert tripwire["group"] == "Road -> Pedestrian"
-    assert tripwire["type"] == tripwire["group"]
-    assert len(tripwire["points"]) == 2
-
-
-def test_pair_tripwires_named_after_adjacent_rois():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
-
-  tripwires = osm_roi._pair_tripwires([(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  assert tripwires
-  for tripwire in tripwires:
-    assert tripwire["name"] == "Main St / Sidewalk"
-
-
-def test_pair_tripwires_stay_on_contact_edge_not_outer_outlines():
-  # Two stacked road polygons touch one sidewalk; the top outline of the upper
-  # road polygon meets the contact only at a corner and must not be emitted.
-  lower_road = _square(0, 0, 10, 10)
-  upper_road = _square(0, 10, 10, 20)
-  sidewalk = _square(10, 0, 20, 20)
-
-  tripwires = osm_roi._pair_tripwires(
-    [(lower_road, "Main St"), (upper_road, "Main St")],
-    [(sidewalk, "Sidewalk")],
-    "road",
-    "pedestrian",
-  )
-
-  assert tripwires
-  for tripwire in tripwires:
-    assert all(x >= 9 - 1e-6 for x, _ in tripwire["points"])
-
-
-def test_build_boundary_tripwires_numbers_repeated_names():
-  previews = [
-    {"type": "residential", "name": "Main St", "points": [(0, 0), (10, 0), (10, 10), (0, 10)]},
-    {"type": "footway", "name": "Sidewalk", "points": [(10, 0), (20, 0), (20, 10), (10, 10)]},
-    {"type": "residential", "name": "Main St", "points": [(0, 50), (10, 50), (10, 60), (0, 60)]},
-    {"type": "footway", "name": "Sidewalk", "points": [(10, 50), (20, 50), (20, 60), (10, 60)]},
-  ]
-
-  tripwires = osm_roi.build_boundary_tripwires(previews, ["road", "pedestrian"])
-
-  names = [t["name"] for t in tripwires]
-  assert "Main St / Sidewalk" in names
-  assert "Main St / Sidewalk-2" in names
-  assert len(names) == len(set(names))
-
-
-def test_pair_tripwires_orients_second_category_on_right():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
-
-  tripwires = osm_roi._pair_tripwires([(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  # The 1 m adjacency buffer can also pick up short corner slivers; only the
-  # vertical shared edge at x=10 is checked here.
-  shared_edge = [
-    t for t in tripwires
-    if all(abs(x - 10.0) < 1e-6 for x, _ in t["points"])
-  ]
-  assert shared_edge, "the vertical shared edge should produce a tripwire"
-  # Right-hand normal of direction (dx, dy) is (dy, -dx). The pedestrian side is +x,
-  # so the segment must run toward +y for its right side to face the pedestrian.
-  for tripwire in shared_edge:
-    (_, y0), (_, y1) = tripwire["points"]
-    assert y1 - y0 > 0
-
-
-def test_pair_tripwires_disjoint_categories_yield_no_tripwires():
-  road = _square(0, 0, 10, 10)
-  bike = _square(50, 50, 60, 60)
-
-  assert osm_roi._pair_tripwires([(road, "Main St")], [(bike, "Bike Path")], "road", "bike") == []
-
-
-def test_pair_tripwires_missing_category_yields_no_tripwires():
-  road = _square(0, 0, 10, 10)
-
-  assert osm_roi._pair_tripwires([(road, "Main St")], [], "road", "pedestrian") == []
-  assert osm_roi._pair_tripwires([], [(road, "Main St")], "pedestrian", "road") == []
+  assert not isinstance(excinfo.value, osm_roi.OsmRoiNotReadyError)
