@@ -42,7 +42,9 @@ RUN pip3 install --no-cache-dir build \
 # Generate the observation processor gRPC stubs (package scenescape_api). This grpcio-tools emits
 # protobuf 5.29 gencode, which the pinned runtime (grpcio and protobuf below) accepts.
 COPY ./observation_processor/proto /tmp/observation_processor/proto
-RUN pip3 install --no-cache-dir grpcio-tools==1.71.2 \
+COPY controller/requirements-stubgen.txt /tmp/requirements-stubgen.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-stubgen.txt \
+    && rm -f /tmp/requirements-stubgen.txt \
     && python3 -m grpc_tools.protoc \
         -Iscenescape_api/observation_processor/v1=/tmp/observation_processor/proto \
         --python_out=/usr/local/lib/python3.11/site-packages \
@@ -110,7 +112,9 @@ RUN : \
 # This may break vdms if it is not compatible with newer protobuf, but is required to fix CVE-2025-4565.
 # Remove this when vdms supports a secure protobuf version. Pinned: the observation processor stubs
 # are verified against this runtime.
-RUN pip3 install --break-system-packages --upgrade --no-cache-dir 'protobuf==7.36.2'
+COPY controller/requirements-protobuf.txt /tmp/requirements-protobuf.txt
+RUN pip3 install --break-system-packages --upgrade --no-cache-dir --require-hashes -r /tmp/requirements-protobuf.txt \
+    && rm -f /tmp/requirements-protobuf.txt
 
 # copy installed scenescape packages from the previous stages
 COPY --chown=$WSUSER:$WSUSER --from=scenescape-controller-builder /usr/local/lib/${PY_LIB_DIR}/site-packages/fast_geometry /usr/local/lib/${PY_LIB_DIR}/site-packages/fast_geometry

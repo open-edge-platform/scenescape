@@ -611,6 +611,14 @@ SPDX-License-Identifier: Apache-2.0
             >
               + New Tripwire
             </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm float-right right-buffer"
+              id="select-tripwire-area"
+              title='Drag a box on the map, then press Backspace to delete the tripwires touching it, or click "Suggest Tripwires with OSM" to generate tripwires overlapping it'
+            >
+              Select Area
+            </button>
             <input
               type="button"
               class="btn btn-sm btn-primary float-right right-buffer"
@@ -622,7 +630,9 @@ SPDX-License-Identifier: Apache-2.0
         <div class="card-body">
           {% if user.is_superuser %}
             <div id="osm-tripwire-panel" class="mb-3">
-              <div class="font-weight-bold mb-2">Suggest tripwires from OSM</div>
+              <div class="font-weight-bold mb-2">
+                Suggest tripwires from OSM
+              </div>
               <div class="mb-2">
                 {% for category in osm_tripwire_categories %}
                   <div class="form-check form-check-inline">
@@ -644,7 +654,12 @@ SPDX-License-Identifier: Apache-2.0
                 type="button"
                 class="btn btn-primary btn-sm"
                 id="generateTripwiresBtn"
-                title="{% if osm_roi_disabled_reason %}{{ osm_roi_disabled_reason }}{% else %}Suggest tripwires along the boundaries between the selected categories{% endif %}"
+                title="{% if osm_roi_disabled_reason %}
+                  {{ osm_roi_disabled_reason }}
+                {% else %}
+                  Suggest tripwires along the boundaries between the selected
+                  categories
+                {% endif %}"
                 {% if osm_roi_disabled_reason %}disabled{% endif %}
               >
                 Suggest Tripwires with OSM
@@ -1064,7 +1079,41 @@ SPDX-License-Identifier: Apache-2.0
             <li>Be sure to give your tripwire a unique name</li>
             <li>
               To edit a tripwire, just drag its vertices and click Save Regions
-              and Tripwires
+              and Tripwires. Drag the line between the vertices to move the
+              whole tripwire.
+            </li>
+            <li>
+              To delete a tripwire, double right-click it on the map; the
+              removal is only saved with Save Regions and Tripwires. The trash
+              button in the tripwire's row asks for confirmation and saves
+              immediately.
+            </li>
+            <li>
+              To merge two tripwires, Ctrl+click (Cmd+click on macOS) a vertex
+              of the first, then a vertex of the second. The picked vertices are
+              dropped and the remaining two are joined by one straight line, so
+              check the direction arrow afterwards.
+            </li>
+            <li>
+              Give tripwires the same Type to group them. Each group can be
+              hidden, recolored or renamed. Unlike regions, tripwires in a
+              hidden group are deleted when you save, so show the group again
+              first if you want to keep them.
+            </li>
+            <li>
+              Click "Select Area" and drag a box on the map to select an area
+              (separate from the Regions tab's selection). With a selection
+              active: press Backspace to delete the tripwires that touch the
+              box, or click "Suggest Tripwires with OSM" to generate tripwires
+              overlapping it.
+            </li>
+            <li>
+              Geospatial scenes only: tick at least two categories and click
+              "Suggest Tripwires with OSM" to propose tripwires along the
+              boundaries between them, for example Road -&gt; Pedestrian. The
+              suggestions are grouped by category pair, with +1 for crossing
+              from the first category into the second. Review them, then save;
+              they are not saved until you do.
             </li>
           </ul>
         </div>

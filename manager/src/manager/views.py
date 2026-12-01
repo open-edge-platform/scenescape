@@ -39,9 +39,10 @@ from django.core.files.storage import default_storage
 from django.urls import reverse
 from rest_framework.views import APIView
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
+from rest_framework.exceptions import ParseError
 
 from manager.api import IsAdminOrReadOnly
-from manager import osm_query, osm_roi
+from manager import osm_query, osm_roi, osm_tripwire
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
   reconcile_pipeline_cameras, sync_vippet_pipelines
@@ -75,7 +76,30 @@ def _valid_points(points, min_points):
 
 REGION_NAME_MAX_LENGTH = Region._meta.get_field('name').max_length
 REGION_TYPE_MAX_LENGTH = Region._meta.get_field('roi_type').max_length
+TRIPWIRE_NAME_MAX_LENGTH = Tripwire._meta.get_field('name').max_length
 TRIPWIRE_TYPE_MAX_LENGTH = Tripwire._meta.get_field('tripwire_type').max_length
+
+
+def _check_name_and_type(noun, name, item_type, name_max, type_max):
+  """Raise ValueError (reported as a 400) if a name or type is longer than its column allows."""
+  if len(name) > name_max:
+    raise ValueError(f'{noun} name must be at most {name_max} characters')
+  if len(item_type) > type_max:
+    raise ValueError(f'{noun} type must be at most {type_max} characters')
+
+
+def _write_points(point_model, owner_field, owner, points):
+  """Store points in order through their sequence field; reuse unchanged rows, drop the rest.
+
+  Reads order by (sequence, id), so a moved point keeps its place instead of moving to the
+  end as a new row, which would silently flip a tripwire's direction.
+  """
+  owner_filter = {owner_field: owner}
+  kept_ids = set()
+  for point_idx, (x, y) in enumerate(points):
+    point, _ = point_model.objects.update_or_create(x=x, y=y, sequence=point_idx, **owner_filter)
+    kept_ids.add(point.id)
+  point_model.objects.filter(**owner_filter).exclude(id__in=kept_ids).delete()
 
 
 def _scoped_uuid(model, query_uuid, scene):
@@ -94,6 +118,15 @@ def _dedupe_name(name, seen):
   """
   seen[name] = seen.get(name, 0) + 1
   return name if seen[name] == 1 else f"{name}-{seen[name]}"
+
+
+def _uuid_and_name(model, scene, item_uuid, title, default_prefix, seen_names):
+  """Resolve the uuid and de-duplicated name for one region/tripwire from a form save."""
+  # when a new item is created its uuid is invalid
+  query_uuid = item_uuid if isinstance(item_uuid, str) and validate_uuid(item_uuid) else uuid.uuid4()
+  query_uuid = _scoped_uuid(model, query_uuid, scene)
+  name = str(title) if title else f"{default_prefix}_{query_uuid}"
+  return query_uuid, _dedupe_name(name, seen_names)
 
 from scene_common.options import *
 from scene_common.scene_model import SceneModel
@@ -220,10 +253,9 @@ def list_resources(request, folder_name):
     return JsonResponse({"files": files})
   return JsonResponse({"error": "Invalid folder"}, status=400)
 
-@login_required(login_url="sign_in")
-def sceneDetail(request, scene_id):
-  scene = get_object_or_404(Scene, pk=scene_id)
-  child_rois, child_trips, child_sensors = getAllChildrenMetaData(scene_id)
+def _scene_detail_context(scene, **extra):
+  """Template context for sceneDetail.html; shared so error re-renders keep the OSM controls."""
+  child_rois, child_trips, child_sensors = getAllChildrenMetaData(scene.id)
 
   osm_roi_disabled_reason = None
   if scene.map_type != 'geospatial_map':
@@ -232,13 +264,17 @@ def sceneDetail(request, scene_id):
     osm_roi_disabled_reason = f"OSM API key ({osm_query.API_KEY_ENV_VAR}) is not configured"
 
   osm_tripwire_categories = [
-    {'key': key, 'label': label} for key, label in osm_roi.TRIPWIRE_CATEGORY_LABELS.items()
+    {'key': key, 'label': label} for key, label in osm_tripwire.TRIPWIRE_CATEGORY_LABELS.items()
   ]
 
-  return render(request, 'sscape/sceneDetail.html', {'scene': scene, 'child_rois': child_rois,
-                                                     'child_tripwires': child_trips, 'child_sensors': child_sensors,
-                                                     'osm_roi_disabled_reason': osm_roi_disabled_reason,
-                                                     'osm_tripwire_categories': osm_tripwire_categories})
+  return {'scene': scene, 'child_rois': child_rois, 'child_tripwires': child_trips,
+          'child_sensors': child_sensors, 'osm_roi_disabled_reason': osm_roi_disabled_reason,
+          'osm_tripwire_categories': osm_tripwire_categories, **extra}
+
+@login_required(login_url="sign_in")
+def sceneDetail(request, scene_id):
+  scene = get_object_or_404(Scene, pk=scene_id)
+  return render(request, 'sscape/sceneDetail.html', _scene_detail_context(scene))
 
 @login_required(login_url="sign_in")
 def child_scene_metadata(request, scene_id):
@@ -266,7 +302,8 @@ def saveROI(request, scene_id):
           tripwires_changed = saveTripwireData(scene, form)
       except ValueError as e:
         form.add_error(None, str(e))
-        return render(request, 'sscape/sceneDetail.html', {'form': form, 'scene': scene}, status=400)
+        return render(request, 'sscape/sceneDetail.html',
+                      _scene_detail_context(scene, form=form), status=400)
       # Single batched notification per save, regardless of how many regions/tripwires changed.
       if regions_changed or tripwires_changed:
         transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
@@ -275,7 +312,7 @@ def saveROI(request, scene_id):
       log.error("Form bad", request.POST)
   else:
     form = ROIForm(initial = {'rois': scene.roiJSON()})
-  return render(request, 'sscape/sceneDetail.html', {'form': form, 'scene': scene})
+  return render(request, 'sscape/sceneDetail.html', _scene_detail_context(scene, form=form))
 
 def saveTripwireData(scene, form):
   """Save tripwires from the form. Returns True if anything was created, updated or deleted.
@@ -295,33 +332,19 @@ def saveTripwireData(scene, form):
 
   for trip in jdata:
     changed = True
-    query_uuid = trip.uuid
-
-    # when a new tripwire is created uuid is invalid
-    if not validate_uuid(trip.uuid):
-      query_uuid = uuid.uuid4()
-    query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
-
-    # Use the provided title or default to "tripwire_<query_uuid>"
-    trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
-    trip_title = _dedupe_name(trip_title, seen_names)
-
+    query_uuid, trip_title = _uuid_and_name(
+      Tripwire, scene, trip.uuid, trip.title, 'tripwire', seen_names)
     trip_type = str(getattr(trip, 'type', '') or '')
-    if len(trip_type) > TRIPWIRE_TYPE_MAX_LENGTH:
-      raise ValueError(f'Tripwire type must be at most {TRIPWIRE_TYPE_MAX_LENGTH} characters')
+    _check_name_and_type(
+      'Tripwire', trip_title, trip_type, TRIPWIRE_NAME_MAX_LENGTH, TRIPWIRE_TYPE_MAX_LENGTH)
 
     tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults={
         'scene':scene, 'name':trip_title, 'tripwire_type':trip_type,
       })
     current_tripwire_ids.add(tripwire.uuid)
 
-    current_tripwire_point_ids= set()
-    for point in trip.points:
-      point, _ = TripwirePoint.objects.update_or_create(tripwire=tripwire, x=point[0], y=point[1])
-      current_tripwire_point_ids.add(point.id)
-
-    # when tripwire is modified older points should be deleted
-    TripwirePoint.objects.filter(tripwire = tripwire).exclude(id__in=current_tripwire_point_ids).delete()
+    # point order sets the tripwire's +1 direction, so it must survive an endpoint edit
+    _write_points(TripwirePoint, 'tripwire', tripwire, trip.points)
 
   # delete older tripwires; bulk delete (not per-instance) to avoid triggering
   # the model's own per-instance notifydbupdate() on top of the batched notification
@@ -338,16 +361,10 @@ def _save_one_region(scene, roi, seen_names):
 
   Returns the saved Region.
   """
-  query_uuid = roi.uuid
-
-  # when a new roi is created uuid is invalid
-  if not validate_uuid(roi.uuid):
-    query_uuid = uuid.uuid4()
-  query_uuid = _scoped_uuid(Region, query_uuid, scene)
-
   # Use the provided title or default to "roi_<query_uuid>"
-  roi_title = roi.title if roi.title else f"roi_{query_uuid}"
-  roi_title = _dedupe_name(roi_title, seen_names)
+  query_uuid, roi_title = _uuid_and_name(Region, scene, roi.uuid, roi.title, 'roi', seen_names)
+  roi_type = str(getattr(roi, 'type', '') or '')
+  _check_name_and_type('Region', roi_title, roi_type, REGION_NAME_MAX_LENGTH, REGION_TYPE_MAX_LENGTH)
 
   region, _ = Region.objects.update_or_create(uuid=query_uuid, defaults={
     'scene': scene,
@@ -355,18 +372,11 @@ def _save_one_region(scene, roi, seen_names):
     'volumetric': getattr(roi, 'volumetric', False),
     'height': getattr(roi, 'height', 1),
     'buffer_size': getattr(roi, 'buffer_size', 0),
-    'roi_type': getattr(roi, 'type', '')
+    'roi_type': roi_type
     })
 
-  current_region_point_ids = set()
   # sequence field stores order of points
-  for point_idx, point in enumerate(roi.points):
-    point, _ = RegionPoint.objects.update_or_create(region=region, x=point[0], y=point[1],
-                                                    sequence=point_idx)
-    current_region_point_ids.add(point.id)
-
-  # when roi is modified older points should be deleted
-  RegionPoint.objects.filter(region=region).exclude(id__in=current_region_point_ids).delete()
+  _write_points(RegionPoint, 'region', region, roi.points)
 
   if hasattr(roi, 'sectors'):
     sectors = [{"color": sector.color, "color_min": sector.color_min} for sector in roi.sectors]
@@ -1184,224 +1194,294 @@ def _bearing_pivot(scene):
   return osm_roi.lla_to_local_xy(scene.trs_matrix, center_lat, center_lng)
 
 
-class OsmRoiPreviews(APIView):
+class _PreviewRequestError(ValueError):
+  """Raised for an unusable preview request; the message is user-facing and sent with a 400."""
+
+
+def _json_object(request):
+  """The request body as a dict; anything else (bad JSON, a list, a scalar) is a 400."""
+  try:
+    data = request.data
+  except ParseError as e:
+    raise _PreviewRequestError('Request body must be valid JSON') from e
+  if not isinstance(data, dict):
+    raise _PreviewRequestError('Request body must be a JSON object')
+  return data
+
+
+def _parse_bounds(data):
+  """Optional selection bounds from a preview body; None when absent."""
+  bounds = data.get('bounds')
+  if _invalid_bounds(bounds):
+    raise _PreviewRequestError('bounds must have numeric minX, minY, maxX, maxY')
+  return bounds
+
+
+class _OsmPreviewBase(APIView):
+  """Shared flow of the OSM previews: body and scene checks, bearing payload, error mapping.
+
+  Derives the query bounding box from the scene's saved map_corners_lla. The response also
+  carries the scene's map_bearing and its pivot so the frontend can rotate the canvas preview
+  to match the current map orientation. Nothing is persisted.
+
+  Subclasses name the response key and nouns, validate the body in parse_params, and compute
+  the previews in build_result.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  result_key = None  # response key holding the previews
+  plural = None  # noun used in error messages, e.g. "ROIs"
+  singular = None  # noun used in error messages, e.g. "ROI"
+
+  def parse_params(self, data):
+    """Validate the JSON body; return whatever build_result needs or raise _PreviewRequestError."""
+    raise NotImplementedError
+
+  def build_result(self, scene, params):
+    """Return the list of previews for the scene."""
+    raise NotImplementedError
+
+  def _preview(self, request, scene_uid):
+    params = self.parse_params(_json_object(request))
+
+    # Get the scene; 404 if not found or invalid UUID
+    try:
+      scene = Scene.objects.get(pk=scene_uid)
+    except (Scene.DoesNotExist, ValueError):
+      return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+    if not scene.map_corners_lla:
+      raise _PreviewRequestError(
+        'Scene map corners not set. '
+        'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.')
+
+    previews = self.build_result(scene, params)
+    center_x, center_y = _bearing_pivot(scene)
+    return JsonResponse({
+      self.result_key: previews,
+      'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
+      'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
+    })
+
+  def post(self, request, scene_uid):
+    try:
+      return self._preview(request, scene_uid)
+    except _PreviewRequestError as e:
+      return JsonResponse({'error': str(e)}, status=400)
+    except osm_roi.OsmRoiNotReadyError as e:
+      log.error(f"OSM {self.singular} preview not ready: {e}")
+      return JsonResponse({'error': osm_roi.TRS_MATRIX_NOT_READY_MSG}, status=400)
+    except osm_roi.OsmRoiError as e:
+      log.error(f"OSM {self.singular} preview validation error: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse(
+        {'error': f'Unable to preview {self.plural} from OSM with the provided scene data'}, status=400)
+    except osm_query.FeatureLimitError as e:
+      log.warning(f"OSM feature limit exceeded while previewing {self.plural}: {e}")
+      return JsonResponse({
+        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
+      }, status=400)
+    except osm_query.OsmQueryError as e:
+      log.error(f"OSM query error while previewing {self.plural}: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': f'Unable to fetch OSM data for {self.singular} preview'}, status=400)
+    except Exception as e:
+      log.error(f"Error previewing OSM {self.plural}: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+class OsmRoiPreviews(_OsmPreviewBase):
   """Preview OSM-derived polygon ROIs before creation.
 
-  Derives the query bounding box from the scene's saved map_corners_lla.
-  Fetches line geometries from OSM (cached on the scene after first fetch),
-  converts to scene-local coordinates, buffers to polygons, and returns a
-  preview list with temporary UUIDs without persisting to DB.
-
-  Includes the scene's map_bearing so the frontend can rotate the canvas
-  preview to match the current map orientation.
+  Fetches line geometries from OSM (cached on the scene after first fetch), converts to
+  scene-local coordinates, buffers to polygons, and returns a preview list with temporary
+  UUIDs.
 
   Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) scopes the
   preview to a sub-region, keeping any polygon that at least partially overlaps
   it (full, unclipped shape) - equivalent to dragging a selection box in the
   Regions tab UI.
   """
-  authentication_classes = [SessionAuthentication, TokenAuthentication]
-  permission_classes = [IsAdminOrReadOnly]
+  result_key = 'rois'
+  plural = 'ROIs'
+  singular = 'ROI'
 
-  def post(self, request, scene_uid):
-    try:
-      bounds = request.data.get('bounds')
-      if _invalid_bounds(bounds):
-        return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
+  def parse_params(self, data):
+    return _parse_bounds(data)
 
-      # Get the scene; 404 if not found or invalid UUID
-      try:
-        scene = Scene.objects.get(pk=scene_uid)
-      except (Scene.DoesNotExist, ValueError):
-        return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
-
-      if not scene.map_corners_lla:
-        return JsonResponse({
-          'error': 'Scene map corners not set. '
-                   'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
-        }, status=400)
-
-      previews = osm_roi.build_roi_previews(scene)
-      if bounds is not None:
-        previews = osm_roi.filter_by_bounds(previews, bounds)
-
-      center_x, center_y = _bearing_pivot(scene)
-
-      return JsonResponse({
-        'rois': previews,
-        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
-        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
-      })
-
-    except osm_roi.OsmRoiError as e:
-      log.error(f"OSM ROI preview validation error: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'Unable to preview ROIs from OSM with the provided scene data'}, status=400)
-    except osm_query.FeatureLimitError as e:
-      log.warning(f"OSM feature limit exceeded while previewing ROIs: {e}")
-      return JsonResponse({
-        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
-      }, status=400)
-    except osm_query.OsmQueryError as e:
-      log.error(f"OSM query error while previewing ROIs: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'Unable to fetch OSM data for ROI preview'}, status=400)
-    except Exception as e:
-      log.error(f"Error previewing OSM ROIs: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+  def build_result(self, scene, bounds):
+    previews = osm_roi.build_roi_previews(scene)
+    if bounds is not None:
+      previews = osm_roi.filter_by_bounds(previews, bounds)
+    return previews
 
 
-class OsmTripwirePreviews(APIView):
+class OsmTripwirePreviews(_OsmPreviewBase):
   """Preview OSM-derived tripwires along the boundaries between region categories.
 
-  Body: {"types": [category, ...]} with at least two distinct categories (see
-  osm_roi.TRIPWIRE_CATEGORY_LABELS). Every ordered pair of categories yields
-  tripwires on the edge where the first touches the second; crossing from the
-  first into the second reports +1 in the controller.
+  Body: either {"types": [category, ...]} or {"pairs": [[first, second], ...]}, not both.
+  A category is a preset key (see OsmTripwireCategories) or a raw OSM way type such as
+  "footway". "types" needs at least two distinct categories and yields every pair in request
+  order; "pairs" lists directed pairs explicitly, so any ordering is possible. For each
+  (first, second) pair, tripwires lie on the edge where the first touches the second, and
+  crossing from the first into the second reports +1 in the controller.
 
   Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) keeps any
   tripwire that at least partially overlaps the selection, as in OsmRoiPreviews.
 
-  Nothing is persisted; tripwires are saved through the scene's Trips form.
+  Nothing is persisted; accept previews through OsmTripwires or the scene's Trips form.
   """
+  result_key = 'tripwires'
+  plural = 'tripwires'
+  singular = 'tripwire'
+
+  def parse_params(self, data):
+    types, pairs = data.get('types'), data.get('pairs')
+    if types is not None and pairs is not None:
+      raise _PreviewRequestError('Provide either types or pairs, not both')
+    if pairs is not None:
+      parsed = osm_tripwire.normalize_tripwire_pairs(pairs)
+      if parsed is None:
+        raise _PreviewRequestError(
+          f'pairs must list 1 to {osm_tripwire.MAX_TRIPWIRE_PAIRS} [first, second] pairs of '
+          'different, non-overlapping supported categories or OSM way types')
+    else:
+      categories = osm_tripwire.normalize_tripwire_categories(types)
+      if categories is None:
+        raise _PreviewRequestError(
+          'types must list at least 2 distinct, non-overlapping supported categories '
+          'or OSM way types')
+      parsed = osm_tripwire.pairs_from_categories(categories)
+    return parsed, _parse_bounds(data)
+
+  def build_result(self, scene, params):
+    pairs, bounds = params
+    previews = osm_roi.build_roi_previews(scene)
+    try:
+      return osm_tripwire.build_pair_tripwires(previews, pairs, bounds)
+    except osm_tripwire.TripwireLimitError as e:
+      log.warning(f"OSM tripwire limit exceeded while previewing tripwires: {e}")
+      raise _PreviewRequestError(
+        'Too many tripwires in this area. Select a smaller area or fewer categories '
+        'and try again.') from e
+
+
+class OsmTripwireCategories(APIView):
+  """List the tripwire categories and request limits that OsmTripwirePreviews accepts."""
   authentication_classes = [SessionAuthentication, TokenAuthentication]
   permission_classes = [IsAdminOrReadOnly]
 
-  def post(self, request, scene_uid):
-    try:
-      categories = osm_roi.normalize_tripwire_categories(request.data.get('types'))
-      if categories is None:
-        return JsonResponse({
-          'error': 'types must list at least 2 distinct supported categories'
-        }, status=400)
-
-      bounds = request.data.get('bounds')
-      if _invalid_bounds(bounds):
-        return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
-
-      # Get the scene; 404 if not found or invalid UUID
-      try:
-        scene = Scene.objects.get(pk=scene_uid)
-      except (Scene.DoesNotExist, ValueError):
-        return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
-
-      if not scene.map_corners_lla:
-        return JsonResponse({
-          'error': 'Scene map corners not set. '
-                   'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
-        }, status=400)
-
-      previews = osm_roi.build_roi_previews(scene)
-      tripwires = osm_roi.build_boundary_tripwires(previews, categories)
-      if bounds is not None:
-        tripwires = osm_roi.filter_tripwires_by_bounds(tripwires, bounds)
-
-      center_x, center_y = _bearing_pivot(scene)
-
-      return JsonResponse({
-        'tripwires': tripwires,
-        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
-        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
-      })
-
-    except osm_roi.OsmRoiError as e:
-      log.error(f"OSM tripwire preview validation error: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'Unable to preview tripwires from OSM with the provided scene data'}, status=400)
-    except osm_query.FeatureLimitError as e:
-      log.warning(f"OSM feature limit exceeded while previewing tripwires: {e}")
-      return JsonResponse({
-        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
-      }, status=400)
-    except osm_query.OsmQueryError as e:
-      log.error(f"OSM query error while previewing tripwires: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'Unable to fetch OSM data for tripwire preview'}, status=400)
-    except Exception as e:
-      log.error(f"Error previewing OSM tripwires: {e}")
-      log.error(f"Traceback: {traceback.format_exc()}")
-      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+  def get(self, request):
+    return JsonResponse(osm_tripwire.describe_categories())
 
 
-class _RoiValidationError(ValueError):
-  """Raised for any invalid roi entry in an OsmRois POST body; message is user-facing."""
+class _ItemValidationError(ValueError):
+  """Raised for any invalid roi/tripwire entry in an accept POST body; message is user-facing."""
 
 
-def _validate_roi(roi, seen_uuids):
-  """Validate and normalize one roi dict.
+def _create_roi(scene, query_uuid, name, roi_type, points):
+  region = Region.objects.create(
+    uuid=query_uuid, scene=scene, name=name, volumetric=False, buffer_size=0, roi_type=roi_type)
+  _write_points(RegionPoint, 'region', region, points)
+  return region
 
-  Returns (uuid, name, roi_type, points) on success. Raises _RoiValidationError
+
+def _create_tripwire(scene, query_uuid, name, tripwire_type, points):
+  tripwire = Tripwire.objects.create(
+    uuid=query_uuid, scene=scene, name=name, tripwire_type=tripwire_type)
+  _write_points(TripwirePoint, 'tripwire', tripwire, points)
+  return tripwire
+
+
+# How one kind of item is validated and created when accepting OSM previews.
+_OsmItemSpec = namedtuple('_OsmItemSpec', [
+  'key', 'noun', 'plural_label', 'model', 'min_points', 'name_max', 'type_max',
+  'default_prefix', 'create'])
+
+_ROI_SPEC = _OsmItemSpec(
+  'rois', 'roi', 'Regions', Region, MIN_REGION_POINTS, REGION_NAME_MAX_LENGTH,
+  REGION_TYPE_MAX_LENGTH, 'roi', _create_roi)
+_TRIPWIRE_SPEC = _OsmItemSpec(
+  'tripwires', 'tripwire', 'Tripwires', Tripwire, MIN_TRIPWIRE_POINTS, TRIPWIRE_NAME_MAX_LENGTH,
+  TRIPWIRE_TYPE_MAX_LENGTH, 'tripwire', _create_tripwire)
+
+
+def _validate_item(item, seen_uuids, spec):
+  """Validate and normalize one roi/tripwire dict in the preview shape.
+
+  Returns (uuid, name, type, points) on success. Raises _ItemValidationError
   (with a user-facing message) on the first problem found.
   """
-  if not isinstance(roi, dict):
-    raise _RoiValidationError('Each roi must be an object')
+  if not isinstance(item, dict):
+    raise _ItemValidationError(f'Each {spec.noun} must be an object')
 
-  points = roi.get('points')
-  if not _valid_points(points, MIN_REGION_POINTS):
-    raise _RoiValidationError(
-      f'Each roi needs a "points" list of at least {MIN_REGION_POINTS} [x, y] number pairs')
+  points = item.get('points')
+  if not _valid_points(points, spec.min_points):
+    raise _ItemValidationError(
+      f'Each {spec.noun} needs a "points" list of at least {spec.min_points} [x, y] number pairs')
 
-  roi_uuid = roi.get('uuid')
-  query_uuid = roi_uuid if isinstance(roi_uuid, str) and validate_uuid(roi_uuid) else str(uuid.uuid4())
+  item_uuid = item.get('uuid')
+  has_uuid = isinstance(item_uuid, str) and validate_uuid(item_uuid)
+  query_uuid = str(uuid.UUID(item_uuid)) if has_uuid else str(uuid.uuid4())
   if query_uuid in seen_uuids:
-    raise _RoiValidationError(f'Duplicate roi uuid in request: {query_uuid}')
+    raise _ItemValidationError(f'Duplicate {spec.noun} uuid in request: {query_uuid}')
 
-  roi_name = str(roi.get('name')) if roi.get('name') else f"roi_{query_uuid}"
-  roi_type = str(roi.get('type') or '')
-  if len(roi_name) > REGION_NAME_MAX_LENGTH:
-    raise _RoiValidationError(f'roi name exceeds {REGION_NAME_MAX_LENGTH} characters')
-  if len(roi_type) > REGION_TYPE_MAX_LENGTH:
-    raise _RoiValidationError(f'roi type exceeds {REGION_TYPE_MAX_LENGTH} characters')
+  name = str(item.get('name')) if item.get('name') else f"{spec.default_prefix}_{query_uuid}"
+  item_type = str(item.get('type') or '')
+  _check_name_and_type(spec.noun, name, item_type, spec.name_max, spec.type_max)
 
-  return query_uuid, roi_name, roi_type, points
+  return query_uuid, name, item_type, points
 
 
-def _validate_rois(rois):
-  """Validate every roi up front, so a bad entry can't leave a partially-accepted batch behind.
+def _validate_items(items, spec):
+  """Validate every item up front, so a bad entry can't leave a partially-accepted batch behind.
 
-  Returns (to_create, seen_uuids). Raises _RoiValidationError on the first invalid roi.
+  Returns (to_create, seen_uuids). Raises ValueError on the first invalid item.
   """
   to_create = []
   seen_uuids = set()
-  for roi in rois:
-    query_uuid, roi_name, roi_type, points = _validate_roi(roi, seen_uuids)
+  for item in items:
+    query_uuid, name, item_type, points = _validate_item(item, seen_uuids, spec)
     seen_uuids.add(query_uuid)
-    to_create.append((query_uuid, roi_name, roi_type, points))
+    to_create.append((query_uuid, name, item_type, points))
   return to_create, seen_uuids
 
 
-def _create_rois(scene, to_create):
-  """Create all validated ROIs in one transaction and schedule the scene update notification."""
+def _create_items(scene, to_create, spec):
+  """Create all validated items in one transaction and schedule the scene update notification."""
   created = []
   with transaction.atomic():
-    for query_uuid, roi_name, roi_type, points in to_create:
-      region = Region.objects.create(
-        uuid=query_uuid, scene=scene, name=roi_name, volumetric=False,
-        buffer_size=0, roi_type=roi_type)
-      for point_idx, point in enumerate(points):
-        RegionPoint.objects.create(region=region, x=point[0], y=point[1], sequence=point_idx)
-      created.append({'uuid': str(region.uuid), 'name': region.name})
+    for query_uuid, name, item_type, points in to_create:
+      item = spec.create(scene, query_uuid, name, item_type, points)
+      created.append({'uuid': str(item.uuid), 'name': item.name})
 
   transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
   return created
 
 
-class OsmRois(APIView):
-  """Persist chosen OSM ROI previews (from OsmRoiPreviews) as new Regions.
+class _OsmAcceptBase(APIView):
+  """Persist chosen OSM previews as new items without touching the scene's other items.
 
-  Unlike the form-based saveROI endpoint, which replaces the scene's entire
-  region set with whatever it's given, this only creates the posted ROIs -
-  other existing regions in the scene are left untouched. Lets API callers
-  accept previews without first re-submitting every other region in the scene.
+  Unlike the form-based saveROI endpoint, which replaces the scene's entire region and
+  tripwire sets with whatever it's given, this only creates the posted items. Lets API
+  callers accept previews without first re-submitting everything else in the scene. Takes
+  the preview shape ("uuid", "name", "type", "points"); an existing uuid is a 409.
   """
   authentication_classes = [SessionAuthentication, TokenAuthentication]
   permission_classes = [IsAdminOrReadOnly]
 
+  spec = None
+
   def post(self, request, scene_uid):
-    rois = request.data.get('rois')
-    if not isinstance(rois, list) or not rois:
-      return JsonResponse({'error': 'rois must be a non-empty list'}, status=400)
+    spec = self.spec
+    try:
+      items = _json_object(request).get(spec.key)
+    except _PreviewRequestError as e:
+      return JsonResponse({'error': str(e)}, status=400)
+    if not isinstance(items, list) or not items:
+      return JsonResponse({'error': f'{spec.key} must be a non-empty list'}, status=400)
 
     try:
       scene = Scene.objects.get(pk=scene_uid)
@@ -1409,26 +1489,39 @@ class OsmRois(APIView):
       return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
 
     try:
-      to_create, seen_uuids = _validate_rois(rois)
-    except _RoiValidationError as e:
-      log.warning(f"Rejected invalid OSM ROI payload: {e}")
-      return JsonResponse({'error': 'Invalid roi in request'}, status=400)
+      to_create, seen_uuids = _validate_items(items, spec)
+    except ValueError as e:
+      log.warning(f"Rejected invalid OSM {spec.noun} payload: {e}")
+      return JsonResponse({'error': f'Invalid {spec.noun} in request'}, status=400)
 
-    # Additive only: never overwrite an existing region through a reused uuid.
-    existing = Region.objects.filter(uuid__in=seen_uuids).values_list('uuid', flat=True)
+    # Additive only: never overwrite an existing item through a reused uuid.
+    existing = spec.model.objects.filter(uuid__in=seen_uuids).values_list('uuid', flat=True)
     if existing:
       return JsonResponse(
-        {'error': 'Regions with these uuids already exist',
+        {'error': f'{spec.plural_label} with these uuids already exist',
          'existing': sorted(str(u) for u in existing)}, status=409)
 
     try:
-      created = _create_rois(scene, to_create)
+      created = _create_items(scene, to_create, spec)
     except Exception as e:
-      log.error(f"Error accepting OSM ROIs: {e}")
+      log.error(f"Error accepting OSM {spec.key}: {e}")
       log.error(f"Traceback: {traceback.format_exc()}")
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
 
     return JsonResponse({'created': created})
+
+
+class OsmRois(_OsmAcceptBase):
+  """Persist chosen OSM ROI previews (from OsmRoiPreviews) as new Regions."""
+  spec = _ROI_SPEC
+
+
+class OsmTripwires(_OsmAcceptBase):
+  """Persist chosen OSM tripwire previews (from OsmTripwirePreviews) as new Tripwires.
+
+  Point order is kept through the sequence field, since it sets the +1 direction.
+  """
+  spec = _TRIPWIRE_SPEC
 
 
 @superuser_required

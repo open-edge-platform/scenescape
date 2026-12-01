@@ -17,8 +17,7 @@ import uuid
 
 import numpy as np
 from shapely import BufferCapStyle
-from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import linemerge, unary_union
+from shapely.geometry import LineString, Polygon, box
 
 from scene_common.earth_lla import convertLLAToECEF
 
@@ -30,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 class OsmRoiError(Exception):
   """Raised when OSM ROI creation cannot proceed."""
+
+
+class OsmRoiNotReadyError(OsmRoiError):
+  """Raised when the scene's trs_matrix is missing; the message is safe to show to the user."""
 
 
 # Road width lookup table (meters) for buffering line geometries.
@@ -124,7 +127,7 @@ def lla_to_local_xy(
 def _invert_trs(trs_matrix: List[List[float]]) -> np.ndarray:
   """Inverse of Scene.trs_matrix (ECEF -> local), computed once and reused per point."""
   if not trs_matrix:
-    raise OsmRoiError(TRS_MATRIX_NOT_READY_MSG)
+    raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
   try:
     return np.linalg.inv(np.array(trs_matrix, dtype=float))
   except (ValueError, np.linalg.LinAlgError, TypeError) as exc:
@@ -415,203 +418,8 @@ def filter_by_bounds(
   previews: List[Dict[str, Any]], bounds: Dict[str, float]
 ) -> List[Dict[str, Any]]:
   """Keep previews that at least partially overlap bounds, full shape unmodified."""
+  # Known limitation: bounds are in the rotated canvas frame, points here are not (map_bearing != 0).
   return [p for p in previews if roi_overlaps_bounds(p["points"], bounds)]
-
-
-# Tripwires follow the shared edge between two broad region categories.
-TRIPWIRE_CATEGORY_LABELS = {
-  "road": "Road",
-  "pedestrian": "Pedestrian",
-  "bike": "Bike",
-}
-# OSM way types grouped into each tripwire category; unlisted types are excluded.
-TRIPWIRE_CATEGORY_WAY_TYPES = {
-  "road": ("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified",
-           "residential", "service", "living_street", "track"),
-  "pedestrian": ("footway", "path", "pedestrian", "steps", "platform"),
-  "bike": ("cycleway",),
-}
-_WAY_TYPE_TO_TRIPWIRE_CATEGORY = {
-  way_type: category
-  for category, way_types in TRIPWIRE_CATEGORY_WAY_TYPES.items()
-  for way_type in way_types
-}
-MIN_TRIPWIRE_CATEGORIES = 2
-# Gap between two categories that still counts as touching (OSM edges rarely meet exactly).
-TRIPWIRE_ADJACENCY_TOL_M = 1.0
-# Boundary fragments shorter than this are dropped as noise.
-MIN_TRIPWIRE_LENGTH_M = 1.0
-TRIPWIRE_SIMPLIFY_TOL_M = 0.1
-# Offset used to probe which side of a tripwire faces the second category.
-TRIPWIRE_ORIENT_PROBE_M = 0.5
-
-
-def way_category(way_type: str) -> Optional[str]:
-  """Tripwire category key for one OSM way type, or None if it is not grouped."""
-  return _WAY_TYPE_TO_TRIPWIRE_CATEGORY.get(way_type)
-
-
-def category_label(category: str) -> str:
-  """Human-readable label for a tripwire category key."""
-  return TRIPWIRE_CATEGORY_LABELS.get(category, category)
-
-
-def normalize_tripwire_categories(categories: Any) -> Optional[List[str]]:
-  """Validated, de-duplicated category list in request order, or None if invalid."""
-  if not isinstance(categories, list) or not all(isinstance(c, str) for c in categories):
-    return None
-  unique = list(dict.fromkeys(categories))
-  if len(unique) < MIN_TRIPWIRE_CATEGORIES:
-    return None
-  if any(c not in TRIPWIRE_CATEGORY_LABELS for c in unique):
-    return None
-  return unique
-
-
-def _category_polygons(previews: List[Dict[str, Any]], category: str) -> List[Tuple[Polygon, str]]:
-  """Valid, non-empty buffered polygons in one category, each paired with its ROI name."""
-  named = []
-  for preview in previews:
-    if way_category(preview["type"]) != category:
-      continue
-    polygon = Polygon(preview["points"])
-    if not polygon.is_valid:
-      polygon = polygon.buffer(0)
-    if not polygon.is_empty:
-      named.append((polygon, preview["name"]))
-  return named
-
-
-def _union_of(named_polygons: List[Tuple[Polygon, str]]):
-  """Union of the polygons in a named list, or None if the list is empty."""
-  polygons = [polygon for polygon, _ in named_polygons]
-  return unary_union(polygons) if polygons else None
-
-
-def _line_parts(geometry) -> List[LineString]:
-  """Flatten a shapely result into LineString parts; points and empties are dropped."""
-  if geometry.is_empty:
-    return []
-  if geometry.geom_type == "LineString":
-    return [geometry]
-  if geometry.geom_type in ("MultiLineString", "GeometryCollection"):
-    return [part for sub in geometry.geoms for part in _line_parts(sub)]
-  return []
-
-
-def _side_probes(line: LineString) -> Tuple[Point, Point]:
-  """Points just off a tripwire's midpoint on its left and right sides."""
-  (x0, y0), (x1, y1) = line.coords[0], line.coords[1]
-  length = math.hypot(x1 - x0, y1 - y0)
-  mid_x, mid_y = (x0 + x1) / 2, (y0 + y1) / 2
-  if length == 0:
-    return Point(mid_x, mid_y), Point(mid_x, mid_y)
-  nx, ny = (y1 - y0) / length, -(x1 - x0) / length  # unit right-hand normal
-  right = Point(mid_x + nx * TRIPWIRE_ORIENT_PROBE_M, mid_y + ny * TRIPWIRE_ORIENT_PROBE_M)
-  left = Point(mid_x - nx * TRIPWIRE_ORIENT_PROBE_M, mid_y - ny * TRIPWIRE_ORIENT_PROBE_M)
-  return left, right
-
-
-def _orient_toward(line: LineString, target) -> LineString:
-  """Orient a tripwire so its right-hand side faces target.
-
-  Controller convention (Tripwire.lineCrosses): movement from the left side of
-  a tripwire to its right side reports +1. With the second category on the
-  right, a crossing from the first category into the second reports +1.
-  """
-  left, right = _side_probes(line)
-  if target.distance(left) < target.distance(right):
-    return LineString(list(line.coords)[::-1])
-  return line
-
-
-def _nearest_roi_name(point: Point, named_polygons: List[Tuple[Polygon, str]]) -> str:
-  """Name of the polygon closest to point; the first one wins ties."""
-  _, name = min(named_polygons, key=lambda item: item[0].distance(point))
-  return name
-
-
-def _pair_tripwires(
-  first_polygons: List[Tuple[Polygon, str]],
-  second_polygons: List[Tuple[Polygon, str]],
-  first: str,
-  second: str,
-) -> List[Dict[str, Any]]:
-  """Tripwires along the edge where the first category touches the second.
-
-  Each tripwire is named "<first ROI> / <second ROI>" after the ROIs on its two sides.
-  """
-  first_union = _union_of(first_polygons)
-  second_union = _union_of(second_polygons)
-  if first_union is None or second_union is None:
-    return []
-  edge = first_union.boundary.intersection(second_union.buffer(TRIPWIRE_ADJACENCY_TOL_M))
-  parts = _line_parts(edge)
-  if len(parts) > 1:
-    parts = _line_parts(linemerge(parts))
-
-  group = f"{category_label(first)} -> {category_label(second)}"
-  tripwires = []
-  for part in parts:
-    # The controller and the scene editor model a tripwire as one straight segment,
-    # so each segment of a polyline boundary becomes its own two-point tripwire.
-    coords = list(part.simplify(TRIPWIRE_SIMPLIFY_TOL_M).coords)
-    for start, end in zip(coords, coords[1:]):
-      segment = LineString([start, end])
-      if segment.length < MIN_TRIPWIRE_LENGTH_M:
-        continue
-      oriented = _orient_toward(segment, second_union)
-      left, right = _side_probes(oriented)
-      first_name = _nearest_roi_name(left, first_polygons)
-      second_name = _nearest_roi_name(right, second_polygons)
-      tripwires.append({
-        "uuid": str(uuid.uuid4()),
-        "group": group,
-        "type": group,
-        "name": f"{first_name} / {second_name}",
-        "points": [[x, y] for x, y in oriented.coords],
-      })
-  return tripwires
-
-
-def build_boundary_tripwires(
-  previews: List[Dict[str, Any]], categories: List[str]
-) -> List[Dict[str, Any]]:
-  """Tripwires on the boundary between every ordered pair of categories.
-
-  For a pair (A, B) the tripwire lies on A's edge touching B and is oriented so
-  that crossing from A into B reports +1. Categories must already be validated.
-  """
-  named = {category: _category_polygons(previews, category) for category in categories}
-  tripwires = []
-  for index, first in enumerate(categories):
-    for second in categories[index + 1:]:
-      tripwires.extend(_pair_tripwires(named[first], named[second], first, second))
-  _number_repeated_names(tripwires)
-  return tripwires
-
-
-def _number_repeated_names(tripwires: List[Dict[str, Any]]) -> None:
-  """Append -2, -3, ... to repeated tripwire names, matching ROI de-duplication."""
-  seen = defaultdict(int)
-  for tripwire in tripwires:
-    name = tripwire["name"]
-    seen[name] += 1
-    if seen[name] > 1:
-      tripwire["name"] = f"{name}-{seen[name]}"
-
-
-def tripwire_overlaps_bounds(points: List[Tuple[float, float]], bounds: Dict[str, float]) -> bool:
-  """Whether a tripwire polyline intersects an axis-aligned selection rectangle."""
-  selection = box(bounds["minX"], bounds["minY"], bounds["maxX"], bounds["maxY"])
-  return LineString(points).intersects(selection)
-
-
-def filter_tripwires_by_bounds(
-  tripwires: List[Dict[str, Any]], bounds: Dict[str, float]
-) -> List[Dict[str, Any]]:
-  """Keep tripwires that at least partially overlap bounds, full shape unmodified."""
-  return [t for t in tripwires if tripwire_overlaps_bounds(t["points"], bounds)]
 
 
 def _cache_is_current(scene: Scene, current_bbox: List[float]) -> bool:
@@ -694,7 +502,7 @@ def build_roi_previews(scene: Scene) -> List[Dict[str, Any]]:
     OsmRoiError: if scene.trs_matrix/map_corners_lla is not ready or if OSM query fails.
   """
   if not scene.trs_matrix:
-    raise OsmRoiError(TRS_MATRIX_NOT_READY_MSG)
+    raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
 
   ways = _get_or_fetch_ways(scene)
 

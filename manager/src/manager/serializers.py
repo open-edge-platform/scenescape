@@ -151,7 +151,7 @@ class CenterSerializerField(serializers.DictField):
 class PointsSerializerField(serializers.DictField):
   def to_representation(self, obj):
     points = []
-    for point in obj.all().order_by('sequence'):
+    for point in obj.all().order_by('sequence', 'id'):
       points.append((point.x, point.y))
     return points
 
@@ -738,7 +738,7 @@ class CamSerializer(NonNullSerializer):
     fields = CAM_SERIALIZER_FIELDS
 
 class RegionSerializer(NonNullSerializer):
-  name = serializers.CharField(max_length=150)
+  name = serializers.CharField(max_length=200)
   uid = serializers.SerializerMethodField('get_uuid')
   points = PointsSerializerField()
   scene = serializers.CharField(source='scene.pk')
@@ -792,6 +792,8 @@ class RegionSerializer(NonNullSerializer):
               'visible', 'roi_type']
 
 class TripwireSerializer(RegionSerializer):
+  tripwire_type = serializers.CharField(max_length=150, required=False, allow_blank=True)
+
   class Meta:
     model = Tripwire
     fields = ['uid', 'name', 'points', 'height', 'scene', 'visible', 'tripwire_type']

@@ -16,8 +16,8 @@
 
 import {
   drawOsmTripwire,
-  getSelectionBoundsMeters,
-  clearSelectionArea,
+  getTripwireSelectionBoundsMeters,
+  clearTripwireSelectionArea,
 } from "../sscape.js";
 import { rotatePointAroundPivot } from "./scene-update-osm-roi.js";
 
@@ -61,9 +61,10 @@ async function generateTripwiresFromOsm() {
       throw new Error("CSRF token not found");
     }
 
-    // If the user dragged out a selection area, ask the server to keep only
-    // tripwires that at least partially overlap it.
-    const selectionBounds = getSelectionBoundsMeters();
+    // If the user dragged out a Tripwires-tab selection area, ask the server to keep
+    // only tripwires that at least partially overlap it. Known limitation: the box is in
+    // the rotated canvas frame, the server matches un-rotated points (map_bearing != 0).
+    const selectionBounds = getTripwireSelectionBoundsMeters();
 
     const previewResponse = await fetch(
       `/api/v1/scene/${encodeURIComponent(sceneUID.value)}/osm-tripwire-previews`,
@@ -110,7 +111,7 @@ async function generateTripwiresFromOsm() {
     }
 
     if (selectionBounds) {
-      clearSelectionArea();
+      clearTripwireSelectionArea();
     }
 
     setStatus(

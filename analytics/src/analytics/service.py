@@ -347,7 +347,8 @@ class AnalyticsService:
       log.warning(f"Failed to fetch tripwires for scene {scene.uid}: {result.errors}")
       return
     tripwires = [
-      {'title': t.get('name', ''), 'uuid': t.get('uid', ''), 'points': t.get('points', [])}
+      {'title': t.get('name', ''), 'uuid': t.get('uid', ''), 'points': t.get('points', []),
+       'type': t.get('tripwire_type', '')}
       for t in result.get('results', [])
     ]
     topic = self._publishRetainedCatalog(
