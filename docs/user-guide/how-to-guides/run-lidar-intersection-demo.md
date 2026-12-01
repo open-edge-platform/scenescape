@@ -41,7 +41,7 @@ never affects the standard `make demo` deployment.
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sample_data/lidar_intersection/docker-compose.lidar-override.yml` | Opt-in Compose override adding the `lidar-scene-init`, `lidar-data-init`, `lidar-model-init`, and `lidar-stream` services                                                                                             |
 | `sample_data/lidar_intersection/lidar_publisher.py`                | Runs the LiDAR worker and camera GStreamer pipeline, and publishes detections over MQTT                                                                                                                               |
-| `sample_data/lidar_intersection/pointpillars_worker.py`            | Runs the embedded PointPillars model on recorded LiDAR frames                                                                                                                                                        |
+| `sample_data/lidar_intersection/pointpillars_worker.py`            | Runs the embedded PointPillars model on recorded LiDAR frames                                                                                                                                                         |
 | `sample_data/lidar_intersection/convert_pcd_to_bin.py`             | Converts the manually-downloaded dataset's `.pcd` LiDAR frames to the `.bin` format `lidar_publisher.py`/DLStreamer expect - see [Prerequisites](#prerequisites)                                                      |
 | `sample_data/lidar_intersection/reencode_jpegs.py`                 | Re-encodes the dataset's `.jpg` camera frames at a lower JPEG quality (same resolution) so decode/detect/preview keep up with `CAM_FRAME_RATE`                                                                        |
 | `sample_data/lidar_intersection/`                                  | Scene config, map image, scene-import ZIP, and the PointPillars model installer, all scoped to this demo (the recorded LiDAR/camera frames themselves are NOT part of the repo - see [Prerequisites](#prerequisites)) |
@@ -95,13 +95,13 @@ in the steps below watches it).
 which installs the current embedded-model interface into `vol-models`:
 
 1. Clones the pinned [openvino_contrib](https://github.com/openvinotoolkit/openvino_contrib)
-  revision `3484ce51aa75a9ecd58d983eb04ebc79204518ff` from GitHub.
+   revision `3484ce51aa75a9ecd58d983eb04ebc79204518ff` from GitHub.
 2. Downloads the trained `epoch_160.pth` checkpoint from the earlier upstream
-  revision `d131b42505ee77e064638e0b38e6a84b52b779d6` and verifies its SHA-256.
+   revision `d131b42505ee77e064638e0b38e6a84b52b779d6` and verifies its SHA-256.
 3. Builds `ov_plugins/pp_extension.so` and exports the embedded IR using
-  `ov_export.py --embed-custom-ops`. A CPU inference checks the export.
+   `ov_export.py --embed-custom-ops`. A CPU inference checks the export.
 4. Stores the source, IR, extension, GPU kernels and Python environment under
-  `vol-models/public/pointpillars/embedded/` for the LiDAR worker.
+   `vol-models/public/pointpillars/embedded/` for the LiDAR worker.
 
 The upstream embedded IR is not compatible with the older three-stage
 `g3dinference` interface. The worker uses upstream `EmbeddedInference`
@@ -176,8 +176,8 @@ This starts four extra containers, on top of the normal demo services:
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lidar-scene-init` | One-shot: seeds the "Lidar Intersection" scene, camera, and sensor via the Scene Import REST API (idempotent - skips if the scene already exists)                                                                                                                                                                                            |
 | `lidar-data-init`  | One-shot: converts the manually-downloaded raw dataset's `.pcd` LiDAR frames to `.bin` (via `convert_pcd_to_bin.py`) and re-encodes its `.jpg` camera frames at a lower JPEG quality (via `reencode_jpegs.py`) into the shared sample-data volume - only mounts the `image/`/`velodyne/` subdirectories, see [Prerequisites](#prerequisites) |
-| `lidar-model-init` | One-shot: builds and installs the embedded PointPillars model and OpenVINO custom operations into the shared models volume (first run only; can take several minutes)                                                                                                                                                                       |
-| `lidar-stream`     | Long-running: runs the PointPillars worker and camera pipeline, and publishes fused-ready detections over MQTT                                                                                                                                                                              |
+| `lidar-model-init` | One-shot: builds and installs the embedded PointPillars model and OpenVINO custom operations into the shared models volume (first run only; can take several minutes)                                                                                                                                                                        |
+| `lidar-stream`     | Long-running: runs the PointPillars worker and camera pipeline, and publishes fused-ready detections over MQTT                                                                                                                                                                                                                               |
 
 Check the one-shot containers completed successfully, and that `lidar-stream`
 is running:
