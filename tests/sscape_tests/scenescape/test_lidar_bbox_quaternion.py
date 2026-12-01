@@ -4,8 +4,10 @@
 """Unit checks for LiDAR bbox yaw quaternion packing."""
 
 import importlib.util
+import json
 import math
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -95,3 +97,12 @@ def test_pointpillars_worker_maps_classes_and_box_centers():
   assert objects[0]["bbox_3d"] == {
     "x": 1.0, "y": 2.0, "z": -1.0, "w": 1.5, "l": 4.0, "h": 2.0, "yaw": 0.75,
   }
+
+
+def test_intersection_camera_calibration_matches_frame_resolution():
+  with ZipFile(_PUBLISHER.parent / "LidarIntersection-scene-import.zip") as archive:
+    scene = json.loads(archive.read("LidarIntersection.json"))
+  camera = next(item for item in scene["cameras"] if item["uid"] == "intersection-cam1")
+  assert camera["resolution"] == [1920, 1080]
+  points = camera["transforms"][:len(camera["transforms"]) * 2 // 5]
+  assert all(0 <= x < 1920 and 0 <= y < 1080 for x, y in zip(points[::2], points[1::2]))
