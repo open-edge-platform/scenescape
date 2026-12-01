@@ -9,6 +9,12 @@ import pytest
 import scipy.spatial.transform as sstr
 
 from scene_common import earth_lla
+from scene_common.earth_lla import (
+  footprintAnchorFromCornersLLA,
+  calculateTRSLocal2LLAFromSurfacePoints,
+  convertXYZToLLA
+)
+from tests.utils.geo_footprint import localFootprintCornersLLA
 
 @pytest.fixture
 def lla_datafile(tmp_path):
@@ -74,8 +80,8 @@ def lla_datafile(tmp_path):
     map_center_long = equator_points_data['center longitude'][i]
     pixels_per_meter = equator_points_data['pixels per meter'][i]
     map_resolution = [
-      int(equator_points_data['map_dim_x'][i] * equator_points_data['pixels per meter'][i] * equator_points_data['scale'][i]),
-      int(equator_points_data['map_dim_y'][i] * equator_points_data['pixels per meter'][i] * equator_points_data['scale'][i])
+      int(equator_points_data['map_dim_x'][i] * pixels_per_meter * equator_points_data['scale'][i]),
+      int(equator_points_data['map_dim_y'][i] * pixels_per_meter * equator_points_data['scale'][i])
     ]
     inputs.append({
       "pixels per meter": pixels_per_meter,
@@ -280,11 +286,13 @@ def test_alignCornerWinding_across_antimeridian():
 def test_alignCornerWinding_leaves_other_inputs_unchanged(lla_datafile):
   map_pts, lla_pts = _getMapCorners(lla_datafile)[0]
   # not four corners, so there is no winding to compare
-  np.testing.assert_array_equal(earth_lla.alignCornerWinding(map_pts[:3], lla_pts[:3][[0, 2, 1]]), lla_pts[:3][[0, 2, 1]])
+  three_lla_pts = lla_pts[:3][[0, 2, 1]]
+  np.testing.assert_array_equal(earth_lla.alignCornerWinding(map_pts[:3], three_lla_pts), three_lla_pts)
   with open(lla_datafile, 'r') as f:
     all_pts = json.load(f)[0]
   eight_lla_pts = np.array(all_pts['lat, long, altitude points'][:8])
-  np.testing.assert_array_equal(earth_lla.alignCornerWinding(np.array(all_pts['map points'][:8]), eight_lla_pts), eight_lla_pts)
+  eight_map_pts = np.array(all_pts['map points'][:8])
+  np.testing.assert_array_equal(earth_lla.alignCornerWinding(eight_map_pts, eight_lla_pts), eight_lla_pts)
   # degenerate geographic corners (zero area) have no direction
   same_point = np.tile(lla_pts[0], (4, 1))
   np.testing.assert_array_equal(earth_lla.alignCornerWinding(map_pts, same_point), same_point)
@@ -317,3 +325,173 @@ def test_getHeading():
     error = np.linalg.norm(calc_pt - expected_outputs[i])
     assert error < 1  # degrees
   return
+
+
+class TestLocalFootprintCornersLLA:
+  """Test localFootprintCornersLLA function."""
+
+  def test_forward_edges_follow_heading(self):
+    """Heading 0 gives axis-aligned edges; heading 90 puts the SW->NW edge due east."""
+    sw, se, _, nw = localFootprintCornersLLA(45.0, -120.0, 0.0, 100.0, 50.0)
+    assert sw[1] == pytest.approx(nw[1], abs=1e-6)
+    assert sw[0] == pytest.approx(se[0], abs=1e-6)
+    sw, _, _, nw = localFootprintCornersLLA(45.0, -120.0, 90.0, 100.0, 50.0)
+    assert nw[1] > sw[1]
+
+  def test_positive_60_degree_latitude(self):
+    """Test at high latitude (60°)."""
+    center_lat, center_lng = 60.0, 10.0
+    heading_deg = 0.0
+    width_m, height_m = 100.0, 100.0
+    alt = 0.0
+
+    corners = localFootprintCornersLLA(
+      center_lat, center_lng, heading_deg, width_m, height_m, alt
+    )
+
+    assert corners.shape == (4, 3)
+    assert all(abs(c[2]) < 1e-6 for c in corners)
+    # One degree of longitude covers cos(lat) as many metres, so the same width spans about
+    # 1/cos(60°) = 2x the longitude degrees it spans at the equator
+    equator = localFootprintCornersLLA(0.0, center_lng, heading_deg, width_m, height_m, alt)
+    assert np.ptp(corners[:, 1]) / np.ptp(equator[:, 1]) == pytest.approx(2.0, rel=1e-2)
+
+  @pytest.mark.parametrize("args, message", [
+    ((float('nan'), 0.0, 0.0, 100.0, 100.0), "must be finite"),
+    ((45.0, float('nan'), 0.0, 100.0, 100.0), "must be finite"),
+    ((45.0, 0.0, float('nan'), 100.0, 100.0), "must be finite"),
+    ((45.0, 0.0, 0.0, float('nan'), 100.0), "must be finite"),
+    ((45.0, 0.0, 0.0, 100.0, float('nan')), "must be finite"),
+    ((float('inf'), 0.0, 0.0, 100.0, 100.0), "must be finite"),
+    ((45.0, 0.0, 0.0, 100.0, float('inf')), "must be finite"),
+    ((91.0, 0.0, 0.0, 100.0, 100.0), "Latitude must be in"),
+    ((-91.0, 0.0, 0.0, 100.0, 100.0), "Latitude must be in"),
+    ((45.0, 181.0, 0.0, 100.0, 100.0), "Longitude must be in"),
+    ((45.0, -181.0, 0.0, 100.0, 100.0), "Longitude must be in"),
+    ((45.0, 0.0, 0.0, 0.0, 100.0), "Width must be positive"),
+    ((45.0, 0.0, 0.0, -50.0, 100.0), "Width must be positive"),
+    ((45.0, 0.0, 0.0, 100.0, 0.0), "Height must be positive"),
+    ((45.0, 0.0, 0.0, 100.0, -50.0), "Height must be positive"),
+  ])
+  def test_negative_invalid_inputs(self, args, message):
+    """Test ValueError for non-finite, out-of-range and non-positive inputs."""
+    with pytest.raises(ValueError, match=message):
+      localFootprintCornersLLA(*args)
+
+
+class TestFootprintAnchorFromCornersLLA:
+  """Test footprintAnchorFromCornersLLA function."""
+
+  @pytest.mark.parametrize("center_lng", [-120.0, 179.9999, -179.9999])
+  @pytest.mark.parametrize("heading", [0, 33, 90, 180, 270, 271, 359.9])
+  def test_positive_inverse_round_trip(self, center_lng, heading):
+    """Inverse recovers (lat, lng, heading, W, H) and altitude, including across ±180°."""
+    center_lat, width_m, height_m, alt = 45.0, 300.0, 200.0, 50.0
+
+    corners = localFootprintCornersLLA(center_lat, center_lng, heading, width_m, height_m, alt)
+    recovered_lat, recovered_lng, recovered_heading, recovered_w, recovered_h = (
+      footprintAnchorFromCornersLLA(corners)
+    )
+
+    lng_error = (recovered_lng - center_lng + 180.0) % 360.0 - 180.0
+    assert abs(recovered_lat - center_lat) < 1e-6
+    assert abs(lng_error) < 1e-6
+    assert -180.0 <= recovered_lng < 180.0
+    assert abs(recovered_w - width_m) / width_m < 1e-6
+    assert abs(recovered_h - height_m) / height_m < 1e-6
+    heading_diff = abs(recovered_heading - heading) % 360.0
+    assert min(heading_diff, 360.0 - heading_diff) < 1e-6
+    assert np.allclose(corners[:, 2], alt)
+
+  def test_positive_side_lengths_within_tolerance(self):
+    """Test side lengths (SW-SE, SW-NW) equal W and H within 1%."""
+    center_lat, center_lng = 40.0, -75.0
+    heading_deg = 45.0
+    width_m, height_m = 400.0, 250.0
+    alt = 0.0
+
+    corners = localFootprintCornersLLA(
+      center_lat, center_lng, heading_deg, width_m, height_m, alt
+    )
+
+    sw, se, _, nw = corners
+
+    # Side lengths as straight-line ECEF distance between adjacent corners, within 1%
+    width_computed = calcLLAError(sw, se)
+    height_computed = calcLLAError(sw, nw)
+    assert abs(width_computed - width_m) / width_m < 0.01
+    assert abs(height_computed - height_m) / height_m < 0.01
+
+  @pytest.mark.parametrize("heading", [0.0, 90.0, 271.0])
+  def test_clockwise_order_matches_counter_clockwise(self, heading):
+    """Clockwise order (SW, NW, NE, SE) recovers the same footprint as SW, SE, NE, NW."""
+    ccw = localFootprintCornersLLA(40.0, -75.0, heading, 400.0, 250.0, 0.0)
+    clockwise = ccw[[0, 3, 2, 1]]
+
+    expected = footprintAnchorFromCornersLLA(ccw)
+    recovered = footprintAnchorFromCornersLLA(clockwise)
+
+    np.testing.assert_allclose(recovered, expected, rtol=0, atol=1e-9)
+    assert recovered[0] == pytest.approx(40.0, abs=1e-6)
+    assert recovered[1] == pytest.approx(-75.0, abs=1e-6)
+    assert recovered[3] == pytest.approx(400.0, rel=1e-6)
+    assert recovered[4] == pytest.approx(250.0, rel=1e-6)
+
+  @pytest.mark.parametrize("corners, match", [
+    (np.array([[45, -120]]), "Expected exactly 4 corners"),
+    (np.array([[45, -120], [45.1, -120.1]]), "Expected exactly 4 corners"),
+    (np.array([[45], [45], [45], [45]]), "Each corner must have at least"),
+    (np.array([45.0, -120.0, 0.0, 0.0]), "must be a 2-D array"),
+  ], ids=["one-corner", "two-corners", "one-value-per-corner", "flat"])
+  def test_negative_malformed_corners(self, corners, match):
+    """Test ValueError for wrong corner count, too few values per corner, or a flat array."""
+    with pytest.raises(ValueError, match=match):
+      footprintAnchorFromCornersLLA(corners)
+
+  @pytest.mark.parametrize("col, bad_value", [(0, float('nan')), (1, float('inf'))], ids=["nan", "inf"])
+  def test_negative_non_finite_corners(self, col, bad_value):
+    """Test ValueError for a NaN or inf coordinate in a corner."""
+    corners = np.array([
+      [45.0, -120.0, 0.0],
+      [45.1, -119.9, 0.0],
+      [45.2, -120.1, 0.0],
+      [45.1, -120.2, 0.0]
+    ])
+    corners[0, col] = bad_value
+    with pytest.raises(ValueError, match="must be finite"):
+      footprintAnchorFromCornersLLA(corners)
+
+
+class TestRoundTripLocalFootprint:
+  """Test round-trip conversion via TRS matrix."""
+
+  @pytest.mark.parametrize("center_lat, center_lng", [(45.0, -120.0), (60.0, 10.0)])
+  @pytest.mark.parametrize("heading", [0, 33, 90, 180, 271])
+  @pytest.mark.parametrize("width_m,height_m", [(100, 50), (200, 100), (150, 150)])
+  def test_positive_round_trip_via_trs(self, center_lat, center_lng, heading, width_m, height_m):
+    """Feed corners into calculateTRSLocal2LLAFromSurfacePoints and apply via
+    convertXYZToLLA; round-trip each corner to <1m at 45° and 60° latitude."""
+    alt = 0.0
+
+    # Generate corners
+    corners_lla = localFootprintCornersLLA(
+      center_lat, center_lng, heading, width_m, height_m, alt
+    )
+
+    # Local footprint corners
+    corners_local = np.array([
+      [-width_m / 2.0, -height_m / 2.0, 0.0],  # SW
+      [width_m / 2.0, -height_m / 2.0, 0.0],   # SE
+      [width_m / 2.0, height_m / 2.0, 0.0],    # NE
+      [-width_m / 2.0, height_m / 2.0, 0.0]    # NW
+    ])
+
+    # Compute TRS
+    trs = calculateTRSLocal2LLAFromSurfacePoints(corners_local, corners_lla)
+
+    # Convert each local corner back to LLA
+    for i, local_pt in enumerate(corners_local):
+      recovered_lla = convertXYZToLLA(trs, local_pt)
+
+      distance_m = calcLLAError(recovered_lla, corners_lla[i])
+      assert distance_m < 1.0, f"Corner {i} round-trip error: {distance_m:.4f}m"
