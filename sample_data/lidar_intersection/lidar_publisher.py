@@ -175,7 +175,13 @@ def velodyne_to_scenescape(x_v: float, y_v: float, z_v: float) -> "tuple[float, 
 
 
 def lidar_to_scene_offset(x_l: float, y_l: float, z_l: float) -> "tuple[float, float, float]":
-  """Detection center in SceneScape sensor frame (Y forced to 0 for ground plane)."""
+  """Flatten recorded-demo detections onto the sensor-local Y=0 plane.
+
+  This intentionally discards the worker's geometric-center Z, including its
+  half-height correction; it does not affect raw FIFO boxes or point clouds.
+  Real sensor integrations should use velodyne_to_scenescape with a calibrated
+  sensor pose to preserve height, rather than reuse this demo-only flattening.
+  """
   x_s, _y_s, z_s = velodyne_to_scenescape(x_l, y_l, z_l)
   return x_s, 0.0, z_s
 

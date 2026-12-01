@@ -14,7 +14,13 @@ LABELS = {1: "cyclist", 2: "vehicle"}
 
 
 def detection_message(result, threshold):
-  """Convert upstream box and class conventions to the publisher's format."""
+  """Emit FIFO boxes in Velodyne coordinates with geometric-center Z.
+
+  Upstream returns KITTI bottom-center Z, so raw FIFO consumers need the
+  half-height correction. The recorded demo's MQTT publisher subsequently
+  discards this height in lidar_to_scene_offset; that flattening is not part
+  of this worker's box contract.
+  """
   objects = []
   for box, class_id, score in zip(result["lidar_bboxes"], result["labels"], result["scores"]):
     label = LABELS.get(int(class_id))
