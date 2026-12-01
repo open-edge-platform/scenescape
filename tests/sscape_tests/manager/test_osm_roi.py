@@ -106,11 +106,6 @@ def test_lla_to_local_xy_inverts_trs_matrix():
 
 
 def test_lla_to_local_xy_requires_trs_matrix():
-  with pytest.raises(osm_roi.OsmRoiError):
-    osm_roi.lla_to_local_xy(None, 10.0, 20.0)
-
-
-def test_missing_trs_matrix_raises_the_user_facing_not_ready_error():
   with pytest.raises(osm_roi.OsmRoiNotReadyError, match="trs_matrix"):
     osm_roi.lla_to_local_xy(None, 10.0, 20.0)
 

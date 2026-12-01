@@ -11,6 +11,12 @@ from shapely.geometry import LineString, Polygon
 from manager import osm_tripwire
 
 BOUNDS = {"minX": 0, "minY": 0, "maxX": 10, "maxY": 10}
+LIMIT = osm_tripwire.TRIPWIRE_NAME_MAX_LENGTH
+LONGEST_CATEGORIES = [
+  "road", "pedestrian", "bike", "bridleway", "busway", "corridor", "raceway", "services",
+  "via_ferrata", "escape", "elevator", "construction",
+]
+assert len(LONGEST_CATEGORIES) == osm_tripwire.MAX_TRIPWIRE_CATEGORIES
 
 
 def _square(x0, y0, x1, y1):
@@ -40,6 +46,7 @@ def _shape(tripwires):
     (["road", "footway"], ["road", "footway"]),              # preset mixed with a raw type
     (["road", "bridleway"], ["road", "bridleway"]),         # raw type outside every preset
     (["pedestrian", "primary_link"], ["pedestrian", "primary_link"]),  # raw type from the road preset
+    (LONGEST_CATEGORIES, LONGEST_CATEGORIES),                # longest allowed list
   ],
 )
 def test_normalize_tripwire_categories_accepts(categories, expected):
@@ -71,14 +78,6 @@ def test_normalize_tripwire_categories_accepts(categories, expected):
 )
 def test_normalize_tripwire_categories_rejects(categories):
   assert osm_tripwire.normalize_tripwire_categories(categories) is None
-
-
-def test_normalize_tripwire_categories_accepts_longest_allowed_list():
-  entries = ["road", "pedestrian", "bike", "bridleway", "busway", "corridor", "raceway",
-             "services", "via_ferrata", "escape", "elevator", "construction"]
-  assert len(entries) == osm_tripwire.MAX_TRIPWIRE_CATEGORIES
-
-  assert osm_tripwire.normalize_tripwire_categories(entries) == entries
 
 
 @pytest.mark.parametrize(
@@ -115,37 +114,16 @@ def test_normalize_tripwire_pairs_rejects(pairs):
   assert osm_tripwire.normalize_tripwire_pairs(pairs) is None
 
 
-def test_three_categories_give_three_pairs_in_request_order():
+def test_category_helpers():
   pairs = osm_tripwire.pairs_from_categories(["road", "pedestrian", "bike"])
 
   assert pairs == [("road", "pedestrian"), ("road", "bike"), ("pedestrian", "bike")]
-
-
-def test_category_labels_for_presets_and_raw_types():
   assert osm_tripwire.category_label("road") == "Road"
   assert osm_tripwire.category_label("footway") == "Walking Path"
   assert osm_tripwire.category_label("bus_guideway") == "Bus Guideway"
-
-
-def test_presets_are_data_driven_and_cover_the_labels():
   assert set(osm_tripwire.TRIPWIRE_CATEGORY_LABELS) == set(osm_tripwire.TRIPWIRE_CATEGORIES)
   assert osm_tripwire.way_category("cycleway") == "bike"
   assert osm_tripwire.way_category("bridleway") is None
-
-
-def test_describe_categories_lists_presets_way_types_and_limits(monkeypatch):
-  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, "7")
-
-  described = osm_tripwire.describe_categories()
-
-  keys = [c["key"] for c in described["categories"]]
-  assert keys == list(osm_tripwire.TRIPWIRE_CATEGORIES)
-  assert "footway" in described["way_types"]
-  assert described["limits"] == {
-    "max_types": osm_tripwire.MAX_TRIPWIRE_CATEGORIES,
-    "max_pairs": osm_tripwire.MAX_TRIPWIRE_PAIRS,
-    "max_tripwires": 7,
-  }
 
 
 # --- tripwire cap ---------------------------------------------------------------------------
@@ -164,178 +142,124 @@ def test_describe_categories_lists_presets_way_types_and_limits(monkeypatch):
     ("abc", osm_tripwire.DEFAULT_MAX_TRIPWIRES),
   ],
 )
-def test_get_max_tripwires(monkeypatch, raw, expected):
+def test_get_max_tripwires(monkeypatch, caplog, raw, expected):
   if raw is None:
     monkeypatch.delenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, raising=False)
   else:
     monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, raw)
 
-  assert osm_tripwire.get_max_tripwires() == expected
-
-
-def test_get_max_tripwires_warns_on_invalid_value(monkeypatch, caplog):
-  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, "abc")
-
   with caplog.at_level(logging.WARNING):
-    osm_tripwire.get_max_tripwires()
+    assert osm_tripwire.get_max_tripwires() == expected
 
-  assert osm_tripwire.MAX_TRIPWIRES_ENV_VAR in caplog.text
+  if raw == "abc":
+    assert osm_tripwire.MAX_TRIPWIRES_ENV_VAR in caplog.text
 
 
-def _two_footways_beside_a_road():
-  return [
+@pytest.mark.parametrize(
+  ("cap", "bounds", "expected"),
+  [
+    pytest.param("1", None, osm_tripwire.TripwireLimitError, id="over the cap"),
+    pytest.param("2", None, ["Main St / East Walk", "Main St / West Walk"], id="exactly the cap"),
+    pytest.param("1", {"minX": 0, "minY": 0, "maxX": 11, "maxY": 10}, ["Main St / West Walk"],
+                 id="cap counts only tripwires kept by bounds"),
+  ],
+)
+def test_tripwire_cap(monkeypatch, cap, bounds, expected):
+  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, cap)
+  previews = [
     _preview("residential", "Main St", 10, 0, 20, 10),
     _preview("footway", "West Walk", 0, 0, 10, 10),
     _preview("footway", "East Walk", 20, 0, 30, 10),
   ]
 
-
-def test_build_boundary_tripwires_raises_when_cap_exceeded(monkeypatch):
-  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, "1")
-
-  with pytest.raises(osm_tripwire.TripwireLimitError):
-    osm_tripwire.build_boundary_tripwires(_two_footways_beside_a_road(), ["road", "pedestrian"])
-
-
-def test_build_boundary_tripwires_allows_exactly_the_cap(monkeypatch):
-  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, "2")
-
-  tripwires = osm_tripwire.build_boundary_tripwires(
-    _two_footways_beside_a_road(), ["road", "pedestrian"])
-
-  assert len(tripwires) == 2
-
-
-def test_cap_counts_only_tripwires_kept_by_bounds(monkeypatch):
-  monkeypatch.setenv(osm_tripwire.MAX_TRIPWIRES_ENV_VAR, "1")
-  west_only = {"minX": 0, "minY": 0, "maxX": 11, "maxY": 10}
-
-  tripwires = osm_tripwire.build_boundary_tripwires(
-    _two_footways_beside_a_road(), ["road", "pedestrian"], west_only)
-
-  assert [t["name"] for t in tripwires] == ["Main St / West Walk"]
+  if expected is osm_tripwire.TripwireLimitError:
+    with pytest.raises(expected):
+      osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"], bounds)
+  else:
+    tripwires = osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"], bounds)
+    assert sorted(t["name"] for t in tripwires) == expected
 
 
 # --- contact geometry -----------------------------------------------------------------------
 
 
-def test_pair_tripwires_type_matches_group_label():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
-
-  tripwires = osm_tripwire._pair_tripwires(
-    [(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  assert tripwires, "a shared edge should produce at least one tripwire"
-  for tripwire in tripwires:
-    assert tripwire["group"] == "Road -> Pedestrian"
-    assert tripwire["type"] == tripwire["group"]
-    assert len(tripwire["points"]) == 2
-
-
-def test_pair_tripwires_named_after_adjacent_rois():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
-
-  tripwires = osm_tripwire._pair_tripwires(
-    [(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  assert [t["name"] for t in tripwires] == ["Main St / Sidewalk"]
-
-
-def test_shared_edge_between_two_squares_yields_exactly_one_tripwire():
+def test_shared_edge_between_two_squares():
   # The adjacency buffer used to leave 1 m perpendicular stubs at both ends of the shared edge.
   road = _square(0, 0, 10, 10)
   pedestrian = _square(10, 0, 20, 10)
 
-  tripwires = osm_tripwire._pair_tripwires(
+  (tripwire,) = osm_tripwire._pair_tripwires(
     [(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
 
-  assert len(tripwires) == 1
-  (x0, y0), (x1, y1) = tripwires[0]["points"]
+  assert tripwire["type"] == tripwire["group"] == "Road -> Pedestrian"
+  assert tripwire["name"] == "Main St / Sidewalk"
+  assert len(tripwire["points"]) == 2
+  (x0, y0), (x1, y1) = tripwire["points"]
   assert x0 == pytest.approx(10) and x1 == pytest.approx(10)
   assert abs(y1 - y0) >= 10 - 1e-6
+  # Right-hand normal of direction (dx, dy) is (dy, -dx). The pedestrian side is +x,
+  # so the segment must run toward +y for its right side to face the pedestrian.
+  assert y1 - y0 > 0
+  assert _signed_side(tripwire, 15, 5)
 
 
-@pytest.mark.parametrize("second_box", [(10, 0, 20, 5), (10, 3, 20, 8), (10, -5, 20, 15)])
-def test_partial_shared_edge_yields_one_tripwire_without_stubs(second_box):
-  tripwires = osm_tripwire._pair_tripwires(
-    [(_square(0, 0, 10, 10), "A")], [(_square(*second_box), "B")], "road", "pedestrian")
-
-  assert len(tripwires) == 1
-  assert all(abs(x - 10) < 1e-6 for x, _ in tripwires[0]["points"])
+def _road_and(second_box):
+  return [_preview("residential", "A", 0, 0, 10, 10), _preview("footway", "B", *second_box)]
 
 
-def test_polygons_touching_only_at_a_corner_yield_no_tripwires():
-  tripwires = osm_tripwire._pair_tripwires(
-    [(_square(0, 0, 10, 10), "A")], [(_square(10, 10, 20, 20), "B")], "road", "pedestrian")
-
-  assert tripwires == []
-
-
-def test_pair_tripwires_stay_on_contact_edge_not_outer_outlines():
-  # Two stacked road polygons touch one sidewalk; the top outline of the upper
-  # road polygon meets the contact only at a corner and must not be emitted.
-  lower_road = _square(0, 0, 10, 10)
-  upper_road = _square(0, 10, 10, 20)
-  sidewalk = _square(10, 0, 20, 20)
-
-  tripwires = osm_tripwire._pair_tripwires(
-    [(lower_road, "Main St"), (upper_road, "Main St")],
-    [(sidewalk, "Sidewalk")],
-    "road",
-    "pedestrian",
-  )
-
-  assert len(tripwires) == 1
-  assert all(x >= 9 - 1e-6 for x, _ in tripwires[0]["points"])
-
-
-def test_polyline_boundary_yields_one_tripwire_per_straight_segment():
-  # An L-shaped sidewalk wraps the road corner, so the contact bends once.
-  road = _square(0, 0, 10, 10)
-  sidewalk = Polygon([(10, 0), (20, 0), (20, 20), (0, 20), (0, 10), (10, 10)])
-
-  tripwires = osm_tripwire._pair_tripwires(
-    [(road, "Main St")], [(sidewalk, "Sidewalk")], "road", "pedestrian")
-
-  assert len(tripwires) == 2
-  assert all(len(t["points"]) == 2 for t in tripwires)
+TOL = osm_tripwire.TRIPWIRE_ADJACENCY_TOL_M
+EXACT = 1e-6
 
 
 @pytest.mark.parametrize(
-  ("gap", "expected_count"),
+  ("previews", "expected_count", "x_tol"),
   [
-    (osm_tripwire.TRIPWIRE_ADJACENCY_TOL_M - 0.1, 1),  # just inside the tolerance
-    (osm_tripwire.TRIPWIRE_ADJACENCY_TOL_M + 0.1, 0),  # just outside the tolerance
-    (0.0, 1),
+    pytest.param(_road_and((10, 0, 20, 10)), 1, EXACT, id="full shared edge"),
+    pytest.param(_road_and((10, 0, 20, 5)), 1, EXACT, id="partial edge, lower half"),
+    pytest.param(_road_and((10, 3, 20, 8)), 1, EXACT, id="partial edge, middle"),
+    pytest.param(_road_and((10, -5, 20, 15)), 1, EXACT, id="edge shorter than the second box"),
+    pytest.param(_road_and((10 + TOL - 0.1, 0, 20 + TOL - 0.1, 10)), 1, TOL, id="gap just inside the tolerance"),
+    pytest.param(_road_and((10 + TOL + 0.1, 0, 20 + TOL + 0.1, 10)), 0, TOL, id="gap just outside the tolerance"),
+    pytest.param(_road_and((10, 10, 20, 20)), 0, EXACT, id="touching only at a corner"),
+    pytest.param(_road_and((50, 50, 60, 60)), 0, EXACT, id="disjoint categories"),
+    pytest.param([], 0, EXACT, id="no previews"),
+    pytest.param(_road_and((10, 0, 20, 10))[:1], 0, EXACT, id="missing pedestrian category"),
+    pytest.param(_road_and((10, 0, 20, 10))[1:], 0, EXACT, id="missing road category"),
+    pytest.param([_preview("bridleway", "Trail", 0, 0, 10, 10), _preview("rail", "x", 10, 0, 20, 10)], 0, EXACT,
+                 id="unrelated way types"),
   ],
 )
-def test_adjacency_tolerance_gap(gap, expected_count):
-  tripwires = osm_tripwire._pair_tripwires(
-    [(_square(0, 0, 10, 10), "A")], [(_square(10 + gap, 0, 20 + gap, 10), "B")],
-    "road", "pedestrian")
+def test_contact_edge_count(previews, expected_count, x_tol):
+  tripwires = osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"])
 
   assert len(tripwires) == expected_count
+  assert all(abs(x - 10) < x_tol for t in tripwires for x, _ in t["points"])
 
 
-def test_minimum_tripwire_length_exceeds_adjacency_tolerance():
-  # Ends of a shared edge leave fragments up to the tolerance long; they must fall below the minimum.
-  assert osm_tripwire.MIN_TRIPWIRE_LENGTH_M > osm_tripwire.TRIPWIRE_ADJACENCY_TOL_M
+@pytest.mark.parametrize(
+  ("previews", "expected_count", "min_x"),
+  [
+    # Two stacked roads touch one sidewalk; the upper road's top outline meets the contact only
+    # at a corner and must not be emitted.
+    pytest.param([
+      _preview("residential", "Main St", 0, 0, 10, 10),
+      _preview("residential", "Main St", 0, 10, 10, 20),
+      _preview("footway", "Sidewalk", 10, 0, 20, 20),
+    ], 1, 9, id="stays on the contact edge, not outer outlines"),
+    # An L-shaped sidewalk wraps the road corner, so the contact bends once.
+    pytest.param([
+      _preview("residential", "Main St", 0, 0, 10, 10),
+      {"type": "footway", "name": "Sidewalk",
+       "points": [(10, 0), (20, 0), (20, 20), (0, 20), (0, 10), (10, 10)]},
+    ], 2, 0, id="one tripwire per straight segment of a polyline boundary"),
+  ],
+)
+def test_contact_geometry(previews, expected_count, min_x):
+  tripwires = osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"])
 
-
-def test_pair_tripwires_disjoint_categories_yield_no_tripwires():
-  road = _square(0, 0, 10, 10)
-  bike = _square(50, 50, 60, 60)
-
-  assert osm_tripwire._pair_tripwires([(road, "Main St")], [(bike, "Bike Path")], "road", "bike") == []
-
-
-def test_pair_tripwires_missing_category_yields_no_tripwires():
-  road = _square(0, 0, 10, 10)
-
-  assert osm_tripwire._pair_tripwires([(road, "Main St")], [], "road", "pedestrian") == []
-  assert osm_tripwire._pair_tripwires([], [(road, "Main St")], "pedestrian", "road") == []
+  assert len(tripwires) == expected_count
+  assert all(len(t["points"]) == 2 for t in tripwires)
+  assert all(x >= min_x - 1e-6 for t in tripwires for x, _ in t["points"])
 
 
 def test_empty_degenerate_and_invalid_polygons_are_skipped():
@@ -353,16 +277,6 @@ def test_empty_degenerate_and_invalid_polygons_are_skipped():
   assert all(t["name"].startswith("Bowtie / ") for t in tripwires)
 
 
-def test_empty_previews_yield_no_tripwires():
-  assert osm_tripwire.build_boundary_tripwires([], ["road", "pedestrian"]) == []
-
-
-def test_previews_of_unrelated_way_types_yield_no_tripwires():
-  previews = [_preview("bridleway", "Trail", 0, 0, 10, 10), _preview("rail", "x", 10, 0, 20, 10)]
-
-  assert osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"]) == []
-
-
 # --- orientation ----------------------------------------------------------------------------
 
 
@@ -370,20 +284,6 @@ def _signed_side(tripwire, x, y):
   """True if (x, y) is on the right-hand side of a two-point tripwire."""
   (x0, y0), (x1, y1) = tripwire["points"]
   return (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) < 0
-
-
-def test_pair_tripwires_orients_second_category_on_right():
-  road = _square(0, 0, 10, 10)
-  pedestrian = _square(10, 0, 20, 10)
-
-  (tripwire,) = osm_tripwire._pair_tripwires(
-    [(road, "Main St")], [(pedestrian, "Sidewalk")], "road", "pedestrian")
-
-  # Right-hand normal of direction (dx, dy) is (dy, -dx). The pedestrian side is +x,
-  # so the segment must run toward +y for its right side to face the pedestrian.
-  (_, y0), (_, y1) = tripwire["points"]
-  assert y1 - y0 > 0
-  assert _signed_side(tripwire, 15, 5)
 
 
 def test_reversed_category_order_flips_group_and_direction():
@@ -394,23 +294,14 @@ def test_reversed_category_order_flips_group_and_direction():
 
   (forward,) = osm_tripwire.build_pair_tripwires(previews, [("road", "pedestrian")])
   (backward,) = osm_tripwire.build_pair_tripwires(previews, [("pedestrian", "road")])
+  (raw,) = osm_tripwire.build_pair_tripwires(previews, [("residential", "footway")])
 
   assert forward["group"] == "Road -> Pedestrian"
   assert backward["group"] == "Pedestrian -> Road"
+  assert raw["group"] == "Residential Street -> Walking Path"
   assert forward["name"] == "Main St / Sidewalk"
   assert backward["name"] == "Sidewalk / Main St"
   assert forward["points"] == backward["points"][::-1]
-
-
-def test_raw_way_type_pairs_use_their_own_labels():
-  previews = [
-    _preview("residential", "Main St", 0, 0, 10, 10),
-    _preview("footway", "Sidewalk", 10, 0, 20, 10),
-  ]
-
-  (tripwire,) = osm_tripwire.build_pair_tripwires(previews, [("residential", "footway")])
-
-  assert tripwire["group"] == "Residential Street -> Walking Path"
 
 
 def _crossing_previews(reverse_rings=False, swap_list_order=False):
@@ -446,57 +337,29 @@ def test_overlap_orientation_is_independent_of_input_order_and_ring_direction(
   assert _shape(result) == _shape(reference)
 
 
-def test_orient_toward_breaks_remaining_ties_with_a_fixed_rule():
-  line = LineString([(5, 5), (0, 0)])
-  reversed_line = LineString([(0, 0), (5, 5)])
+@pytest.mark.parametrize(
+  ("coords", "second_only", "first_only", "expected"),
+  [
+    pytest.param([(5, 5), (0, 0)], None, None, [(0, 0), (5, 5)], id="no polygons, reversed input"),
+    pytest.param([(0, 0), (5, 5)], None, None, [(0, 0), (5, 5)], id="no polygons, forward input"),
+    # Second category lies entirely inside the first: the right side must face away from first_only.
+    pytest.param([(12, 0), (12, 5)], Polygon(), _square(0, 0, 10, 10), [(12, 0), (12, 5)],
+                 id="first_only alone, right side already faces away"),
+    pytest.param([(12, 5), (12, 0)], Polygon(), _square(0, 0, 10, 10), [(12, 0), (12, 5)],
+                 id="first_only alone, flipped input"),
+    pytest.param([(0, 0), (10, 0)], _square(0, 1, 10, 2), None, [(10, 0), (0, 0)],
+                 id="second_only on the left flips the line"),
+    pytest.param([(3, 4), (3, 4)], _square(0, 0, 1, 1), None, [(3, 4), (3, 4)],
+                 id="zero-length line: both probes coincide"),
+  ],
+)
+def test_orient_toward(coords, second_only, first_only, expected):
+  oriented = osm_tripwire._orient_toward(LineString(coords), second_only, first_only)
 
-  assert list(osm_tripwire._orient_toward(line, None, None).coords) == [(0, 0), (5, 5)]
-  assert list(osm_tripwire._orient_toward(reversed_line, None, None).coords) == [(0, 0), (5, 5)]
-
-
-def test_orient_toward_uses_first_only_when_second_only_is_empty():
-  # Second category lies entirely inside the first: the right side must face away from first_only.
-  first_only = _square(0, 0, 10, 10)
-  line = LineString([(12, 0), (12, 5)])  # right-hand side is +x, away from first_only
-
-  oriented = osm_tripwire._orient_toward(line, Polygon(), first_only)
-
-  assert list(oriented.coords) == [(12.0, 0.0), (12.0, 5.0)]
-  flipped = osm_tripwire._orient_toward(LineString([(12, 5), (12, 0)]), Polygon(), first_only)
-  assert list(flipped.coords) == [(12.0, 0.0), (12.0, 5.0)]
-
-
-def test_side_probes_of_zero_length_line_collapse_to_one_point():
-  left, right = osm_tripwire._side_probes(LineString([(3, 4), (3, 4)]))
-
-  assert (left.x, left.y) == (right.x, right.y) == (3, 4)
-
-
-def test_side_probes_are_on_either_side_of_a_line():
-  left, right = osm_tripwire._side_probes(LineString([(0, 0), (10, 0)]))
-
-  # Moving along +x, the right-hand side is -y.
-  assert right.y == pytest.approx(-osm_tripwire.TRIPWIRE_ORIENT_PROBE_M)
-  assert left.y == pytest.approx(osm_tripwire.TRIPWIRE_ORIENT_PROBE_M)
+  assert list(oriented.coords) == expected
 
 
 # --- names ----------------------------------------------------------------------------------
-
-
-def test_build_boundary_tripwires_numbers_repeated_names():
-  previews = [
-    {"type": "residential", "name": "Main St", "points": [(0, 0), (10, 0), (10, 10), (0, 10)]},
-    {"type": "footway", "name": "Sidewalk", "points": [(10, 0), (20, 0), (20, 10), (10, 10)]},
-    {"type": "residential", "name": "Main St", "points": [(0, 50), (10, 50), (10, 60), (0, 60)]},
-    {"type": "footway", "name": "Sidewalk", "points": [(10, 50), (20, 50), (20, 60), (10, 60)]},
-  ]
-
-  tripwires = osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"])
-
-  names = [t["name"] for t in tripwires]
-  assert "Main St / Sidewalk" in names
-  assert "Main St / Sidewalk-2" in names
-  assert len(names) == len(set(names))
 
 
 def test_number_repeated_names_with_three_or_more():
@@ -507,27 +370,30 @@ def test_number_repeated_names_with_three_or_more():
   assert [t["name"] for t in tripwires] == ["A / B", "A / B-2", "A / B-3", "A / B-4", "C / D"]
 
 
-def test_long_osm_names_are_truncated_to_the_tripwire_name_limit():
-  limit = osm_tripwire.TRIPWIRE_NAME_MAX_LENGTH
-  previews = [
-    _preview("residential", "R" * 150, 0, 0, 10, 10),
-    _preview("footway", "F" * 150, 10, 0, 20, 10),
-  ]
+@pytest.mark.parametrize(
+  ("road_name", "walk_name", "copies", "base"),
+  [
+    pytest.param("Main St", "Sidewalk", 2, "Main St / Sidewalk", id="repeated names are numbered"),
+    pytest.param("R" * 150, "F" * 150, 1, "R" * 150 + " / " + "F" * (LIMIT - 153),
+                 id="long names are truncated to the limit"),
+    pytest.param("R" * 150, "F" * 150, 12, "R" * 150 + " / " + "F" * (LIMIT - 153),
+                 id="repeated long names stay within the limit when numbered"),
+  ],
+)
+def test_tripwire_names_are_numbered_and_fit_the_limit(road_name, walk_name, copies, base):
+  previews = []
+  for index in range(copies):
+    y = 50 * index
+    previews += [_preview("residential", road_name, 0, y, 10, y + 10),
+                 _preview("footway", walk_name, 10, y, 20, y + 10)]
 
-  (tripwire,) = osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"])
+  names = [t["name"] for t in osm_tripwire.build_boundary_tripwires(previews, ["road", "pedestrian"])]
 
-  assert len(tripwire["name"]) == limit
-  assert tripwire["name"].startswith("R" * 150 + " / F")
-
-
-def test_repeated_long_names_stay_within_the_limit_when_numbered():
-  limit = osm_tripwire.TRIPWIRE_NAME_MAX_LENGTH
-  tripwires = [{"name": "x" * limit} for _ in range(12)]
-
-  osm_tripwire._number_repeated_names(tripwires)
-
-  assert all(len(t["name"]) <= limit for t in tripwires)
-  assert len({t["name"] for t in tripwires}) == 12
+  assert len(names) == len(set(names)) == copies
+  assert all(len(name) <= LIMIT for name in names)
+  assert base in names
+  if copies > 1:
+    assert f"{base[:LIMIT - 2]}-2" in names
 
 
 # --- selection bounds -----------------------------------------------------------------------

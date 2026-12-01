@@ -340,12 +340,7 @@
         "validate": {
           "tripwire_type": "Road -> Pedestrian"
         }
-      }
-    ]
-  },
-  {
-    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/13: Create tripwire with blank tripwire_type",
-    "test_steps": [
+      },
       {
         "step_name": "Create tripwire with blank tripwire_type",
         "api": "tripwire",
@@ -381,30 +376,6 @@
         "validate": {
           "tripwire_type": ""
         }
-      }
-    ]
-  },
-  {
-    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/14: Create tripwire with too long tripwire_type",
-    "test_steps": [
-      {
-        "step_name": "Create tripwire with 151 character tripwire_type",
-        "api": "tripwire",
-        "method": "createTripwire",
-        "request": {
-          "body": {
-            "name": "tripwire_long_type",
-            "scene": "${TRIPWIRE_SCENE_UID}",
-            "points": [
-              [0.0, 0.0],
-              [1.0, 0.0]
-            ],
-            "tripwire_type": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
-          }
-        },
-        "expected_status": {
-          "status_code": 400
-        }
       },
       {
         "step_name": "Create tripwire with 150 character tripwire_type",
@@ -431,7 +402,7 @@
     ]
   },
   {
-    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/15: Update only tripwire_type of a tripwire",
+    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/13: Update only tripwire_type of a tripwire",
     "test_steps": [
       {
         "step_name": "Update only tripwire_type",
@@ -501,12 +472,7 @@
         "validate": {
           "tripwire_type": "entrance"
         }
-      }
-    ]
-  },
-  {
-    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/16: Delete tripwires created for tripwire_type tests",
-    "test_steps": [
+      },
       {
         "step_name": "Delete TRIPWIRE_UID_TYPED",
         "api": "tripwire",

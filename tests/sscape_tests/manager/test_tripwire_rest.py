@@ -30,75 +30,57 @@ class TripwireRestTests(TestCase):
     body = {"name": "trip", "scene": str(self.scene.id), "points": [[0, 0], [1, 0]], **extra}
     return self._call("post", body)
 
-  def test_create_with_type_returns_and_stores_it(self):
-    response = self._create(tripwire_type="Road -> Pedestrian")
+  def test_create_returns_and_stores_the_type(self):
+    typed = self._create(name="typed", tripwire_type="Road -> Pedestrian")
+    untyped = self._create(name="untyped")
+    blank = self._create(name="blank", tripwire_type="")
 
-    self.assertEqual(response.status_code, 201)
-    self.assertEqual(response.data["tripwire_type"], "Road -> Pedestrian")
-    self.assertEqual(Tripwire.objects.get(uuid=response.data["uid"]).tripwire_type, "Road -> Pedestrian")
+    self.assertEqual(typed.status_code, 201)
+    self.assertEqual(typed.data["tripwire_type"], "Road -> Pedestrian")
+    self.assertEqual(Tripwire.objects.get(uuid=typed.data["uid"]).tripwire_type, "Road -> Pedestrian")
+    for response in (untyped, blank):
+      self.assertEqual(response.status_code, 201)
+      self.assertEqual(response.data["tripwire_type"], "")
+    self.assertNotIn("roi_type", typed.data)
 
-  def test_create_without_type_defaults_to_empty(self):
-    response = self._create()
+  def test_name_and_type_length_limits(self):
+    for field, limit in (("name", 200), ("tripwire_type", 150)):
+      with self.subTest(field):
+        Tripwire.objects.all().delete()
+        self.assertEqual(Tripwire._meta.get_field(field).max_length, limit)
 
-    self.assertEqual(response.status_code, 201)
-    self.assertEqual(response.data["tripwire_type"], "")
+        ok = self._create(**{"name": "ok", field: "x" * limit})
+        too_long = self._create(**{"name": "long", field: "x" * (limit + 1)})
 
-  def test_blank_type_is_accepted(self):
-    response = self._create(tripwire_type="")
-
-    self.assertEqual(response.status_code, 201)
-    self.assertEqual(response.data["tripwire_type"], "")
-
-  def test_name_length_limit_matches_the_model(self):
-    limit = Tripwire._meta.get_field("name").max_length
-
-    ok = self._create(name="n" * limit)
-    too_long = self._create(name="n" * (limit + 1))
-
-    self.assertEqual(limit, 200)
-    self.assertEqual(ok.status_code, 201)
-    self.assertEqual(too_long.status_code, 400)
-    self.assertIn("name", too_long.data)
-
-  def test_type_length_limit(self):
-    ok = self._create(name="ok", tripwire_type="t" * 150)
-    too_long = self._create(name="long", tripwire_type="t" * 151)
-
-    self.assertEqual(ok.status_code, 201)
-    self.assertEqual(too_long.status_code, 400)
-    self.assertIn("tripwire_type", too_long.data)
-    self.assertFalse(Tripwire.objects.filter(name="long").exists())
+        self.assertEqual(ok.status_code, 201)
+        self.assertEqual(too_long.status_code, 400)
+        self.assertIn(field, too_long.data)
+        self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 1)
 
   def test_non_string_type_is_rejected(self):
     for value in ([], {"a": 1}):
       with self.subTest(value=value):
         self.assertEqual(self._create(tripwire_type=value).status_code, 400)
 
-  def test_partial_update_changes_only_the_type(self):
+  def test_update_type(self):
     created = self._create(tripwire_type="old", points=[[9, 9], [-3, 4]]).data
 
-    response = self._call("post", {"tripwire_type": "new"}, uid=created["uid"])
+    only_type = self._call("post", {"tripwire_type": "new"}, uid=created["uid"])
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.data["tripwire_type"], "new")
-    self.assertEqual(response.data["name"], "trip")
-    self.assertEqual([list(p) for p in response.data["points"]], [[9, 9], [-3, 4]])
+    self.assertEqual(only_type.status_code, 200)
+    self.assertEqual(only_type.data["tripwire_type"], "new")
+    self.assertEqual(only_type.data["name"], "trip")
+    self.assertEqual([list(p) for p in only_type.data["points"]], [[9, 9], [-3, 4]])
 
-  def test_partial_update_without_type_keeps_it(self):
-    created = self._create(tripwire_type="keep").data
+    renamed = self._call("put", {"name": "renamed"}, uid=created["uid"])
 
-    response = self._call("put", {"name": "renamed"}, uid=created["uid"])
+    self.assertEqual(renamed.status_code, 200)
+    self.assertEqual(renamed.data["tripwire_type"], "new")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.data["tripwire_type"], "keep")
+    too_long = self._call("post", {"tripwire_type": "t" * 151}, uid=created["uid"])
 
-  def test_update_rejects_too_long_type_and_keeps_the_old_one(self):
-    created = self._create(tripwire_type="keep").data
-
-    response = self._call("post", {"tripwire_type": "t" * 151}, uid=created["uid"])
-
-    self.assertEqual(response.status_code, 400)
-    self.assertEqual(Tripwire.objects.get(uuid=created["uid"]).tripwire_type, "keep")
+    self.assertEqual(too_long.status_code, 400)
+    self.assertEqual(Tripwire.objects.get(uuid=created["uid"]).tripwire_type, "new")
 
   def test_points_keep_their_order_after_replacement(self):
     created = self._create(points=[[0, 0], [10, 0]]).data
@@ -107,8 +89,3 @@ class TripwireRestTests(TestCase):
     response = self._call("get", uid=created["uid"])
 
     self.assertEqual([list(p) for p in response.data["points"]], [[0, 5], [10, 0]])
-
-  def test_roi_type_is_not_a_tripwire_field(self):
-    response = self._create()
-
-    self.assertNotIn("roi_type", response.data)

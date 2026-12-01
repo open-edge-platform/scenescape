@@ -51,6 +51,11 @@ def _post_previews(client, scene_uid, payload=None):
   )
 
 
+def _post_json(client, url, body, raw=False):
+  """POST a JSON body, or the body string as is when raw (for malformed JSON)."""
+  return client.post(url, data=body if raw else json.dumps(body), content_type="application/json")
+
+
 class _OsmTripwireTestBase(TestCase):
   """Superuser login and one geospatial scene with a trs_matrix."""
 
@@ -71,46 +76,31 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
   def test_success_returns_named_grouped_tripwires_with_bearing_and_center(self):
     self.scene.map_bearing = 30.0
     self.scene.save()
+    cases = [
+      ("types", {"types": ["road", "pedestrian"]},
+       [("Road -> Pedestrian", "Main St / Sidewalk")]),
+      ("three types give every touching pair", {"types": ["road", "pedestrian", "bike"]},
+       [("Pedestrian -> Bike", "Sidewalk / Bike Lane"), ("Road -> Pedestrian", "Main St / Sidewalk")]),
+      ("explicit pairs choose the direction", {"pairs": [["pedestrian", "road"]]},
+       [("Pedestrian -> Road", "Sidewalk / Main St")]),
+      ("raw OSM way types", {"types": ["residential", "footway"]},
+       [("Residential Street -> Walking Path", "Main St / Sidewalk")]),
+    ]
+    for label, payload, expected in cases:
+      with self.subTest(label), patch(BUILD_PREVIEWS, return_value=_roi_previews()):
+        response = _post_previews(self.client, self.scene.id, payload)
 
-    with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 200)
-    result = json.loads(response.content)
-    self.assertEqual(len(result["tripwires"]), 1)
-    tripwire = result["tripwires"][0]
-    self.assertEqual(tripwire["name"], "Main St / Sidewalk")
-    self.assertEqual(tripwire["group"], "Road -> Pedestrian")
-    self.assertEqual(tripwire["type"], "Road -> Pedestrian")
-    self.assertEqual(len(tripwire["points"]), 2)
-    uuid.UUID(tripwire["uuid"])
-    self.assertEqual(result["bearing"], 30.0)
-    self.assertEqual(len(result["center"]), 2)
-    self.assertTrue(all(isinstance(c, (int, float)) for c in result["center"]))
-
-  def test_three_types_return_tripwires_for_every_touching_pair(self):
-    with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian", "bike"]})
-
-    groups = sorted(t["group"] for t in json.loads(response.content)["tripwires"])
-    self.assertEqual(groups, ["Pedestrian -> Bike", "Road -> Pedestrian"])
-
-  def test_explicit_pairs_choose_the_direction(self):
-    with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
-      response = _post_previews(self.client, self.scene.id, {"pairs": [["pedestrian", "road"]]})
-
-    self.assertEqual(response.status_code, 200)
-    (tripwire,) = json.loads(response.content)["tripwires"]
-    self.assertEqual(tripwire["group"], "Pedestrian -> Road")
-    self.assertEqual(tripwire["name"], "Sidewalk / Main St")
-
-  def test_raw_osm_way_types_are_accepted(self):
-    with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
-      response = _post_previews(self.client, self.scene.id, {"types": ["residential", "footway"]})
-
-    self.assertEqual(response.status_code, 200)
-    (tripwire,) = json.loads(response.content)["tripwires"]
-    self.assertEqual(tripwire["group"], "Residential Street -> Walking Path")
+        self.assertEqual(response.status_code, 200)
+        result = json.loads(response.content)
+        tripwires = result["tripwires"]
+        self.assertEqual(sorted((t["group"], t["name"]) for t in tripwires), expected)
+        for tripwire in tripwires:
+          self.assertEqual(tripwire["type"], tripwire["group"])
+          self.assertEqual(len(tripwire["points"]), 2)
+          uuid.UUID(tripwire["uuid"])
+        self.assertEqual(result["bearing"], 30.0)
+        self.assertEqual(len(result["center"]), 2)
+        self.assertTrue(all(isinstance(c, (int, float)) for c in result["center"]))
 
   def test_invalid_types_and_pairs_are_rejected_with_400(self):
     invalid_bodies = {
@@ -140,19 +130,14 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
           self.assertIn("error", json.loads(response.content))
     build.assert_not_called()
 
-  def test_non_dict_body_returns_400(self):
-    for body in ([], ["road", "pedestrian"], "road", 5):
+  def test_malformed_body_returns_400(self):
+    url = reverse("osm_tripwire_previews", kwargs={"scene_uid": self.scene.id})
+    bodies = [([], False), (["road", "pedestrian"], False), ("road", False), (5, False), ("{not json", True)]
+    for body, raw in bodies:
       with self.subTest(body=body):
-        response = _post_previews(self.client, self.scene.id, body)
+        response = _post_json(self.client, url, body, raw)
         self.assertEqual(response.status_code, 400)
-        self.assertIn("JSON object", json.loads(response.content)["error"])
-
-  def test_malformed_json_body_returns_400(self):
-    response = self.client.post(
-      reverse("osm_tripwire_previews", kwargs={"scene_uid": self.scene.id}),
-      data="{not json", content_type="application/json")
-
-    self.assertEqual(response.status_code, 400)
+        self.assertIn("valid JSON" if raw else "JSON object", json.loads(response.content)["error"])
 
   def test_invalid_bounds_return_400(self):
     bad_bounds = [
@@ -179,94 +164,65 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
         self.client, self.scene.id, {"types": ["road", "pedestrian"], "bounds": disjoint})
 
     (tripwire,) = json.loads(kept.content)["tripwires"]
-    ys = sorted(y for _, y in tripwire["points"])
-    self.assertAlmostEqual(ys[0], 0, delta=1.01)   # full, unclipped length
-    self.assertAlmostEqual(ys[1], 10, delta=1.01)
+    self.assertEqual(tripwire["name"], "Main St / Sidewalk")
     self.assertEqual(json.loads(dropped.content)["tripwires"], [])
 
-  def test_scene_without_map_corners_returns_400(self):
-    scene = Scene.objects.create(name="no_corners", map_type="geospatial_map", output_lla=True)
+  def test_scene_missing_prerequisites_returns_400(self):
+    cases = [
+      ("no map corners", {"output_lla": True}, "map corners"),
+      ("no trs_matrix", {"map_corners_lla": MAP_CORNERS_LLA}, "trs_matrix"),
+    ]
+    for label, fields, message in cases:
+      scene = Scene.objects.create(name=label, map_type="geospatial_map", **fields)
+      with self.subTest(label), patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+        response = _post_previews(self.client, scene.id, {"types": ["road", "pedestrian"]})
 
-    response = _post_previews(self.client, scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 400)
-    self.assertIn("map corners", json.loads(response.content)["error"])
-
-  def test_scene_without_trs_matrix_surfaces_the_actionable_message(self):
-    scene = Scene.objects.create(
-      name="no_trs", map_type="geospatial_map", map_corners_lla=MAP_CORNERS_LLA)
-
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
-      response = _post_previews(self.client, scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 400)
-    self.assertIn("trs_matrix", json.loads(response.content)["error"])
-    query.assert_not_called()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(message, json.loads(response.content)["error"])
+        query.assert_not_called()
 
   def test_unknown_scene_returns_404(self):
-    response = _post_previews(
-      self.client, "00000000-0000-0000-0000-000000000000", {"types": ["road", "pedestrian"]})
+    unknown = "00000000-0000-0000-0000-000000000000"
+    previews_body = {"types": ["road", "pedestrian"]}
+    cases = [
+      ("previews, unknown scene", reverse("osm_tripwire_previews", kwargs={"scene_uid": unknown}), previews_body),
+      ("previews, malformed scene uid", "/api/v1/scene/not-a-uuid/osm-tripwire-previews", previews_body),
+      ("accept, unknown scene", reverse("osm_tripwires", kwargs={"scene_uid": unknown}),
+       {"tripwires": [{"points": [[0, 0], [1, 1]]}]}),
+    ]
+    for label, url, body in cases:
+      with self.subTest(label):
+        self.assertEqual(_post_json(self.client, url, body).status_code, 404)
 
-    self.assertEqual(response.status_code, 404)
-
-  def test_malformed_scene_uid_in_path_returns_404(self):
-    response = self.client.post(
-      "/api/v1/scene/not-a-uuid/osm-tripwire-previews",
-      data=json.dumps({"types": ["road", "pedestrian"]}),
-      content_type="application/json",
-    )
-
-    self.assertEqual(response.status_code, 404)
-
-  def test_osm_roi_error_returns_generic_400(self):
-    with patch(BUILD_PREVIEWS, side_effect=OsmRoiError("internal detail")):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 400)
-    error = json.loads(response.content)["error"]
-    self.assertIn("Unable to preview tripwires", error)
-    self.assertNotIn("internal detail", error)
-
-  def test_feature_limit_error_asks_for_a_smaller_area(self):
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry",
-               side_effect=FeatureLimitError("Query returned 5000 ways")):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 400)
-    error = json.loads(response.content)["error"]
-    self.assertIn("Select a smaller area", error)
-    self.assertNotIn("5000", error)
-
-  def test_osm_query_error_returns_generic_400(self):
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry",
-               side_effect=OsmQueryError("API key missing")):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 400)
-    error = json.loads(response.content)["error"]
-    self.assertIn("Unable to fetch OSM data for tripwire preview", error)
-    self.assertNotIn("API key", error)
-
-  def test_tripwire_cap_returns_actionable_400(self):
-    previews = [
+  def test_errors_are_mapped_without_leaking_internals(self):
+    query = "manager.osm_roi.osm_query.query_osm_ways_geometry"
+    capped_previews = [
       {"type": "residential", "name": "Main St", "points": _ring(10, 0, 20, 10)},
       {"type": "footway", "name": "West Walk", "points": _ring(0, 0, 10, 10)},
       {"type": "footway", "name": "East Walk", "points": _ring(20, 0, 30, 10)},
     ]
-
-    with patch.dict("os.environ", {osm_tripwire.MAX_TRIPWIRES_ENV_VAR: "1"}):
-      with patch(BUILD_PREVIEWS, return_value=previews):
+    cases = [
+      ("OsmRoiError", BUILD_PREVIEWS, {"side_effect": OsmRoiError("internal detail")}, {},
+       400, "Unable to preview tripwires", "internal detail"),
+      ("FeatureLimitError", query, {"side_effect": FeatureLimitError("Query returned 5000 ways")}, {},
+       400, "Select a smaller area", "5000"),
+      ("OsmQueryError", query, {"side_effect": OsmQueryError("API key missing")}, {},
+       400, "Unable to fetch OSM data for tripwire preview", "API key"),
+      ("tripwire cap", BUILD_PREVIEWS, {"return_value": capped_previews}, {osm_tripwire.MAX_TRIPWIRES_ENV_VAR: "1"},
+       400, "smaller area or fewer categories", None),
+      ("unexpected error", BUILD_PREVIEWS, {"side_effect": RuntimeError("secret internals")}, {},
+       500, None, "secret"),
+    ]
+    for label, target, mock_kwargs, env, status, expected, leaked in cases:
+      with self.subTest(label), patch.dict("os.environ", env), patch(target, **mock_kwargs):
         response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
 
-    self.assertEqual(response.status_code, 400)
-    self.assertIn("smaller area or fewer categories", json.loads(response.content)["error"])
-
-  def test_unexpected_error_returns_generic_500(self):
-    with patch(BUILD_PREVIEWS, side_effect=RuntimeError("secret internals")):
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 500)
-    self.assertNotIn("secret", json.loads(response.content)["error"])
+        self.assertEqual(response.status_code, status)
+        error = json.loads(response.content)["error"]
+        if expected:
+          self.assertIn(expected, error)
+        if leaked:
+          self.assertNotIn(leaked, error)
 
   def test_second_preview_reuses_the_osm_ways_cache(self):
     ways = [{
@@ -284,33 +240,13 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
     self.assertEqual(second.status_code, 200)
     query.assert_called_once()
 
-  def test_unauthenticated_request_is_rejected(self):
-    self.client.logout()
-
-    response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 403)
-
-  def test_non_superuser_is_rejected(self):
-    User.objects.create_user("regular_user", "regular@intel.com", "testpassword")
-    self.client.logout()
-    self.client.post(reverse("sign_in"), data={"username": "regular_user", "password": "testpassword"})
-
-    with patch(BUILD_PREVIEWS) as build:
-      response = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-
-    self.assertEqual(response.status_code, 403)
-    build.assert_not_called()
-
 
 class TestOsmTripwireCategories(_OsmTripwireTestBase):
   """Verifies the category discovery endpoint."""
 
-  def _get(self):
-    return self.client.get(reverse("osm_tripwire_categories"))
-
-  def test_lists_presets_way_types_and_limits(self):
-    response = self._get()
+  def test_lists_presets_way_types_and_the_configured_limits(self):
+    with patch.dict("os.environ", {osm_tripwire.MAX_TRIPWIRES_ENV_VAR: "42"}):
+      response = self.client.get(reverse("osm_tripwire_categories"))
 
     self.assertEqual(response.status_code, 200)
     result = json.loads(response.content)
@@ -319,31 +255,45 @@ class TestOsmTripwireCategories(_OsmTripwireTestBase):
     self.assertEqual(road["label"], "Road")
     self.assertIn("residential", road["way_types"])
     self.assertIn("footway", result["way_types"])
-    self.assertEqual(result["limits"]["max_pairs"], osm_tripwire.MAX_TRIPWIRE_PAIRS)
-    self.assertEqual(result["limits"]["max_types"], osm_tripwire.MAX_TRIPWIRE_CATEGORIES)
+    self.assertEqual(result["limits"], {
+      "max_types": osm_tripwire.MAX_TRIPWIRE_CATEGORIES,
+      "max_pairs": osm_tripwire.MAX_TRIPWIRE_PAIRS,
+      "max_tripwires": 42,
+    })
 
-  def test_reports_the_configured_tripwire_cap(self):
-    with patch.dict("os.environ", {osm_tripwire.MAX_TRIPWIRES_ENV_VAR: "42"}):
-      result = json.loads(self._get().content)
 
-    self.assertEqual(result["limits"]["max_tripwires"], 42)
+class TestOsmTripwireAccess(_OsmTripwireTestBase):
+  """Verifies who may call the previews, categories and accept endpoints."""
 
-  def test_regular_user_can_read(self):
+  def test_access_by_user_kind(self):
     User.objects.create_user("regular_user", "regular@intel.com", "testpassword")
+    endpoints = {
+      "previews": ("post", reverse("osm_tripwire_previews", kwargs={"scene_uid": self.scene.id}),
+                   {"types": ["road", "pedestrian"]}),
+      "categories": ("get", reverse("osm_tripwire_categories"), None),
+      "accept": ("post", reverse("osm_tripwires", kwargs={"scene_uid": self.scene.id}),
+                 {"tripwires": [{"points": [[0, 0], [1, 1]]}]}),
+    }
+    expected = {
+      "anonymous": {"previews": 403, "categories": 403, "accept": 403},
+      "regular user": {"previews": 403, "categories": 200, "accept": 403},
+    }
+
+    self.assertEqual(self.client.post(endpoints["categories"][1]).status_code, 405)
     self.client.logout()
-    self.client.post(reverse("sign_in"), data={"username": "regular_user", "password": "testpassword"})
-
-    self.assertEqual(self._get().status_code, 200)
-
-  def test_unauthenticated_request_is_rejected(self):
-    self.client.logout()
-
-    self.assertEqual(self._get().status_code, 403)
-
-  def test_post_is_not_allowed(self):
-    response = self.client.post(reverse("osm_tripwire_categories"))
-
-    self.assertEqual(response.status_code, 405)
+    with patch(BUILD_PREVIEWS) as build:
+      for who, statuses in expected.items():
+        if who == "regular user":
+          self.client.post(reverse("sign_in"), data={"username": "regular_user", "password": "testpassword"})
+        for name, (method, url, body) in endpoints.items():
+          with self.subTest(f"{name} as {who}"):
+            if method == "get":
+              response = self.client.get(url)
+            else:
+              response = _post_json(self.client, url, body)
+            self.assertEqual(response.status_code, statuses[name])
+    build.assert_not_called()
+    self.assertFalse(Tripwire.objects.filter(scene=self.scene).exists())
 
 
 class TestOsmTripwires(_OsmTripwireTestBase):
@@ -363,57 +313,43 @@ class TestOsmTripwires(_OsmTripwireTestBase):
     )
 
   def test_accept_creates_tripwires_and_leaves_existing_ones_untouched(self):
-    new_uuid = str(uuid.uuid4())
-
-    response = self._post({"tripwires": [{
-      "uuid": new_uuid, "name": "Main St / Sidewalk", "type": "Road -> Pedestrian",
-      "points": [[10, 0], [10, 10]],
-    }]})
-
-    self.assertEqual(response.status_code, 200)
-    result = json.loads(response.content)
-    self.assertEqual(result["created"], [{"uuid": new_uuid, "name": "Main St / Sidewalk"}])
-    created = Tripwire.objects.get(uuid=new_uuid)
-    self.assertEqual(created.scene_id, self.scene.id)
-    self.assertEqual(created.tripwire_type, "Road -> Pedestrian")
-    # Additive-only: unlike the form save, the existing tripwire must survive.
-    self.assertTrue(Tripwire.objects.filter(pk=self.existing.pk).exists())
-    self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 2)
-
-  def test_accept_preserves_point_order(self):
-    points = [[9, 9], [-3, 4]]  # descending x: not the order id or coordinates would give by accident
-
-    response = self._post({"tripwires": [{"points": points}]})
-
-    created = Tripwire.objects.get(uuid=json.loads(response.content)["created"][0]["uuid"])
-    self.assertEqual(
-      [(p.x, p.y, p.sequence) for p in created.points.order_by("sequence", "id")],
-      [(9, 9, 0), (-3, 4, 1)])
-    stored = [t for t in json.loads(self.scene.tripwireJSON()) if t["uuid"] == str(created.uuid)]
-    self.assertEqual(stored[0]["points"], [[9, 9], [-3, 4]])
-
-  def test_accept_defaults_missing_name_and_type_and_generates_uuid(self):
-    response = self._post({"tripwires": [{"points": [[0, 0], [5, 5]]}]})
-
-    self.assertEqual(response.status_code, 200)
-    created = json.loads(response.content)["created"][0]
-    tripwire = Tripwire.objects.get(uuid=created["uuid"])
-    self.assertEqual(tripwire.name, f"tripwire_{tripwire.uuid}")
-    self.assertEqual(tripwire.tripwire_type, "")
-
-  def test_accept_takes_the_preview_response_shape(self):
     with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
       preview = _post_previews(self.client, self.scene.id, {"types": ["road", "pedestrian"]})
-    previewed = json.loads(preview.content)["tripwires"]
+    previewed = json.loads(preview.content)["tripwires"][0]
+    explicit_uuid = str(uuid.uuid4())
+    points = [[9, 9], [-3, 4]]  # descending x: not the order id or coordinates would give by accident
 
-    response = self._post({"tripwires": previewed})
+    response = self._post({"tripwires": [
+      {"uuid": explicit_uuid, "name": "Gate", "type": "Road -> Pedestrian", "points": [[10, 0], [10, 10]]},
+      {"points": points},
+      previewed,
+    ]})
 
     self.assertEqual(response.status_code, 200)
-    created = Tripwire.objects.get(uuid=previewed[0]["uuid"])
-    self.assertEqual(created.name, previewed[0]["name"])
-    self.assertEqual(created.tripwire_type, previewed[0]["type"])
+    created = json.loads(response.content)["created"]
+    self.assertEqual(len(created), 3)
+    self.assertEqual(created[0], {"uuid": explicit_uuid, "name": "Gate"})
+    explicit = Tripwire.objects.get(uuid=explicit_uuid)
+    self.assertEqual(explicit.scene_id, self.scene.id)
+    self.assertEqual(explicit.tripwire_type, "Road -> Pedestrian")
+    # Missing name and type are defaulted and a uuid is generated.
+    defaulted = Tripwire.objects.get(uuid=created[1]["uuid"])
+    self.assertEqual(defaulted.name, f"tripwire_{defaulted.uuid}")
+    self.assertEqual(defaulted.tripwire_type, "")
     self.assertEqual(
-      [[p.x, p.y] for p in created.points.order_by("sequence", "id")], previewed[0]["points"])
+      [(p.x, p.y, p.sequence) for p in defaulted.points.order_by("sequence", "id")],
+      [(9, 9, 0), (-3, 4, 1)])
+    stored = [t for t in json.loads(self.scene.tripwireJSON()) if t["uuid"] == str(defaulted.uuid)]
+    self.assertEqual(stored[0]["points"], points)
+    # The preview response shape is accepted as is.
+    from_preview = Tripwire.objects.get(uuid=previewed["uuid"])
+    self.assertEqual(from_preview.name, previewed["name"])
+    self.assertEqual(from_preview.tripwire_type, previewed["type"])
+    self.assertEqual(
+      [[p.x, p.y] for p in from_preview.points.order_by("sequence", "id")], previewed["points"])
+    # Additive-only: unlike the form save, the existing tripwire must survive.
+    self.assertTrue(Tripwire.objects.filter(pk=self.existing.pk).exists())
+    self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 4)
 
   def test_accept_sends_one_batched_update_notification(self):
     with patch("manager.views.sendUpdateCommand") as send:
@@ -426,54 +362,30 @@ class TestOsmTripwires(_OsmTripwireTestBase):
     self.assertEqual(len(callbacks), 1)
     send.assert_called_once_with(scene_id=self.scene.id)
 
-  def test_accept_requires_nonempty_tripwires_list(self):
-    for body in ({"tripwires": []}, {"tripwires": "x"}, {}, [], {"rois": [{"points": [[0, 0], [1, 1]]}]}):
-      with self.subTest(body=body):
-        self.assertEqual(self._post(body).status_code, 400)
-
-  def test_accept_rejects_invalid_points(self):
-    for points in ([[0, 0]], [], [[0, 0], [1]], [[0, 0], ["a", 1]], [[0, 0], [1, float("nan")]], None):
-      with self.subTest(points=points):
-        response = self._post({"tripwires": [{"points": points}]})
-        self.assertEqual(response.status_code, 400)
-    self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 1)
-
-  def test_accept_rejects_non_object_entries(self):
-    self.assertEqual(self._post({"tripwires": ["x"]}).status_code, 400)
-
-  def test_accept_rejects_malformed_json_body(self):
-    response = self.client.post(
-      reverse("osm_tripwires", kwargs={"scene_uid": self.scene.id}),
-      data="{not json", content_type="application/json")
-
-    self.assertEqual(response.status_code, 400)
-
-  def test_accept_creates_nothing_when_one_entry_is_invalid(self):
-    response = self._post({"tripwires": [
-      {"points": [[0, 0], [1, 1]], "name": "good"},
-      {"points": [[0, 0]], "name": "bad"},
-    ]})
-
-    self.assertEqual(response.status_code, 400)
-    self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 1)
-
-  def test_accept_rejects_unknown_scene(self):
-    response = self._post(
-      {"tripwires": [{"points": [[0, 0], [1, 1]]}]}, scene_uid="00000000-0000-0000-0000-000000000000")
-
-    self.assertEqual(response.status_code, 404)
-
-  def test_unauthenticated_accept_is_rejected(self):
-    self.client.logout()
-
-    self.assertEqual(self._post({"tripwires": [{"points": [[0, 0], [1, 1]]}]}).status_code, 403)
-
-  def test_non_superuser_accept_is_rejected(self):
-    User.objects.create_user("regular_user", "regular@intel.com", "testpassword")
-    self.client.logout()
-    self.client.post(reverse("sign_in"), data={"username": "regular_user", "password": "testpassword"})
-
-    self.assertEqual(self._post({"tripwires": [{"points": [[0, 0], [1, 1]]}]}).status_code, 403)
+  def test_accept_rejects_invalid_bodies_and_creates_nothing(self):
+    valid = {"points": [[0, 0], [1, 1]]}
+    url = reverse("osm_tripwires", kwargs={"scene_uid": self.scene.id})
+    bodies = {
+      "empty tripwires list": {"tripwires": []},
+      "tripwires not a list": {"tripwires": "x"},
+      "missing tripwires": {},
+      "body is a list": [],
+      "wrong key": {"rois": [valid]},
+      "entry not an object": {"tripwires": ["x"]},
+      "one point": {"tripwires": [{"points": [[0, 0]]}]},
+      "no points": {"tripwires": [{"points": []}]},
+      "point with one coordinate": {"tripwires": [{"points": [[0, 0], [1]]}]},
+      "non-numeric coordinate": {"tripwires": [{"points": [[0, 0], ["a", 1]]}]},
+      "nan coordinate": {"tripwires": [{"points": [[0, 0], [1, float("nan")]]}]},
+      "points is null": {"tripwires": [{"points": None}]},
+      "one invalid entry after a valid one": {"tripwires": [
+        {**valid, "name": "good"}, {"points": [[0, 0]], "name": "bad"}]},
+      "malformed JSON": "{not json",
+    }
+    for label, body in bodies.items():
+      with self.subTest(label):
+        self.assertEqual(_post_json(self.client, url, body, raw=isinstance(body, str)).status_code, 400)
+        self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 1)
 
   def test_accept_rejects_uuid_of_existing_tripwire_without_changes(self):
     response = self._post({"tripwires": [

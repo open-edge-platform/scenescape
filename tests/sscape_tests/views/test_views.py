@@ -161,6 +161,10 @@ class TestRoiViews(TestCase):
     trip_uuid = str(uuid.uuid4())
     trip = self._generate_tripwire(uuid_str=trip_uuid)
 
+    self.assertEqual(self._save_tripwires([trip]).status_code, 302)
+    self.assertEqual(Tripwire.objects.get(uuid=trip_uuid).tripwire_type, '')
+    self.assertEqual(json.loads(Scene.objects.get(pk=self.test_scene_id).tripwireJSON())[0]['type'], '')
+
     self.assertEqual(self._save_tripwires([{**trip, 'type': 'Road -> Pedestrian'}]).status_code, 302)
     self.assertEqual(Tripwire.objects.get(uuid=trip_uuid).tripwire_type, 'Road -> Pedestrian')
 
@@ -170,48 +174,25 @@ class TestRoiViews(TestCase):
     self.assertEqual(self._save_tripwires([{**trip, 'type': ''}]).status_code, 302)
     self.assertEqual(Tripwire.objects.get(uuid=trip_uuid).tripwire_type, '')
 
-  def test_save_tripwire_without_type_defaults_to_empty(self):
-    trip_uuid = str(uuid.uuid4())
+  def test_save_name_and_type_length_limits(self):
+    cases = [
+      ('tripwire name', Tripwire, 'name', 'title'),
+      ('tripwire type', Tripwire, 'tripwire_type', 'type'),
+      ('region name', Region, 'name', 'title'),
+      ('region type', Region, 'roi_type', 'type'),
+    ]
+    for label, model, field, key in cases:
+      with self.subTest(label):
+        model.objects.filter(scene_id=self.test_scene_id).delete()
+        limit = model._meta.get_field(field).max_length
+        make = self._generate_tripwire if model is Tripwire else self._generate_roi
+        save = (lambda item: self._save_tripwires([item])) if model is Tripwire \
+          else (lambda item: self._save_tripwires([], [item]))
 
-    self.assertEqual(
-      self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid)]).status_code, 302)
-
-    self.assertEqual(Tripwire.objects.get(uuid=trip_uuid).tripwire_type, '')
-    self.assertEqual(json.loads(Scene.objects.get(pk=self.test_scene_id).tripwireJSON())[0]['type'], '')
-
-  def test_save_tripwire_type_length_limit(self):
-    limit = Tripwire._meta.get_field('tripwire_type').max_length
-
-    ok = self._save_tripwires([{**self._generate_tripwire(), 'type': 'x' * limit}])
-    too_long = self._save_tripwires([{**self._generate_tripwire(), 'type': 'x' * (limit + 1)}])
-
-    self.assertEqual(ok.status_code, 302)
-    self.assertEqual(too_long.status_code, 400)
-    # The rejected save rolls back, so the earlier tripwire is unchanged.
-    self.assertEqual(Tripwire.objects.filter(scene_id=self.test_scene_id).count(), 1)
-
-  def test_save_tripwire_name_length_limit(self):
-    limit = Tripwire._meta.get_field('name').max_length
-
-    ok = self._save_tripwires([self._generate_tripwire(title='n' * limit)])
-    too_long = self._save_tripwires([self._generate_tripwire(title='n' * (limit + 1))])
-
-    self.assertEqual(ok.status_code, 302)
-    self.assertEqual(too_long.status_code, 400)
-    self.assertEqual(Tripwire.objects.filter(scene_id=self.test_scene_id).count(), 1)
-
-  def test_save_region_name_and_type_length_limits(self):
-    name_limit = Region._meta.get_field('name').max_length
-    type_limit = Region._meta.get_field('roi_type').max_length
-
-    long_name = self._save_tripwires([], [self._generate_roi(title='n' * (name_limit + 1))])
-    long_type = self._save_tripwires([], [{**self._generate_roi(), 'type': 't' * (type_limit + 1)}])
-    ok = self._save_tripwires([], [{**self._generate_roi(title='n' * name_limit), 'type': 't' * type_limit}])
-
-    self.assertEqual(long_name.status_code, 400)
-    self.assertEqual(long_type.status_code, 400)
-    self.assertEqual(ok.status_code, 302)
-    self.assertEqual(Region.objects.filter(scene_id=self.test_scene_id).count(), 1)
+        self.assertEqual(save({**make(), key: 'x' * limit}).status_code, 302)
+        self.assertEqual(save({**make(), key: 'x' * (limit + 1)}).status_code, 400)
+        # The rejected save rolls back, so only the accepted one is stored.
+        self.assertEqual(model.objects.filter(scene_id=self.test_scene_id).count(), 1)
 
   def test_save_deletes_saved_tripwires_left_out_of_the_payload(self):
     """Deliberate: the form save replaces the scene's tripwires. The UI leaves out tripwires of a
@@ -236,27 +217,6 @@ class TestRoiViews(TestCase):
     names = sorted(Tripwire.objects.filter(scene_id=self.test_scene_id).values_list('name', flat=True))
     self.assertEqual(names, ['gate', 'gate-2', 'gate-3'])
 
-  def test_save_tripwire_stores_point_sequence(self):
-    trip_uuid = str(uuid.uuid4())
-
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[9, 9], [-3, 4]])])
-
-    points = Tripwire.objects.get(uuid=trip_uuid).points.order_by('sequence')
-    self.assertEqual([(p.x, p.y, p.sequence) for p in points], [(9, 9, 0), (-3, 4, 1)])
-
-  def test_tripwire_point_order_and_direction_survive_an_endpoint_edit(self):
-    """Regression: moving point_0 used to create a newer row, flipping order (and direction)."""
-    trip_uuid = str(uuid.uuid4())
-
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[0, 0], [10, 0]])])
-    self.assertEqual(self._stored_points(trip_uuid), [[0, 0], [10, 0]])
-
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[0, 5], [10, 0]])])
-    self.assertEqual(self._stored_points(trip_uuid), [[0, 5], [10, 0]])
-
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[0, 5], [10, 7]])])
-    self.assertEqual(self._stored_points(trip_uuid), [[0, 5], [10, 7]])
-
   def test_tripwire_points_without_sequence_still_read_in_insertion_order(self):
     """Rows saved before sequence was written (NULL) keep their id order."""
     scene = Scene.objects.get(pk=self.test_scene_id)
@@ -269,16 +229,24 @@ class TestRoiViews(TestCase):
     self.assertEqual(points, [[5, 5], [1, 1], [3, 3]])
 
   def test_tripwire_runtime_scene_model_uses_point_order(self):
+    """Regression: moving point_0 used to create a newer row, flipping order (and direction)."""
     scene = Scene.objects.get(pk=self.test_scene_id)
     trip_uuid = str(uuid.uuid4())
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[0, 0], [10, 0]])])
-    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[0, 5], [10, 0]])])
     runtime_scene = MagicMock(regions={}, tripwires={}, sensors={})
+    # Descending x: not the order that id or coordinates would give by accident.
+    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[9, 9], [-3, 4]])])
+    stored = Tripwire.objects.get(uuid=trip_uuid).points.order_by('sequence')
+    self.assertEqual([(p.x, p.y, p.sequence) for p in stored], [(9, 9, 0), (-3, 4, 1)])
+    self.assertEqual(self._stored_points(trip_uuid), [[9, 9], [-3, 4]])
 
+    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[9, 5], [-3, 4]])])
+    self.assertEqual(self._stored_points(trip_uuid), [[9, 5], [-3, 4]])
     with patch('manager.models.ScenescapeTripwire') as runtime_tripwire:
       scene.scenescapeSceneUpdateRegions(runtime_scene)
+    self.assertEqual(runtime_tripwire.call_args.args[2]['points'], [(9, 5), (-3, 4)])
 
-    self.assertEqual(runtime_tripwire.call_args.args[2]['points'], [(0, 5), (10, 0)])
+    self._save_tripwires([self._generate_tripwire(uuid_str=trip_uuid, points=[[9, 5], [-3, 7]])])
+    self.assertEqual(self._stored_points(trip_uuid), [[9, 5], [-3, 7]])
 
 class TestRoiSaveNotificationBatching(TestCase):
   """Verifies saveROI batches sendUpdateCommand into exactly one call per save."""

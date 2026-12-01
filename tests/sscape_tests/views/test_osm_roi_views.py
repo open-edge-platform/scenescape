@@ -344,23 +344,15 @@ class TestOsmRoiPreviews(TestCase):
 
     self.assertEqual(response.status_code, 403)
 
-  def test_preview_rejects_non_dict_json_body(self):
+  def test_preview_rejects_non_object_and_malformed_json_bodies(self):
     """A JSON list or scalar must be a 400, not a 500 from calling .get on it."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+    url = reverse("osm_roi_previews", kwargs={"scene_uid": self.scene.id})
 
-    for body in ([], ["bounds"], "text", 7):
-      with self.subTest(body=body):
-        response = _post_previews(self.client, self.scene.id, body)
+    for data in [json.dumps(body) for body in ([], ["bounds"], "text", 7)] + ["{not json"]:
+      with self.subTest(data=data):
+        response = self.client.post(url, data=data, content_type="application/json")
         self.assertEqual(response.status_code, 400)
-
-  def test_preview_rejects_malformed_json_body(self):
-    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
-
-    response = self.client.post(
-      reverse("osm_roi_previews", kwargs={"scene_uid": self.scene.id}),
-      data="{not json", content_type="application/json")
-
-    self.assertEqual(response.status_code, 400)
 
   def test_preview_includes_bearing_for_canvas_rotation(self):
     """Test that preview response includes map bearing for canvas alignment."""
@@ -467,6 +459,8 @@ class TestSceneDetailOsmRoiState(TestCase):
 
     self.assertEqual(response.status_code, 200)
     self.assertIsNone(response.context["osm_roi_disabled_reason"])
+    keys = [c["key"] for c in response.context["osm_tripwire_categories"]]
+    self.assertEqual(keys, ["road", "pedestrian", "bike"])
 
   def test_geospatial_map_without_api_key_reports_missing_key(self):
     """A geospatial_map scene without the OSM API key reports the missing key."""
@@ -485,12 +479,6 @@ class TestSceneDetailOsmRoiState(TestCase):
 
     self.assertEqual(response.status_code, 200)
     self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
-
-  def test_scene_detail_lists_tripwire_categories(self):
-    response = self._get_scene_detail("geospatial_map")
-
-    keys = [c["key"] for c in response.context["osm_tripwire_categories"]]
-    self.assertEqual(keys, ["road", "pedestrian", "bike"])
 
   def test_save_roi_error_page_keeps_osm_controls_state(self):
     """The 400 page from a rejected save must still disable the OSM buttons and list categories."""
@@ -554,17 +542,13 @@ class TestOsmRois(TestCase):
     response = self._post({"rois": []})
     self.assertEqual(response.status_code, 400)
 
-  def test_accept_rejects_non_dict_json_body(self):
-    for body in ([], ["rois"], "text", 7):
-      with self.subTest(body=body):
-        self.assertEqual(self._post(body).status_code, 400)
+  def test_accept_rejects_non_object_and_malformed_json_bodies(self):
+    url = reverse("osm_rois", kwargs={"scene_uid": self.scene.id})
 
-  def test_accept_rejects_malformed_json_body(self):
-    response = self.client.post(
-      reverse("osm_rois", kwargs={"scene_uid": self.scene.id}),
-      data="{not json", content_type="application/json")
-
-    self.assertEqual(response.status_code, 400)
+    for data in [json.dumps(body) for body in ([], ["rois"], "text", 7)] + ["{not json"]:
+      with self.subTest(data=data):
+        response = self.client.post(url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
 
   def test_accept_rejects_roi_with_too_few_points(self):
     response = self._post({"rois": [{"points": [[0, 0], [1, 0]]}]})
