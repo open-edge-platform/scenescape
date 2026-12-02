@@ -40,7 +40,8 @@ never affects the standard `make demo` deployment.
 | Asset                                                              | Purpose                                                                                                                                                                                                               |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sample_data/lidar_intersection/docker-compose.lidar-override.yml` | Opt-in Compose override adding the `lidar-scene-init`, `lidar-data-init`, `lidar-model-init`, and `lidar-stream` services                                                                                             |
-| `sample_data/lidar_intersection/lidar_publisher.py`                | Runs the LiDAR (PointPillars) and camera (person-vehicle-bike) GStreamer pipelines and publishes detections over MQTT                                                                                                 |
+| `sample_data/lidar_intersection/lidar_publisher.py`                | Runs the LiDAR worker and camera GStreamer pipeline, and publishes detections over MQTT                                                                                                                               |
+| `sample_data/lidar_intersection/pointpillars_worker.py`            | Runs the embedded PointPillars model on recorded LiDAR frames                                                                                                                                                         |
 | `sample_data/lidar_intersection/convert_pcd_to_bin.py`             | Converts the manually-downloaded dataset's `.pcd` LiDAR frames to the `.bin` format `lidar_publisher.py`/DLStreamer expect - see [Prerequisites](#prerequisites)                                                      |
 | `sample_data/lidar_intersection/reencode_jpegs.py`                 | Re-encodes the dataset's `.jpg` camera frames at a lower JPEG quality (same resolution) so decode/detect/preview keep up with `CAM_FRAME_RATE`                                                                        |
 | `sample_data/lidar_intersection/`                                  | Scene config, map image, scene-import ZIP, and the PointPillars model installer, all scoped to this demo (the recorded LiDAR/camera frames themselves are NOT part of the repo - see [Prerequisites](#prerequisites)) |
@@ -56,14 +57,14 @@ flowchart LR
     end
     subgraph vols["Shared Docker volumes"]
         SampleVol[("vol-sample-data\nvelodyne_bin/, images/")]
-        ModelVol[("vol-models\npointpillars_ov_config.json + IR")]
+        ModelVol[("vol-models\nembedded PointPillars IR + runtime")]
     end
     DataInit --> SampleVol
     ModelInit --> ModelVol
 
-    subgraph stream["lidar-stream (one gst-launch-1.0 process)"]
+    subgraph stream["lidar-stream"]
         direction LR
-        LidarBranch["multifilesrc(.bin) -> g3dlidarparse\n-> g3dinference(PointPillars, GPU)\n-> gvametaconvert -> gvametapublish"]
+        LidarBranch["pointpillars_worker.py\n.bin -> embedded PointPillars (GPU)"]
         CamBranch["multifilesrc(.jpg) -> jpegdec -> videoconvert\n-> gvafpsthrottle -> gvadetect(person-vehicle-bike, CPU)\n-> gvametaconvert -> gvametapublish"]
         Pub["lidar_publisher.py\n(reads both FIFOs, builds MQTT messages)"]
         LidarBranch -->|FIFO| Pub
@@ -91,35 +92,20 @@ in the steps below watches it).
 
 `lidar-model-init` runs
 [model_installer/install-pointpillars](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/lidar_intersection/model_installer/install-pointpillars),
-which turns a pinned upstream commit into everything `g3dinference` needs at
-runtime, all written into `vol-models`:
+which installs the current embedded-model interface into `vol-models`:
 
-1. **Get the source**: reuses a sibling `openvino_contrib` checkout if one is
-   already present (`OPENVINO_CONTRIB_DIR`/`POINTPILLARS_ROOT`), otherwise
-   does a `--filter=blob:none --sparse` git clone of
-   [openvinotoolkit/openvino_contrib](https://github.com/openvinotoolkit/openvino_contrib)
-   restricted to `modules/3d/pointPillars`, checked out at a pinned commit
-   (`OPENVINO_CONTRIB_REF`, defaults to the commit that introduced the
-   module) - not a moving target, so re-runs are reproducible.
-2. **Copy the pretrained IR model**: copies the four
-   `pointpillars_ov_*.{xml,bin}` files from that checkout's `pretrained/`
-   directory into `vol-models/public/pointpillars/FP16/`.
-3. **Build the OpenVINO extension**: compiles
-   `libov_pointpillars_extensions.so` (a custom OpenVINO op needed for
-   PointPillars' voxelization/scatter layers) via the checkout's own
-   `ov_extensions/build.sh`, using a Python with `openvino` installed
-   (auto-detected) and `cmake`/`g++` (installed via `apt-get` if missing) -
-   then copies the built `.so` alongside the IR files.
-4. **Write the runtime config**: generates
-   `pointpillars_ov_config.json` (voxel size/range, max points/voxels, and
-   paths to the IR files + extension library) - this is the file
-   `LIDAR_MODEL_CONFIG` points `g3dinference` at.
+1. Clones the pinned [openvino_contrib](https://github.com/openvinotoolkit/openvino_contrib)
+   revision `3484ce51aa75a9ecd58d983eb04ebc79204518ff` from GitHub.
+2. Downloads the trained `epoch_160.pth` checkpoint from the earlier upstream
+   revision `d131b42505ee77e064638e0b38e6a84b52b779d6` and verifies its SHA-256.
+3. Builds `ov_plugins/pp_extension.so` and exports the embedded IR using
+   `ov_export.py --embed-custom-ops`. A CPU inference checks the export.
+4. Stores the source, IR, extension, GPU kernels and Python environment under
+   `vol-models/public/pointpillars/embedded/` for the LiDAR worker.
 
-Steps 2-4 are skip-if-already-done (checks for existing files before
-copying/building), so re-running `lidar-model-init` on a volume that already
-has the model is fast; only the first run on a fresh `vol-models` actually
-clones/builds anything (the several-minutes-first-run cost mentioned in
-[Enable the demo](#enable-the-demo)).
+The upstream embedded IR is not compatible with the older three-stage
+`g3dinference` interface. The worker uses upstream `EmbeddedInference`
+instead. Once installed, subsequent initializer runs reuse the model.
 
 ## Prerequisites
 
@@ -190,8 +176,8 @@ This starts four extra containers, on top of the normal demo services:
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lidar-scene-init` | One-shot: seeds the "Lidar Intersection" scene, camera, and sensor via the Scene Import REST API (idempotent - skips if the scene already exists)                                                                                                                                                                                            |
 | `lidar-data-init`  | One-shot: converts the manually-downloaded raw dataset's `.pcd` LiDAR frames to `.bin` (via `convert_pcd_to_bin.py`) and re-encodes its `.jpg` camera frames at a lower JPEG quality (via `reencode_jpegs.py`) into the shared sample-data volume - only mounts the `image/`/`velodyne/` subdirectories, see [Prerequisites](#prerequisites) |
-| `lidar-model-init` | One-shot: builds and installs the PointPillars OpenVINO model + GStreamer inference extension into the shared models volume (first run only; can take several minutes)                                                                                                                                                                       |
-| `lidar-stream`     | Long-running: runs both GStreamer pipelines and publishes fused-ready detections over MQTT                                                                                                                                                                                                                                                   |
+| `lidar-model-init` | One-shot: builds and installs the embedded PointPillars model and OpenVINO custom operations into the shared models volume (first run only; can take several minutes)                                                                                                                                                                        |
+| `lidar-stream`     | Long-running: runs the PointPillars worker and camera pipeline, and publishes fused-ready detections over MQTT                                                                                                                                                                                                                               |
 
 Check the one-shot containers completed successfully, and that `lidar-stream`
 is running:
@@ -232,38 +218,11 @@ Re-encoding complete.
 lidar_intersection data ready
 ```
 
-`lidar-model-init` (`docker compose logs lidar-model-init`) builds/installs
-the PointPillars model. On the first run (several minutes: clones
-`openvino_contrib` and compiles the OpenVINO extension):
+`lidar-model-init` (`docker compose logs lidar-model-init`) builds and tests
+the PointPillars model on the first run. Later runs reuse the model:
 
 ```text
-[install-pointpillars] MODELS_PATH=/home/pipeline-server/models
-[install-pointpillars] Sparse-cloning openvino_contrib into /tmp/pointpillars-cache/openvino_contrib at ref d131b42505ee77e064638e0b38e6a84b52b779d6...
-[install-pointpillars] Using sparse-cloned source: /tmp/pointpillars-cache/openvino_contrib/modules/3d/pointPillars
-[install-pointpillars] Copying pointpillars_ov_nn.bin
-[install-pointpillars] Copying pointpillars_ov_nn.xml
-[install-pointpillars] Copying pointpillars_ov_pillar_layer.xml
-[install-pointpillars] Copying pointpillars_ov_postproc.xml
-[install-pointpillars] Building PointPillars OpenVINO extension...
-[install-pointpillars] Extension built: /tmp/pointpillars-cache/openvino_contrib/modules/3d/pointPillars/ov_extensions/build/libov_pointpillars_extensions.so
-[install-pointpillars] Copying extension to /home/pipeline-server/models/public/pointpillars/FP16/libov_pointpillars_extensions.so
-[install-pointpillars] Config written: /home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json
-[install-pointpillars] Done. Set LIDAR_MODEL_CONFIG=/home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json
-```
-
-On later runs (model already present on `vol-models`), it skips the clone/build
-and finishes in seconds:
-
-```text
-[install-pointpillars] MODELS_PATH=/home/pipeline-server/models
-[install-pointpillars] Using sparse-cloned source: /tmp/pointpillars-cache/openvino_contrib/modules/3d/pointPillars
-[install-pointpillars] Already present: pointpillars_ov_nn.bin
-[install-pointpillars] Already present: pointpillars_ov_nn.xml
-[install-pointpillars] Already present: pointpillars_ov_pillar_layer.xml
-[install-pointpillars] Already present: pointpillars_ov_postproc.xml
-[install-pointpillars] Extension already built: /tmp/pointpillars-cache/openvino_contrib/modules/3d/pointPillars/ov_extensions/build/libov_pointpillars_extensions.so
-[install-pointpillars] Config written: /home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json
-[install-pointpillars] Done. Set LIDAR_MODEL_CONFIG=/home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json
+[install-pointpillars] Embedded model is already installed.
 ```
 
 ## Verify demo is working
@@ -372,8 +331,8 @@ camera detector to also use the GPU.
 
 **Why GPU is the default, not just an optional speed-up:** PointPillars is a
 voxel-based 3-D CNN, noticeably heavier than the 2-D `person-vehicle-bike`
-detector the camera branch uses, and it runs in the same `gst-launch-1.0`
-process/host that also has to keep decoding and detecting camera frames.
+detector the camera branch uses, and it shares the host with the camera
+pipeline that decodes and detects camera frames.
 On CPU, PointPillars inference routinely can't keep up with the default
 `LIDAR_FRAME_RATE=10`. The
 [pace gate](#lidarcamera-stream-synchronization-recorded-playback-only)
@@ -500,8 +459,8 @@ or lower the target frame rate rather than letting the two drift apart.
 - **`lidar-scene-init` fails to authenticate:** confirm `SUPASS` matches the
   password used for the running deployment (it must be the same value passed
   to `make demo-lidar`); check `docker compose logs lidar-scene-init`.
-- **`lidar-model-init` fails or times out:** it compiles a GStreamer
-  extension from `openvino_contrib` source on first run and needs outbound
+- **`lidar-model-init` fails or times out:** it builds OpenVINO custom
+  operations from `openvino_contrib` source on first run and needs outbound
   network access (respects `HTTPS_PROXY`/`https_proxy`); check `docker
 compose logs lidar-model-init`.
 - **`lidar-data-init` fails (`No such file or directory` for `image`/`velodyne`, or `pip install` errors):** confirm you completed the manual dataset download in
