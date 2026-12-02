@@ -42,6 +42,7 @@ def scene_message(*objects):
 
 
 @STUB
+@pytest.mark.test_name("NEX-T32040")
 def test_concurrent_schema_init_on_empty_vdms():
   """
   ## Name
@@ -79,6 +80,7 @@ def test_concurrent_schema_init_on_empty_vdms():
 
 
 @STUB
+@pytest.mark.test_name("NEX-T32041")
 def test_stable_gid_across_three_controllers():
   """
   ## Name
@@ -107,7 +109,7 @@ def test_stable_gid_across_three_controllers():
 
 
 @pytest.mark.fresh_stack
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32042")
 @pytest.mark.parametrize("seed_dimensions, seed_metric, diagnostic", [
   pytest.param(128, "IP", "has 128 dimensions, expected 256", id="dimensions"),
   pytest.param(256, "L2", "uses metric L2, expected IP", id="metric"),
@@ -148,7 +150,7 @@ def test_conflicting_schema_rejected(scenescape_env, params, result_recorder,
 
 
 @pytest.mark.fresh_stack
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32043")
 @pytest.mark.parametrize("marker_dimensions, marker_metric, diagnostic", [
   pytest.param(None, "IP", "schema marker returned no dimensions", id="no-dimensions"),
   pytest.param(256, None, "uses metric Missing property, expected IP", id="no-metric"),
@@ -188,7 +190,7 @@ def test_incomplete_schema_marker_rejected(scenescape_env, params, result_record
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32044")
 def test_split_gid_fails_assertion(result_recorder):
   """
   ## Name
@@ -227,7 +229,7 @@ def test_split_gid_fails_assertion(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32045")
 def test_missing_gid_fails_assertion(result_recorder):
   """
   ## Name
@@ -264,7 +266,7 @@ def test_missing_gid_fails_assertion(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32046")
 def test_malformed_scene_messages_fail(result_recorder):
   """
   ## Name
@@ -309,7 +311,7 @@ def test_malformed_scene_messages_fail(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T#####")
+@pytest.mark.test_name("NEX-T32047")
 def test_warmup_only_gids_do_not_pass(result_recorder):
   """
   ## Name
