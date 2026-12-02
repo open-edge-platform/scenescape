@@ -153,6 +153,22 @@ def test_delete_removes_only_last_reference(django_capture_on_commit_callbacks):
   assert not os.path.exists(path)
 
 
+@pytest.mark.parametrize("replacement_name", [None, "other.glb"], ids=["clear", "replace"])
+def test_rolled_back_file_change_keeps_original(replacement_name, django_capture_on_commit_callbacks):
+  asset = _create_asset("box", "box.glb")
+  value = ContentFile(b"replacement", name=replacement_name) if replacement_name else False
+  with django_capture_on_commit_callbacks(execute=True), transaction.atomic():
+    _submit_form_value(asset, value)
+    asset.refresh_from_db()
+    assert (asset.model_3d.name or None) == replacement_name
+    transaction.set_rollback(True)
+
+  asset.refresh_from_db()
+  assert asset.model_3d.name == "box.glb"
+  with asset.model_3d.open() as original:
+    assert original.read() == b"glb-bytes"
+
+
 def test_rolled_back_delete_keeps_file(django_capture_on_commit_callbacks):
   asset = _create_asset("box", "box.glb")
   pk = asset.pk
