@@ -1364,11 +1364,18 @@ class Asset3DQuerySet(models.QuerySet):
       raise ValueError('Use Asset3D.save() to change model_3d')
     return super().update(**kwargs)
 
-  def bulk_create(self, objs, *args, **kwargs):
+  def bulk_create(self, objs, batch_size=None, ignore_conflicts=False, update_conflicts=False,
+                  update_fields=None, unique_fields=None):
+    if update_conflicts and update_fields is not None:
+      update_fields = tuple(update_fields)
+      if 'model_3d' in update_fields:
+        raise ValueError('Use Asset3D.save() to change model_3d')
     objs = list(objs)
     if any(asset.model_3d for asset in objs):
       raise ValueError('Use Asset3D.save() to attach model_3d')
-    return super().bulk_create(objs, *args, **kwargs)
+    return super().bulk_create(objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts,
+                               update_conflicts=update_conflicts, update_fields=update_fields,
+                               unique_fields=unique_fields)
 
 
 class Asset3D(models.Model):

@@ -183,6 +183,34 @@ def test_queryset_delete_reclaims_only_unshared_files(monkeypatch, django_captur
   assert len(callbacks) == 2
 
 
+def test_bulk_upsert_cannot_clear_file_but_can_update_metadata():
+  asset = _create_asset('box', 'box.glb')
+  incoming = Asset3D(name=asset.name, scale=2.0)
+  target = ['name'] if connection.features.supports_update_conflicts_with_target else None
+  with pytest.raises(ValueError, match=r'Use Asset3D\.save\(\)'):
+    Asset3D.objects.bulk_create([incoming], update_conflicts=True,
+                                update_fields=['model_3d'], unique_fields=target)
+  Asset3D.objects.bulk_create([incoming], update_conflicts=True,
+                              update_fields=['scale'], unique_fields=target)
+  asset.refresh_from_db()
+  assert asset.scale == 2.0
+  assert asset.model_3d.name == 'box.glb'
+  assert asset.model_3d.storage.exists('box.glb')
+
+
+def test_bulk_update_cannot_attach_file_but_can_update_metadata():
+  asset = _create_asset('box', 'box.glb')
+  asset.model_3d = 'missing.glb'
+  asset.scale = 2.0
+  with pytest.raises(ValueError, match=r'Use Asset3D\.save\(\)'), transaction.atomic():
+    Asset3D.objects.bulk_update([asset], ['model_3d'])
+  Asset3D.objects.bulk_update([asset], ['scale'])
+  asset.refresh_from_db()
+  assert asset.scale == 2.0
+  assert asset.model_3d.name == 'box.glb'
+  assert asset.model_3d.storage.exists('box.glb')
+
+
 def test_cannot_attach_file_after_cleanup(django_capture_on_commit_callbacks):
   asset = _create_asset("box", "box.glb")
   filename = asset.model_3d.name
