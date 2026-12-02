@@ -54,7 +54,12 @@ class TestAPI(FunctionalTest):
     keysMatched = 0
     for key in expectedKeys:
       if key not in actualData:
-        break
+        if key == 'scale' and actualData.get('transform_type') in ('euler', 'quaternion'):
+          transforms = actualData.get('transforms') or []
+          if len(transforms) >= 9:
+            actualData[key] = transforms[-3:]
+        if key not in actualData:
+          break
       if key == 'rotation' or key == 'scale':
         actualData[key] = [round(val) for val in actualData[key]]
       if key in toList:
@@ -148,6 +153,12 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.CREATED:
+        if thing == 'CalibrationMarker':
+          result = self.rest.getCalibrationMarker(data[self.nameField])
+          assert result.statusCode == HTTPStatus.OK, (
+            result.statusCode, result.errors, thing, data[self.nameField])
+          assert self.verifyData(result, data)
+          continue
         res = getThings({self.nameField: data[self.nameField]})
         if len(res['results']) > 0:
           thing = res['results'][0]
@@ -185,6 +196,12 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.OK:
+        if thing == 'CalibrationMarker':
+          result = self.rest.getCalibrationMarker(data[self.nameField])
+          assert result.statusCode == HTTPStatus.OK, (
+            result.statusCode, result.errors, thing, data[self.nameField])
+          assert self.verifyData(result, data)
+          continue
         res = getThings({self.nameField: data[self.nameField]})
         if len(res['results']) > 0:
           thing = res['results'][0]
