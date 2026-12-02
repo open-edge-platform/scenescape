@@ -787,8 +787,13 @@ class _ComposeManager:
     self._current_gen = None  # active _compose_lifecycle generator
     self._failed_profiles = {}  # profile name -> exception message
 
-  def get_env(self, profile, visibility_topic="regulated"):
-    """Return a ScenescapeEnv for *profile*, reusing or restarting as needed."""
+  def get_env(self, profile, visibility_topic="regulated", fresh=False):
+    """Return a ScenescapeEnv for *profile*, reusing or restarting as needed.
+
+    With *fresh*, any running stack is torn down first so the test starts on new containers.
+    """
+    if fresh:
+      self._stop_current()
     profile_key = f"{profile.name}:{visibility_topic}"
     if profile_key in self._failed_profiles:
       pytest.fail(
@@ -960,13 +965,18 @@ def scenescape_env(request, _compose_manager, secrets_dir, supass,
       pytest.skip("python-on-whales not installed; run from host venv")
     if _compose_manager is None:
       pytest.skip("Docker Compose manager not available")
-    env = _compose_manager.get_env(spec.profile, _spec_visibility_topic(spec))
+    fresh = request.node.get_closest_marker("fresh_stack") is not None
+    env = _compose_manager.get_env(spec.profile, _spec_visibility_topic(spec), fresh=fresh)
     _inject_options(request.config, spec, secrets_dir, supass, env=env)
 
   yield env
 
   # Collect container logs based on outcome and mode while the stack is still running.
   _collect_container_logs_if_configured(env, request)
+
+  # Tests may seed state, so never hand a fresh_stack stack to the next test.
+  if backend != "kubernetes" and request.node.get_closest_marker("fresh_stack") is not None:
+    _compose_manager._stop_current()
 
 
 # ---------------------------------------------------------------------------
@@ -1157,6 +1167,7 @@ def pytest_runtest_logreport(report):
 def pytest_configure(config):
   config.addinivalue_line("markers", "test_name(name): sets the XML test name attribute")
   config.addinivalue_line("markers", "kubernetes_only: test only runs with --backend=kubernetes or --backend=all")
+  config.addinivalue_line("markers", "fresh_stack: run the test on a newly created compose stack and tear it down afterwards")
 
 
 # ---------------------------------------------------------------------------
