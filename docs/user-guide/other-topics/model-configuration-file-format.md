@@ -4,7 +4,11 @@
 
 Model configuration files (JSON) define the AI models available for use in camera pipelines within Scenescape, specifying model short names, model parameters, element types, and adapter configurations needed to generate proper GStreamer pipelines with DL Streamer elements.
 
-> **Note**: Model configuration files described in this document are used for dynamic camera configuration in Kubernetes deployments. They are not used in Docker Compose deployments, where camera pipelines are configured statically in configuration files. Therefore, this document refers specifically to Kubernetes deployments unless stated otherwise.
+> [!NOTE]
+> Model configuration files described in this document are used for dynamic camera
+> configuration in Kubernetes deployments. They are not used in Docker Compose deployments,
+> where camera pipelines are configured statically in configuration files. Therefore, this
+> document refers specifically to Kubernetes deployments unless stated otherwise.
 
 ## Location and Access
 
@@ -86,9 +90,15 @@ Contains the model-specific parameters passed to the DL Streamer element.
 - **`model`**: Path to the model file (typically `.xml` for OpenVINO models).
 - **`model_proc`**: Path to the model processing configuration file (`.json`).
 
-> **Note**: The model proc file is deprecated. Avoid using it to prevent dealing with a legacy solution. It will be maintained for some time to ensure backward compatibility, but you should not use it in modern applications. The new method of model preparation is described in the Model Info Section. See the Model proc file [documentation page](https://docs.openedgeplatform.intel.com/2026.3/edge-ai-libraries/dlstreamer/dev_guide/model_proc_file.html) for more details on the deprecated functionality.
+> [!CAUTION]
+> The model proc file is deprecated. Avoid using it to prevent dealing with a legacy solution.
+> It will be maintained for some time to ensure backward compatibility, but you should not use
+> it in modern applications. The new method of model preparation is described in the Model
+> Info Section. See the Model proc file [documentation page](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/dev_guide/model_proc_file.html) for more details on the deprecated functionality.
 
-**Important**: Paths are automatically resolved relative to the `/home/pipeline-server/models` directory in the DL Streamer container. Use relative paths from this base directory.
+> [!IMPORTANT]
+> Paths are automatically resolved relative to the `/home/pipeline-server/models` directory
+> in the DL Streamer container. Use relative paths from this base directory.
 
 #### Additional Parameters
 

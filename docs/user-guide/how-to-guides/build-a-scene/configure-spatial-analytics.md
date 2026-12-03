@@ -60,7 +60,10 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 5. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
 6. Click `Save Regions and Tripwires` to persist the proposed regions — they are not saved until you do.
 
-> **Tip:** With a selection box active, `Select Area` also lets you press `Backspace` to delete all ROIs whose centers fall inside the box, or click `+ New Region` to create a single rectangular ROI matching the box.
+> [!TIP]
+> With a selection box active, `Select Area` also lets you press `Backspace` to delete all
+> ROIs whose centers fall inside the box, or click `+ New Region` to create a single rectangular
+> ROI matching the box.
 
 #### Set 3D Visibility
 
@@ -79,7 +82,10 @@ Expected fields include `counts`, `objects`, `entered`, `exited` (with `dwell` o
 ![Configure and Verify Region of Interest](../../_assets/create-roi.gif "configure and verify region of interest")
 Figure 1: Region of Interest creation flow
 
-> **Need help working with spatial analytics data?** See the [Working with Spatial Analytics Data](../work-with-spatial-analytics-data.md) guide for details on consuming ROI and tripwire events via MQTT, including Python and JavaScript examples and data format specifications.
+> [!NOTE]
+> **Need help working with spatial analytics data?** See the [Working with Spatial Analytics Data](../work-with-spatial-analytics-data.md)
+> guide for details on consuming ROI and tripwire events via MQTT, including Python and
+> JavaScript examples and data format specifications.
 
 #### Enable Volumetric Intersection for Region of Interest
 
@@ -97,8 +103,9 @@ By default, Regions of Interest trigger events when the center point of each obj
 2. Navigate to the 3D UI view of the Scene.
 3. When an object first intersects or last intersects with the region of interest, observe a message on the event topic for that region. The payload shape matches center-point ROI events; see [Event Data Structures](../work-with-spatial-analytics-data.md#event-data-structures).
 
-> **Note:**
-> To access the broker port `1883` from outside the Docker network, you must expose the port by **uncommenting** the following lines in your `docker-compose.yml` file:
+> [!NOTE]
+> To access the broker port `1883` from outside the Docker network, you must expose the port
+> by **uncommenting** the following lines in your `docker-compose.yml` file:
 >
 > ```yaml
 > broker:

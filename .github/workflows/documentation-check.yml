@@ -34,6 +34,6 @@ jobs:
       contents: read # needed for actions/checkout
     needs: filter
     if: ${{ needs.filter.outputs.scenescape_documentation_changed == 'true' }}
-    uses: ./.github/workflows/docs-reusable-workflow.yml
+    uses: $/.github/workflows/docs-reusable-workflow.yml
     with:
       docs_directory: .
