@@ -57,6 +57,14 @@ def _chrome_active_nav(request) -> str | None:
     return "models"
   if name in ("asset_list", "asset_create", "asset_update", "asset_delete"):
     return "assets"
+  if name in (
+      "pipeline_list",
+      "pipeline_create",
+      "pipeline_update",
+      "pipeline_delete",
+      "pipeline_sync",
+  ):
+    return "pipelines"
   return None
 
 
@@ -72,6 +80,7 @@ def build_chrome_bootstrap(request) -> dict:
     "cameras": reverse("cam_list"),
     "sensors": reverse("singleton_sensor_list"),
     "assets": reverse("asset_list"),
+    "pipelines": reverse("pipeline_list"),
     "admin": "/admin",
     "signOut": "/sign_out",
     "docs": (
@@ -89,6 +98,9 @@ def build_chrome_bootstrap(request) -> dict:
     "authenticated": authenticated,
     "username": user.username if authenticated else "",
     "isStaff": bool(authenticated and getattr(user, "is_staff", False)),
+    "isSuperuser": bool(authenticated and getattr(user, "is_superuser", False)),
+    "enableMlopsFlow": bool(settings.ENABLE_MLOPS_FLOW),
+    "mlopsFlowDisabledHint": settings.MLOPS_FLOW_DISABLED_HINT,
     "isKubernetes": is_kubernetes,
     "appName": settings.APP_PROPER_NAME,
     "appVersion": settings.APP_VERSION_NUMBER,

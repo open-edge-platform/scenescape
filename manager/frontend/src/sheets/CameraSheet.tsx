@@ -9,7 +9,7 @@ import { Button } from "../components/Button";
 import { FormSection } from "../components/FormSection";
 import { FormShell } from "../components/FormShell";
 import { useFormDirty } from "../components/useFormDirty";
-import { api, type RestError } from "../lib/rest";
+import { api, type CameraPipelineState, type RestError } from "../lib/rest";
 import { useAppToast } from "../components/ToastProvider";
 
 export type SceneOption = { id: string; name: string };
@@ -43,7 +43,41 @@ export function CameraSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(mode === "create");
+  const [pipelineState, setPipelineState] =
+    useState<CameraPipelineState | null>(null);
+  const [pipeline, setPipeline] = useState("");
+  const [initialPipeline, setInitialPipeline] = useState("");
   const { dirty, markDirty, resetDirty } = useFormDirty(loaded);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let cancelled = false;
+    const load =
+      mode === "edit" && sensorUid
+        ? api.getCameraPipeline(authToken, sensorUid)
+        : api.getPipelineOptions(authToken);
+    load
+      .then((state) => {
+        if (cancelled) {
+          return;
+        }
+        const current = state.pipeline == null ? "" : String(state.pipeline);
+        setPipelineState(state);
+        setPipeline(current);
+        setInitialPipeline(current);
+      })
+      .catch(() => {
+        // Pipelines are optional (MLOps Flow); the rest of the form still works.
+        if (!cancelled) {
+          setPipelineState(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, sensorUid, authToken]);
 
   useEffect(() => {
     if (!open) {
@@ -119,6 +153,26 @@ export function CameraSheet({
         toast.show("Camera updated", "ok");
       }
       resetDirty();
+      const savedUid = String(saved?.uid ?? saved?.sensor_id ?? sensorId.trim());
+      if (
+        pipelineState?.enabled &&
+        pipeline !== initialPipeline &&
+        savedUid
+      ) {
+        try {
+          const result = await api.setCameraPipeline(
+            authToken,
+            savedUid,
+            pipeline === "" ? null : Number(pipeline),
+          );
+          result.warnings.forEach((w) => toast.show(w, "info"));
+        } catch (err) {
+          toast.show(
+            `Camera saved, but the pipeline was not applied: ${(err as RestError).message}`,
+            "bad",
+          );
+        }
+      }
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -219,6 +273,42 @@ export function CameraSheet({
             Calibrate after creating so detections land correctly on the map.
           </p>
         </FormSection>
+        {pipelineState ? (
+          <FormSection
+            id="ss-cam-pipeline"
+            title="Pipeline"
+            description="Selecting a pipeline starts it on DL Streamer Pipeline Server for this camera; changing or clearing it stops the running instance."
+          >
+            <SelectField
+              id="ss-cam-pipeline-select"
+              label="Pipeline"
+              value={pipeline}
+              onChange={(ev) => {
+                setPipeline(ev.target.value);
+                markDirty();
+              }}
+              disabled={busy || !pipelineState.enabled}
+              title={pipelineState.enabled ? undefined : pipelineState.disabledHint}
+            >
+              <option value="">None</option>
+              {pipelineState.options.map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectField>
+            {!pipelineState.enabled ? (
+              <p className="ss-drawer-hint" id="pipeline-mlops-flow-disabled">
+                {pipelineState.disabledHint}
+              </p>
+            ) : null}
+            {pipelineState.dlspsInstanceId ? (
+              <p className="ss-drawer-hint" id="ss-cam-dlsps-instance">
+                DLSPS instance: {pipelineState.dlspsInstanceId}
+              </p>
+            ) : null}
+          </FormSection>
+        ) : null}
       </FormShell>
     </Drawer>
   );

@@ -130,6 +130,17 @@ export function AppChrome({ bootstrap }: Props) {
                   Object Library
                 </a>
               </li>
+              {bootstrap.isSuperuser && urls.pipelines ? (
+                <li className="nav-item">
+                  <a
+                    className={navClass("pipelines", active)}
+                    id="nav-pipelines"
+                    href={urls.pipelines}
+                  >
+                    Pipelines
+                  </a>
+                </li>
+              ) : null}
               <li className="nav-item dropdown ss-nav-hover">
                 <a
                   className="nav-link dropdown-toggle"

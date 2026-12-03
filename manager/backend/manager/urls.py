@@ -115,6 +115,9 @@ urlpatterns += [
       r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
       r'maps/(?P<method>[a-z][a-z0-9_-]{0,31})/activate$',
       api.SceneSourceMapActivateView.as_view(), name='scene_source_map_activate'),
+  path('api/v1/camera/<str:sensor_id>/pipeline', views.CameraPipeline.as_view(), name='camera_pipeline'),
+  path('api/v1/pipelines', views.CameraPipeline.as_view(http_method_names=['get', 'options']),
+       name='pipeline_options'),
   re_path(r'api/v1/(cameras)$', api.ListThings.as_view()),
   re_path(r'api/v1/(camera)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(camera)/([^/]+)$', api.ManageThing.as_view()),

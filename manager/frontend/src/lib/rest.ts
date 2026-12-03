@@ -102,7 +102,31 @@ export async function restForm<T>(
   return (await resp.json()) as T;
 }
 
+export type CameraPipelineState = {
+  enabled: boolean;
+  disabledHint: string;
+  pipeline: number | null;
+  dlspsInstanceId: string | null;
+  options: { id: number; name: string }[];
+  warnings: string[];
+};
+
 export const api = {
+  getPipelineOptions: (token: string) =>
+    restJson<CameraPipelineState>("GET", "/pipelines", token),
+  getCameraPipeline: (token: string, uid: string) =>
+    restJson<CameraPipelineState>(
+      "GET",
+      `/camera/${encodeURIComponent(uid)}/pipeline`,
+      token,
+    ),
+  setCameraPipeline: (token: string, uid: string, pipeline: number | null) =>
+    restJson<CameraPipelineState>(
+      "PUT",
+      `/camera/${encodeURIComponent(uid)}/pipeline`,
+      token,
+      { pipeline },
+    ),
   createCamera: (token: string, data: unknown) =>
     restJson<Record<string, unknown>>("POST", "/camera", token, data),
   updateCamera: (token: string, uid: string, data: unknown) =>

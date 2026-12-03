@@ -39,6 +39,7 @@ from django.views.generic.edit import CreateView, DeleteView, UpdateView
 from django.core.files.storage import default_storage
 from django.urls import reverse
 from rest_framework.views import APIView
+from rest_framework.response import Response
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 
 from manager.api import IsAdminOrReadOnly
@@ -714,6 +715,60 @@ def _cameras_for(request):
 
 def _reconcile_camera_pipeline(request, cam):
   reconcile_camera_pipeline(cam.pk, on_warnings=partial(_add_warnings, request))
+
+
+class CameraPipeline(APIView):
+  """Read or select the DLSPS pipeline run for a camera (MLOps Flow).
+
+  Separate from the camera REST resource on purpose: that contract does not carry the
+  pipeline, so API clients cannot overwrite a pipeline selected in the UI.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  @staticmethod
+  def _state(cam, warnings=None):
+    taken = Cam.objects.filter(pipeline__isnull=False)
+    if cam is not None:
+      taken = taken.exclude(pk=cam.pk)
+    options = Pipeline.objects.exclude(pk__in=taken.values('pipeline_id'))
+    return {
+      'enabled': bool(settings.ENABLE_MLOPS_FLOW),
+      'disabledHint': settings.MLOPS_FLOW_DISABLED_HINT,
+      'pipeline': cam.pipeline_id if cam is not None else None,
+      'dlspsInstanceId': (
+        str(cam.dlsps_instance_id) if cam is not None and cam.dlsps_instance_id else None),
+      'options': [{'id': p.pk, 'name': p.name} for p in options],
+      'warnings': warnings if warnings is not None else [],
+    }
+
+  def get(self, request, sensor_id=None):
+    cam = get_object_or_404(Cam, sensor_id=sensor_id) if sensor_id is not None else None
+    return Response(self._state(cam))
+
+  def put(self, request, sensor_id):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return Response({'error': settings.MLOPS_FLOW_DISABLED_HINT}, status=403)
+    raw = request.data.get('pipeline') if hasattr(request.data, 'get') else None
+    if raw in ('', None):
+      pipeline = None
+    else:
+      try:
+        pipeline = Pipeline.objects.get(pk=int(raw))
+      except (TypeError, ValueError, Pipeline.DoesNotExist):
+        return Response({'pipeline': ['Select a valid pipeline.']}, status=400)
+
+    warnings = []
+    with transaction.atomic():
+      cam = get_object_or_404(Cam.objects.select_for_update(), sensor_id=sensor_id)
+      if pipeline is not None and Cam.objects.filter(pipeline=pipeline).exclude(pk=cam.pk).exists():
+        return Response({'pipeline': ['Pipeline is already used by another camera.']}, status=400)
+      cam.pipeline = pipeline
+      cam.save()
+      # Deferred until the request transaction commits, which happens before the
+      # response is rendered, so the warnings list is complete by then.
+      reconcile_camera_pipeline(cam.pk, on_warnings=warnings.extend)
+    return Response(self._state(cam, warnings))
 
 
 # Scene Child CRUD

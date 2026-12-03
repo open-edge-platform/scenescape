@@ -7,12 +7,18 @@ export type ChromeActiveNav =
   | "sensors"
   | "models"
   | "assets"
+  | "pipelines"
   | null;
 
 export type ChromeBootstrap = {
   authenticated: boolean;
   username: string;
   isStaff: boolean;
+  /** Superuser-only nav entries (Pipelines). Optional for older hosts. */
+  isSuperuser?: boolean;
+  /** Experimental MLOps Flow (ViPPET / DLSPS pipelines) switch. */
+  enableMlopsFlow?: boolean;
+  mlopsFlowDisabledHint?: string;
   isKubernetes: boolean;
   appName: string;
   appVersion: string;
@@ -26,6 +32,8 @@ export type ChromeBootstrap = {
     /** Present only when Models routes are registered (Kubernetes). */
     models?: string;
     assets: string;
+    /** Present for superusers (MLOps Flow pipelines list). */
+    pipelines?: string;
     admin: string;
     signOut: string;
     docs: string;
@@ -54,6 +62,9 @@ export function activeNavFromPath(pathname: string): ChromeActiveNav {
   }
   if (path.startsWith("/assets") || path.startsWith("/asset")) {
     return "assets";
+  }
+  if (path.startsWith("/pipeline")) {
+    return "pipelines";
   }
   return null;
 }
