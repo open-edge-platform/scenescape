@@ -45,6 +45,8 @@ export type SceneDetailBootstrap = {
     mapOriginY?: number;
     /** Set when OSM ROI suggestions are unavailable (e.g. non-geospatial map, no API key). */
     osmRoiDisabledReason?: string | null;
+    /** Handheld pairing URI + SVG QR; present for superusers only. */
+    pairing?: { uri: string; svg: string } | null;
     mapUrl: string | null;
     thumbnailUrl: string | null;
     wssConnection?: string | null;

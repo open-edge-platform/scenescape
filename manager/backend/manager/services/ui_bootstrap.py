@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from manager import osm_query
+from manager.scene_pairing import pairing_uri, qr_svg
 from manager.models import Asset3D, Cam, Scene, SingletonSensor
 
 
@@ -142,6 +143,14 @@ def build_scenes_home_bootstrap(request) -> dict:
   }
 
 
+def _scene_pairing(request, scene) -> dict | None:
+  """Handheld pairing URI and QR (superusers only); password and UID stay out."""
+  if not request.user.is_superuser:
+    return None
+  uri = pairing_uri(request.get_host(), request.user.username, scene.name, scene.id)
+  return {"uri": uri, "svg": qr_svg(uri)}
+
+
 def build_scene_detail_bootstrap(request, scene_id) -> dict:
   from manager.views import getAllChildrenMetaData
 
@@ -230,6 +239,7 @@ def build_scene_detail_bootstrap(request, scene_id) -> dict:
       "outputLla": bool(scene.output_lla),
       "georeferenced": bool(scene.output_lla and scene.map_corners_lla),
       "osmRoiDisabledReason": osm_roi_disabled_reason(scene),
+      "pairing": _scene_pairing(request, scene),
     },
     "cameras": cameras,
     "sensors": sensors,

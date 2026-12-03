@@ -15,6 +15,7 @@ import { useSceneMqtt, useCameraStripMqtt } from "../mqtt";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ToastProvider } from "../components/ToastProvider";
 import { LegacyConfirmHost } from "../components/LegacyConfirmHost";
+import { SceneQrModal } from "./SceneQrModal";
 import { SceneMapPane } from "./SceneMapPane";
 import { SceneMapSetupHelper } from "./SceneMapSetupHelper";
 import { SceneSidePanel } from "./SceneSidePanel";
@@ -259,6 +260,19 @@ function SceneDetailInner({ bootstrap }: Props) {
       >
         3D
       </a>
+      {isSuperuser && scene.pairing ? (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          id="scene-qr"
+          data-toggle="modal"
+          data-target="#scene-qr-modal"
+          title="Scene QR code for the Scenescape app"
+          aria-label="Scene QR code"
+        >
+          <i className="bi bi-qr-code" aria-hidden="true" />
+        </button>
+      ) : null}
       {isSuperuser ? (
         <a
           className="btn btn-secondary btn-sm"
@@ -482,6 +496,9 @@ function SceneDetailInner({ bootstrap }: Props) {
         mapUrl={mapBitmapUrl}
         mapScale={scene.scale}
       />
+      {isSuperuser && scene.pairing ? (
+        <SceneQrModal uri={scene.pairing.uri} svg={scene.pairing.svg} />
+      ) : null}
       <ConfirmDialog
         open={sceneDeleteOpen}
         title="Delete scene?"

@@ -81,3 +81,30 @@ class ModelsDirectoryBootstrapTests(TestCase):
     self.assertTrue(payload["isSuperuser"])
     self.assertTrue(payload["authToken"])
     self.assertEqual(payload["authToken"], user_auth_token(self.user))
+
+
+class ScenePairingBootstrapTests(TestCase):
+  """Scene detail bootstrap carries the handheld pairing QR for superusers only."""
+
+  def setUp(self):
+    from manager.models import Scene
+    self.scene = Scene.objects.create(name="pairing-scene")
+    self.factory = RequestFactory()
+
+  def _payload(self, user):
+    from manager.services.ui_bootstrap import build_scene_detail_bootstrap
+    request = self.factory.get("/")
+    request.user = user
+    return build_scene_detail_bootstrap(request, self.scene.id)["scene"]["pairing"]
+
+  def test_superuser_gets_uri_and_svg_without_password_or_uid(self):
+    admin = User.objects.create_superuser("qr_admin", "qr@example.com", "pw")
+    pairing = self._payload(admin)
+    self.assertTrue(pairing["uri"].startswith("s2://?"))
+    self.assertIn("a=qr_admin", pairing["uri"])
+    self.assertNotIn(str(self.scene.id), pairing["uri"])
+    self.assertIn("<svg", pairing["svg"])
+
+  def test_regular_user_gets_no_pairing(self):
+    viewer = User.objects.create_user("qr_viewer", "v@example.com", "pw")
+    self.assertIsNone(self._payload(viewer))
