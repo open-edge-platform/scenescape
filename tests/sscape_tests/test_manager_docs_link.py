@@ -8,10 +8,10 @@ import pytest
 from manager.settings import get_docs_version
 
 
-TEMPLATE_PATH = (
-  Path(__file__).resolve().parents[2] / 'manager' / 'backend' / 'manager' /
-  'templates' / 'sscape' / 'base.html'
-)
+MANAGER_PATH = Path(__file__).resolve().parents[2] / 'manager' / 'backend' / 'manager'
+# base.html no longer carries the navbar (React chrome does); base_3d.html still does.
+TEMPLATE_PATH = MANAGER_PATH / 'templates' / 'sscape' / 'base_3d.html'
+BOOTSTRAP_PATH = MANAGER_PATH / 'services' / 'ui_bootstrap.py'
 
 
 @pytest.mark.parametrize(
@@ -34,3 +34,10 @@ def test_documentation_link_uses_dynamic_version():
 
   assert 'https://docs.openedgeplatform.intel.com/{{ DOCS_VERSION }}/scenescape/index.html' in template
   assert 'https://docs.openedgeplatform.intel.com/2026.2/scenescape/index.html' not in template
+
+
+def test_chrome_documentation_link_uses_dynamic_version():
+  source = BOOTSTRAP_PATH.read_text()
+
+  assert 'https://docs.openedgeplatform.intel.com/{docs_version}' in source
+  assert 'https://docs.openedgeplatform.intel.com/2026.2/scenescape/index.html' not in source
