@@ -13,6 +13,7 @@ export type UiBootstrapPage =
   | "sensors"
   | "assets"
   | "models"
+  | "pipelines"
   | "list-sheets"
   | "sign-in";
 

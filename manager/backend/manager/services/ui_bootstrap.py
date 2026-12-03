@@ -58,6 +58,7 @@ def _chrome_active_nav(request) -> str | None:
   if name in ("asset_list", "asset_create", "asset_update", "asset_delete"):
     return "assets"
   if name in (
+      "pipelines",
       "pipeline_list",
       "pipeline_create",
       "pipeline_update",
@@ -80,7 +81,7 @@ def build_chrome_bootstrap(request) -> dict:
     "cameras": reverse("cam_list"),
     "sensors": reverse("singleton_sensor_list"),
     "assets": reverse("asset_list"),
-    "pipelines": reverse("pipeline_list"),
+    "pipelines": reverse("pipelines"),
     "admin": "/admin",
     "signOut": "/sign_out",
     "docs": (
@@ -515,6 +516,13 @@ def build_models_directory_bootstrap(request) -> dict:
   }
 
 
+def build_pipelines_bootstrap(request) -> dict:
+  return {
+    "authToken": user_auth_token(request.user),
+    "isSuperuser": request.user.is_superuser,
+  }
+
+
 def build_sign_in_bootstrap(request) -> dict:
   docs_version = settings.DOCS_VERSION
   next_url = request.GET.get("next") or ""
@@ -547,6 +555,8 @@ def resolve_ui_bootstrap(request, page: str, entity_id: str | None = None) -> di
     return build_assets_list_bootstrap(request)
   if page in ("models", "model-list", "models-directory"):
     return build_models_directory_bootstrap(request)
+  if page in ("pipelines", "pipeline-list"):
+    return build_pipelines_bootstrap(request)
   if page in ("list-sheets", "sheets"):
     return build_list_sheets_bootstrap(request, entity_id or "")
   if page in ("sign-in", "signin", "login"):

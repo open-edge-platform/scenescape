@@ -758,6 +758,9 @@ paths:
         - camera
       operationId: pipeline_options_list
       summary: List pipelines that can still be assigned to a camera
+      description: >-
+        Superusers additionally receive the full pipeline library (`pipelines`,
+        including pipeline strings) and the last ViPPET sync filter (`syncFilter`).
       security:
         - tokenAuth: []
         - cookieAuth: []
@@ -766,6 +769,120 @@ paths:
           description: Pipeline options and MLOps Flow state
         "401":
           description: Unauthorized
+    post:
+      tags:
+        - camera
+      operationId: pipelines_create
+      summary: Create a pipeline (superuser, MLOps Flow enabled)
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, pipeline]
+              properties:
+                name:
+                  type: string
+                pipeline:
+                  type: string
+      responses:
+        "201":
+          description: Created pipeline
+        "400":
+          description: Validation errors keyed by field
+        "403":
+          description: Forbidden or MLOps Flow disabled
+  /pipelines/{id}:
+    put:
+      tags:
+        - camera
+      operationId: pipelines_update
+      summary: Update a pipeline and reconcile cameras using it
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, pipeline]
+              properties:
+                name:
+                  type: string
+                pipeline:
+                  type: string
+      responses:
+        "200":
+          description: Updated pipeline with DLSPS reconciliation `warnings`
+        "400":
+          description: Validation errors keyed by field
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "404":
+          description: Pipeline not found
+    delete:
+      tags:
+        - camera
+      operationId: pipelines_delete
+      summary: Delete a pipeline and stop its cameras' DLSPS instances
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted; body carries reconciliation `warnings`
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "404":
+          description: Pipeline not found
+  /pipelines/sync:
+    post:
+      tags:
+        - camera
+      operationId: pipelines_sync
+      summary: Import pipeline variants from ViPPET
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tags:
+                  type: string
+                  description: Comma-separated tag filter.
+                tag_match:
+                  type: string
+                  enum: [any, all]
+      responses:
+        "200":
+          description: Sync `summary`, `skipped` entries and `warnings`
+        "400":
+          description: Invalid filter
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "502":
+          description: ViPPET could not be reached
   /cameras:
     get:
       tags:

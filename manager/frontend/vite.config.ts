@@ -87,6 +87,7 @@ export default defineConfig({
         ),
         "scenes-home": path.resolve(__dirname, "src/scenes-home-main.tsx"),
         "list-sheets": path.resolve(__dirname, "src/list-sheets-main.tsx"),
+        pipelines: path.resolve(__dirname, "src/pipelines-main.tsx"),
         "models-directory": path.resolve(
           __dirname,
           "src/models-directory-main.tsx",

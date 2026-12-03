@@ -717,6 +717,109 @@ def _reconcile_camera_pipeline(request, cam):
   reconcile_camera_pipeline(cam.pk, on_warnings=partial(_add_warnings, request))
 
 
+def _mlops_disabled_response():
+  return Response({'error': settings.MLOPS_FLOW_DISABLED_HINT}, status=403)
+
+
+def _pipeline_row(pipeline):
+  return {
+    'id': pipeline.pk,
+    'name': pipeline.name,
+    'vippetPipelineId': pipeline.vippet_pipeline_id,
+    'pipeline': pipeline.pipeline,
+  }
+
+
+class PipelinesPage(SuperUserCheck, TemplateView):
+  template_name = "pipeline/pipelines.html"
+
+
+class PipelineLibrary(APIView):
+  """List the pipeline library (superusers) and create pipelines (MLOps Flow)."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def get(self, request):
+    state = CameraPipeline._state(None)
+    if request.user.is_superuser:
+      last = request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
+      state['pipelines'] = [_pipeline_row(p) for p in Pipeline.objects.all()]
+      state['syncFilter'] = {
+        'tags': last.get('tags', ''),
+        'tagMatch': last.get('tag_match') or PipelineSyncForm.MATCH_ANY,
+      }
+    return Response(state)
+
+  def post(self, request):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    form = PipelineForm(request.data)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    return Response(_pipeline_row(form.save()), status=201)
+
+
+class PipelineDetail(APIView):
+  """Update or delete one pipeline; cameras using it are reconciled with DLSPS."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def put(self, request, pk):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    pipeline = get_object_or_404(Pipeline, pk=pk)
+    form = PipelineForm(request.data, instance=pipeline)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    warnings = []
+    with transaction.atomic():
+      pipeline = form.save()
+      if 'pipeline' in form.changed_data:
+        # Deferred to commit, which precedes response rendering, so warnings are complete.
+        reconcile_pipeline_cameras(pipeline, on_warnings=warnings.extend)
+    return Response({**_pipeline_row(pipeline), 'warnings': warnings})
+
+  def delete(self, request, pk):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    warnings = []
+    with transaction.atomic():
+      pipeline = get_object_or_404(Pipeline.objects.select_for_update(), pk=pk)
+      camera_ids = list(pipeline.cameras.values_list('pk', flat=True))
+      pipeline.delete()
+      for camera_id in camera_ids:
+        reconcile_camera_pipeline(camera_id, on_warnings=warnings.extend)
+    return Response({'warnings': warnings})
+
+
+class PipelineSync(APIView):
+  """Import ViPPET pipeline variants, optionally limited by tags."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    form = PipelineSyncForm(request.data)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    request.session[PIPELINE_SYNC_SESSION_KEY] = {
+      'tags': form.cleaned_data['tags'],
+      'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
+    }
+    tag_filter = form.cleaned_data['tag_filter']
+    warnings = []
+    try:
+      result = sync_vippet_pipelines(tag_filter, on_warnings=warnings.extend)
+    except PipelineSyncError as e:
+      return Response({'error': str(e)}, status=502)
+    return Response({
+      'summary': _sync_summary(result, tag_filter),
+      'skipped': list(result.skipped),
+      'warnings': warnings,
+    })
+
+
 class CameraPipeline(APIView):
   """Read or select the DLSPS pipeline run for a camera (MLOps Flow).
 
