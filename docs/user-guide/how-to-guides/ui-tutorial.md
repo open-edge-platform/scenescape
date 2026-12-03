@@ -52,7 +52,7 @@ On local desktop, open browser and connect to `https://localhost`. If running re
 > for initial deployment purposes. This certificate is generated at deploy time and is unique
 > to the instance.
 
-- Click on the Documentation menu link at the top, explore the left side contents menu. For example, try selecting Learn More and using the links to
+- Open **Help → Documentation**. Explore the left side contents menu. For example, try selecting Learn More and using the links to
   additional information:
   ![Scenescape WebUI Documentation Screenshot ](../_assets/online_docs.png)
   Figure 3: Scenescape online documentation
