@@ -57,7 +57,7 @@ jobs:
         uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
           # renovate: datasource=github-releases depName=renovatebot/renovate
-          renovate-version: 44.198.3
+          renovate-version: 44.264.1
           configurationFile: .github/renovate.json5
           token: "${{ steps.get-github-app-token.outputs.token }}"
         env:
