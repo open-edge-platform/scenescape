@@ -122,6 +122,8 @@ export function ensureSceneDetailDom(bootstrap: SceneDetailBootstrap): void {
     map,
   );
   setHidden("scene", "scene", String(scene.id), map);
+  setHidden("map-origin-x", "map-origin-x", String(scene.mapOriginX ?? 0), map);
+  setHidden("map-origin-y", "map-origin-y", String(scene.mapOriginY ?? 0), map);
 
   let svg = document.getElementById("svgout") as SVGSVGElement | null;
   if (!svg) {
