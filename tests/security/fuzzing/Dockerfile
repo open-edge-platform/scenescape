@@ -4,7 +4,7 @@
 # ---------------------------
 # Stage 1: Build RESTler and Python deps
 # ---------------------------
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS builder
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS builder
 
 # Install Python and pip (using the .NET SDK image's underlying Debian)
 RUN apt-get update && \
@@ -28,7 +28,7 @@ RUN python3 -m compileall -b /build/engine
 # ---------------------------
 # Stage 2: Runtime
 # ---------------------------
-FROM mcr.microsoft.com/dotnet/runtime:11.0 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:11.0@sha256:a1e026747b5ad17a2fad8b22437a25aa52ad804a0343a151a17570b0c0eb659e AS runtime
 
 # Install CA certs and Python (since RESTler needs Python)
 RUN apt-get update && \
