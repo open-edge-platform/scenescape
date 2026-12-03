@@ -1,9 +1,21 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
 import { persistGeometry } from "../lib/legacyBridge";
 import { addOsmRoiPreviews, fetchOsmRoiPreviews } from "../lib/osmRoi";
+import {
+  beginSelectArea,
+  clearSelectionArea,
+  getAreaSelectSnapshot,
+  getSelectionBoundsMeters,
+  subscribeAreaSelect,
+} from "./map/areaSelect";
 import { useAppToast } from "../components/ToastProvider";
 import type { RestError } from "../lib/rest";
 import "./TabToolbar.css";
@@ -93,16 +105,23 @@ export function TabToolbar({
   const [roiDirty, setRoiDirty] = useState(false);
   const [tripDirty, setTripDirty] = useState(false);
   const [osmBusy, setOsmBusy] = useState(false);
+  const area = useSyncExternalStore(subscribeAreaSelect, getAreaSelectSnapshot);
 
   const suggestRoisFromOsm = async () => {
     setOsmBusy(true);
     try {
-      const preview = await fetchOsmRoiPreviews(authToken, sceneId);
+      const selection = getSelectionBoundsMeters();
+      const preview = await fetchOsmRoiPreviews(authToken, sceneId, selection);
       const added = addOsmRoiPreviews(preview);
+      if (selection && added) {
+        clearSelectionArea();
+      }
       toast.show(
         added
           ? `${added} OSM ROI(s) added. Adjust them, then save.`
-          : "No OSM ROIs found in the map bounding box.",
+          : selection
+            ? "No OSM ROIs found in the selected area."
+            : "No OSM ROIs found in the map bounding box.",
         added ? "ok" : "info",
       );
     } catch (err) {
@@ -195,6 +214,31 @@ export function TabToolbar({
               >
                 + New Region
               </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${area.bounds || area.armed ? "btn-primary" : "btn-secondary"}`}
+                id="select-roi-area"
+                title={
+                  area.bounds
+                    ? "Selection active; click to draw a new one"
+                    : "Drag a rectangle on the map to limit OSM suggestions to that area"
+                }
+                aria-pressed={Boolean(area.bounds || area.armed)}
+                onClick={beginSelectArea}
+              >
+                {area.armed ? "Drag on map…" : "Select Area"}
+              </button>
+              {area.bounds || area.armed ? (
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  id="clear-roi-area"
+                  title="Clear the selected area"
+                  onClick={clearSelectionArea}
+                >
+                  Clear area
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="btn btn-outline-primary btn-sm"

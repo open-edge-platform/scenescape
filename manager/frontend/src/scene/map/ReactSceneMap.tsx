@@ -1,7 +1,14 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   getRoiList,
   getTripwireList,
@@ -21,6 +28,11 @@ import {
   readSceneYMax,
 } from "./coords";
 import { reapplyRoiColors } from "../../lib/legacyBridge";
+import {
+  commitSelection,
+  getAreaSelectSnapshot,
+  subscribeAreaSelect,
+} from "./areaSelect";
 import { SensorLayer } from "./SensorLayer";
 import { MarksLayer } from "./MarksLayer";
 import type { SceneSensorBootstrap } from "../types";
@@ -142,6 +154,11 @@ export const ReactSceneMap = memo(function ReactSceneMap({
   );
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState<GeometryPoint[]>([]);
+  const area = useSyncExternalStore(subscribeAreaSelect, getAreaSelectSnapshot);
+  const [areaDrag, setAreaDrag] = useState<{
+    a: [number, number];
+    b: [number, number];
+  } | null>(null);
   const scale = readMapScale();
   const sceneYMax = mapHeight || readSceneYMax(mapHeight);
 
@@ -269,6 +286,53 @@ export const ReactSceneMap = memo(function ReactSceneMap({
     }
   };
 
+  const svgPoint = (
+    svg: SVGSVGElement,
+    ev: { clientX: number; clientY: number },
+  ): [number, number] | null => {
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX;
+    pt.y = ev.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) {
+      return null;
+    }
+    const loc = pt.matrixTransform(ctm.inverse());
+    return [loc.x, loc.y];
+  };
+
+  const onAreaDown = (ev: React.MouseEvent<SVGSVGElement>) => {
+    if (!area.armed) {
+      return;
+    }
+    const start = svgPoint(ev.currentTarget, ev);
+    if (!start) {
+      return;
+    }
+    ev.preventDefault();
+    setAreaDrag({ a: start, b: start });
+  };
+
+  const onAreaMove = (ev: React.MouseEvent<SVGSVGElement>) => {
+    if (!areaDrag) {
+      return;
+    }
+    const cur = svgPoint(ev.currentTarget, ev);
+    if (cur) {
+      setAreaDrag({ a: areaDrag.a, b: cur });
+    }
+  };
+
+  const onAreaUp = () => {
+    if (!areaDrag) {
+      return;
+    }
+    const a = pixelsToMeters(areaDrag.a[0], areaDrag.a[1], scale, sceneYMax);
+    const b = pixelsToMeters(areaDrag.b[0], areaDrag.b[1], scale, sceneYMax);
+    setAreaDrag(null);
+    commitSelection(a, b, 4 / scale);
+  };
+
   const dragVertex = (
     kind: "roi" | "trip",
     uuid: string,
@@ -321,17 +385,40 @@ export const ReactSceneMap = memo(function ReactSceneMap({
 
   const draftPx = useMemo(() => draft.map(toPx), [draft, toPx]);
 
+  const areaRect = useMemo(() => {
+    let a: [number, number] | null = null;
+    let b: [number, number] | null = null;
+    if (areaDrag) {
+      [a, b] = [areaDrag.a, areaDrag.b];
+    } else if (area.bounds) {
+      a = toPx([area.bounds.minX, area.bounds.maxY]);
+      b = toPx([area.bounds.maxX, area.bounds.minY]);
+    }
+    if (!a || !b) {
+      return null;
+    }
+    return {
+      x: Math.min(a[0], b[0]),
+      y: Math.min(a[1], b[1]),
+      width: Math.abs(a[0] - b[0]),
+      height: Math.abs(a[1] - b[1]),
+    };
+  }, [areaDrag, area.bounds, toPx]);
+
   return (
     // Own hard-contract `#svgout` while active; Snap canvas is renamed to
     // `#svgout-snap` by SceneMapPane so lookups hit this visible map.
     <svg
       id="svgout"
-      className={`ss-react-scene-map${mode !== "idle" ? ` is-${mode}` : ""}`}
+      className={`ss-react-scene-map${mode !== "idle" ? ` is-${mode}` : ""}${area.armed ? " selecting-area" : ""}`}
       viewBox={paddedMapViewBox(mapWidth, mapHeight)}
       preserveAspectRatio="xMidYMid meet"
       width="100%"
       height="100%"
       onClick={onSvgClick}
+      onMouseDown={onAreaDown}
+      onMouseMove={onAreaMove}
+      onMouseUp={onAreaUp}
     >
       <MapBitmap href={mapHref} width={mapWidth} height={mapHeight} />
       {rois.map((roi) => {
@@ -423,6 +510,16 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         sceneYMax={sceneYMax}
         assetMarkColors={assetMarkColors}
       />
+      {areaRect ? (
+        <rect
+          className="roi-selection-box"
+          x={areaRect.x}
+          y={areaRect.y}
+          width={areaRect.width}
+          height={areaRect.height}
+          pointerEvents="none"
+        />
+      ) : null}
       {draftPx.length > 0 ? (
         <g className="ss-react-draft">
           {mode === "add-roi" && draftPx.length >= 3 ? (

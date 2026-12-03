@@ -5,6 +5,7 @@
 
 import { restJson } from "./rest";
 import { upsertRoiMeta } from "../scene/map/geometryModel";
+import type { SelectionBounds } from "../scene/map/areaSelect";
 
 type OsmRoiPreview = {
   uuid: string;
@@ -44,12 +45,13 @@ export function rotatePointAroundPivot(
 export function fetchOsmRoiPreviews(
   authToken: string,
   sceneId: string,
+  bounds?: SelectionBounds | null,
 ): Promise<OsmRoiPreviewResponse> {
   return restJson<OsmRoiPreviewResponse>(
     "POST",
     `/scene/${encodeURIComponent(sceneId)}/osm-roi-previews`,
     authToken,
-    {},
+    bounds ? { bounds } : {},
   );
 }
 
@@ -58,7 +60,9 @@ export function addOsmRoiPreviews(response: OsmRoiPreviewResponse): number {
   const bearing = Number(response.bearing) || 0;
   const pivot = response.center ?? [0, 0];
   for (const roi of response.rois) {
-    const points = roi.points.map((p) => rotatePointAroundPivot(p, pivot, bearing));
+    const points = roi.points.map((p) =>
+      rotatePointAroundPivot(p, pivot, bearing),
+    );
     const title = roi.name || "";
     upsertRoiMeta(roi.uuid, {
       title,

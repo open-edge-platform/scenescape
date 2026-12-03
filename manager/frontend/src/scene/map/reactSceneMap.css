@@ -20,6 +20,7 @@ body.ss-use-react-map #ss-map-host #svgout.ss-react-scene-map {
   max-height: 100%;
 }
 
+.ss-react-scene-map.selecting-area,
 .ss-react-scene-map.is-add-roi,
 .ss-react-scene-map.is-add-trip,
 .ss-react-map-layer:has(.ss-react-scene-map.is-add-roi),
@@ -247,4 +248,11 @@ body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-lidar .mark-cor
 
 body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-camera .mark-core {
   stroke-dasharray: none;
+}
+
+.ss-react-scene-map .roi-selection-box {
+  fill: rgba(13, 110, 253, 0.15);
+  stroke: #0d6efd;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
 }
