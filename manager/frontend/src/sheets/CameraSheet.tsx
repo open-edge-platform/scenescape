@@ -10,6 +10,7 @@ import { FormSection } from "../components/FormSection";
 import { FormShell } from "../components/FormShell";
 import { useFormDirty } from "../components/useFormDirty";
 import { api, type CameraPipelineState, type RestError } from "../lib/rest";
+import { CAMERA_ID_HINT, cameraIdError } from "../lib/validators";
 import { useAppToast } from "../components/ToastProvider";
 
 export type SceneOption = { id: string; name: string };
@@ -131,6 +132,11 @@ export function CameraSheet({
     e.preventDefault();
     if (!scene.trim()) {
       setError("Scene is required");
+      return;
+    }
+    const idError = cameraIdError(sensorId);
+    if (idError) {
+      setError(idError);
       return;
     }
     setBusy(true);
@@ -255,6 +261,8 @@ export function CameraSheet({
               setSensorId(ev.target.value);
               markDirty();
             }}
+            error={sensorId.trim() ? cameraIdError(sensorId) : null}
+            title={CAMERA_ID_HINT}
             required
             disabled={busy}
           />

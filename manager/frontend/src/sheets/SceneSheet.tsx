@@ -10,6 +10,7 @@ import { FormSection } from "../components/FormSection";
 import { api, type RestError } from "../lib/rest";
 import { useAppToast } from "../components/ToastProvider";
 import { checkMappingServiceAvailable } from "../lib/meshGeneration";
+import { SCENE_NAME_HINT, sceneNameError } from "../lib/validators";
 import {
   appendGeospatialSceneFields,
   fetchGeospatialMapFile,
@@ -162,6 +163,11 @@ export function SceneSheet({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const nameError = sceneNameError(name);
+    if (nameError) {
+      setError(nameError);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -260,6 +266,8 @@ export function SceneSheet({
               label="Name"
               value={name}
               onChange={(ev) => setName(ev.target.value)}
+              error={name.trim() ? sceneNameError(name) : null}
+              title={SCENE_NAME_HINT}
               required
               disabled={busy}
             />
