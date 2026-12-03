@@ -231,8 +231,9 @@ New ROI / tripwire topics created in UI:
 
 Scene map upload processing lives in
 `manager/backend/manager/services/scene_map.py` (`auto_align_uploaded_map`,
-`save_scene_thumbnail`, `finalize_scene_map`, `apply_map_on_scene_create`).
-`Scene.save()` and `SceneSerializer` call these helpers so map/align/thumbnail
+`save_scene_thumbnail`, `finalize_scene_map`).
+`Scene.save()` calls these helpers (and `SceneSerializer` through
+`Scene.autoAlignSceneMap()` / `Scene.saveThumbnail()`) so map/align/thumbnail
 logic is not trapped only inside the model `save()` hook. Mesh **generation**
 alignment remains in `mesh_generator` (honors `_from_generate_mesh`).
 
