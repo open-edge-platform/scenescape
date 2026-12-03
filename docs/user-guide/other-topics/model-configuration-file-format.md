@@ -141,5 +141,5 @@ Refer to instructions in [How to manage files in volumes](./how-to-manage-files-
 ## Related Documentation
 
 - [How to Configure DL Streamer Video Pipeline](how-to-configure-dlstreamer-video-pipeline.md)
-- [Deep Learning Streamer Elements Documentation](https://docs.openedgeplatform.intel.com/2026.3/edge-ai-libraries/dlstreamer/elements/elements.html)
+- [Deep Learning Streamer Elements Documentation](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/elements/elements.html)
 - [How to manage files in volumes](./how-to-manage-files-in-volumes.md)
