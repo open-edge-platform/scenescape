@@ -7,11 +7,13 @@ from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from manager.context_processors import selected_settings
-from manager.forms import CamCalibrateForm, CamCreateForm, CamUpdateForm
+from manager.forms import CamCalibrateForm, CamUpdateForm
 from manager.models import Cam, Pipeline, Scene
 from manager.serializers import CamSerializer
 from manager.pipeline_runtime import (
@@ -26,6 +28,22 @@ from manager.settings import _dlsps_stop_timeout, _env_flag
 
 INSTANCE_ID = UUID('11111111-1111-4111-8111-111111111111')
 HINT = settings.MLOPS_FLOW_DISABLED_HINT
+
+
+def render_pipeline_field(camera):
+  """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
+  form = CamCalibrateForm(instance=Cam.objects.get(pk=camera.pk))
+  return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
+                          request=RequestFactory().get('/'))
+
+
+def calibrate_data(camera, **overrides):
+  """Fields the calibrate sheet posts: the camera's current form values plus ``overrides``."""
+  form = CamCalibrateForm(instance=camera)
+  data = {name: form[name].value() for name in form.fields
+          if form[name].value() not in (None, False)}
+  data.update(overrides)
+  return data
 
 
 class EnvFlagTests(TestCase):
@@ -81,6 +99,8 @@ class MlopsFlowDisabledTests(TestCase):
 
   def setUp(self):
     self.client.force_login(self.admin)
+    self.rest = APIClient()
+    self.rest.force_authenticate(user=self.admin)
     for target in ('manager.pipeline_runtime.ViPPETClient', 'manager.pipeline_runtime.DLSPSClient',
                    'manager.models.sendUpdateCommand'):
       patcher = patch(target)
@@ -90,6 +110,10 @@ class MlopsFlowDisabledTests(TestCase):
   def assert_no_external_calls(self):
     self.ViPPETClient.assert_not_called()
     self.DLSPSClient.assert_not_called()
+
+  def post_calibrate(self, camera, **overrides):
+    return self.client.post(reverse('cam_calibrate', args=[camera.pk]) + '?embed=1',
+                            calibrate_data(camera, **overrides))
 
   def make_camera(self, pipeline=None, instance_id=None):
     camera = Cam.objects.create(sensor_id='flag-cam', name='Flag cam', scene=self.scene,
@@ -147,15 +171,11 @@ class MlopsFlowDisabledTests(TestCase):
 
   def test_camera_posts_do_not_lock_when_disabled(self):
     camera = self.make_camera(pipeline=self.first)
-    update_data = {'sensor_id': camera.sensor_id, 'name': camera.name, 'scene': self.scene.pk}
-    form = CamCalibrateForm(instance=camera)
-    calibrate_data = {name: form[name].value() for name in form.fields
-                      if form[name].value() not in (None, False)}
     with patch.object(Cam.objects, 'select_for_update') as lock:
-      self.assertEqual(self.client.post(reverse('cam_update', args=[camera.pk]),
-                                        update_data).status_code, 302)
-      self.assertEqual(self.client.post(reverse('cam_calibrate', args=[camera.pk]),
-                                        calibrate_data).status_code, 302)
+      self.assertEqual(self.rest.put(f'/api/v1/camera/{camera.sensor_id}', {'name': 'Renamed'},
+                                     format='json').status_code, 200)
+      response = self.post_calibrate(camera)
+      self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
     lock.assert_not_called()
     self.assert_no_external_calls()
 
@@ -180,7 +200,7 @@ class MlopsFlowDisabledTests(TestCase):
 
   def test_camera_forms_disable_pipeline_field(self):
     camera = self.make_camera(pipeline=self.first)
-    for form_class in (CamCreateForm, CamUpdateForm, CamCalibrateForm):
+    for form_class in (CamUpdateForm, CamCalibrateForm):
       with self.subTest(form=form_class.__name__):
         field = form_class(instance=camera).fields['pipeline']
         self.assertTrue(field.disabled)
@@ -188,48 +208,55 @@ class MlopsFlowDisabledTests(TestCase):
     self.assertFalse(CamUpdateForm.base_fields['pipeline'].disabled)
     self.assertNotIn('title', CamUpdateForm.base_fields['pipeline'].widget.attrs)
 
-  def test_camera_pages_render_greyed_selector_with_hint(self):
+  def test_camera_forms_render_greyed_selector_with_hint(self):
     camera = self.make_camera(pipeline=self.first, instance_id=INSTANCE_ID)
-    for url in (reverse('cam_create'), reverse('cam_update', args=[camera.pk]),
-                reverse('cam_calibrate', args=[camera.pk])):
-      with self.subTest(url=url):
-        response = self.client.get(url)
-        self.assertContains(response, 'id="pipeline-mlops-flow-disabled"')
-        self.assertContains(response, f'title="{HINT}"')
-        page = response.content.decode()
-        select = page[page.index('<select name="pipeline"'):page.index('>', page.index(
-          '<select name="pipeline"'))]
-        self.assertIn('disabled', select)
-    self.assertContains(self.client.get(reverse('cam_update', args=[camera.pk])), str(INSTANCE_ID))
+    fragment = render_pipeline_field(camera)
+    self.assertIn('id="pipeline-mlops-flow-disabled"', fragment)
+    self.assertIn(f'title="{HINT}"', fragment)
+    self.assertIn(str(INSTANCE_ID), fragment)
+    select = fragment[fragment.index('<select name="pipeline"'):fragment.index(
+      '>', fragment.index('<select name="pipeline"'))]
+    self.assertIn('disabled', select)
+    page = self.client.get(reverse('cam_calibrate', args=[camera.pk]), {'embed': '1'})
+    self.assertEqual(page.status_code, 200)
+    self.assertContains(page, '<select name="pipeline"')
+    content = page.content.decode()
+    select = content[content.index('<select name="pipeline"'):content.index(
+      '>', content.index('<select name="pipeline"'))]
+    self.assertIn('disabled', select)
+    self.assertIn(f'title="{HINT}"', select)
 
   def test_posted_pipeline_is_ignored_on_create(self):
-    data = {'sensor_id': 'new-cam', 'name': 'New', 'scene': self.scene.pk,
+    data = {'sensor_id': 'new-cam', 'name': 'New', 'scene': str(self.scene.pk),
             'pipeline': self.first.pk}
-    self.assertEqual(self.client.post(reverse('cam_create'), data).status_code, 302)
+    response = self.rest.post('/api/v1/camera', data, format='json')
+    self.assertEqual(response.status_code, 201, response.content)
     self.assertIsNone(Cam.objects.get(sensor_id='new-cam').pipeline)
+    self.assertNotIn('pipeline', response.json())
     self.assert_no_external_calls()
 
   def test_stored_association_survives_update(self):
     camera = self.make_camera(pipeline=self.first, instance_id=INSTANCE_ID)
     for posted in (self.second.pk, ''):
       with self.subTest(posted=posted):
-        data = {'sensor_id': camera.sensor_id, 'name': 'Renamed', 'scene': self.scene.pk,
-                'pipeline': posted}
-        response = self.client.post(reverse('cam_update', args=[camera.pk]), data)
-        self.assertEqual(response.status_code, 302)
+        response = self.post_calibrate(camera, name='Renamed', pipeline=posted)
+        self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
         camera.refresh_from_db()
         self.assertEqual((camera.name, camera.pipeline, camera.dlsps_instance_id),
                          ('Renamed', self.first, INSTANCE_ID))
+    response = self.rest.put('/api/v1/camera/flag-cam', {'name': 'REST renamed',
+                                                         'pipeline': self.second.pk},
+                             format='json')
+    self.assertEqual(response.status_code, 200, response.content)
+    camera.refresh_from_db()
+    self.assertEqual((camera.name, camera.pipeline, camera.dlsps_instance_id),
+                     ('REST renamed', self.first, INSTANCE_ID))
     self.assert_no_external_calls()
 
   def test_calibrate_save_ignores_pipeline(self):
     camera = self.make_camera()
-    form = CamCalibrateForm(instance=camera)
-    data = {name: form[name].value() for name in form.fields
-            if form[name].value() not in (None, False)}
-    data['pipeline'] = self.first.pk
-    response = self.client.post(reverse('cam_calibrate', args=[camera.pk]), data)
-    self.assertEqual(response.status_code, 302)
+    response = self.post_calibrate(camera, pipeline=self.first.pk)
+    self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
     camera.refresh_from_db()
     self.assertIsNone(camera.pipeline)
     self.assert_no_external_calls()
@@ -291,6 +318,8 @@ class MlopsFlowEnabledRenderingTests(TestCase):
     pipeline_list = self.client.get(reverse('pipeline_list'))
     self.assertContains(pipeline_list, 'id="pipeline-sync-form"')
     self.assertNotContains(pipeline_list, 'mlops-flow-disabled')
-    cam_create = self.client.get(reverse('cam_create'))
-    self.assertNotContains(cam_create, 'pipeline-mlops-flow-disabled')
-    self.assertFalse(CamCreateForm().fields['pipeline'].disabled)
+    camera = Cam.objects.create(sensor_id='flag-on-cam', name='Flag on cam')
+    self.assertNotIn('pipeline-mlops-flow-disabled', render_pipeline_field(camera))
+    for form_class in (CamUpdateForm, CamCalibrateForm):
+      with self.subTest(form=form_class.__name__):
+        self.assertFalse(form_class().fields['pipeline'].disabled)

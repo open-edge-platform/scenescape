@@ -54,6 +54,7 @@ from manager.models import Scene, ChildScene, \
   RegionOccupancyThreshold, SceneImport, sendUpdateCommand
 from manager.forms import ROIForm, CamCalibrateForm, PipelineForm, PipelineSyncForm
 from manager.validators import add_form_error, validate_uuid
+from manager.services.ui_bootstrap import osm_roi_disabled_reason
 
 
 def _is_number(v):
@@ -229,9 +230,10 @@ def list_resources(request, folder_name):
 @login_required(login_url="sign_in")
 def sceneDetail(request, scene_id):
   # Ensure scene exists (404) without embedding full island bootstrap.
-  get_object_or_404(Scene, pk=scene_id)
+  scene = get_object_or_404(Scene, pk=scene_id)
   return render(request, 'sscape/sceneDetail.html', {
     'scene_id': str(scene_id),
+    'osm_roi_disabled_reason': osm_roi_disabled_reason(scene),
     'google_maps_api_key': getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
     'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
   })

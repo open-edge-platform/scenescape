@@ -12,7 +12,8 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.db import DatabaseError, connection, connections, transaction
-from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, \
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase, \
   override_settings, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
@@ -47,7 +48,6 @@ from manager.pipeline_runtime import (
   stop_all_camera_instances,
   sync_vippet_pipelines,
 )
-from manager.views import CamUpdateView
 from manager.vippet import (
   PipelineSummary,
   PipelineVariant,
@@ -372,12 +372,34 @@ class CameraFixturesMixin(MockedClientsMixin):
     self.first = Pipeline.objects.create(name='First', pipeline='first ! fakesink')
     self.second = Pipeline.objects.create(name='Second', pipeline='second ! fakesink')
     self.client.force_login(self.admin)
+    self.rest = APIClient()
+    self.rest.force_authenticate(user=self.admin)
+
+  @staticmethod
+  def calibrate_data(camera, **overrides):
+    """Fields the calibrate sheet posts: the camera's current form values plus ``overrides``."""
+    form = CamCalibrateForm(instance=camera)
+    data = {name: form[name].value() for name in form.fields
+            if form[name].value() not in (None, False)}
+    data.update(overrides)
+    return data
+
+  def post_calibrate(self, camera, **overrides):
+    """POST the embedded calibrate form, the only path that selects a camera's pipeline."""
+    url = reverse('cam_calibrate', args=[camera.pk]) + '?embed=1'
+    return self.client.post(url, self.calibrate_data(camera, **overrides))
+
+  @staticmethod
+  def render_pipeline_field(camera):
+    """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
+    form = CamCalibrateForm(instance=Cam.objects.get(pk=camera.pk))
+    return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
+                            request=RequestFactory().get('/'))
 
   def update_camera(self, camera, pipeline):
-    data = {'sensor_id': camera.sensor_id, 'name': camera.name, 'scene': self.scene.pk,
-            'pipeline': pipeline.pk if pipeline else ''}
-    response = self.client.post(reverse('cam_update', args=[camera.pk]), data)
-    self.assertEqual(response.status_code, 302)
+    response = self.post_calibrate(camera, pipeline=pipeline.pk if pipeline else '')
+    self.assertEqual(response.status_code, 200)
+    self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
     # Drop the stored messages so the next save in the same test reports only its own.
     self.client.cookies.pop('messages', None)
     return [str(m) for m in get_messages(response.wsgi_request)]
@@ -387,10 +409,13 @@ class CameraFixturesMixin(MockedClientsMixin):
 class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
 
   def test_create_with_pipeline_starts_instance_with_restarts(self):
-    data = {'sensor_id': 'new-cam', 'name': 'New', 'scene': self.scene.pk,
-            'pipeline': self.first.pk}
-    response = self.client.post(reverse('cam_create'), data)
-    self.assertEqual(response.status_code, 302)
+    # The REST API has no pipeline field: create the camera, then select it on the calibrate sheet.
+    data = {'sensor_id': 'new-cam', 'name': 'New', 'scene': str(self.scene.pk)}
+    response = self.rest.post('/api/v1/camera', data, format='json')
+    self.assertEqual(response.status_code, 201, response.content)
+    self.dlsps_cls.assert_not_called()
+    camera = Cam.objects.get(sensor_id='new-cam')
+    self.assertEqual(self.update_camera(camera, self.first), [])
     self.assertEqual(self.started_pipelines(), ['first ! fakesink'])
     self.assertTrue(RESTART_CONFIG.enabled)
     camera = Cam.objects.get(sensor_id='new-cam')
@@ -406,8 +431,9 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
     self.assertEqual(self.started_pipelines(), ['src ! sscape_post_inference_data_publish name=dp cameraid="qcam1" ! fakesink'])
 
   def test_create_without_pipeline_does_not_contact_dlsps(self):
-    data = {'sensor_id': 'plain-cam', 'name': 'Plain', 'scene': self.scene.pk}
-    self.assertEqual(self.client.post(reverse('cam_create'), data).status_code, 302)
+    data = {'sensor_id': 'plain-cam', 'name': 'Plain', 'scene': str(self.scene.pk)}
+    response = self.rest.post('/api/v1/camera', data, format='json')
+    self.assertEqual(response.status_code, 201, response.content)
     self.dlsps_cls.assert_not_called()
 
   def test_changing_pipeline_restarts_instance(self):
@@ -746,28 +772,27 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
     self.assertIn('DLSPS is not configured (set DLSPS_URL)', warnings[0])
     self.assertEqual(Cam.objects.get(pk=camera.pk).pipeline, self.first)
 
-  def test_warning_is_shown_on_scene_page_after_save(self):
+  def test_warning_is_queued_for_the_user_after_save(self):
     self.dlsps_cls.side_effect = ValueError('no url')
     camera = self.make_camera(scene=self.scene)
-    data = {'sensor_id': camera.sensor_id, 'name': camera.name, 'scene': self.scene.pk,
-            'pipeline': self.first.pk}
     with patch.dict(connection.settings_dict, {'ATOMIC_REQUESTS': True}):
-      response = self.client.post(reverse('cam_update', args=[camera.pk]), data, follow=True)
-    self.assertTemplateUsed(response, 'sscape/sceneDetail.html')
-    self.assertContains(response, 'alert-warning')
-    self.assertContains(response, 'DLSPS is not configured')
+      response = self.post_calibrate(camera, pipeline=self.first.pk)
+    self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
+    warnings = [str(m) for m in get_messages(response.wsgi_request)]
+    self.assertEqual(len(warnings), 1)
+    self.assertIn('DLSPS is not configured', warnings[0])
+    self.assertEqual(Cam.objects.get(pk=camera.pk).pipeline, self.first)
 
-  def test_camera_page_shows_live_instance_state(self):
+  def test_camera_form_shows_live_instance_state(self):
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID, scene=self.scene,
                               state=PipelineState.ERROR, message='<b>bad model</b>')
-    response = self.client.get(reverse('cam_update', args=[camera.pk]))
-    self.assertContains(response, '<span id="camera-dlsps-instance-state">ERROR</span>',
-                        html=True)
-    self.assertContains(response, '&lt;b&gt;bad model&lt;/b&gt;')
+    response = self.render_pipeline_field(camera)
+    self.assertIn(str(OLD_ID), response)
+    self.assertInHTML('<span id="camera-dlsps-instance-state">ERROR</span>', response)
+    self.assertIn('&lt;b&gt;bad model&lt;/b&gt;', response)
     self.dlsps.get_pipeline_status.side_effect = DLSPSUnavailableError('down')
-    response = self.client.get(reverse('cam_update', args=[camera.pk]))
-    self.assertContains(response, '<span id="camera-dlsps-instance-state">UNKNOWN</span>',
-                        html=True)
+    response = self.render_pipeline_field(camera)
+    self.assertInHTML('<span id="camera-dlsps-instance-state">UNKNOWN</span>', response)
 
   def test_queued_instance_is_replaced_when_dlsps_can_stop_it(self):
     self.stoppable_states.add(QUEUED)
@@ -885,14 +910,19 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
   def test_camera_id_must_be_one_mqtt_topic_level(self):
     for sensor_id in ('cam#1', 'a/b', 'a+b'):
       with self.subTest(sensor_id=sensor_id):
-        data = {'sensor_id': sensor_id, 'name': f'Bad {sensor_id}', 'scene': self.scene.pk,
-                'pipeline': self.first.pk}
-        response = self.client.post(reverse('cam_create'), data)
-        self.assertContains(response, 'MQTT topic segment', status_code=400)
+        data = {'sensor_id': sensor_id, 'name': f'Bad {sensor_id}', 'scene': str(self.scene.pk)}
+        response = self.rest.post('/api/v1/camera', data, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('MQTT topic segment', response.content.decode())
+        self.assertFalse(Cam.objects.filter(name=data['name']).exists())
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID, scene=self.scene)
-    data = {'sensor_id': 'bad/id', 'name': camera.name, 'scene': self.scene.pk,
-            'pipeline': self.first.pk}
-    response = self.client.post(reverse('cam_update', args=[camera.pk]), data)
+    response = self.rest.put('/api/v1/camera/runtime-cam', {'name': camera.name,
+                                                           'sensor_id': 'bad/id'}, format='json')
+    self.assertEqual(response.status_code, 400)
+    self.assertIn('MQTT topic segment', response.content.decode())
+    camera.sensor_id = 'bad/id'
+    response = self.post_calibrate(camera, pipeline=self.first.pk)
+    self.assertTemplateNotUsed(response, 'cam/cam_calibrate_done.html')
     self.assertContains(response, 'MQTT topic segment')
     self.assertEqual(Cam.objects.get(pk=camera.pk).sensor_id, 'runtime-cam')
     self.dlsps.create_pipeline.assert_not_called()
@@ -917,23 +947,21 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
     self.assertTrue(serializer.is_valid(), serializer.errors)
     ui_locked, release_ui, rest_waiting, rest_finished = (Event() for _ in range(4))
     errors = []
-    form_valid = CamUpdateView.form_valid
+    form_save = CamCalibrateForm.save
 
-    def wait_in_ui(view, form):
+    def wait_in_ui(form, *args, **kwargs):
       ui_locked.set()
       if not release_ui.wait(10):
         raise RuntimeError('timed out waiting to release the UI save')
-      return form_valid(view, form)
+      return form_save(form, *args, **kwargs)
 
     def save_ui():
       client = Client()
       client.force_login(self.admin)
-      response = client.post(reverse('cam_update', args=[camera.pk]), {
-        'sensor_id': camera.sensor_id, 'name': camera.name, 'scene': self.scene.pk,
-        'pipeline': self.second.pk,
-      })
-      if response.status_code != 302:
-        raise AssertionError(f'camera update returned {response.status_code}')
+      url = reverse('cam_calibrate', args=[camera.pk]) + '?embed=1'
+      response = client.post(url, self.calibrate_data(camera, pipeline=self.second.pk))
+      if response.status_code != 200 or 'Calibration saved' not in response.content.decode():
+        raise AssertionError(f'camera calibrate returned {response.status_code}')
 
     def save_rest():
       rest_waiting.set()
@@ -950,7 +978,7 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
 
     ui = Thread(target=run, args=(save_ui,))
     rest = Thread(target=run, args=(save_rest,))
-    with patch.object(CamUpdateView, 'form_valid', wait_in_ui):
+    with patch.object(CamCalibrateForm, 'save', wait_in_ui):
       try:
         ui.start()
         self.assertTrue(ui_locked.wait(10), errors)
@@ -996,12 +1024,9 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
 
   def test_calibrate_page_selects_pipeline(self):
     camera = self.make_camera(scene=self.scene)
-    form = CamCalibrateForm(instance=camera)
-    data = {name: form[name].value() for name in form.fields
-            if form[name].value() not in (None, False)}
-    data['pipeline'] = self.first.pk
-    response = self.client.post(reverse('cam_calibrate', args=[camera.pk]), data)
-    self.assertEqual(response.status_code, 302)
+    response = self.post_calibrate(camera, pipeline=self.first.pk)
+    self.assertEqual(response.status_code, 200)
+    self.assertTemplateUsed(response, 'cam/cam_calibrate_done.html')
     self.assertEqual(self.started_pipelines(), ['first ! fakesink'])
     self.assertEqual(self.instance_id_of(camera), NEW_ID)
 

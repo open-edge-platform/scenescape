@@ -6,13 +6,24 @@
 from __future__ import annotations
 
 import json
+import os
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
+from manager import osm_query
 from manager.models import Asset3D, Cam, Scene, SingletonSensor
+
+
+def osm_roi_disabled_reason(scene) -> str | None:
+  """Why "Suggest ROIs with OSM" is unavailable for ``scene``; None when enabled."""
+  if scene.map_type != "geospatial_map":
+    return "Scene map is not geospatial"
+  if not os.environ.get(osm_query.API_KEY_ENV_VAR):
+    return f"OSM API key ({osm_query.API_KEY_ENV_VAR}) is not configured"
+  return None
 
 
 def user_auth_token(user) -> str:
@@ -203,6 +214,7 @@ def build_scene_detail_bootstrap(request, scene_id) -> dict:
       "wssConnection": scene.wssConnection(),
       "outputLla": bool(scene.output_lla),
       "georeferenced": bool(scene.output_lla and scene.map_corners_lla),
+      "osmRoiDisabledReason": osm_roi_disabled_reason(scene),
     },
     "cameras": cameras,
     "sensors": sensors,

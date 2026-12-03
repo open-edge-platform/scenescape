@@ -8,15 +8,22 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from manager.api import ManageThing
-from manager.forms import CamCalibrateForm, CamCreateForm, CamUpdateForm, PipelineForm
+from manager.forms import CamCalibrateForm, CamUpdateForm, PipelineForm
 from manager.models import Cam, PendingDLSPSStop, Pipeline, PubSubACL, Scene
 from manager.serializers import CamSerializer
-from manager.views import CamUpdateView
+
+
+def render_pipeline_field(camera):
+  """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
+  form = CamCalibrateForm(instance=camera)
+  return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
+                          request=RequestFactory().get('/'))
 
 
 class PipelineFormTests(TestCase):
@@ -40,17 +47,17 @@ class PipelineFormTests(TestCase):
     self.assertEqual(editor_attrs['spellcheck'], 'false')
 
   def test_camera_forms_offer_pipeline(self):
-    self.assertIn('pipeline', CamCreateForm.base_fields)
     self.assertIn('pipeline', CamCalibrateForm.base_fields)
-    self.assertIn('pipeline', CamUpdateView.form_class.base_fields)
-    self.assertFalse(CamCreateForm.base_fields['pipeline'].required)
+    self.assertIn('pipeline', CamUpdateForm.base_fields)
+    self.assertFalse(CamCalibrateForm.base_fields['pipeline'].required)
+    self.assertFalse(CamUpdateForm.base_fields['pipeline'].required)
 
   def test_pipeline_not_added_to_camera_api(self):
     self.assertNotIn('pipeline', CamSerializer().fields)
 
   def test_dlsps_instance_id_is_not_editable(self):
     self.assertFalse(Cam._meta.get_field('dlsps_instance_id').editable)
-    for form_class in (CamCreateForm, CamUpdateForm, CamCalibrateForm):
+    for form_class in (CamUpdateForm, CamCalibrateForm):
       self.assertNotIn('dlsps_instance_id', form_class.base_fields)
     self.assertNotIn('dlsps_instance_id', CamSerializer().fields)
 
@@ -96,20 +103,22 @@ class PipelineTests(TestCase):
     scene = Scene.objects.create(name='External scene')
     data = {'name': 'External', 'sensor_id': 'external-camera', 'scene': str(scene.pk),
             'dlsps_instance_id': str(instance_id)}
+    rest = APIClient()
+    rest.force_authenticate(user=self.admin)
     with patch('manager.models.sendUpdateCommand'):
-      response = self.client.post(reverse('cam_create'), data)
-    self.assertEqual(response.status_code, 302)
+      response = rest.post('/api/v1/camera', data, format='json')
+    self.assertEqual(response.status_code, 201, response.content)
     camera = Cam.objects.get(sensor_id='external-camera')
     self.assertIsNone(camera.dlsps_instance_id)
     Cam.objects.filter(pk=camera.pk).update(dlsps_instance_id=instance_id)
     data['dlsps_instance_id'] = '00000000-0000-0000-0000-000000000001'
     with patch('manager.models.sendUpdateCommand'):
-      response = self.client.post(reverse('cam_update', args=[camera.pk]), data)
-    self.assertEqual(response.status_code, 302)
+      response = rest.put('/api/v1/camera/external-camera', data, format='json')
+    self.assertEqual(response.status_code, 200, response.content)
     camera.refresh_from_db()
     self.assertEqual(camera.dlsps_instance_id, instance_id)
-    for url in (reverse('cam_create'), reverse('cam_update', args=[camera.pk])):
-      self.assertNotContains(self.client.get(url), 'name="dlsps_instance_id"')
+    page = self.client.get(reverse('cam_calibrate', args=[camera.pk]), {'embed': '1'})
+    self.assertNotContains(page, 'name="dlsps_instance_id"')
 
   def test_form_rejects_duplicate_name(self):
     Pipeline.objects.create(name='Shared', pipeline='fakesrc ! fakesink')
@@ -169,7 +178,7 @@ class PipelineTests(TestCase):
     with patch('manager.models.sendUpdateCommand'):
       camera = Cam.objects.create(sensor_id='selected-camera', name='Selected', pipeline=selected)
       Cam.objects.create(sensor_id='other-camera', name='Other', pipeline=other)
-    for form_class in (CamCreateForm, CamUpdateForm, CamCalibrateForm):
+    for form_class in (CamUpdateForm, CamCalibrateForm):
       with self.subTest(form=form_class.__name__):
         self.assertEqual(list(form_class().fields['pipeline'].queryset), [free])
         self.assertEqual(set(form_class(instance=camera).fields['pipeline'].queryset),
@@ -180,17 +189,16 @@ class PipelineTests(TestCase):
     camera.pipeline = None
     with patch('manager.models.sendUpdateCommand'):
       camera.save()
-    self.assertIn(selected, CamCreateForm().fields['pipeline'].queryset)
+    self.assertIn(selected, CamUpdateForm().fields['pipeline'].queryset)
 
   def test_pipeline_uuid_is_displayed_read_only(self):
     instance_id = UUID('3f1c0d2e-8a4b-4d6c-9e1f-2a3b4c5d6e7f')
     with patch('manager.models.sendUpdateCommand'):
       camera = Cam.objects.create(sensor_id='visible-camera', name='Visible',
                                   dlsps_instance_id=instance_id)
-    response = self.client.get(reverse('cam_update', args=[camera.pk]))
-    self.assertContains(response, str(instance_id))
-    self.assertLess(response.content.index(b'id_pipeline'),
-                    response.content.index(b'camera-dlsps-instance-id'))
+    fragment = render_pipeline_field(camera)
+    self.assertIn(str(instance_id), fragment)
+    self.assertLess(fragment.index('id_pipeline'), fragment.index('camera-dlsps-instance-id'))
     self.assertNotContains(self.client.get(reverse('pipeline_list')), 'DLSPS instance UUID')
 
   def test_pipeline_does_not_change_camera_runtime_data(self):
@@ -204,11 +212,9 @@ class PipelineTests(TestCase):
     self.client.logout()
     self.assertEqual(self.client.get(reverse('pipeline_list')).status_code, 302)
 
-  def test_empty_list_and_navigation(self):
+  def test_empty_list(self):
     response = self.client.get(reverse('pipeline_list'))
     self.assertContains(response, 'No pipelines have been created.')
-    page = response.content.decode()
-    self.assertLess(page.index('nav-object-library'), page.index('nav-pipelines'))
 
   def test_list_escapes_pipeline(self):
     Pipeline.objects.create(name='<b>Name</b>', pipeline='<script>alert(1)</script>')
@@ -225,7 +231,6 @@ class PipelineTests(TestCase):
         response = self.client.get(reverse('pipeline_list'))
         self.assertEqual(response.status_code, 403)
         self.assertNotIn(b'secret ! fakesink', response.content)
-        self.assertNotContains(self.client.get(reverse('cam_list')), 'id="nav-pipelines"')
         for url in (reverse('pipeline_create'),
                     reverse('pipeline_update', args=[pipeline.pk]),
                     reverse('pipeline_delete', args=[pipeline.pk])):
@@ -274,8 +279,10 @@ class PipelineTests(TestCase):
   def test_migration_matches_pipeline_model(self):
     executor = MigrationExecutor(connection)
     self.assertEqual(executor.loader.detect_conflicts(), {})
-    self.assertEqual(executor.loader.graph.leaf_nodes('manager'),
-                     [('manager', '0013_dlsps_pipeline_integration')])
+    graph = executor.loader.graph
+    leaves = graph.leaf_nodes('manager')
+    self.assertEqual(len(leaves), 1)
+    self.assertIn(('manager', '0013_dlsps_pipeline_integration'), graph.forwards_plan(leaves[0]))
     state = executor.loader.project_state()
     historical = state.apps.get_model('manager', 'Pipeline')
     for name in ('id', 'name', 'pipeline', 'vippet_pipeline_id'):
