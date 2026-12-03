@@ -2,6 +2,7 @@
 
 A hierarchy of scenes can be created using a parent-child relationship, enabling scene analytics from multiple scenes — whether on the [same system](#steps-to-add-a-local-child-scene) or [different systems in same network](#steps-to-add-a-remote-child-scene) running Scenescape — to be visualized within a single parent scene. This hierarchy is not limited to a single level of relationship; it can be scaled upwards, allowing for multi-level parent-child configurations. By subscribing to the parent scene's events, you can observe the base analytics (such as regions of interest, tripwires, and sensors) of the parent scene, along with the transformed base analytics of all its child scenes, directly within the parent scene.
 
+> [!NOTE]
 > **Single parent per child:** Hierarchy is designed so each child scene has
 > **one** parent scene. A parent may have many children, and trees may be
 > multi-level (grandparent → parent → child), but the same child must not be
@@ -10,7 +11,9 @@ A hierarchy of scenes can be created using a parent-child relationship, enabling
 > fan-out (for example the same intersection under both a city scene and a
 > neighborhood scene) is unsupported: local links are one-to-one in the data
 > model, and remote ingest / ReID write authority assume a single parent.
-
+>
+> ---
+>
 > **Same host, multiple Scene Controllers:** Local children share one controller.
 > To run several controllers on one machine and link them as remote children
 > (including sharing or splitting a ReID database), see
@@ -70,6 +73,78 @@ _Figure 2: Local Child scene on scene detail page._
 
 ## Steps to Add a Remote Child Scene
 
+### Exporting and Restoring a Hierarchy
+
+**Export Scene** includes all local descendants and their maps, plus remote
+child references (scene UUID, broker hostname, transform, and **Retrack**
+setting). Remote scenes themselves live on another deployment and are not
+embedded in the ZIP. MQTT credentials and cached remote catalogs are not exported.
+
+On **Import Scene**, optionally select **Restore original scene IDs** when
+restoring or migrating a deployment. Leave it unchecked to generate new UUIDs.
+By default, restoration rejects existing names and UUID collisions rather than
+overwriting scenes. When restoring both deployments, restore the remote child with its
+original UUID so its parent's reference continues to match its MQTT topics.
+If you instead clone the child with a new UUID, update the parent's remote link.
+Exporting a child alone cannot capture incoming links stored on another deployment.
+
+For archives containing remote children, provide a separate **Remote MQTT
+credentials (JSON)** file keyed by each remote scene UUID:
+
+```json
+{
+  "<remote-scene-uuid>": {
+    "mqtt_username": "<deployment-mqtt-username>",
+    "mqtt_password": "<deployment-mqtt-password>"
+  }
+}
+```
+
+Populate this file securely from deployment credentials, restrict its permissions,
+and do not commit it or put it in the scene ZIP. Missing or invalid credentials
+are reported before any scenes are created. The destination must also trust the
+remote broker's certificate and be able to reach its exported hostname.
+
+The standalone uploader supports the same options:
+
+```bash
+tools/upload_scenes/.venv/bin/python3 tools/upload_scenes/upload-scenes \
+  --restauth manager/secrets/controller.auth \
+  --rootcert manager/secrets/certs/scenescape-ca.pem \
+  --restore-ids --reuse-existing \
+  --remote-credentials /secure/path/remote-credentials.json \
+  https://<deployment-host>/api/v1 ./my-scenes
+```
+
+Select **Reuse existing scenes**, pass `--reuse-existing` to the uploader, or
+set `reuse_existing=true` in the API to import overlapping parent/child ZIPs
+in either order. The importer creates missing scenes and links but keeps existing
+scene settings, maps, cameras, sensors, regions, tripwires, and calibration markers
+untouched. Existing parents are traversed too, so retrying can restore links and
+descendants missing after an interrupted import.
+
+Reuse is explicit: without **Restore original scene IDs**, scenes are matched by
+name, and an exported UUID belonging to a different scene is rejected. With both
+options enabled, both the scene name and UUID must match. Existing links must
+match the requested parent, transforms, retrack setting, and remote configuration;
+conflicts are reported rather than silently updated or reparented. Remote
+credentials must still be supplied for remote references, including on retries.
+Do not run overlapping imports concurrently; reuse handles sequential imports
+and retries, not concurrent provisioning.
+
+The API accepts `restore_ids=true`, `reuse_existing=true`, and a `remote_credentials` file alongside
+`zipFile` at `POST /api/v1/import-scene/`. Metadata for ZIP creation is available
+at `GET /api/v1/scene/<uuid>/export`; the ordinary scene API is unchanged.
+
+Older ZIPs with name-only remote children cannot be repaired automatically:
+re-export them from the source deployment. Legacy local-only archives remain
+supported. Import is not a full database restore or an update operation.
+Without reuse enabled, hierarchy uploads to existing scenes fail explicitly.
+Reuse repairs missing hierarchy links, but does not repair missing resources in
+an already-created scene. If a camera or other resource failed during import,
+resolve its reported error and repair that resource separately, or remove the
+partial import before retrying without reuse.
+
 ### 1. Configure NTP for Synchronization
 
 **On Parent System**:
@@ -99,16 +174,19 @@ _Figure 4: comment ntpserver for DL Streamer Pipeline Server in `docker-compose.
 
 _Figure 5: ntpserver config for DL Streamer Pipeline in `pipeline-config.json`._
 
-> **Note**: Use [sample_data/compose/docker-compose-dl-streamer-example.yml](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/compose/docker-compose-dl-streamer-example.yml) if `docker-compose.yml` does not exist.
+> [!NOTE]
+> Use [sample_data/compose/compose.dl-streamer-example.yml](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/compose/compose.dl-streamer-example.yml) if `docker-compose.yml` does not exist.
 
 ### 2. Set Up Secure Communication
 
-> **Note:** For details on available Docker Compose profiles, see [Docker Compose Profiles](../../get-started/installation.md#docker-compose-profiles).
+> [!NOTE]
+> For details on available Docker Compose profiles, see [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles).
+
+First, deploy Scenescape on both systems using the [Installation guide](../../get-started/installation.md).
 
 **On Parent system**:
 
 ```bash
-./deploy.sh
 docker compose --profile controller down --remove-orphans
 rm manager/secrets/ca/* manager/secrets/certs/*
 make -C tools/certificates/ deploy-certificates CERTPASS=<random-string>
@@ -116,10 +194,10 @@ make -C tools/certificates/ deploy-certificates CERTPASS=<random-string>
 
 **On Child system**:
 
-> **Note:** Ensure that there are no scenes with the same UUID present on both the parent and child systems.
+> [!IMPORTANT]
+> Ensure that there are no scenes with the same UUID present on both the parent and child systems.
 
 ```bash
-./deploy.sh
 docker compose --profile controller down --remove-orphans
 rm manager/secrets/ca/* manager/secrets/certs/*
 # Copy parent secrets:
@@ -132,7 +210,7 @@ scp parent:/path-to-scenescape-repo/manager/secrets/certs/scenescape-ca.pem ./ma
 Then restart Scenescape:
 
 ```bash
-./deploy.sh
+docker compose --profile controller up -d
 ```
 
 ### 3. Link Remote Child
@@ -160,7 +238,8 @@ _Figure 6: Remote child scene on scene detail page._
 
 **Expected Result**: Remote child is listed with green/red status icon.
 
-> **Note:** Scene names must be unique across parent and child systems.
+> [!IMPORTANT]
+> Scene names must be unique across parent and child systems.
 
 ## Retrack Objects in Parent Scene
 
@@ -239,6 +318,7 @@ crop; when it stamps `will_enroll` / `enrolled`, the parent still queries but do
 second UUID for the same embedding. Parent-only ReID (children without write intent) leaves those
 flags unset so the parent may sole-enroll on no-match.
 
+> [!NOTE]
 > Refer to [Re-identification Guide](../../other-topics/how-to-enable-reidentification.md) for more details.
 > Full matrix:
 > [ReID Across Controllers](./deploy-multi-controller-on-one-host.md#reid-across-controllers-what-is-supported).
@@ -309,7 +389,8 @@ compute the equivalent matrix.
   convention as Euler above.
 - **Scale**: same meaning as in Euler.
 
-> **Tip:** If you do not know the exact offset/rotation between the two
+> [!TIP]
+> If you do not know the exact offset/rotation between the two
 > scenes, start from the identity/default values (no translation, no
 > rotation, scale `1`), add the child scene, then adjust the values while
 > watching the child scene's analytics render in the parent scene map until

@@ -66,6 +66,13 @@ components:
           type: string
           format: uuid
           description: Unique identifier of the scene
+        registeringSceneId:
+          type: string
+          format: uuid
+          description: When status is busy, the scene currently being registered
+        registeringSceneName:
+          type: string
+          description: When status is busy, the name of the scene currently being registered
         message:
           type: string
           description: Additional information
@@ -198,6 +205,10 @@ components:
               type: number
               format: float
           description: 2D calibration points (optional)
+        spread_ratio:
+          type: number
+          format: float
+          description: 3D AprilTag point spread ratio in map coordinates before scene transforms (optional on successful calibration)
       example:
         cameraId: "atag-qcam2"
         sceneId: "302cf49a-97ec-402d-a324-c5077b280b7b"
@@ -211,6 +222,7 @@ components:
         calibration_points_2d:
           - [100, 200]
           - [150, 250]
+        spread_ratio: 0.25
 
     PerceptualSensorLocalizationRequest:
       type: object
@@ -387,13 +399,15 @@ paths:
                     sceneId: "302cf49a-97ec-402d-a324-c5077b280b7b"
                     message: "Error details"
                 busy:
-                  summary: Registration is busy
+                  summary: Another scene is being registered
                   value:
                     status: "busy"
                     sceneId: "302cf49a-97ec-402d-a324-c5077b280b7b"
+                    registeringSceneId: "8c1b4f2e-5d3a-4e6b-9f7c-2a1d0e3b4c5d"
+                    registeringSceneName: "Queuing"
                     message: "Registration is currently busy"
         "202":
-          description: Registration started asynchronously
+          description: Registration started asynchronously or is already in progress for this scene
           content:
             application/json:
               schema:
@@ -423,7 +437,15 @@ paths:
 
     get:
       summary: Get scene registration status
-      description: Checks the status of scene registration
+      description: >-
+        Checks the status of scene registration. When the last registration
+        attempt for the scene failed (for example, too few AprilTags), returns
+        `error` with the failure reason even if the map was processed.
+        Returns `registering` only while this scene's registration runs, and
+        `busy` when the scene still needs registration but none is running for
+        it; POST again to start it. Returns `success` only after a successful
+        registration result was recorded for the scene; with no recorded result
+        (for example, after a service restart) it returns `busy`.
       operationId: getSceneRegistrationStatus
       parameters:
         - name: sceneId

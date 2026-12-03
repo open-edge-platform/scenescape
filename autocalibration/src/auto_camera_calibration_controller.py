@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: (C) 2023 - 2025 Intel Corporation
+# SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
 import os
@@ -20,19 +20,6 @@ class CameraCalibrationController(ABC):
   def __init__(self, calibration_data_interface):
     self.frame_count = {}
     self.calibration_data_interface = calibration_data_interface
-    self.socketio = None
-    self.socket_scene_clients = None
-
-  def notify_scene_registration(self, scene_id, response):
-    if not self.socket_scene_clients:
-      return
-
-    socket_id = self.socket_scene_clients.get(scene_id)
-    if socket_id:
-      if self.socketio:
-        self.socketio.emit("register_result", {"scene_id": scene_id, "data": response}, to=socket_id)
-        log.info(f"Sent WebSocket result to {socket_id} for {scene_id}")
-    return
 
   @abstractmethod
   def process_scene_for_calibration(self, sceneobj, map_update=False):
@@ -72,13 +59,17 @@ class CameraCalibrationController(ABC):
 
     @return  True/False
     """
-    if not sceneobj.map or not getattr(sceneobj.map, 'path', None):
+    if not sceneobj.map:
+      return False
+
+    # CalibrationScene stores map as a filesystem path string; Django Scene uses FileField.
+    map_path = getattr(sceneobj.map, 'path', None) or sceneobj.map
+    if not isinstance(map_path, str):
       return False
 
     try:
-      map_path = sceneobj.map.path
       map_mtime = datetime.fromtimestamp(os.path.getmtime(map_path), tz=timezone(TIMEZONE))
-    except (FileNotFoundError, ValueError, TypeError) as e:
+    except (FileNotFoundError, ValueError, TypeError, OSError) as e:
       log.warning(f"Map file missing or invalid for scene {sceneobj.id}: {e}")
       return False
 

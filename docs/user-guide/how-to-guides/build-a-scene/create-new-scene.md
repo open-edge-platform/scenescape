@@ -26,7 +26,11 @@ Here are several considerations when selecting a camera.
 
 Each camera must have a known field of view, since it is used by Scenescape to project data into the digital scene. The field of view is usually published in the camera's datasheet.
 
-> **Note:** Point/Tilt/Zoom (PTZ) cameras have a varying field of view depending on the zoom level. We recommend setting the zoom level to the widest setting so the field of view can be read from the datasheet. Zooming in will require careful measurement of the field of view or camera intrinsics calibration, a process not documented here.
+> [!TIP]
+> Point/Tilt/Zoom (PTZ) cameras have a varying field of view depending on the zoom level. We
+> recommend setting the zoom level to the widest setting so the field of view can be read from
+> the datasheet. Zooming in will require careful measurement of the field of view or camera
+> intrinsics calibration, a process not documented here.
 
 Determine either the diagonal field of view or the horizontal and vertical fields of view. For example, the datasheet might report a diagonal field of view of 73°, or it might state a horizontal field of view of 71° and a vertical field of view of 40°.
 
@@ -66,7 +70,10 @@ A good rule of thumb is to mount the cameras above any object or person to be mo
 
 **Figure 3:** Camera mounting angle
 
-> **Note:** If possible, avoid mounting the cameras with a view of the horizon, or at least keep most of the area to be monitored well below the horizon by angling the camera down and mounting it higher.
+> [!TIP]
+> If possible, avoid mounting the cameras with a view of the horizon, or at least keep most
+> of the area to be monitored well below the horizon by angling the camera down and mounting
+> it higher.
 
 Once the cameras are mounted and connected, verify that the cameras are working using webcam software (such as Cheese on Linux), VLC, or a web browser per the manufacturer's instructions. If using USB cameras, be sure to quit any application using the camera prior to connecting to the camera with Scenescape.
 
@@ -97,7 +104,16 @@ For best results, size the image to about 1000 pixels wide. The scale to set whe
 
 There are other methods of determining pixels per meter, such as measuring the distance between two known points in pixel units on the image and in meters on the scene. Some math involving the Pythagorean theorem may be required.
 
-> **Note:** Creating accurate scale floor plans and calibrating cameras can be challenging. To assist with this process, Scenescape supports importing a scene that was scanned with a mobile device or uploading a glTF (.glb) 3D asset of the scene. For more information on scene scanning and using scene scans for automated camera calibration, see [Markerless Camera Calibration](../calibrate-cameras/autocalibrate-cameras-using-visual-features.md#1-generate-polycam-dataset).
+> [!NOTE]
+> Creating accurate scale floor plans and calibrating cameras can be challenging. To assist
+> with this process, Scenescape supports importing a scene that was scanned with a mobile
+> device or uploading a glTF (.glb) 3D asset of the scene. For more information on scene
+> scanning and using scene scans for automated camera calibration, see [Markerless Camera Calibration](../calibrate-cameras/autocalibrate-cameras-using-visual-features.md#1-generate-polycam-dataset).
+
+For the workflow to create and manage a scene mapped from a handheld
+application, see [Manage Scenes with Handheld Devices](./manage-scenes-from-handheld-devices.md).
+
+When generating a top-down preview for an uploaded GLB, Scenescape scales oversized textures for the preview only. The scene map retains its full-resolution textures.
 
 ##### Scene floor plan example
 
@@ -111,7 +127,7 @@ Using a mapping tool, it is possible to measure various distances between points
 
 ##### Adding the new scene and cameras
 
-From the Scenescape working directory on the scene controller, bring up the system with the new configuration (see [Docker Compose Profiles](../../get-started/installation.md#docker-compose-profiles) for details on choosing profiles):
+From the Scenescape working directory on the scene controller, bring up the system with the new configuration (see [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles) for details on choosing profiles):
 
 ```bash
 docker compose --profile controller up
@@ -129,7 +145,10 @@ Click "Save New Scene" and then open the scene by clicking on it in the Scenes p
 
 Add each camera by clicking on "+ New Camera" below the scene map, then filling in the camera details as required.
 
-> **Note:** The camera ID _must_ match the `cameraid` set in the config file for DL Streamer Pipeline Server (e.g: dlstreamer-pipeline-server/config.json), or the scene controller will not be able to associate the camera with its instance in Scenescape.
+> [!IMPORTANT]
+> The camera ID _must_ match the `cameraid` set in the config file for DL Streamer Pipeline
+> Server (e.g., `dlstreamer-pipeline-server/config.json`), or the scene controller will not be
+> able to associate the camera with its instance in Scenescape.
 
 Using the above example, the form should look like this for the `video0` camera:
 
@@ -155,7 +174,10 @@ In the upper-right corner of the scene home page, click on the `Export <scene_na
 
 A ZIP file `<scene_name>.zip` will be downloaded.
 
-> **Note:** Zip file includes a JSON and resource file (either an image or gltf). If cameras were calibrated using the 2D UI, map points and camera points will be preserved during importing. Otherwise, the camera transform will default to Euler format.
+> [!NOTE]
+> The ZIP file includes a JSON and a resource file (either an image or gltf). If cameras were
+> calibrated using the 2D UI, map points and camera points will be preserved during importing.
+> Otherwise, the camera transform will default to Euler format.
 
 ### Importing the scene
 
@@ -169,7 +191,11 @@ Upload the appropriate zip file.
 
 Click import to begin the upload.
 
-> **Note:** If your ZIP includes a .gltf map file, the upload process may take longer depending on the file size.
+> [!NOTE]
+> If your ZIP includes a .gltf map file, the upload process may take longer depending on the
+> file size. Large `.glb` maps can take minutes to process; if the import reports
+> `Scene settings update failed (ReadTimeout)`, raise the Manager's `SCENE_IMPORT_REST_TIMEOUT_S`
+> as described in [Uploading Your Own Scenes](../deployment/deploy-demo.md#uploading-your-own-scenes).
 
 ## Additional Resources
 

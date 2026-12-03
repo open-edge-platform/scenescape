@@ -38,8 +38,9 @@ A key goal of Scenescape is to make writing applications and business logic fast
 
 Scenescape is built on a collection of containerized services that work together to deliver comprehensive functionality, ensuring seamless integration and operation.
 
-![Scenescape architecture diagram](./_assets/architecture.png "architecture diagram")
-Figure 1: Architecture Diagram
+![Scenescape architecture diagram](./_assets/scenescape-architecture-dataflow.drawio.svg "architecture diagram")
+
+_Figure 1: Architecture Diagram_
 
 ### **Scene Controller**
 
@@ -61,6 +62,15 @@ Deep Learning Streamer Pipeline Server (DL Streamer Pipeline Server) is a Python
 
 Computes camera parameters utilizing known priors and camera feed. For more information, refer to [Auto Camera Calibration](./microservices/auto-calibration/auto-calibration.md).
 
+### **Observation Processor**
+
+Converts camera detections into mesh-aware world-space measurements through a gRPC service.
+For more information, refer to [Observation Processor Service](./microservices/observation-processor/observation-processor.md).
+
+### **Positioning**
+
+Polls ONVIF PTZ cameras and publishes a resolved scene pose for each accepted sample. The Scene Controller can use these poses to project detections when its PTZ mode is enabled. The service also publishes MQTT status and exposes health checks. For more information, refer to [Positioning Service](./microservices/positioning/positioning.md).
+
 ### **MQTT Broker**
 
 Mosquitto MQTT broker which acts as the primary message bus connecting sensors, internal components, and applications, including the web interface.
@@ -79,8 +89,10 @@ PostgreSQL database server which stores static information used by the web UI an
 
 ## Supporting Resources
 
+- [Quick Start](./get-started/quick-start.md)
 - [Installation](./get-started/installation.md)
 - [API Reference](./api-reference.md)
+- [Build Applications with Scenescape](./how-to-guides/build-applications-with-scenescape.md)
 - [Camera normalization](./additional-resources/convert-object-detections-to-normalized-image-space.md)
 - [Troubleshooting](./troubleshooting.md)
 - [Release Notes](./release-notes.md)
@@ -98,6 +110,7 @@ Go back to Libraries <https://docs.openedgeplatform.intel.com/dev/ai-libraries.h
 :caption: Get Started
 
 Scenescape Overview <https://docs.openedgeplatform.intel.com/dev/scenescape/index.html>
+Quick Start <./get-started/quick-start.md>
 Installation <./get-started/installation.md>
 System Requirements <./get-started/system-requirements.md>
 
@@ -107,10 +120,11 @@ System Requirements <./get-started/system-requirements.md>
 :hidden:
 :caption: How-to Guides
 
-Deploy Scenescape <./how-to-guides/deploy-scenescape-using-prebuilt-containers.md>
+Deploy Scenescape <./how-to-guides/deployment/index.md>
 Use the UI and Online Documentation <./how-to-guides/ui-tutorial.md>
 Build a Scene <./how-to-guides/build-a-scene/index.md>
 Integrate Cameras and Sensors <./how-to-guides/integrate-cameras-and-sensors.md>
+Build Applications with Scenescape <./how-to-guides/build-applications-with-scenescape.md>
 Publish External Source Adapter <./how-to-guides/publish-external-source-adapter.md>
 Calibrate Cameras <./how-to-guides/calibrate-cameras/index.md>
 Work with Spatial Analytics Data <./how-to-guides/work-with-spatial-analytics-data.md>
@@ -126,8 +140,13 @@ Analytics <./microservices/analytics/analytics.md>
 Auto Camera Calibration <./microservices/auto-calibration/auto-calibration.md>
 Cluster Analytics <./microservices/cluster-analytics/cluster-analytics.md>
 Mapping Service <./microservices/mapping-service/mapping-service.md>
+Observation Processor <./microservices/observation-processor/observation-processor.md>
+Positioning Service <./microservices/positioning/positioning.md>
+Positioning Operations <./microservices/positioning/operations.md>
+Re-ID Service <./microservices/reid-service/reid-service.md>
 Scene Controller <./microservices/controller/controller.md>
 API Reference <./api-reference.md>
+Positioning API Reference <./positioning-api-reference.md>
 
 :::
 
@@ -140,6 +159,7 @@ Enabling Re-identification <./other-topics/how-to-enable-reidentification.md>
 Enabling Observability (Experimental) <./other-topics/how-to-enable-observability.md>
 Integrating Geti™ AI Models <./other-topics/how-to-integrate-geti-trained-model.md>
 Configuring DL Streamer Video Pipeline <./other-topics/how-to-configure-dlstreamer-video-pipeline.md>
+Using the MLOps Flow (Experimental) <./other-topics/how-to-use-mlops-flow.md>
 Model configuration file format <./other-topics/model-configuration-file-format.md>
 Running License Plate Recognition with 3D Object Detection <./other-topics/how-to-run-LPR-with-3D-object-detection.md>
 Managing Files in Volumes <./other-topics/how-to-manage-files-in-volumes.md>

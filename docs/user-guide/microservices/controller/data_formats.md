@@ -12,6 +12,15 @@ SPDX-License-Identifier: Apache-2.0
 | [Camera Input Message Format](#camera-input-message-format)                   | Subscribe | `scenescape/data/camera/{camera_id}`              |
 | [External Source Input Message Format](#external-source-input-message-format) | Subscribe | `scenescape/external/{publisher_id}/{thing_type}` |
 | [Data Scene Output Message Format](#data-scene-output-message-format)         | Publish   | `scenescape/data/scene/{scene_id}/{thing_type}`   |
+| Point cloud preview (Manager 3D UI)                                           | Publish   | `scenescape/pointcloud/camera/{camera_id}`        |
+
+> [!NOTE]
+> **Point cloud preview:** the Manager 3D UI requests a live sensor point cloud with
+> `getpointcloud` on `scenescape/cmd/camera/{camera_id}` (same command topic as
+> `getimage`). Publishers that support LiDAR/radar visualization reply on
+> `scenescape/pointcloud/camera/{camera_id}` with a JSON payload
+> (`format: xyz_intensity_f32`, base64 little-endian float32 points, sensor-local
+> frame). The Scene Controller does not consume this topic.
 
 The Scene Controller only tracks objects and publishes unregulated per-category output. Sensor
 correlation, regulated (rate-controlled) output, and region/tripwire event publishing are owned
@@ -23,40 +32,110 @@ by the **Analytics** microservice — see
 ## Camera Input Message Format
 
 The Scene Controller subscribes to the MQTT topic `scenescape/data/camera/{camera_id}` and
-receives camera detection metadata from visual analytics pipelines. Messages are validated
-against the `detector` definition in
+receives detection metadata from perceptual pipelines. The topic and Manager `Cam` type are
+named historically for cameras, but the same contract applies to any perceptual modality
+registered as a `Cam` and publishing detections here (RGB, depth, LiDAR or radar detectors
+that emit the same object metadata, and similar sensing that uses pose plus optional
+intrinsics). Environmental / singleton sensors use a different topic and do not carry
+pose or optics. Messages are validated against the `detector` definition in
 [metadata.schema.json](https://github.com/open-edge-platform/scenescape/blob/main/controller/src/schema/metadata.schema.json).
 
 ### Top-Level Message Fields
 
-| Field            | Type                  | Required | Description                                                                                                                         |
-| ---------------- | --------------------- | :------: | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `id`             | string                |   Yes    | Camera identifier; must match the `{camera_id}` segment in the MQTT topic identifier                                                |
-| `timestamp`      | string (ISO 8601 UTC) |   Yes    | Acquisition time of the frame                                                                                                       |
-| `objects`        | object                |   Yes    | Category-keyed map; each value is an array of detections (e.g. `{"person": [...]}`)                                                 |
-| `rate`           | number ≥ 0            |    No    | Camera framerate (frames per second) when the message was produced                                                                  |
-| `sub_detections` | array of string       |    No    | Sub-detection labels run on this frame (e.g. `["license_plate"]`)                                                                   |
-| `intrinsics`     | object                |    No    | Camera intrinsic parameters (`fx`, `fy`, `cx`, `cy`); used to update camera calibration and compute image resolution                |
-| `distortion`     | object                |    No    | Lens distortion coefficients keyed by name (`k1`, `k2`, `p1`, `p2`, `k3`); used alongside `intrinsics` to update camera calibration |
+| Field            | Type                  | Required | Description                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------- | --------------------- | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | string                |   Yes    | Camera identifier; must match the `{camera_id}` segment in the MQTT topic identifier                                                                                                                                                                                                                                                                            |
+| `timestamp`      | string (ISO 8601 UTC) |   Yes    | Acquisition time of the frame                                                                                                                                                                                                                                                                                                                                   |
+| `objects`        | object                |   Yes    | Category-keyed map; each value is an array of detections (e.g., `{"person": [...]}`)                                                                                                                                                                                                                                                                            |
+| `rate`           | number ≥ 0            |    No    | Camera framerate (frames per second) when the message was produced                                                                                                                                                                                                                                                                                              |
+| `sub_detections` | array of string       |    No    | Sub-detection labels run on this frame (e.g., `["license_plate"]`)                                                                                                                                                                                                                                                                                              |
+| `intrinsics`     | object                |    No    | Camera intrinsic parameters (`fx`, `fy`, `cx`, `cy`) in sensor pixels. When unlocked, applied as an ephemeral runtime override with extrinsics (not written to Manager). Ignored when Pose locked.                                                                                                                                                              |
+| `resolution`     | array or object       |    No    | Sensor dimensions, `[width, height]` or `{"width": width, "height": height}`; positive integers, not thumbnail dimensions. Resolution alone does not change runtime optics; send `intrinsics` (and optional `distortion`) with unlocked frames when updating projection. Ignored when Pose locked.                                                              |
+| `distortion`     | object                |    No    | Lens distortion coefficients keyed by name (`k1`, `k2`, `p1`, `p2`, `k3`). When unlocked, applied ephemerally with other MQTT optics. Ignored when Pose locked.                                                                                                                                                                                                 |
+| `extrinsics`     | object                |    No    | Per-frame rigid camera pose for unlocked cameras (`pose_locked` is false): `translation` `[x,y,z]`, `rotation` Euler degrees (3) or quaternion `[x,y,z,w]` (4). Scale is not part of camera extrinsics. Declared in `metadata.schema.json`; semantic checks and normalization use runtime `validate_camera_extrinsics`. Ignored when the camera is Pose locked. |
+
+Mobile cameras may include per-frame `extrinsics`. Structurally invalid payloads
+fail detector schema validation. Poses that pass the schema but fail semantic
+checks (non-finite values, zero-norm quaternion) are logged and ignored. The
+observation pose and optics are used for detections, source-camera visibility,
+and projected bounds without overwriting registered camera calibration.
+
+The persisted `Cam.pose_locked` controls whether incoming detector-message
+extrinsics and optics are used for that sensor, regardless of physical modality.
+When unlocked (`pose_locked` is false, the default for new cameras), Controller
+and Analytics share one apply path: MQTT `extrinsics` and MQTT `intrinsics` /
+`distortion` / `resolution` are ephemeral runtime overrides (never PATCH
+Manager). Missing or invalid fields keep the previous observation; accepted live
+extrinsics stamp `pose_provenance.class` of `live` (optics-only updates do not).
+`pose_provenance` covers pose/extrinsics only — there is no intrinsics or optics
+provenance field (see [ADR 18](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0018-camera-pose-provenance.md)).
+Live pose and its MQTT optics are retained across configuration refreshes while
+unlocked. Before the first valid observation, stored calibration initializes the
+pose. When locked, incoming MQTT extrinsics and optics are ignored; configuration
+refreshes reload stored calibration.
+
+Locking the pose resets the runtime pose on configuration refresh.
+Changing back does not resurrect an earlier observed pose. There is no expiry;
+camera removal, scene reassignment, or process restart discards runtime retention.
+See [Camera Pose Lock](../../api-reference.md#camera-pose-lock) for settings,
+archive compatibility, and coordinated upgrade requirements. Accepted live
+poses are stamped with `pose_provenance.class` of `live` (typically
+`origin: detector.extrinsics`) for Analytics regulated camera entries; see
+[ADR 18](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0018-camera-pose-provenance.md) and
+[Analytics data formats](../analytics/data_formats.md).
+
+Publish pose updates even when object detection is disabled; the server cannot move
+a handheld frustum from localization performed only on the device. Pose-only frames
+can include empty arrays for the tracked categories, for example
+`"objects": {"person": [], "car": []}`.
+
+Supply full sensor `resolution` with camera **registration** and whenever durable
+calibrated frame dimensions change via Manager. MQTT resolution/intrinsics do not
+persist. For a **new registration only**, pixel intrinsics without dimensions use a
+logged, centered-principal-point estimate (`2*cx`, `2*cy`) rather than silently
+retaining the 640x480 model default. Conversely, a create that supplies
+`resolution` (for example `[1280, 720]` from a demo stream) without `cx`/`cy`
+stores a principal point at the frame center (`width/2`, `height/2`, so `640`,
+`360` for 1280×720) instead of the legacy `320`, `240` defaults. This is an
+estimate, not a substitute for explicit dimensions with off-center calibration.
+Existing registrations are not retrospectively inferred.
+The 3D UI refreshes durable optics on database notifications and consumes current
+optics from camera metadata and image responses without replacing the camera pose.
+
+The DL Streamer demo Compose stack keeps broker port **1883** internal. External
+handheld publishers use authenticated MQTT over secure WebSockets through the web
+service on port **443**; no external TCP MQTT port is required.
 
 ### Detection Object Fields (`objects.<category>[*]`)
 
-| Field                  | Type               | Required | Description                                                                                                                                                    |
-| ---------------------- | ------------------ | :------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `category`             | string             |   Yes    | Object class label (e.g. `"person"`, `"car"`)                                                                                                                  |
-| `bounding_box`         | object             | One of ① | Normalized image-space bounding box (`x`, `y`, `width`, `height`)                                                                                              |
-| `bounding_box_px`      | object             | One of ① | Pixel-space bounding box (`x`, `y`, `width`, `height`; optional `z`, `depth`)                                                                                  |
-| `translation`          | array[3] of number | One of ① | 3D world position (`x`, `y`, `z`) in metres                                                                                                                    |
-| `lat_long_alt`         | array[3] of number | One of ① | Geographic position (latitude, longitude, altitude); converted to ECEF internally                                                                              |
-| `size`                 | array[3] of number | One of ① | 3D object dimensions (`x`, `y`, `z`) in metres                                                                                                                 |
-| `confidence`           | number > 0         |    No    | Inference confidence score for this detection                                                                                                                  |
-| `id`                   | integer ≥ 0        |  Yes ②   | Per-frame detection index                                                                                                                                      |
-| `rotation`             | array[4] of number |    No    | Object orientation as a quaternion                                                                                                                             |
-| `distance`             | number             |    No    | Distance from the camera to the detection in metres                                                                                                            |
-| `keypoints`            | array of objects   |    No    | Pose keypoints when a pose estimation model is used; each entry: `{"name": "<keypoint>", "x": <0–1>, "y": <0–1>}` (coordinates normalized to frame dimensions) |
-| `keypoint_connections` | array of strings   |    No    | Flat list of keypoint-name pairs defining connections (e.g. `["nose","eye_l","nose","eye_r",...]`); length is always `2 × number_of_connections`               |
-| `metadata`             | object             |    No    | Semantic attribute bag (see [Semantic Metadata Fields](#semantic-metadata-fields-objectscategorymetadataattr))                                                 |
+For a 2D box, `distance` is depth along the optical axis in metres, not radial
+range. A normalized `bounding_box` is already on the normalized image plane:
+its coordinates are scaled by depth, not unprojected through intrinsics again.
+Only `bounding_box_px` requires pixel unprojection. Native 3D boxes already supply
+their camera-frame geometry and pose; an accompanying `distance` is ignored for
+both bounding-box forms, without changing their placement or size.
+For depth-expanded 2D boxes, inferred cuboid dimensions include the observation
+pose's scale. The upright cuboid uses sensor X for width, optical Z for depth,
+and sensor Y for height; rotation changes edge directions, not their lengths.
+Explicit detection sizes and library size priors remain unchanged.
 
+| Field                  | Type               | Required | Description                                                                                                                                                                           |
+| ---------------------- | ------------------ | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `category`             | string             |   Yes    | Object class label (e.g., `"person"`, `"car"`)                                                                                                                                        |
+| `bounding_box`         | object             | One of ① | Normalized image-space bounding box (`x`, `y`, `width`, `height`)                                                                                                                     |
+| `bounding_box_px`      | object             | One of ① | Pixel-space bounding box (`x`, `y`, `width`, `height`; optional `z`, `depth`)                                                                                                         |
+| `translation`          | array[3] of number | One of ① | 3D world position (`x`, `y`, `z`) in metres ③                                                                                                                                         |
+| `lat_long_alt`         | array[3] of number | One of ① | Geographic position (latitude, longitude, altitude); converted to ECEF internally                                                                                                     |
+| `size`                 | array[3] of number | One of ① | 3D object dimensions (`x`, `y`, `z`) in metres                                                                                                                                        |
+| `confidence`           | number [0, 1]      |    No    | Inference confidence score for this detection                                                                                                                                         |
+| `id`                   | integer ≥ 0        |  Yes ②   | Per-frame detection index                                                                                                                                                             |
+| `rotation`             | array[4] of number |    No    | Object orientation as a quaternion                                                                                                                                                    |
+| `distance`             | number             |    No    | Distance from the camera to the detection in metres                                                                                                                                   |
+| `keypoints`            | array of objects   |    No    | Pose keypoints when a pose estimation model is used; each entry: `{"name": "<keypoint>", "x": <0–1>, "y": <0–1>}` (coordinates relative to the detection bounding box, not the frame) |
+| `keypoint_connections` | array of strings   |    No    | Flat list of keypoint-name pairs defining connections (e.g., `["nose","eye_l","nose","eye_r",...]`); length is always `2 × number_of_connections`                                     |
+| `metadata`             | object             |    No    | Semantic attribute bag (see [Semantic Metadata Fields](#semantic-metadata-fields-objectscategorymetadataattr))                                                                        |
+
+> [!NOTE]
 > **① Location constraint**: every detection must provide location in exactly one
 > of these forms (enforced by the schema's `oneOf`):
 >
@@ -64,19 +143,28 @@ against the `detector` definition in
 >   both may be present — if so, `bounding_box` takes precedence)
 > - **3D world-space**: `translation` + `size`
 > - **Geographic**: `lat_long_alt` + `size` (converted to ECEF `translation` internally)
-
+>
+> ---
+>
 > **② Schema vs runtime**: The JSON schema currently lists `id` as optional (only
 > `category` is in the schema's `required` array). However, the controller accesses
 > `id` unconditionally at runtime and will reject detections that omit it. Always
 > include `id` in every detection object.
+>
+> ---
+>
+> **③ Height reference**: with
+> [experimental observation processor](how-to-configure-tracker.md#height-reference-of-tracked-objects),
+> the tracker reads `translation` as the object's centre of mass and publishes tracks at their
+> footprint base (`z` minus half the height).
 
 ### Semantic Metadata Fields (`objects.<category>[*].metadata.<attr>`)
 
-| Field        | Type          | Required | Description                                                                        |
-| ------------ | ------------- | :------: | ---------------------------------------------------------------------------------- |
-| `label`      | any           |   Yes    | Detected value for this attribute (e.g. `"Male"` for gender, `true` for a boolean) |
-| `model_name` | string        |   Yes    | Name of the model that produced this attribute                                     |
-| `confidence` | number [0, 1] |    No    | Confidence score for the detected attribute                                        |
+| Field        | Type          | Required | Description                                                                         |
+| ------------ | ------------- | :------: | ----------------------------------------------------------------------------------- |
+| `label`      | any           |   Yes    | Detected value for this attribute (e.g., `"Male"` for gender, `true` for a boolean) |
+| `model_name` | string        |   Yes    | Name of the model that produced this attribute                                      |
+| `confidence` | number [0, 1] |    No    | Confidence score for the detected attribute                                         |
 
 ### Example Camera Detection Message
 
@@ -177,12 +265,125 @@ publishes over authenticated MQTT, see
 
 ### External Source Top-Level Fields
 
-| Field       | Type                  | Required | Description                                                                                                                                                                                                                                         |
-| ----------- | --------------------- | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `timestamp` | string (ISO 8601 UTC) |   Yes    | Time the observations (and pose, if present) were acquired                                                                                                                                                                                          |
-| `source_id` | string                |   Yes    | Publisher id; must match the topic `{publisher_id}` segment; combined with the bound scene uid to key the pose cache                                                                                                                                |
-| `objects`   | array                 |   Yes    | Observed objects, in the source's local coordinate frame (see [External Detection Object Fields](#external-detection-object-fields-objects)); may be empty for a pose-only update                                                                   |
-| `pose`      | object                |    No    | Pose of the source's local origin, used to transform `objects` into the bound scene (see [External Source Pose Fields](#external-source-pose-fields-pose)); may be omitted to reuse the most recently cached, non-expired pose for this `source_id` |
+| Field        | Type                  |  Required   | Description                                                                                                                                                                                                                                                                   |
+| ------------ | --------------------- | :---------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp`  | string (ISO 8601 UTC) |     Yes     | Time the observations (and pose, if present) were acquired                                                                                                                                                                                                                    |
+| `source_id`  | string                |     Yes     | Publisher id; must match the topic `{publisher_id}` segment; combined with the bound scene uid to key the pose cache                                                                                                                                                          |
+| `objects`    | array                 | Conditional | Source/body-relative observations; required only when `cameras` is omitted. May be empty for a pose-only update. Camera-specific detections belong in their camera entry's `objects` array. See [External Detection Object Fields](#external-detection-object-fields-objects) |
+| `pose`       | object                | Conditional | Pose of the source/body origin, used to transform source-level and camera observations into the bound scene (see [External Source Pose Fields](#external-source-pose-fields-pose)); may be omitted to reuse the live cached pose                                              |
+| `intrinsics` | object                | Conditional | Legacy single-view calibration for pixel detections in top-level `objects`; newer multi-camera sources put calibration in each camera entry                                                                                                                                   |
+| `distortion` | object                |     No      | Optional distortion coefficients paired with top-level `intrinsics` for legacy external pixel detections                                                                                                                                                                      |
+| `cameras`    | array                 |     No      | Camera configurations and the observations captured by each camera. Each entry has a stable `id`, body-relative mount, calibration, and its own `objects` array. See [Drone Coordinate and Camera Contract](#drone-coordinate-and-camera-contract)                            |
+| `track`      | boolean               |     No      | Applies to source-level and all camera-level objects. `true` (or omitted) routes observations through Scenescape tracking after dual transform; `false` uses source-provided `id` as an exclusive identity claim for Cartesian observations and discards pixel detections     |
+
+### Drone Coordinate and Camera Contract
+
+Each entry in `cameras` describes one camera and owns the observations captured by it.
+The controller caches each camera's configuration with the source pose for transform
+reuse (internal TTL cache) and projects that configuration onto the platform scene
+object's `cameras` field for UI frustums. Mounted-camera pixel detections are
+localized with a dual transform (platform pose composed with each camera mount)
+and, when `track` is true or omitted, enter Scenescape multi-camera fusion like
+ordinary camera input. With `track=false`, pixel detections are discarded (same as
+camera input while tracking is off); use Cartesian `translation` observations when
+the publisher asserts trusted object identity.
+
+With `track=false`, reusing the same Cartesian object `id` from different publishers
+is an identity collision and the later observation is rejected.
+
+For a drone using this contract:
+
+- `pose` places the **drone body origin**, not the camera optical origin, in the scene.
+  Use a right-handed body frame: **x forward, y left, z up**. Adapters must convert native
+  frames (for example MAVLink forward/right/down) before publishing.
+- Top-level `objects[*].translation` is a point in the body frame, in metres. If supplied,
+  `objects[*].rotation` describes object-local-to-body orientation.
+- A `cameras[*].id` is a stable identifier unique within the source (for example
+  `front`). Controllers attribute pixel detections using `source_id:camera_id`.
+- `cameras[*].mount` is a rigid transform from the **camera optical frame into the body frame**.
+  Optical axes are **x right, y down, z forward**. Its required `translation` is the camera
+  optical origin expressed in body metres; its required `rotation` is an active
+  optical-to-body quaternion in `(x, y, z, w)` order. Publish a unit quaternion; a zero
+  quaternion is rejected. An explicit identity mount means aligned axes, not an automatically
+  forward-facing camera.
+- `cameras[*].objects[*].translation` is in the camera optical frame, in metres.
+  `cameras[*].objects[*].bounding_box_px` is in that camera's image coordinates.
+- Intrinsics specify angular geometry for pixel localization and for ideal-pinhole
+  UI frustums rendered from the platform object's projected `cameras` field.
+  Distortion-aware boundaries, ground footprints, and video projection remain
+  follow-on work.
+
+Let `T_scene_body` be the resolved source pose, and `T_body_camera` the camera's fixed mount.
+Using homogeneous column vectors:
+
+```text
+point_scene    = T_scene_body * point_body
+rotation_scene = rotation_scene_body * rotation_body_object
+T_scene_camera = T_scene_body * T_body_camera
+point_scene    = T_scene_camera * point_camera
+```
+
+The mounting transform is used for camera-local observations only. It must **not** be applied
+to body-relative top-level object translations. Pixel-box localization uses the composed
+`T_scene_camera` transform shown above.
+Keep the drone model's origin at the body origin and correct asset axis conventions on
+the model child, not by modifying telemetry.
+
+For `reference_frame: wgs84`, `lat_long_alt` uses degrees and altitude in metres above the
+WGS84 ellipsoid, as required by the LLA/ECEF conversion; adapters must convert MSL or
+relative-flight altitude before publishing. Rotation still maps body axes directly into
+the **target scene axes**, even for WGS84 positions. Native ENU/NED attitude is not automatically
+aligned by geospatial calibration. The same rotation must not be assumed valid for several
+scenes with differently oriented axes.
+
+Sources with no `cameras` array continue to use the source-level observation format; omission
+of camera metadata does not imply an identity mount. `camera_mount` at the external-message
+top level is not accepted. Every camera entry contains its own complete mount, intrinsics,
+stable id, and observations, so calibration for one camera cannot be applied to another. A
+pose update from a source already using cameras must include the complete camera list. Messages
+without a pose reuse the live source pose; their camera entries still carry the camera
+configuration required to interpret those observations. A non-stale camera list may refresh
+cached camera state without extending the source-pose expiry.
+
+The controller converts pixel boxes using the corresponding camera's intrinsics and
+distortion, then composes the resolved source pose with that camera's mount. Camera-local
+Cartesian translations use the same composed transform; top-level Cartesian translations
+remain body-relative.
+
+### Platform citizenship (no `data/source` topic)
+
+Dynamic agents remain first-class through the **scene object** pipeline
+(`scenescape/data/scene/...` / regulated output), not a parallel retained
+`scenescape/data/source/...` product surface. The controller may keep an
+**internal** pose/intrinsics TTL cache for transform reuse; that cache is not
+a consumer MQTT contract.
+
+- On every accepted message the controller ensures a platform scene object with
+  `id == source_id` at the body origin (`translation: [0,0,0]` if synthesized).
+  Adapters may publish that object explicitly; otherwise the controller adds it.
+  The platform always merges as a trusted identity (`retrack=false`), even when
+  message-level `track` is true or omitted for detections.
+- Pose-only updates (`objects: []`) still emit/update the platform object and
+  advance the tracker so departed detections age out.
+- When camera configuration is known (message `cameras[]` or cached config,
+  including legacy top-level `intrinsics`), the platform object carries a
+  `cameras` array of `{ id, mount, intrinsics, optional distortion }` with
+  observations stripped. The 3D view renders child frustums from that
+  object-graph state (Bar A); there is no `scenescape/data/source/...` topic.
+- Nested ingest `cameras[]` remain the wire encoding for mounts and
+  camera-local observations. Frustum lifetime follows platform object presence
+  on regulated output (age-out / absence), not retained MQTT tombstones.
+- Registered perceptual sensors that should behave as Cams (for example
+  handheld devices) use `scenescape/data/camera/{id}` and pose lock /
+  provenance — not the external-source topic family.
+
+External-source `pose` and optics are **ephemeral** for every perceptual modality that
+publishes on this topic (robots, UWB/RTLS, airborne platforms, LiDAR hubs, and so on):
+they live only in the Controller TTL pose cache keyed by `(scene_uid, source_id)` and
+are never written to Manager. That matches the unlocked detector-topic policy for
+`Cam` sensors — runtime override only — even though the stores differ (TTL cache vs
+`SceneModel` observation). Intrinsics provenance is not covered on either path
+([ADR 18](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0018-camera-pose-provenance.md)).
 
 ### External Source Pose Fields (`pose`)
 
@@ -193,11 +394,11 @@ publishes over authenticated MQTT, see
 | `lat_long_alt`        | array[3] of number | If `wgs84` | Global position of the source's local origin (latitude, longitude, altitude in metres)                                           |
 | `translation`         | array[3] of number | If `scene` | Position of the source's local origin in scene-local coordinates (`x`, `y`, `z`)                                                 |
 | `position_accuracy_m` | number > 0         |     No     | Estimated accuracy of the reported position in metres, if known                                                                  |
-| `provider`            | string             |     No     | Informational label for what produced this pose (e.g. `"agent"`, `"positioning_service"`); not used for authorization            |
+| `provider`            | string             |     No     | Informational label for what produced this pose (e.g., `"agent"`, `"positioning_service"`); not used for authorization           |
 
 `reference_frame` determines how the pose is resolved:
 
-- **`wgs84`** — A global geopose (e.g. from an onboard GNSS/INS). Requires the target scene
+- **`wgs84`** — A global geopose (e.g., from an onboard GNSS/INS). Requires the target scene
   to have valid four-corner geospatial calibration (`map_corners_lla`); the controller converts
   `lat_long_alt` to scene-local coordinates via the scene's LLA/ECEF transform. Rejected with
   `scene_georeference_unavailable` if the scene is not geo-referenced. Any source may publish
@@ -208,101 +409,130 @@ publishes over authenticated MQTT, see
   intended for the Scenescape positioning service. Rejected with `untrusted_scene_pose`
   otherwise. Unset or empty trusts no source (fails closed).
 
-> **Note**: Only position is transformed through the scene's geospatial calibration for
+> [!NOTE]
+> Only position is transformed through the scene's geospatial calibration for
 > `wgs84` poses; `rotation` is passed through unrotated, matching existing camera-detection
 > `lat_long_alt` handling. Full ENU-to-scene orientation alignment is future work.
 
 ### External Detection Object Fields (`objects[*]`)
 
-| Field         | Type               | Required | Description                                                                                                                                                                                                     |
-| ------------- | ------------------ | :------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `category`    | string             |   Yes    | Category or class of the observed object (e.g. `"person"`, `"vehicle"`)                                                                                                                                         |
-| `translation` | array[3] of number |   Yes    | Position of the object relative to the source's local origin (`x`, `y`, `z`)                                                                                                                                    |
-| `id`          | string             |   Yes    | Identifier the source uses to correlate this observation across messages; not a Scenescape global ID, and the controller does not map or look it up — it is passed through as the observation's local reference |
-| `rotation`    | array[4] of number |    No    | Rotation of the object as a quaternion (`x`, `y`, `z`, `w`)                                                                                                                                                     |
-| `size`        | array[3] of number |    No    | Object dimensions (`x`, `y`, `z`). Omit for a point observation with no known extent                                                                                                                            |
-| `confidence`  | number > 0         |    No    | Source-reported confidence for this observation                                                                                                                                                                 |
-| `metadata`    | object             |    No    | Semantic attribute bag; same structure as camera input (see [Semantic Metadata Fields](#semantic-metadata-fields-objectscategorymetadataattr))                                                                  |
+| Field             | Type               |  Required   | Description                                                                                                                                                                               |
+| ----------------- | ------------------ | :---------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `category`        | string             |     Yes     | Category or class of the observed object (e.g., `"person"`, `"vehicle"`)                                                                                                                  |
+| `translation`     | array[3] of number | Conditional | Position of the object relative to the source's local origin (`x`, `y`, `z`); exactly one of `translation` or `bounding_box_px` is required                                               |
+| `id`              | string             | Conditional | Source-provided identifier; required for Cartesian observations when `track=false`; optional when `track` is true or omitted (pixel detections with `track=false` are discarded)          |
+| `rotation`        | array[4] of number |     No      | Rotation of the object as a quaternion (`x`, `y`, `z`, `w`)                                                                                                                               |
+| `size`            | array[3] of number |     No      | Object dimensions (`x`, `y`, `z`). Omit for a point observation with no known extent                                                                                                      |
+| `confidence`      | number > 0         |     No      | Source-reported confidence for this observation                                                                                                                                           |
+| `bounding_box_px` | object             | Conditional | Pixel-space detection box from a camera-like external source using `x/y/width/height`; mutually exclusive with `translation`; localizes via the same pixel-detection path as camera input |
+| `metadata`        | object             |     No      | Semantic attribute bag; same structure as camera input (see [Semantic Metadata Fields](#semantic-metadata-fields-objectscategorymetadataattr))                                            |
 
 Unlike camera detections, `size` is optional here: a source that cannot estimate an object's
 extent may report a point observation. Point objects (no `size`) remain eligible for
 position-based ROI, tripwire, and sensor-tagging analytics, but are excluded from
 volume/occupancy/collision analytics.
 
+Report `translation` at the object's centre of mass: with
+[experimental observation processor](how-to-configure-tracker.md#height-reference-of-tracked-objects),
+tracked objects are published at their footprint base (`z` minus half the height). Objects with
+`track=false` bypass the tracker and keep the reported `z`.
+
+The top-level source `track` field determines the tracking mode for detection
+objects in the message. When `track` is true or omitted, detections follow the
+normal Scenescape tracking path and the controller assigns the published object
+`id`, so the source message may omit detection `objects[*].id`. When
+`track=false`, Cartesian detections bypass the kinematic tracker/ReID path and
+the published object identity is the source-provided `id`; pixel
+(`bounding_box_px`) detections are discarded, matching camera input while
+tracking is off. The platform self-object (`id == source_id`) is always treated
+as a trusted identity regardless of `track`.
+
+When an object includes `bounding_box_px`, it is treated as a camera-style pixel detection rather
+than as a source-local Cartesian observation. Do not send both `translation` and `bounding_box_px`
+on the same object. In that case:
+
+- A usable source `pose` and top-level `intrinsics` must be available from this message or from
+  the live `(scene_id, source_id)` cache entry. If either cannot be resolved, the message is
+  dropped and no objects from it are ingested.
+- Scenescape computes the object location with the same pixel-to-location algorithm used for camera
+  detections.
+- With `track=true` or when `track` is omitted, the localized detection enters normal Scenescape
+  tracking after the platform/mount dual transform. With `track=false`, pixel detections are
+  discarded; they do not become trusted-identity tracks.
+
 ### Pose Caching and Message Ordering
 
-A resolved pose is cached per `(scene_id, source_id)` for `30` seconds. Subsequent messages
-from the same source may omit `pose` entirely to reuse the cached transform; a message with a
-`pose` and an empty `objects` array updates the cache without ingesting any observations.
-Messages with a `timestamp` older than the currently cached pose are treated as out-of-order
-and ignored in favor of the newer cached transform. If no usable transform can be resolved
-(no pose supplied and nothing cached, or the cached pose has expired), the message is dropped
-without ingesting objects. Rejection reasons (logged, not published) include:
+A resolved pose is cached per `(scene_id, source_id)` for `30` seconds. Camera `intrinsics`
+(and optional `distortion`) for pixel detections are stored on the same cache entry and preserved
+across pose refreshes until replaced or the entry expires. Subsequent messages from the same
+source may omit `pose` and/or `intrinsics` to reuse the cached values; a message with a `pose`
+and an empty `objects` array updates the cache and still materializes the
+platform scene object at the body origin. Every successfully resolved message,
+including one with zero detections, still advances the bound scene's tracker for
+that object category: an accepted empty update is an empty measurement for
+detections (so they age out of the published scene state) while the platform
+remains present. Messages with
+a `timestamp` older than the currently cached pose are treated as out-of-order and ignored in
+favor of the newer cached transform. If no usable transform can be resolved (no pose supplied and
+nothing cached, or the cached pose has expired), the message is dropped without ingesting
+objects. Pixel detections equally require usable intrinsics (from the message or cache).
+Rejection reasons (logged, not published) include:
 
 | Reason                           | Cause                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------------- |
 | `no_pose_available`              | No `pose` supplied and no prior cached transform for this `(scene_id, source_id)`           |
 | `pose_expired`                   | No `pose` supplied and the cached transform is older than the cache TTL                     |
+| `no_intrinsics_available`        | Pixel detections present, no `intrinsics` supplied, and none cached on the live pose entry  |
+| `invalid_intrinsics`             | `intrinsics` failed construction                                                            |
+| `cameras_required`               | Pose update for a multi-camera source omitted the complete `cameras` list                   |
 | `scene_georeference_unavailable` | `reference_frame: wgs84` but the target scene has no valid geospatial calibration           |
 | `untrusted_scene_pose`           | `reference_frame: scene` from a `source_id` not in `CONTROLLER_TRUSTED_POSITIONING_SOURCES` |
 | `unsupported_reference_frame`    | `reference_frame` is not `wgs84` or `scene`                                                 |
 | `invalid_pose`                   | `pose` failed schema validation or transform construction                                   |
 
-### Trusted Identity by Default, with Collision Detection
+### Source-Identity Trust for Untracked Objects, with Collision Detection
 
-Every external-source object's `id` (see
-[External Detection Object Fields](#external-detection-object-fields-objects)) is trusted
-directly as its global track identity (`gid`) by default. There is no allowlist or environment
-variable to configure, and no per-source registration step: any `source_id` may publish and have
-its objects' `id`s trusted immediately. This is deliberate — requiring an operator to
-pre-configure which sources are safe to trust does not scale as the number of external
-sources/integrations grows.
+When an external source message sets `track` to `false`, Cartesian observations
+bypass Scenescape's kinematic multi-object tracker/ReID association and merge
+through the already-tracked path used for child scenes with `retrack=false`.
+The source-provided `id` is used as the published object identity. Pixel
+(`bounding_box_px`) detections in the same message are discarded — the same
+behavior as camera input while tracking is off — because there is no
+cross-camera identity authority for raw detector boxes.
 
-Trusting `id` directly means the object bypasses Scenescape's kinematic multi-object tracker/ReID
-association entirely for that object: the source-supplied `id` becomes `gid` and stays `gid` for
-as long as the source keeps reporting that same `id` in subsequent messages, exactly matching how
-a UWB/RTLS tag's own permanent hardware identifier is meant to be used. If the source stops
-reporting an `id`, that track ages out and is dropped after the same staleness window used for
-any other track that stops receiving updates — there is no special cleanup required.
+Two different sources publishing the same source-provided Cartesian `id` could
+silently merge distinct objects. The controller therefore allows only one source to hold a live
+claim on that `id` within a `(scene, category)` pair. A colliding object is dropped and logged;
+other Cartesian objects from the same message are still ingested.
 
-**Collision detection.** Trusting every source's `id` unconditionally would let two different
-sources that happen to report the same `id` value silently merge two distinct physical objects
-under one identity. To prevent that without requiring configuration, each `id` is claimed
-exclusively per `(scene, category)`: only one `source_id` may hold a live claim on a given `id`
-at a time. If a second source publishes the same `id` while another source's claim on it is still
-live, the newly arriving, colliding object is dropped — logged as a rejection, not merged or
-substituted — while any other, non-colliding objects in the same message are still ingested
-normally. A claim goes stale (and can be reclaimed by a different source) after the same
-identity-claim TTL used for pose-cache reuse; a source that legitimately stops publishing an
-`id` and a different source later reusing that same `id` value is therefore not permanently
-blocked.
+Identity is trusted based on the `source_id` and `id` values in the payload, not a
+cryptographically verified per-device credential. Scenescape's current MQTT authentication does
+not bind individual publishers to individual source IDs (see
+[ADR 16](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0016-unified-external-source-ingestion.md#future-work)).
+A publisher that can reach the broker can claim either of these values.
 
-**What collision detection does _not_ cover.** It only detects two _different_ sources colliding
-on the same `id` at the same time. It cannot detect — and does not attempt to detect — a single
-source reusing one of its _own_ previously-claimed `id`s for a genuinely different physical
-object once its earlier claim has gone stale (for example, a robot restarting and reissuing small
-integer track-slot numbers that a previous, now-stale claim also used). For a source with that
-kind of unstable/resettable local `id` scheme, a reused `id` will be silently accepted as if it
-were a continuation of the previous object's identity. See
-[Choosing a `source_id`](#choosing-a-source_id-self-identification-for-agents) below for how to
-avoid this by choosing a genuinely persistent, unique identifier.
+### Tracked External Objects Use Controller-Assigned IDs
 
-**Security note:** identity is trusted based on the `source_id`/`id` values present in the
-message payload, not a cryptographically verified per-device credential — Scenescape's current
-MQTT authentication does not yet bind individual publishers to individual `source_id`s (see
-[ADR 16](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0016-unified-external-source-ingestion.md#future-work)). A publisher that
-can reach the broker can claim any `source_id`/`id` it chooses, subject only to the collision
-check above.
+When an external source message sets `track` to `true` or omits it, each object is processed
+as a normal Scenescape detection. Mounted-camera pixel detections are first localized with
+the dual transform (platform pose composed with each camera mount), then enter the
+kinematic tracker/ReID path. The controller assigns the published track `id`. On this path,
+source-provided `objects[*].id` is optional and treated only as source metadata for the
+incoming observation, not as the final published track identity.
 
 ### Choosing a `source_id` (Self-Identification for Agents)
 
 `source_id` is not provisioned or registered anywhere in Scenescape ahead of time — unlike a
 camera or sensor `id`, which must match a scene/sensor already configured in the database, an
 external source simply announces itself by choosing a `source_id` string and publishing with it.
-Because every external source's `objects[*].id` is trusted as global identity by default (see
-above), choosing a persistent, unique `source_id` and per-object `id` matters more here than for
-most other Scenescape identifiers: the deployer/integrator is responsible for choosing values
-that are:
+For messages using `track=false` with Cartesian observations, choose a persistent
+`source_id` and per-object `id`. That `id` becomes the published identity and must
+not collide with another publisher's live identity. Mounted-camera pixel
+detections should use `track=true` (or omit `track`) so Scenescape can fuse them
+after the dual transform; `track=false` discards those pixels. For tracked
+messages, a stable source-provided object `id` can improve observation
+correlation even though Scenescape assigns the published identity. The
+deployer/integrator should choose values that are:
 
 - **Persistent** — stable across process restarts and reboots, so a track's identity (and any
   cached pose) is recognized as the same source/object next time it publishes, rather than
@@ -325,13 +555,10 @@ Recommended choices, in order of preference:
    process restart.
 
 **Do not** use a randomly generated value (for example a fresh UUID minted at process startup)
-as `source_id` or as an object's `id`: it defeats pose-cache reuse across restarts and, since
-every object's `id` is trusted directly as identity, means each restart creates a brand-new
-identity for what should be the same physical object. Worse, for a source whose local `id`
-scheme resets or recycles (for example, small integer track-slot numbers reissued after a
-reboot), a reused `id` is silently treated as a continuation of the previous object's identity
-once the earlier claim has gone stale — see the collision-detection limitation above. Prefer a
-hardware-rooted or MAC-based identifier specifically to avoid this.
+as `source_id`: it defeats pose-cache reuse across restarts. For `track=false`, do not use a
+random or resettable object `id`, because each restart creates a new published identity or may
+reuse a stale identity for a different physical object. Prefer hardware-rooted or MAC-based
+identifiers specifically to avoid this.
 
 **If a robot or drone reports itself as a tracked object** (for example, to visualize the
 platform itself in the scene alongside objects it observes), use the same persistent identifier
@@ -360,9 +587,59 @@ number, or device UUID — rather than a value tied to the current process/sessi
 }
 ```
 
+### Example: Drone with Multiple Cameras
+
+Each camera carries its own calibration and detections. Omit `track` (or set
+`track: true`) so each camera's pixel boxes are dual-transformed into the scene
+and fused by Scenescape tracking. Detector-local `id` values are optional hints
+only; they are not cross-camera identity. With `track: false`, these pixel
+detections would be discarded.
+
+```json
+{
+  "timestamp": "2026-03-26T21:01:31.486Z",
+  "source_id": "drone-1",
+  "pose": {
+    "reference_frame": "wgs84",
+    "lat_long_alt": [37.38688947, -121.96410521, 8.07],
+    "rotation": [0, 0, 0, 1]
+  },
+  "cameras": [
+    {
+      "id": "front",
+      "mount": {
+        "translation": [0.2, 0, 0.1],
+        "rotation": [-0.5, 0.5, -0.5, 0.5]
+      },
+      "intrinsics": { "fx": 905, "fy": 910, "cx": 600, "cy": 350 },
+      "objects": [
+        {
+          "category": "person",
+          "bounding_box_px": { "x": 400, "y": 120, "width": 80, "height": 210 }
+        }
+      ]
+    },
+    {
+      "id": "rear",
+      "mount": {
+        "translation": [-0.2, 0, 0.1],
+        "rotation": [0.5, -0.5, 0.5, 0.5]
+      },
+      "intrinsics": { "fx": 820, "fy": 825, "cx": 640, "cy": 360 },
+      "objects": [
+        {
+          "category": "person",
+          "bounding_box_px": { "x": 700, "y": 130, "width": 76, "height": 206 }
+        }
+      ]
+    }
+  ]
+}
+```
+
 ### Example: Positioning Service Publishing a Scene-Local Pose
 
-Requires `source_id` (e.g. `"positioning-service-1"`) to be listed in
+Requires `source_id` (e.g., `"positioning-service-1"`) to be listed in
 `CONTROLLER_TRUSTED_POSITIONING_SOURCES`.
 
 ```json
@@ -383,7 +660,8 @@ Requires `source_id` (e.g. `"positioning-service-1"`) to be listed in
 
 ### Example: Pose-Only Update and Point-Object Observation
 
-A pose-only update refreshes the cached transform without ingesting observations:
+A pose-only update refreshes the cached transform and still materializes the
+platform scene object (`id` matching `source_id`) at the body origin:
 
 ```json
 {
@@ -412,7 +690,8 @@ A subsequent message reuses the cached pose and reports a point object (no `size
 
 ## Common Output Track Fields
 
-> **Note**: Sensor input (`scenescape/data/sensor/{sensor_id}`) is no longer consumed by the
+> [!NOTE]
+> Sensor input (`scenescape/data/sensor/{sensor_id}`) is no longer consumed by the
 > Scene Controller. Sensor correlation is owned by the **Analytics** microservice — see
 > [Sensor Input Message Format](../analytics/data_formats.md#sensor-input-message-format)
 > and [Singleton Sensor Data](../../how-to-guides/integrate-cameras-and-sensors.md#singleton-sensor-data)
@@ -421,39 +700,64 @@ A subsequent message reuses the cached pose and reports a point object (no `size
 All Scene Controller output messages include an `objects` array of tracked objects. Each
 tracked object contains the following fields:
 
-| Field                  | Type               | Description                                                                                                                                                                                                                                                      |
-| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | string (UUID)      | Persistent track identifier assigned by the controller                                                                                                                                                                                                           |
-| `type`                 | string             | Object type label; same value as `category` (e.g. `"person"`)                                                                                                                                                                                                    |
-| `category`             | string             | Object class label (e.g. `"person"`)                                                                                                                                                                                                                             |
-| `confidence`           | number             | Inference confidence of the most recent contributing detection                                                                                                                                                                                                   |
-| `translation`          | array[3] of number | 3D world position (`x`, `y`, `z`) in metres                                                                                                                                                                                                                      |
-| `size`                 | array[3] of number | 3D object dimensions (`x`, `y`, `z`) in metres                                                                                                                                                                                                                   |
-| `velocity`             | array[3] of number | Velocity vector (`x`, `y`, `z`) in metres per second                                                                                                                                                                                                             |
-| `rotation`             | array[4] of number | Orientation quaternion                                                                                                                                                                                                                                           |
-| `visibility`           | array of string    | Camera IDs currently observing this object                                                                                                                                                                                                                       |
-| `keypoints`            | array of objects   | Pose keypoints propagated from detections when available; each entry uses `{"name": "<keypoint>", "x": <0-1>, "y": <0-1>}` coordinates normalized to frame dimensions                                                                                            |
-| `keypoint_connections` | array of strings   | Flat list of keypoint-name pairs defining the skeleton edges (e.g. `["nose","eye_l","nose","eye_r",...]`); length is always `2 x number_of_connections`                                                                                                          |
-| `regions`              | object             | Map of region/sensor IDs to membership metadata. **Never populated by the Scene Controller** — added by the Analytics microservice when it enriches this data; see note below.                                                                                   |
-| `sensors`              | object             | Map of sensor IDs to timestamped readings (`{id: [[timestamp, value], ...]}`). **Never populated by the Scene Controller** — added by the Analytics microservice; see note below.                                                                                |
-| `similarity`           | number or null     | Similarity/distance value to the matched ReID embedding in the configured vector database; higher-is-better for `COSINE`; lower is better for `L2`. `null` when ReID is still collecting embeddings, when no database match was found, or when ReID is disabled. |
-| `reid_state`           | string             | Re-ID processing state for the object. One of: `pending_collection`, `query_no_match`, `matched`, `reid_disabled`                                                                                                                                                |
-| `previous_ids_chain`   | array or absent    | History of UUID reassignments for this track. Each element is `{"id": "<uuid>", "timestamp": "<ISO 8601>", "similarity_score": <number or null>}`. Present only when the object has been re-identified at least once; omitted otherwise.                         |
-| `first_seen`           | string (ISO 8601)  | Timestamp when the track was first created                                                                                                                                                                                                                       |
-| `metadata`             | object             | Semantic attributes propagated from camera detections; present when visual analytics (e.g. age, gender, Re-ID) are configured. Same attribute structure as camera input. See note below.                                                                         |
-| `camera_bounds`        | object             | Per-camera pixel bounding boxes (`{camera_id: {x, y, width, height, projected}}`) where `projected=false` means detector-provided pixel bbox and `projected=true` means computed projection; may be empty (`{}`) when no camera currently observes the track     |
+| Field                  | Type                       | Description                                                                                                                                                                                                                                                      |
+| ---------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | string                     | Persistent scene-object identifier; assigned by Scenescape for tracked detections, and may be source-provided or a controller-scoped shared identity for `track=false` external observations                                                                     |
+| `type`                 | string                     | Object type label; same value as `category` (e.g., `"person"`)                                                                                                                                                                                                   |
+| `category`             | string                     | Object class label (e.g., `"person"`)                                                                                                                                                                                                                            |
+| `confidence`           | number                     | Inference confidence of the most recent contributing detection                                                                                                                                                                                                   |
+| `translation`          | array[3] of number         | 3D world position (`x`, `y`, `z`) in metres                                                                                                                                                                                                                      |
+| `size`                 | array[3] of number         | 3D object dimensions (`x`, `y`, `z`) in metres                                                                                                                                                                                                                   |
+| `velocity`             | array[3] of number         | Velocity vector (`x`, `y`, `z`) in metres per second                                                                                                                                                                                                             |
+| `angular_velocity`     | array[3] of number         | Angular velocity (`ωx`, `ωy`, `ωz`) in radians per second; only `ωz` is filter-estimated (yaw rate), `ωx` and `ωy` are 0                                                                                                                                         |
+| `rotation`             | array[4] of number         | Orientation quaternion                                                                                                                                                                                                                                           |
+| `visibility`           | array of string            | Camera IDs currently observing this object                                                                                                                                                                                                                       |
+| `source_ids`           | array of strings, optional | External publishers that have contributed observations during this active track's lifetime. Retained until the track expires; this is provenance, not camera visibility                                                                                          |
+| `keypoints`            | array of objects           | Pose keypoints propagated from detections when available; each entry uses `{"name": "<keypoint>", "x": <0-1>, "y": <0-1>}` coordinates relative to the detection bounding box, not the frame                                                                     |
+| `keypoint_connections` | array of strings           | Flat list of keypoint-name pairs defining the skeleton edges (e.g., `["nose","eye_l","nose","eye_r",...]`); length is always `2 x number_of_connections`                                                                                                         |
+| `regions`              | object                     | Map of region/sensor IDs to membership metadata. **Never populated by the Scene Controller** — added by the Analytics microservice when it enriches this data; see note below.                                                                                   |
+| `sensors`              | object                     | Map of sensor IDs to timestamped readings (`{id: [[timestamp, value], ...]}`). **Never populated by the Scene Controller** — added by the Analytics microservice; see note below.                                                                                |
+| `similarity`           | number or null             | Similarity/distance value to the matched ReID embedding in the configured vector database; higher-is-better for `COSINE`; lower is better for `L2`. `null` when ReID is still collecting embeddings, when no database match was found, or when ReID is disabled. |
+| `reid_state`           | string                     | Re-ID processing state for the object. One of: `pending_collection`, `query_no_match`, `matched`, `reid_disabled`                                                                                                                                                |
+| `previous_ids_chain`   | array or absent            | History of UUID reassignments for this track. Each element is `{"id": "<uuid>", "timestamp": "<ISO 8601>", "similarity_score": <number or null>}`. Present only when the object has been re-identified at least once; omitted otherwise.                         |
+| `first_seen`           | string (ISO 8601)          | Timestamp when the track was first created                                                                                                                                                                                                                       |
+| `metadata`             | object                     | Semantic attributes propagated from camera detections; present when visual analytics (e.g., age, gender, Re-ID) are configured. Same attribute structure as camera input. See note below.                                                                        |
+| `camera_bounds`        | object                     | Per-camera pixel bounding boxes (`{camera_id: {x, y, width, height, projected}}`) where `projected=false` means detector-provided pixel bbox and `projected=true` means computed projection; may be empty (`{}`) when no camera currently observes the track     |
+| `association_window`   | object or absent           | Association gate geometry for UI visualization. Present when the producer publishes gate parameters. See note below.                                                                                                                                             |
+| `uncertainty`          | object or absent           | Covariance of the published track state. Present only with the experimental observation processor enabled. See note below.                                                                                                                                       |
 
+> [!NOTE]
 > **Note on `metadata` in track objects**: Each attribute follows the structure
 > `{label, model_name, confidence?}` — identical to [Semantic Metadata Fields](#semantic-metadata-fields-objectscategorymetadataattr)
 > in camera input. The `reid` attribute is a special case: in scene output
 > `reid.embedding_vector` is a **2D float array** (`[[...numbers...]]`), whereas in
 > camera input it is a base64-encoded string. `metadata` is absent when no semantic
 > analytics pipeline is configured.
-
+>
+> ---
+>
 > **Note on keypoint propagation**: `keypoints` and `keypoint_connections` are
 > optional pass-through fields from object detections. They are included in output
 > objects when present on the contributing detection data.
+>
+> ---
+>
+> **External observation provenance:** `objects[*].source_ids` lists external publishers
+> that contributed observations to the active track and is preserved through Analytics
+> regulated and event output. It is separate from `visibility`, which is calculated from
+> configured camera geometry: a drone can report an object even when that object's
+> `visibility` is empty. The set accumulates for the lifetime of the track and is not
+> cleared when one source stops reporting; it does not imply that an object lies inside a
+> source camera's frustum. Native camera tracks do not receive this field automatically.
 
+External Cartesian observations are transformed independently for each bound scene:
+translation is transformed once, and an explicitly supplied object rotation is composed
+as `rotation_scene_source * rotation_source_object`. The fixed camera mount does not
+affect body-relative translations. No object orientation measurement is invented when
+rotation is omitted. Untracked objects continue to preserve publisher-supplied ids,
+subject to the existing identity-collision checks.
+
+> [!NOTE]
 > **Note on `similarity`**: This field holds the metric value returned by the ReID
 > backend in `_distance` and is evaluated by the controller using configured metric semantics.
 > For `COSINE` (normalized vectors with backend IP/DOT), value must be above `similarity_threshold`; for distance-style metrics such as `L2`,
@@ -461,14 +765,18 @@ tracked object contains the following fields:
 > A value of `null` means either the ReID query has not been submitted yet
 > (`pending_collection`), the query found no match below the configured
 > `similarity_threshold` (`query_no_match`), or ReID is disabled (`reid_disabled`).
-
+>
+> ---
+>
 > **Note on `reid_state` values**:
 >
 > - `pending_collection`: Re-ID embedding collection is in progress; query has not been submitted yet.
 > - `query_no_match`: Query was submitted but no database match was found.
 > - `matched`: Query found a database match and the object was re-identified.
 > - `reid_disabled`: Re-ID is disabled for this object lifecycle (for example due to runtime disablement).
-
+>
+> ---
+>
 > **Note on `regions`/`sensors`**: These fields are added by the Analytics microservice
 > when it consumes `scenescape/data/scene/{scene_id}/{thing_type}` and republishes enriched,
 > regulated, and region/tripwire-event output. `regions` defaults to `{id: {entered: timestamp}}`
@@ -477,6 +785,50 @@ tracked object contains the following fields:
 > separately as `{"object": <track>, "dwell": <seconds>}` in the top-level `exited` array.
 > See [Regulated Scene Output Message Format](../analytics/data_formats.md#regulated-scene-output-message-format)
 > for full format details.
+>
+> ---
+>
+> **Note on `association_window`**: Produced by the Scene Controller and Tracker service so
+> the Manager 2D/3D UI can draw association gates. Shape depends on `association.method`:
+>
+> - `euclidean` → `{method, shape: "circle", radius_m}` where `radius_m` is `max_radius_m`; without
+>   it, the Scene Controller's gate, the average `tracking_radius` of the frame's objects
+> - `position_mahalanobis` → `{method, shape: "ellipse", semi_major_m, semi_minor_m, angle_rad}`
+>   from the χ² contour of the track's predicted XY measurement covariance (`S_pred`), the XY shadow
+>   of the track's gate: χ²(`gate_probability`, 3) for a track with measured z, χ²(`gate_probability`, 2)
+>   without; each semi-axis clipped to `max_radius_m` so the drawn region stays inside the hard association ceiling
+>
+> `angle_rad` is the major-axis orientation in the scene XY plane (radians from +X toward +Y),
+> defined modulo π: the ellipse is the same after a half turn.
+> The window has no centre of its own: the UIs draw it at the object's published (corrected)
+> `translation`, while the gate is centred on the predicted position. The drawing is exact for a
+> track without a detection in that frame and off by the Kalman correction otherwise.
+> Analytics passes the field through on regulated scene output when present.
+>
+> ---
+>
+> **Note on `uncertainty`**: Produced by the Scene Controller and Tracker service only when the
+> experimental observation processor is enabled; legacy output carries no `uncertainty`. It is the
+> covariance of the track state that is published, taken from the filter's posterior covariance
+> after the update (or the coast prediction). Each block is row-major: a 3×3 covariance matrix as
+> 9 numbers. Cross-block terms are not published.
+>
+> | Key           | Unit  | Describes                      |
+> | ------------- | ----- | ------------------------------ |
+> | `translation` | m²    | `translation` (x, y, z)        |
+> | `velocity`    | m²/s² | `velocity` (x, y, z)           |
+> | `size`        | m²    | `size` (length, width, height) |
+>
+> - `translation` describes the published point, so its z entries are those of the footprint base
+>   (z of the centre of mass minus half the height), not of the centre of mass.
+> - `translation` and `velocity` are always 3×3. For a track without measured z the z-related
+>   values (the z row and column, the vz row and column) are 0.
+> - `size`: both producers publish the filter's size with the observation processor, so both carry
+>   a block. Without an observation processor the Scene Controller keeps the detection's or the
+>   object class's size and publishes no `uncertainty` at all.
+> - Yaw variance (`uncertainty.yaw`) is deferred; see the probabilistic-tracking plan.
+> - A block with a non-finite value is omitted.
+> - Analytics passes the field through on regulated scene output when present.
 
 ## Data Scene Output Message Format
 
@@ -485,6 +837,14 @@ Published on MQTT topic: `scenescape/data/scene/{scene_id}/{thing_type}`
 The Scene Controller publishes unregulated (raw) tracking results, one message per object
 category per scene publication cycle. Each message contains the current state of all tracked
 objects of that category.
+
+This is a scene-level snapshot, not a copy of the input publisher envelope. The top-level
+`source_id`, `pose`, `track`, `intrinsics`, `distortion`, and message `cameras` fields
+are omitted. The platform appears here as a normal scene object (`id` matching
+`source_id`). When camera configuration is known, that platform object includes a
+`cameras` array (`id`, `mount`, `intrinsics`, optional `distortion`) used for
+object-graph frustum rendering. Per-object contributing publishers are represented
+by `source_ids`.
 
 ### Data Scene Top-Level Fields
 
@@ -515,6 +875,7 @@ objects of that category.
       "translation": [2.463, 3.61, 0.0],
       "size": [0.5, 0.5, 1.85],
       "velocity": [-0.045, 0.012, 0.0],
+      "angular_velocity": [0.0, 0.0, 0.02],
       "rotation": [0, 0, 0, 1],
       "visibility": ["atag-qcam1", "atag-qcam2"],
       "metadata": {
@@ -547,7 +908,8 @@ objects of that category.
 }
 ```
 
-> **Note**: The example above omits `regions` and `sensors`, which the Scene Controller never
+> [!NOTE]
+> The example above omits `regions` and `sensors`, which the Scene Controller never
 > populates on this topic (see [Common Output Track Fields](#common-output-track-fields) above).
 > The Analytics microservice consumes this topic and republishes enriched, regulated
 > (rate-controlled), and region/tripwire-event output — including `regions` and `sensors` on

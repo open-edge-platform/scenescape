@@ -26,10 +26,13 @@ DEFAULT_MESH_ROTATION = 90.0
 def auto_align_uploaded_map(scene):
   """Rotate uploaded GLB Y-up → Z-up and translate into the first quadrant.
 
-  No-op when ``scene._from_generate_mesh`` is set (mapping-service meshes are
-  already aligned).
+  No-op when ``scene._from_generate_mesh`` or ``scene._explicit_mesh_transform``
+  is set (mapping-service meshes and explicit client transforms are already
+  aligned).
   """
-  if getattr(scene, "_from_generate_mesh", False):
+  if getattr(scene, "_from_generate_mesh", False) or getattr(
+    scene, "_explicit_mesh_transform", False
+  ):
     return
   if not scene.map:
     return
@@ -57,10 +60,16 @@ def reset_map_pose(scene):
   scene.translation_z = 0.0
 
 
+def reset_map_origin(scene):
+  scene.map_origin_x = 0.0
+  scene.map_origin_y = 0.0
+
+
 def save_scene_thumbnail(scene):
-  """Render ortho PNG onto ``scene.thumbnail`` and set ``scene.scale`` (ppm)."""
-  img_data, pixels_per_meter = generateOrthoView(scene, scene.map.path)
+  """Render ortho PNG onto ``scene.thumbnail``; set ``scene.scale`` (ppm) and map origin."""
+  img_data, pixels_per_meter, origin = generateOrthoView(scene, scene.map.path)
   scene.scale = pixels_per_meter
+  scene.map_origin_x, scene.map_origin_y = origin
   img = Image.fromarray(np.uint8(img_data))
   with ContentFile(b"") as imgfile:
     img.save(imgfile, format="PNG")
@@ -71,6 +80,7 @@ def map_pose_changed(scene, original_map, originals):
   """True when map file or mesh pose differs from ``originals`` snapshot."""
   return (
     scene.map != original_map
+    or originals["mesh_scale"] != (scene.scale_x, scene.scale_y, scene.scale_z)
     or originals["rotation_x"] != scene.rotation_x
     or originals["rotation_y"] != scene.rotation_y
     or originals["rotation_z"] != scene.rotation_z
@@ -105,6 +115,9 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
     auto_align_uploaded_map(scene)
 
   originals = {
+    "mesh_scale": getattr(
+      scene, "_original_mesh_scale", (scene.scale_x, scene.scale_y, scene.scale_z)
+    ),
     "rotation_x": getattr(scene, "_original_rotation_x", scene.rotation_x),
     "rotation_y": getattr(scene, "_original_rotation_y", scene.rotation_y),
     "rotation_z": getattr(scene, "_original_rotation_z", scene.rotation_z),
@@ -124,6 +137,7 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
   if not scene.map:
     scene.thumbnail = None
     scene.map_processed = None
+    reset_map_origin(scene)
     return True
 
   ext = os.path.splitext(scene.map.path)[1].lower()
@@ -140,6 +154,7 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
   else:
     scene.thumbnail = None
     reset_map_pose(scene)
+    reset_map_origin(scene)
   return True
 
 
@@ -170,6 +185,8 @@ def apply_map_on_scene_create(scene):
       map=scene.map,
       thumbnail=scene.thumbnail,
       scale=scene.scale,
+      map_origin_x=scene.map_origin_x,
+      map_origin_y=scene.map_origin_y,
       rotation_x=scene.rotation_x,
       rotation_y=scene.rotation_y,
       rotation_z=scene.rotation_z,

@@ -21,4 +21,6 @@ def selected_settings(request):
     'KUBERNETES_SERVICE_HOST': settings.KUBERNETES_SERVICE_HOST,
     'EXPOSE_TEST_HOOKS': settings.EXPOSE_TEST_HOOKS,
     'SS_AUTH_TOKEN': user_auth_token(getattr(request, "user", None)),
+    'ENABLE_MLOPS_FLOW': settings.ENABLE_MLOPS_FLOW,
+    'MLOPS_FLOW_DISABLED_HINT': settings.MLOPS_FLOW_DISABLED_HINT,
   }

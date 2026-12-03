@@ -2,17 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import math
 import os
 import random
 import time
 import traceback
 import uuid
 from collections import namedtuple
+from functools import partial, wraps
 import tempfile
 import subprocess
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.admin.views.decorators import user_passes_test
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth import authenticate, login, logout
@@ -22,7 +25,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth import user_logged_in, user_login_failed
 from django.contrib.sessions.models import Session
 from rest_framework.authtoken.models import Token
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.utils.decorators import method_decorator
 from django.dispatch.dispatcher import receiver
 from django.http import FileResponse, HttpResponse, HttpResponseNotFound, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -30,23 +34,64 @@ from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views import View
-from django.views.generic import DetailView, RedirectView, TemplateView
+from django.views.generic import DetailView, ListView, RedirectView, TemplateView
 from django.views.generic.edit import CreateView, DeleteView, UpdateView
 from django.core.files.storage import default_storage
 from django.urls import reverse
 from rest_framework.views import APIView
-from rest_framework.authentication import SessionAuthentication
+from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 
 from manager.api import IsAdminOrReadOnly
+from manager import osm_query, osm_roi
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
+from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
+  reconcile_pipeline_cameras, sync_vippet_pipelines
 from manager.models import Scene, ChildScene, \
-  Cam, Asset3D, \
+  Cam, Asset3D, Pipeline, \
   SingletonSensor, \
   Region, RegionPoint, Tripwire, TripwirePoint, \
   UserSession, FailedLogin, \
-  RegionOccupancyThreshold, SceneImport
-from manager.forms import ROIForm, CamCalibrateForm
-from manager.validators import validate_uuid
+  RegionOccupancyThreshold, SceneImport, sendUpdateCommand
+from manager.forms import ROIForm, CamCalibrateForm, PipelineForm, PipelineSyncForm
+from manager.validators import add_form_error, validate_uuid
+
+
+def _is_number(v):
+  """True for real, finite numbers; rejects bool (an int subclass) and NaN/Infinity."""
+  return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+MIN_REGION_POINTS = 3
+MIN_TRIPWIRE_POINTS = 2
+
+
+def _valid_points(points, min_points):
+  """True if points has at least min_points entries, each an [x, y] pair of finite, non-bool numbers."""
+  return isinstance(points, (list, tuple)) and len(points) >= min_points and all(
+    isinstance(p, (list, tuple)) and len(p) == 2 and _is_number(p[0]) and _is_number(p[1])
+    for p in points)
+
+
+REGION_NAME_MAX_LENGTH = Region._meta.get_field('name').max_length
+REGION_TYPE_MAX_LENGTH = Region._meta.get_field('roi_type').max_length
+
+
+def _scoped_uuid(model, query_uuid, scene):
+  """Force a fresh uuid if the client-supplied one belongs to another scene,
+  so a reused/guessed uuid can't reassign that scene's region/tripwire."""
+  if model.objects.filter(uuid=query_uuid).exclude(scene=scene).exists():
+    return uuid.uuid4()
+  return query_uuid
+
+
+def _dedupe_name(name, seen):
+  """Append a numeric suffix to keep a name unique within one save batch.
+
+  shortcut: silently renames rather than rejecting the save; upgrade to a form
+  error if users need to be told about the collision instead.
+  """
+  seen[name] = seen.get(name, 0) + 1
+  return name if seen[name] == 1 else f"{name}-{seen[name]}"
 
 from scene_common.options import *
 from scene_common.scene_model import SceneModel
@@ -101,6 +146,24 @@ def sheet_redirect(path, action, entity_id=None):
 def scene_path(scene_id):
   return f"/{scene_id}/"
 
+
+class MlopsFlowSuperUserCheck(SuperUserCheck):
+  """Superuser-only MLOps Flow views; forbidden while ENABLE_MLOPS_FLOW is off."""
+
+  def test_func(self):
+    return super().test_func() and settings.ENABLE_MLOPS_FLOW
+
+
+def _mlops_atomic(view):
+  """Keep camera view locking and its transaction exclusive to the MLOps Flow."""
+  @wraps(view)
+  def wrapped(*args, **kwargs):
+    if settings.ENABLE_MLOPS_FLOW:
+      with transaction.atomic():
+        return view(*args, **kwargs)
+    return view(*args, **kwargs)
+  return wrapped
+
 def superuser_required(view_func=None, redirect_field_name=REDIRECT_FIELD_NAME,
                    login_url='sign_in'):
 
@@ -117,8 +180,29 @@ def superuser_required(view_func=None, redirect_field_name=REDIRECT_FIELD_NAME,
 def index(request):
   return render(request, 'sscape/index.html', {})
 
+def _media_request_authenticated(request):
+  """!True for a logged-in browser session or a valid API token.
+
+  Scene map files live under /media/. The handheld downloads them with the
+  same Token header as the REST API. This view used to accept only a Django
+  session, so that download returned 401 even after a successful API login.
+  """
+  user = getattr(request, "user", None)
+  if user is not None and user.is_authenticated:
+    return True
+  header = request.META.get("HTTP_AUTHORIZATION", "")
+  scheme, _, key = header.partition(" ")
+  if scheme.lower() != "token" or not key.strip():
+    return False
+  try:
+    token = Token.objects.select_related("user").get(key=key.strip())
+  except Token.DoesNotExist:
+    return False
+  return bool(token.user.is_active)
+
+
 def protected_media(request, path, media_root):
-  if request.user.is_authenticated:
+  if _media_request_authenticated(request):
     if path != "":
       media_root_real = os.path.realpath(media_root)
       file = os.path.realpath(os.path.join(media_root, path))
@@ -152,6 +236,17 @@ def sceneDetail(request, scene_id):
     'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
   })
 
+@login_required(login_url="sign_in")
+def child_scene_metadata(request, scene_id):
+  """Return the current transformed child overlays for a parent scene."""
+  scene = get_object_or_404(Scene, pk=scene_id)
+  rois, tripwires, sensors = getAllChildrenMetaData(scene.id)
+  return JsonResponse({
+    'rois': json.loads(rois),
+    'tripwires': json.loads(tripwires),
+    'sensors': json.loads(sensors),
+  })
+
 @superuser_required
 def saveROI(request, scene_id):
   scene = get_object_or_404(Scene, pk=scene_id)
@@ -159,27 +254,51 @@ def saveROI(request, scene_id):
   if request.method == 'POST':
     form = ROIForm(request.POST)
     if form.is_valid():
-      saveRegionData(scene, form)
-      saveTripwireData(scene, form)
+      try:
+        # Inner atomic block so a tripwire validation error also rolls back region changes;
+        # ATOMIC_REQUESTS alone would commit them because the 400 is returned, not raised.
+        with transaction.atomic():
+          regions_changed = saveRegionData(scene, form)
+          tripwires_changed = saveTripwireData(scene, form)
+      except ValueError as e:
+        form.add_error(None, str(e))
+        return render(request, 'sscape/sceneDetail.html', {'form': form, 'scene': scene}, status=400)
+      # Single batched notification per save, regardless of how many regions/tripwires changed.
+      if regions_changed or tripwires_changed:
+        transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
       return redirect('/' + str(scene.id))
     else:
       log.error("Form bad", request.POST)
   return redirect('/' + str(scene.id))
 
 def saveTripwireData(scene, form):
+  """Save tripwires from the form. Returns True if anything was created, updated or deleted.
+
+  Notification is batched by the caller (saveROI) instead of per-tripwire, to avoid
+  flooding MQTT with one update per tripwire in a single save.
+  """
   jdata = json.loads(form.cleaned_data['tripwires'],
                         object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
+
+  if not all(_valid_points(trip.points, MIN_TRIPWIRE_POINTS) for trip in jdata):
+    raise ValueError(f'Each tripwire needs at least {MIN_TRIPWIRE_POINTS} numeric, finite [x, y] points')
+
   current_tripwire_ids = set()
+  changed = False
+  seen_names = {}
 
   for trip in jdata:
+    changed = True
     query_uuid = trip.uuid
 
     # when a new tripwire is created uuid is invalid
     if not validate_uuid(trip.uuid):
       query_uuid = uuid.uuid4()
+    query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
 
     # Use the provided title or default to "tripwire_<query_uuid>"
     trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
+    trip_title = _dedupe_name(trip_title, seen_names)
 
     tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults={
         'scene':scene, 'name':trip_title,
@@ -194,78 +313,92 @@ def saveTripwireData(scene, form):
     # when tripwire is modified older points should be deleted
     TripwirePoint.objects.filter(tripwire = tripwire).exclude(id__in=current_tripwire_point_ids).delete()
 
-    # notify on mqtt for every tripwire saved
-    # ideally one notification after all tripwires are saved in db
-    tripwire.notifydbupdate()
-
-  # delete older tripwires
+  # delete older tripwires; bulk delete (not per-instance) to avoid triggering
+  # the model's own per-instance notifydbupdate() on top of the batched notification
   tripwires_to_delete = Tripwire.objects.filter(scene=scene).exclude(uuid__in=current_tripwire_ids)
+  if tripwires_to_delete.exists():
+    changed = True
   TripwirePoint.objects.filter(tripwire__in=tripwires_to_delete).delete()
+  tripwires_to_delete.delete()
 
-  # delete tripwires individually to trigger notifydbupdate
-  for tw in tripwires_to_delete:
-    tw.delete()
+  return changed
 
-  return
+def _save_one_region(scene, roi, seen_names):
+  """Create/update one Region (with its points and optional sectors) from a parsed roi.
+
+  Returns the saved Region.
+  """
+  query_uuid = roi.uuid
+
+  # when a new roi is created uuid is invalid
+  if not validate_uuid(roi.uuid):
+    query_uuid = uuid.uuid4()
+  query_uuid = _scoped_uuid(Region, query_uuid, scene)
+
+  # Use the provided title or default to "roi_<query_uuid>"
+  roi_title = roi.title if roi.title else f"roi_{query_uuid}"
+  roi_title = _dedupe_name(roi_title, seen_names)
+
+  region, _ = Region.objects.update_or_create(uuid=query_uuid, defaults={
+    'scene': scene,
+    'name': roi_title,
+    'volumetric': getattr(roi, 'volumetric', False),
+    'height': getattr(roi, 'height', 1),
+    'buffer_size': getattr(roi, 'buffer_size', 0),
+    'roi_type': getattr(roi, 'type', '')
+    })
+
+  current_region_point_ids = set()
+  # sequence field stores order of points
+  for point_idx, point in enumerate(roi.points):
+    point, _ = RegionPoint.objects.update_or_create(region=region, x=point[0], y=point[1],
+                                                    sequence=point_idx)
+    current_region_point_ids.add(point.id)
+
+  # when roi is modified older points should be deleted
+  RegionPoint.objects.filter(region=region).exclude(id__in=current_region_point_ids).delete()
+
+  if hasattr(roi, 'sectors'):
+    sectors = [{"color": sector.color, "color_min": sector.color_min} for sector in roi.sectors]
+    RegionOccupancyThreshold.objects.update_or_create(region=region, defaults={
+      'sectors': sectors, 'range_max': roi.range_max
+    })
+
+  return region
+
 
 def saveRegionData(scene, form):
+  """Save regions (manual or OSM-derived) from the form. Returns True if anything was
+  created, updated or deleted.
+
+  Notification is batched by the caller (saveROI) instead of per-region, to avoid
+  flooding MQTT with one update per region in a single save (e.g. 50 OSM ROIs).
+  """
   jdata = json.loads(form.cleaned_data['rois'],
                         object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
 
+  if not all(_valid_points(roi.points, MIN_REGION_POINTS) for roi in jdata):
+    raise ValueError(f'Each roi needs at least {MIN_REGION_POINTS} numeric, finite [x, y] points')
+
   current_region_ids = set()
+  changed = False
+  seen_names = {}
 
   for roi in jdata:
-    query_uuid = roi.uuid
-
-    # when a new roi is created uuid is invalid
-    if not validate_uuid(roi.uuid):
-      query_uuid = uuid.uuid4()
-
-    # Use the provided title or default to "roi_<query_uuid>"
-    roi_title = roi.title if roi.title else f"roi_{query_uuid}"
-
-    region, _ = Region.objects.update_or_create(uuid=query_uuid, defaults={
-      'scene': scene,
-      'name': roi_title,
-      'volumetric': getattr(roi, 'volumetric', False),
-      'height': getattr(roi, 'height', 1),
-      'buffer_size': getattr(roi, 'buffer_size', 0)
-      })
+    changed = True
+    region = _save_one_region(scene, roi, seen_names)
     current_region_ids.add(region.uuid)
 
-    current_region_point_ids= set()
-    # sequence field stores order of points
-    for point_idx,point in enumerate(roi.points):
-      point, _ = RegionPoint.objects.update_or_create(region=region, x=point[0], y=point[1],
-                                                      sequence=point_idx)
-      current_region_point_ids.add(point.id)
-
-    # when roi is modified older points should be deleted
-    RegionPoint.objects.filter(region = region).exclude(id__in=current_region_point_ids).delete()
-
-    if hasattr(roi, 'sectors'):
-      sectors = []
-      for sector in roi.sectors:
-        sectors.append({"color": sector.color, "color_min": sector.color_min})
-
-      RegionOccupancyThreshold.objects.update_or_create(region=region, defaults={
-        'sectors': sectors, 'range_max': roi.range_max
-      })
-
-    # notify on mqtt for every region saved in db
-    # ideally one notification after all regions are saved in db
-    region.notifydbupdate()
-
-  # delete older rois
+  # delete older rois; bulk delete (not per-instance) to avoid triggering the
+  # model's own per-instance notifydbupdate() on top of the batched notification
   regions_to_delete = Region.objects.filter(scene=scene).exclude(uuid__in=current_region_ids)
+  if regions_to_delete.exists():
+    changed = True
   RegionPoint.objects.filter(region__in=regions_to_delete).delete()
   RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
+  regions_to_delete.delete()
 
-  # delete regions individually to trigger notifydbupdate
-  for region in regions_to_delete:
-    region.delete()
-
-  return
+  return changed
 
 #Cam CRUD
 class CamCreateView(SuperUserCheck, View):
@@ -471,6 +604,116 @@ class AssetUpdateView(SuperUserCheck, View):
   def post(self, request, *args, **kwargs):
     return self.get(request, *args, **kwargs)
 
+
+PIPELINE_SYNC_SESSION_KEY = 'pipeline_sync_filter'
+
+
+class PipelineListView(SuperUserCheck, ListView):
+  model = Pipeline
+  template_name = "pipeline/pipeline_list.html"
+
+  def get_context_data(self, **kwargs):
+    context = super().get_context_data(**kwargs)
+    last_filter = self.request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
+    context['sync_form'] = PipelineSyncForm(
+      initial={key: last_filter[key] for key in ('tags', 'tag_match') if key in last_filter},
+      disabled=not settings.ENABLE_MLOPS_FLOW)
+    return context
+
+
+class PipelineCreateView(MlopsFlowSuperUserCheck, CreateView):
+  model = Pipeline
+  form_class = PipelineForm
+  template_name = "pipeline/pipeline_form.html"
+  success_url = reverse_lazy('pipeline_list')
+
+
+class PipelineUpdateView(MlopsFlowSuperUserCheck, UpdateView):
+  model = Pipeline
+  form_class = PipelineForm
+  template_name = "pipeline/pipeline_form.html"
+  success_url = reverse_lazy('pipeline_list')
+
+  def form_valid(self, form):
+    response = super().form_valid(form)
+    if 'pipeline' in form.changed_data:
+      reconcile_pipeline_cameras(self.object, on_warnings=partial(_add_warnings, self.request))
+    return response
+
+
+@method_decorator(transaction.atomic, name='post')
+class PipelineDeleteView(MlopsFlowSuperUserCheck, DeleteView):
+  model = Pipeline
+  template_name = "pipeline/pipeline_delete.html"
+  success_url = reverse_lazy('pipeline_list')
+
+  def get_queryset(self):
+    queryset = super().get_queryset()
+    return queryset.select_for_update() if self.request.method == 'POST' else queryset
+
+  def form_valid(self, form):
+    camera_ids = list(self.object.cameras.values_list('pk', flat=True))
+    response = super().form_valid(form)
+    for camera_id in camera_ids:
+      reconcile_camera_pipeline(camera_id, on_warnings=partial(_add_warnings, self.request))
+    return response
+
+
+class PipelineSyncView(MlopsFlowSuperUserCheck, View):
+  http_method_names = ['post']
+
+  def post(self, request):
+    form = PipelineSyncForm(request.POST)
+    if not form.is_valid():
+      for errors in form.errors.values():
+        for error in errors:
+          messages.error(request, f"Sync with ViPPET: {error}")
+      return redirect('pipeline_list')
+    request.session[PIPELINE_SYNC_SESSION_KEY] = {
+      'tags': form.cleaned_data['tags'],
+      'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
+    }
+    tag_filter = form.cleaned_data['tag_filter']
+    try:
+      result = sync_vippet_pipelines(tag_filter, on_warnings=partial(_add_warnings, request))
+    except PipelineSyncError as e:
+      messages.error(request, str(e))
+      return redirect('pipeline_list')
+    messages.success(request, _sync_summary(result, tag_filter))
+    if result.skipped:
+      messages.warning(request, "Skipped: " + "; ".join(result.skipped))
+    return redirect('pipeline_list')
+
+
+def _sync_summary(result, tag_filter):
+  counts = (f"{len(result.created)} created, {len(result.updated)} updated, "
+            f"{result.unchanged} unchanged.")
+  if not tag_filter.labels:
+    return f"Synced with ViPPET: {counts}"
+  return (f"Synced with ViPPET ({tag_filter.describe()}): {result.pipelines_matched} of "
+          f"{result.pipelines_total} pipelines matched; {counts}")
+
+
+def _add_warnings(request, warnings):
+  for warning in warnings:
+    messages.warning(request, warning)
+
+
+def _cameras_for(request):
+  """Cameras to load for ``request``.
+
+  An MLOps-enabled POST holds the camera row until the transaction ends, so concurrent saves
+  apply in turn from the latest state before reconciling its DLSPS pipeline.
+  """
+  if settings.ENABLE_MLOPS_FLOW and request.method == 'POST':
+    return Cam.objects.select_for_update()
+  return Cam.objects.all()
+
+
+def _reconcile_camera_pipeline(request, cam):
+  reconcile_camera_pipeline(cam.pk, on_warnings=partial(_add_warnings, request))
+
+
 # Scene Child CRUD
 class ChildCreateView(SuperUserCheck, View):
   """React drawer only; URL redirects into ?ss=child-create."""
@@ -599,9 +842,10 @@ def account_locked(request):
   return render(request, 'sscape/account_locked.html')
 
 @superuser_required
+@_mlops_atomic
 def cameraCalibrate(request, sensor_id):
   """Embed-only 3D CamCanvas + Viewport for the React calibrate panel."""
-  cam_inst = get_object_or_404(Cam, pk=sensor_id)
+  cam_inst = get_object_or_404(_cameras_for(request), pk=sensor_id)
   embed = request.GET.get('embed') == '1' or request.POST.get('embed') == '1'
 
   if not embed:
@@ -662,7 +906,8 @@ def cameraCalibrate(request, sensor_id):
             'embed': embed,
           })
 
-      form.save()
+      instance = form.save()
+      _reconcile_camera_pipeline(request, instance)
       return render(request, 'cam/cam_calibrate_done.html', {
         'reload': True,
       })
@@ -775,6 +1020,206 @@ class SaveGeospatialSnapshot(APIView):
     except Exception as e:
       log.error("Error saving geospatial snapshot")
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+def _invalid_bounds(bounds):
+  """True if bounds is present but not a dict of 4 numeric minX/minY/maxX/maxY keys."""
+  if bounds is None:
+    return False
+  return (
+    not isinstance(bounds, dict)
+    or not all(k in bounds for k in ('minX', 'minY', 'maxX', 'maxY'))
+    or not all(_is_number(bounds[k]) for k in ('minX', 'minY', 'maxX', 'maxY'))
+  )
+
+
+def _bearing_pivot(scene):
+  """Scene-local (x, y) pivot for the bearing rotation, in the same frame as ROI points.
+
+  Prefers the scene's saved map center; falls back to the map_corners_lla bbox midpoint.
+  """
+  if scene.map_center_lat is not None and scene.map_center_lng is not None:
+    center_lat, center_lng = scene.map_center_lat, scene.map_center_lng
+  else:
+    south, west, north, east = osm_roi.bbox_from_map_corners(scene.map_corners_lla)
+    center_lat, center_lng = (south + north) / 2.0, (west + east) / 2.0
+  return osm_roi.lla_to_local_xy(scene.trs_matrix, center_lat, center_lng)
+
+
+class OsmRoiPreviews(APIView):
+  """Preview OSM-derived polygon ROIs before creation.
+
+  Derives the query bounding box from the scene's saved map_corners_lla.
+  Fetches line geometries from OSM (cached on the scene after first fetch),
+  converts to scene-local coordinates, buffers to polygons, and returns a
+  preview list with temporary UUIDs without persisting to DB.
+
+  Includes the scene's map_bearing so the frontend can rotate the canvas
+  preview to match the current map orientation.
+
+  Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) scopes the
+  preview to a sub-region, keeping any polygon that at least partially overlaps
+  it (full, unclipped shape) - equivalent to dragging a selection box in the
+  Regions tab UI.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    try:
+      bounds = request.data.get('bounds')
+      if _invalid_bounds(bounds):
+        return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
+
+      # Get the scene; 404 if not found or invalid UUID
+      try:
+        scene = Scene.objects.get(pk=scene_uid)
+      except (Scene.DoesNotExist, ValueError):
+        return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+      if not scene.map_corners_lla:
+        return JsonResponse({
+          'error': 'Scene map corners not set. '
+                   'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
+        }, status=400)
+
+      previews = osm_roi.build_roi_previews(scene)
+      if bounds is not None:
+        previews = osm_roi.filter_by_bounds(previews, bounds)
+
+      center_x, center_y = _bearing_pivot(scene)
+
+      return JsonResponse({
+        'rois': previews,
+        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
+        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
+      })
+
+    except osm_roi.OsmRoiError as e:
+      log.error(f"OSM ROI preview validation error: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to preview ROIs from OSM with the provided scene data'}, status=400)
+    except osm_query.FeatureLimitError as e:
+      log.warning(f"OSM feature limit exceeded while previewing ROIs: {e}")
+      return JsonResponse({
+        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
+      }, status=400)
+    except osm_query.OsmQueryError as e:
+      log.error(f"OSM query error while previewing ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to fetch OSM data for ROI preview'}, status=400)
+    except Exception as e:
+      log.error(f"Error previewing OSM ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+class _RoiValidationError(ValueError):
+  """Raised for any invalid roi entry in an OsmRois POST body; message is user-facing."""
+
+
+def _validate_roi(roi, seen_uuids):
+  """Validate and normalize one roi dict.
+
+  Returns (uuid, name, roi_type, points) on success. Raises _RoiValidationError
+  (with a user-facing message) on the first problem found.
+  """
+  if not isinstance(roi, dict):
+    raise _RoiValidationError('Each roi must be an object')
+
+  points = roi.get('points')
+  if not _valid_points(points, MIN_REGION_POINTS):
+    raise _RoiValidationError(
+      f'Each roi needs a "points" list of at least {MIN_REGION_POINTS} [x, y] number pairs')
+
+  roi_uuid = roi.get('uuid')
+  query_uuid = roi_uuid if isinstance(roi_uuid, str) and validate_uuid(roi_uuid) else str(uuid.uuid4())
+  if query_uuid in seen_uuids:
+    raise _RoiValidationError(f'Duplicate roi uuid in request: {query_uuid}')
+
+  roi_name = str(roi.get('name')) if roi.get('name') else f"roi_{query_uuid}"
+  roi_type = str(roi.get('type') or '')
+  if len(roi_name) > REGION_NAME_MAX_LENGTH:
+    raise _RoiValidationError(f'roi name exceeds {REGION_NAME_MAX_LENGTH} characters')
+  if len(roi_type) > REGION_TYPE_MAX_LENGTH:
+    raise _RoiValidationError(f'roi type exceeds {REGION_TYPE_MAX_LENGTH} characters')
+
+  return query_uuid, roi_name, roi_type, points
+
+
+def _validate_rois(rois):
+  """Validate every roi up front, so a bad entry can't leave a partially-accepted batch behind.
+
+  Returns (to_create, seen_uuids). Raises _RoiValidationError on the first invalid roi.
+  """
+  to_create = []
+  seen_uuids = set()
+  for roi in rois:
+    query_uuid, roi_name, roi_type, points = _validate_roi(roi, seen_uuids)
+    seen_uuids.add(query_uuid)
+    to_create.append((query_uuid, roi_name, roi_type, points))
+  return to_create, seen_uuids
+
+
+def _create_rois(scene, to_create):
+  """Create all validated ROIs in one transaction and schedule the scene update notification."""
+  created = []
+  with transaction.atomic():
+    for query_uuid, roi_name, roi_type, points in to_create:
+      region = Region.objects.create(
+        uuid=query_uuid, scene=scene, name=roi_name, volumetric=False,
+        buffer_size=0, roi_type=roi_type)
+      for point_idx, point in enumerate(points):
+        RegionPoint.objects.create(region=region, x=point[0], y=point[1], sequence=point_idx)
+      created.append({'uuid': str(region.uuid), 'name': region.name})
+
+  transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
+  return created
+
+
+class OsmRois(APIView):
+  """Persist chosen OSM ROI previews (from OsmRoiPreviews) as new Regions.
+
+  Unlike the form-based saveROI endpoint, which replaces the scene's entire
+  region set with whatever it's given, this only creates the posted ROIs -
+  other existing regions in the scene are left untouched. Lets API callers
+  accept previews without first re-submitting every other region in the scene.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    rois = request.data.get('rois')
+    if not isinstance(rois, list) or not rois:
+      return JsonResponse({'error': 'rois must be a non-empty list'}, status=400)
+
+    try:
+      scene = Scene.objects.get(pk=scene_uid)
+    except (Scene.DoesNotExist, ValueError):
+      return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+    try:
+      to_create, seen_uuids = _validate_rois(rois)
+    except _RoiValidationError as e:
+      log.warning(f"Rejected invalid OSM ROI payload: {e}")
+      return JsonResponse({'error': 'Invalid roi in request'}, status=400)
+
+    # Additive only: never overwrite an existing region through a reused uuid.
+    existing = Region.objects.filter(uuid__in=seen_uuids).values_list('uuid', flat=True)
+    if existing:
+      return JsonResponse(
+        {'error': 'Regions with these uuids already exist',
+         'existing': sorted(str(u) for u in existing)}, status=409)
+
+    try:
+      created = _create_rois(scene, to_create)
+    except Exception as e:
+      log.error(f"Error accepting OSM ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+    return JsonResponse({'created': created})
+
 
 @superuser_required
 def generate_camera_pipeline(request, sensor_id):

@@ -21,7 +21,7 @@ SCENESCAPE_SPEC = FuncTestSpec(
 POLYGON_POINTS_M = [[1.0, 1.0], [4.0, 1.0], [4.0, 4.0], [1.0, 4.0]]
 
 @pytest.mark.test_name("NEX-T10401")
-def test_sensor_area_main(params, result_recorder):
+def test_sensor_area_main(demo_scene, params, result_recorder):
   """! Checks that a sensor covering the entire scene, a circular area, and a
   polygonal area can each be calibrated in the React calibrate workspace.
   @param    params                  Dict of test parameters.

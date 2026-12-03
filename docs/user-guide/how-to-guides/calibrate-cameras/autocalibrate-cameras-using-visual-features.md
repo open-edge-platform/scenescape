@@ -60,9 +60,9 @@ _Figure 2: Upload the raw dataset ZIP from Polycam._
 3. Select a camera, then click **Auto Calibrate**.
    - The camera pose will update upon completion.
 
-![Auto Calibration Button 3D UI](../../_assets/ui/auto_calibrate_3d_ui.png)
+   ![Auto Calibration Button 3D UI](../../_assets/ui/auto_calibrate_3d_ui.png)
 
-_Figure 3: Click the Auto Calibrate button in the 3D UI._
+   _Figure 3: Click the Auto Calibrate button in the 3D UI._
 
 4. Enable **Project Frame** to verify pose visually.
 5. Adjust manually if needed, then click **save** on the camera control panel.
@@ -71,9 +71,13 @@ _Figure 3: Click the Auto Calibrate button in the 3D UI._
 
 _Figure 4: Visualize and save calibrated camera pose._
 
-> **Note**: Markerless calibration does **not** work in the 2D UI.
+> [!CAUTION]
+> Markerless calibration does **not** work in the 2D UI.
 >
-> **Note**: Markerless calibration has only been tested with **pinhole camera models**. Use narrow-FOV cameras with minimal distortion. See [Camera Selection Considerations](../build-a-scene/create-new-scene.md#camera-selection-considerations) for supported camera types.
+> ---
+>
+> Markerless calibration has only been tested with **pinhole camera models**. Use narrow-FOV
+> cameras with minimal distortion. See [Camera Selection Considerations](../build-a-scene/create-new-scene.md#camera-selection-considerations) for supported camera types.
 
 ## Customizable Parameters
 

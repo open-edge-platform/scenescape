@@ -75,6 +75,7 @@ ROIs are virtual areas defined within a scene's physical space where you want to
 
 - **UUID**: Unique identifier for the ROI
 - **Name**: Human-readable name for the ROI
+- **Type**: Free-form category label for the ROI (for example, a road type when generated from OpenStreetMap)
 - **Points**: Array of (x, y) coordinates defining the polygon boundary in scene world coordinates
 - **Volumetric**: Controls how tracked objects are evaluated within the region:
   - **When enabled**: Objects are treated as 3D volumes; events trigger if any part of the tracked volume intersects the region
@@ -367,7 +368,9 @@ Each event includes object metadata and spatial context.
 
 **Topic:** `scenescape/event/region/302cf49a.../5908cfbe.../count`
 
-> **Note**: UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values will be longer and more precise.
+> [!NOTE]
+> UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values
+> will be longer and more precise.
 
 ```json
 {
@@ -901,7 +904,9 @@ export MQTT_USER="dedicated-mqtt-user"
 export MQTT_PASS="dedicated-mqtt-password"
 ```
 
-> **Note:** WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires exposing additional ports.
+> [!NOTE]
+> WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires
+> exposing additional ports.
 
 ## Conclusion
 

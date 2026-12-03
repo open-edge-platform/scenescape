@@ -58,12 +58,13 @@ jobs:
       packages: write # For using GHCR as cache registry
     timeout-minutes: 300
     steps:
-      - name: Remove test_data folder
+      - name: "Pre-clean workspace"
         run: |
-          sudo rm -rf test_data || true
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Checkout Repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -71,13 +72,13 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event_name == 'push' || github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -89,7 +90,7 @@ jobs:
           pytest tests/functional --junitxml=reports/functional_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: functional-report
@@ -98,7 +99,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
 
   run_non_functional_tests:
     runs-on: [all]
@@ -107,26 +108,27 @@ jobs:
       packages: write # For using GHCR as cache registry
     timeout-minutes: 60
     steps:
-      - name: Remove test_data folder
+      - name: "Pre-clean workspace"
         run: |
-          sudo rm -rf test_data || true
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Checkout Repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ inputs.ref }}
 
       - name: "Log in to DockerHub"
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           username: scenescape
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -138,7 +140,7 @@ jobs:
           pytest tests/non_functional --junitxml=reports/non_functional_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: non-functional-report
@@ -147,7 +149,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
 
   run_metric_tests:
     runs-on: [all]
@@ -156,12 +158,13 @@ jobs:
       packages: write # For using GHCR as cache registry
     timeout-minutes: 90
     steps:
-      - name: Remove test_data folder
+      - name: "Pre-clean workspace"
         run: |
-          sudo rm -rf test_data || true
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Checkout Repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -169,13 +172,13 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event_name == 'push' || github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -187,7 +190,7 @@ jobs:
           pytest tests/system/metric --junitxml=reports/metric_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: metric-report
@@ -196,7 +199,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
 
   run_ui_tests:
     runs-on: [all]
@@ -205,12 +208,13 @@ jobs:
       packages: write # For using GHCR as cache registry
     timeout-minutes: 300
     steps:
-      - name: Remove test_data folder
+      - name: "Pre-clean workspace"
         run: |
-          sudo rm -rf test_data || true
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Checkout Repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -218,13 +222,13 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event_name == 'push' || github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -236,7 +240,7 @@ jobs:
           pytest tests/ui --junitxml=reports/ui_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ui-report
@@ -245,7 +249,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
 
   run_unit_tests:
     runs-on: [all]
@@ -254,12 +258,13 @@ jobs:
       packages: write # For using GHCR as cache registry
     timeout-minutes: 70
     steps:
-      - name: Remove test_data folder
+      - name: "Pre-clean workspace"
         run: |
-          sudo rm -rf test_data || true
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
 
       - name: Checkout Repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -267,12 +272,12 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event_name == 'push' || github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -284,7 +289,7 @@ jobs:
           pytest tests/sscape_tests --junitxml=reports/unit_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: unit-report
@@ -293,4 +298,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup

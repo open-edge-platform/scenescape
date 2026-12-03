@@ -94,7 +94,9 @@ To enable visualization:
 ![Sensor coloring effect](../../_assets/ui/sensor-coloring-effect-polygon.png)
 **Figure 8**: Polygon sensor measurement visualization
 
-> **Note**: ROI and sensor area visualizations do not propagate through the scene hierarchy. Visualization only reflects data for that specific scene.
+> [!NOTE]
+> ROI and sensor area visualizations do not propagate through the scene hierarchy.
+> Visualization only reflects data for that specific scene.
 
 ## Configuration Options
 

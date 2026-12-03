@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: (C) 2024 - 2025 Intel Corporation
+// SPDX-FileCopyrightText: (C) 2024 - 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
 "use strict";
@@ -8,25 +8,26 @@ import {
   FY,
   CX,
   CY,
-  K1,
-  K2,
-  P1,
-  P2,
-  K3,
   REST_URL,
   POINT_CORRESPONDENCE,
   EULER,
 } from "/static/js/constants.js";
 
+// World [x, y] of the 2D map image's bottom-left corner
+var mapOrigin = [0, 0];
+
+function setMapOrigin(origin) {
+  mapOrigin = origin.map((v) => (Number.isFinite(v) ? v : 0));
+}
+
 // Convert a point from pixels to meters
 function pixelsToMeters(pixels, scale, scene_y_max) {
   var meters = [];
 
-  // Scale-only in x
-  meters[0] = parseFloat(pixels[0] / scale);
+  meters[0] = parseFloat(pixels[0] / scale + mapOrigin[0]);
 
   // Move y axis to bottom and also scale
-  meters[1] = parseFloat((scene_y_max - pixels[1]) / scale);
+  meters[1] = parseFloat((scene_y_max - pixels[1]) / scale + mapOrigin[1]);
 
   if (pixels.length == 3) {
     // Leave z alone
@@ -40,11 +41,10 @@ function pixelsToMeters(pixels, scale, scene_y_max) {
 function metersToPixels(meters, scale, scene_y_max) {
   var pixels = [];
 
-  // Scale-only in x
-  pixels[0] = Math.round(meters[0] * scale);
+  pixels[0] = Math.round((meters[0] - mapOrigin[0]) * scale);
 
   // Move y axis to top and also scale
-  pixels[1] = Math.round(scene_y_max - meters[1] * scale);
+  pixels[1] = Math.round(scene_y_max - (meters[1] - mapOrigin[1]) * scale);
 
   // z, if provided, remains unchanged since it should be in meters already
   if (meters.length == 3) {
@@ -54,22 +54,42 @@ function metersToPixels(meters, scale, scene_y_max) {
   return pixels;
 }
 
+function normalizeDistortion(distortion) {
+  const keys = ["k1", "k2", "p1", "p2", "k3"];
+  if (!distortion || typeof distortion !== "object") {
+    throw new TypeError("Distortion must be an object or coefficient array");
+  }
+  if (Array.isArray(distortion) && ![4, 5].includes(distortion.length)) {
+    throw new TypeError("Distortion must contain four or five coefficients");
+  }
+  const values = keys.map((key, index) =>
+    Array.isArray(distortion)
+      ? distortion[index]
+      : distortion[key] === undefined
+        ? 0
+        : distortion[key],
+  );
+  if (values[4] === undefined) values[4] = 0;
+  if (!values.every(Number.isFinite)) {
+    throw new TypeError("Distortion coefficients must be finite numbers");
+  }
+  return Object.fromEntries(keys.map((key, index) => [key, values[index]]));
+}
+
 function compareIntrinsics(
   intrinsics,
   msgIntrinsics,
   distortion,
   msgDistortion,
 ) {
+  const expected = normalizeDistortion(distortion);
+  const received = normalizeDistortion(msgDistortion);
   if (
     intrinsics["fx"] === msgIntrinsics[FX] &&
     intrinsics["fy"] === msgIntrinsics[FY] &&
     intrinsics["cx"] === msgIntrinsics[CX] &&
     intrinsics["cy"] === msgIntrinsics[CY] &&
-    distortion["k1"] === msgDistortion[K1] &&
-    distortion["k2"] === msgDistortion[K2] &&
-    distortion["p1"] === msgDistortion[P1] &&
-    distortion["p2"] === msgDistortion[P2] &&
-    distortion["k3"] === msgDistortion[K3]
+    Object.keys(expected).every((key) => expected[key] === received[key])
   ) {
     return true;
   }
@@ -163,9 +183,11 @@ function updateElements(elements, action, condition) {
 }
 
 export {
+  setMapOrigin,
   pixelsToMeters,
   metersToPixels,
   compareIntrinsics,
+  normalizeDistortion,
   waitUntil,
   initializeOpencv,
   resizeRendererToDisplaySize,

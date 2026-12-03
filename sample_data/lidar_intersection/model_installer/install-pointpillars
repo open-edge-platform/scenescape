@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+set -euo pipefail
+
+MODELS_PATH="${MODELS_PATH:-/workspace/models}"
+MODEL_DIR="${MODELS_PATH}/public/pointpillars/embedded"
+SOURCE_DIR="${MODEL_DIR}/source"
+VENV_DIR="${MODEL_DIR}/venv"
+CONTRIB_REF="3484ce51aa75a9ecd58d983eb04ebc79204518ff"
+CHECKPOINT_REF="d131b42505ee77e064638e0b38e6a84b52b779d6"
+CHECKPOINT_SHA256="482dfcf63b932cc5ccf012b4bbdad52aa51aa33becf87d0a39d61c39b377b5b1"
+
+if [[ -f "${MODEL_DIR}/.complete" && "$(<"${MODEL_DIR}/.complete")" == "${CONTRIB_REF}" \
+  && -x "${VENV_DIR}/bin/python" \
+      && -f "${SOURCE_DIR}/pretrained/ov_e2e/epoch_160.xml" \
+      && -f "${SOURCE_DIR}/pretrained/ov_e2e/epoch_160.bin" \
+      && -f "${SOURCE_DIR}/ov_plugins/build/pp_extension.so" ]]; then
+  echo "[install-pointpillars] Embedded model is already installed."
+  exit 0
+fi
+
+apt-get update -qq
+apt-get install -y --no-install-recommends cmake g++ make git curl ocl-icd-opencl-dev
+mkdir -p "${MODEL_DIR}"
+python3 -m venv "${VENV_DIR}"
+"${VENV_DIR}/bin/python" -m pip install --no-cache-dir numpy 'openvino==2026.5.0'
+"${VENV_DIR}/bin/python" -m pip install --no-cache-dir 'torch==2.15.0' \
+  --index-url https://download.pytorch.org/whl/cpu
+export PATH="${VENV_DIR}/bin:${PATH}"
+
+TEMP_DIR="$(mktemp -d)"
+trap 'rm -rf -- "${TEMP_DIR}"' EXIT
+git clone --filter=blob:none --sparse https://github.com/openvinotoolkit/openvino_contrib.git "${TEMP_DIR}/upstream"
+git -C "${TEMP_DIR}/upstream" sparse-checkout set modules/3d/pointPillars
+git -C "${TEMP_DIR}/upstream" checkout "${CONTRIB_REF}"
+mkdir -p "${SOURCE_DIR}"
+cp -a "${TEMP_DIR}/upstream/modules/3d/pointPillars/." "${SOURCE_DIR}/"
+mkdir -p "${SOURCE_DIR}/pretrained"
+curl --fail --location --retry 3 -o "${SOURCE_DIR}/pretrained/epoch_160.pth" \
+  "https://raw.githubusercontent.com/openvinotoolkit/openvino_contrib/${CHECKPOINT_REF}/modules/3d/pointPillars/pretrained/epoch_160.pth"
+printf '%s  %s\n' "${CHECKPOINT_SHA256}" "${SOURCE_DIR}/pretrained/epoch_160.pth" | sha256sum -c -
+
+cd "${SOURCE_DIR}"
+NUM_JOBS="${NUM_JOBS:-4}" bash ov_plugins/build.sh
+python3 ov_export.py --embed-custom-ops
+python3 -c 'import numpy as np; from ov_infer import EmbeddedInference; EmbeddedInference(device="CPU").infer(np.zeros((1, 4), dtype=np.float32))'
+printf '%s\n' "${CONTRIB_REF}" > "${MODEL_DIR}/.complete"
+echo "[install-pointpillars] Embedded model installed in ${MODEL_DIR}"

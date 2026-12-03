@@ -49,7 +49,7 @@ class _StubTracking(Tracking):
   def updateReidConfig(self, reid_config_data=None):
     self.reid_config_data = reid_config_data if reid_config_data else {}
 
-  def join(self):
+  def join(self, timeout=None):
     pass
 
 def _mock_set_tracker(self, trackerType):
@@ -59,13 +59,16 @@ def _mock_set_tracker(self, trackerType):
   self.trackerType = trackerType
   self.tracker = _StubTracking(reid_config_data=self.reid_config_data)
 
-@pytest.fixture(scope='session', autouse=True)
+# Module scope: active before this directory's module-scoped Scene fixtures, and
+# undone after each module. Session scope would leave the patches in place for
+# test directories that run later and use the real tracker.
+@pytest.fixture(scope='module', autouse=True)
 def mock_tracker_init():
   """Mock _setTracker to avoid robot_vision.tracking dependency."""
   with patch.object(Scene, '_setTracker', _mock_set_tracker):
     yield
 
-@pytest.fixture(scope='session', autouse=True)
+@pytest.fixture(scope='module', autouse=True)
 def mock_rv_tracking():
   """Mock rv.tracking.compute_pixels_to_meter_plane_batch."""
   def fake_compute(bboxes, intrinsics, distortion):
@@ -75,7 +78,7 @@ def mock_rv_tracking():
   with patch.object(scene_module, 'rv', MagicMock(tracking=mock_tracking)):
     yield
 
-@pytest.fixture(scope='session', autouse=True)
+@pytest.fixture(scope='module', autouse=True)
 def mock_ilabs_rv():
   """Mock robot_vision usage inside controller.ilabs_tracking."""
   with patch("controller.ilabs_tracking.rv", MagicMock()):
@@ -94,19 +97,6 @@ def camera_param():
   sParam['camPts'] = [[278, 61], [621, 132], [559, 460], [66, 289]]
   sParam['mapPts'] = [[0.1, 5.38, 0], [3.04, 5.35, 0], [3.05, 2.42, 0], [0.1, 2.45, 0]]
   return sParam
-
-def get_cent_mass(bBox):
-  """!
-  Given a bounding box DICT returns a center of mass DICT.
-  @param bBox: DICT detected object bounding box.
-  @return centMass: DICT detected object center of mass bounding box.
-  """
-  centMass = {}
-  centMass['width'] = bBox['width']/3
-  centMass['height'] = bBox['height']/4
-  centMass['x'] = bBox['x'] + centMass['width']
-  centMass['y'] = bBox['y'] + centMass['height']
-  return centMass
 
 def fps():
   """! Defines FPS """

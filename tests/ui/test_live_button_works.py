@@ -9,6 +9,7 @@ import tests.ui.common_ui_test_utils as common
 from tests.ui.browser import By, Browser
 from tests.utils.spec import FuncTestSpec
 from tests.utils.profiles import FULL_STACK_WITH_VIDEO_AND_RETAIL
+import pytest
 
 SCENESCAPE_SPEC = FuncTestSpec(
   profile=FULL_STACK_WITH_VIDEO_AND_RETAIL,
@@ -23,6 +24,7 @@ SCENE_NAME = "Retail"
 # Live View updates card snapshot imgs (data-ss-card-sensor / card-preview-*).
 CAMERA_PREVIEW_ID = "card-preview-camera1"
 
+@pytest.mark.test_name("NEX-T10434")
 def test_live_button(params, record_xml_attribute=None):
   """! Test for functionality of the 'live-view' button for cameras.
   Takes screenshot of the camera1 element for baseline, then enables live-view

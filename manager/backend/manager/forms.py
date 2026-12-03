@@ -8,27 +8,122 @@ import os
 from django import forms
 from django.conf import settings
 from django.db.models import Q
-from django.forms import ModelForm
+from django.forms import ModelForm, ValidationError
 
-from manager.models import Scene, SceneImport, Cam, ChildScene
-from manager.validators import validate_zip_file, validate_camerachain
+from manager.models import Scene, SceneImport, Cam, ChildScene, Pipeline
+from manager.pipeline_runtime import parse_tag_filter
+from manager.validators import (
+  camera_id_topic_error, validate_zip_file, validate_camerachain)
 from scene_common.cam_fields import (
     CAM_FORM_FIELDS, CAM_FORM_ONLY_FIELDS,
     CAM_KUBERNETES_FIELDS, CAM_ADVANCED_FIELDS
 )
 
-class CamCalibrateForm(forms.ModelForm):
+class PipelineForm(forms.ModelForm):
+  pipeline = forms.CharField(label="Pipeline string", strip=False,
+                             widget=forms.Textarea(attrs={
+                               'class': 'form-control text-monospace',
+                               'rows': 12,
+                               'spellcheck': 'false',
+                             }))
+
+  class Meta:
+    model = Pipeline
+    fields = ['name', 'pipeline']
+    widgets = {'name': forms.TextInput(attrs={'class': 'form-control'})}
+
+  def clean_pipeline(self):
+    pipeline = self.cleaned_data['pipeline']
+    if not pipeline.strip():
+      raise ValidationError("Enter a pipeline string.")
+    return pipeline
+
+
+class PipelineSyncForm(forms.Form):
+  """Optional tag filter for "Sync with ViPPET"."""
+
+  MATCH_ANY = 'any'
+  MATCH_ALL = 'all'
+
+  tags = forms.CharField(
+    label="Tags", required=False, max_length=2000,
+    widget=forms.TextInput(attrs={
+      'class': 'form-control form-control-sm',
+      'placeholder': 'Filter by tags, e.g. Scenescape, Retail',
+      'aria-label': 'Filter ViPPET pipelines by tags (comma-separated)',
+      'size': 32,
+    }))
+  tag_match = forms.ChoiceField(
+    label="Match", initial=MATCH_ANY, required=False,
+    choices=[(MATCH_ANY, 'Any'), (MATCH_ALL, 'All')],
+    widget=forms.RadioSelect(attrs={'class': 'form-check-input'}))
+
+  def __init__(self, *args, disabled=False, **kwargs):
+    super().__init__(*args, **kwargs)
+    if disabled:
+      for field in self.fields.values():
+        field.disabled = True
+
+  def clean(self):
+    cleaned_data = super().clean()
+    match_all = cleaned_data.get('tag_match') == self.MATCH_ALL
+    try:
+      cleaned_data['tag_filter'] = parse_tag_filter(cleaned_data.get('tags'), match_all)
+    except ValueError as e:
+      self.add_error('tags', str(e))
+    return cleaned_data
+
+
+class CameraPipelineForm(forms.ModelForm):
+  def __init__(self, *args, **kwargs):
+    super().__init__(*args, **kwargs)
+    pipeline_field = self.fields['pipeline']
+    assigned = Cam.objects.filter(pipeline__isnull=False)
+    if self.instance.pk:
+      assigned = assigned.exclude(pk=self.instance.pk)
+    pipeline_field.queryset = Pipeline.objects.exclude(
+      pk__in=assigned.values('pipeline_id'))
+    if not settings.ENABLE_MLOPS_FLOW:
+      # Disabled fields ignore submitted data, so the stored association is kept as is.
+      pipeline_field.disabled = True
+      pipeline_field.widget.attrs['title'] = settings.MLOPS_FLOW_DISABLED_HINT
+
+  def clean_sensor_id(self):
+    """Reject IDs that cannot be an MQTT topic level, as the REST API does."""
+    sensor_id = self.cleaned_data.get('sensor_id')
+    if settings.ENABLE_MLOPS_FLOW:
+      error = camera_id_topic_error(sensor_id)
+      if error:
+        raise ValidationError(f"Camera ID {error}")
+    return sensor_id
+
+
+class CamUpdateForm(CameraPipelineForm):
   class Meta:
     model = Cam
-    fields = CAM_FORM_FIELDS
+    fields = ['sensor_id', 'name', 'scene', 'pipeline']
 
-  def __init__(self, *args, **kwargs):
-    self.advanced_fields = CAM_ADVANCED_FIELDS
-    self.unsupported_fields = CAM_FORM_ONLY_FIELDS
-    self.kubernetes_fields = CAM_KUBERNETES_FIELDS + CAM_ADVANCED_FIELDS
-    super().__init__(*args, **kwargs)
 
-    # Set defaults
+class CamCalibrateForm(CameraPipelineForm):
+  class Meta:
+    model = Cam
+    fields = CAM_FORM_FIELDS + ['pipeline']
+
+  def _configurePoseLockedField(self):
+    if 'pose_locked' not in self.fields:
+      return
+    self.fields['pose_locked'].label = 'Pose locked'
+    self.fields['pose_locked'].help_text = (
+      'When locked, live MQTT extrinsics and optics are ignored and stored '
+      'calibration is used.'
+    )
+    # Calibrate UI recommends locked; existing rows keep their stored value.
+    if not self.instance.pk:
+      self.fields['pose_locked'].initial = True
+    elif self.instance.transforms and not self.is_bound:
+      self.fields['pose_locked'].initial = True
+
+  def _configureCreateDefaults(self):
     if 'cv_subsystem' in self.fields:
       self.fields['cv_subsystem'].empty_label = None
       if not self.instance.pk or not self.instance.cv_subsystem:
@@ -41,42 +136,51 @@ class CamCalibrateForm(forms.ModelForm):
     if not self.instance.pk:
       self.fields['undistort'].initial = False
 
-    # Configure use_camera_pipeline as a checkbox
     if 'use_camera_pipeline' in self.fields:
       self.fields['use_camera_pipeline'].widget = forms.CheckboxInput()
       if not self.instance.pk:
         self.fields['use_camera_pipeline'].initial = False
+
+  def _configureKubernetesWidgets(self):
+    if not settings.KUBERNETES_SERVICE_HOST:
+      return
+    self.fields['camera_pipeline'].widget = forms.Textarea(attrs={
+        'rows': 6,
+        'cols': 80,
+        'style': 'resize: vertical; white-space: pre-wrap; word-wrap: break-word;',
+        'placeholder': 'Camera pipeline will be generated automatically when you click "Generate Pipeline Preview" button or save the form.'
+    })
+    self.fields['detection_labels'].widget = forms.Textarea(attrs={
+        'rows': 6,
+        'cols': 50,
+        'placeholder': 'car\npedestrian\ntrolley'
+    })
+
+  def __init__(self, *args, **kwargs):
+    self.advanced_fields = CAM_ADVANCED_FIELDS
+    self.unsupported_fields = CAM_FORM_ONLY_FIELDS
+    self.kubernetes_fields = CAM_KUBERNETES_FIELDS + CAM_ADVANCED_FIELDS
+    super().__init__(*args, **kwargs)
+
+    self._configurePoseLockedField()
+    self._configureCreateDefaults()
 
     for field in self.unsupported_fields:
       del self.fields[field]
     if not settings.KUBERNETES_SERVICE_HOST:
       for field in self.kubernetes_fields:
         del self.fields[field]
-      self.fields['distortion_k1'].widget = forms.TextInput(attrs={'readonly': 'readonly'})
-      self.fields['distortion_k2'].widget = forms.TextInput(attrs={'readonly': 'readonly'})
-      self.fields['distortion_p1'].widget = forms.TextInput(attrs={'readonly': 'readonly'})
-      self.fields['distortion_p2'].widget = forms.TextInput(attrs={'readonly': 'readonly'})
-      self.fields['distortion_k3'].widget = forms.TextInput(attrs={'readonly': 'readonly'})
     self.fields['intrinsics_cx'].widget = forms.TextInput(attrs={'disabled': 'disabled'})
     self.fields['intrinsics_cy'].widget = forms.TextInput(attrs={'disabled': 'disabled'})
+    self.fields['width'].widget = forms.HiddenInput()
+    self.fields['height'].widget = forms.HiddenInput()
     self.fields['transform_type'].widget = forms.HiddenInput()
     self.fields['transforms'].widget = forms.HiddenInput()
     if self.instance.pk and self.instance.transforms:
       csv = ','.join(str(v) for v in self.instance.transforms)
       self.initial['transforms'] = csv
     self.fields['sensor_id'].label = "Camera ID"
-    if settings.KUBERNETES_SERVICE_HOST:
-      self.fields['camera_pipeline'].widget = forms.Textarea(attrs={
-          'rows': 6,
-          'cols': 80,
-          'style': 'resize: vertical; white-space: pre-wrap; word-wrap: break-word;',
-          'placeholder': 'Camera pipeline will be generated automatically when you click "Generate Pipeline Preview" button or save the form.'
-      })
-      self.fields['detection_labels'].widget = forms.Textarea(attrs={
-          'rows': 6,
-          'cols': 50,
-          'placeholder': 'car\npedestrian\ntrolley'
-      })
+    self._configureKubernetesWidgets()
 
   def clean_transforms(self):
     value = self.cleaned_data.get('transforms')
@@ -117,6 +221,12 @@ class ROIForm(forms.Form):
   tripwires = forms.CharField()
 
 class SceneImportForm(ModelForm):
+  reuse_existing = forms.BooleanField(required=False, label="Reuse existing scenes",
+                                     help_text="Keep existing resources and restore missing hierarchy links.")
+  restore_ids = forms.BooleanField(required=False, label="Restore original scene IDs",
+                                  help_text="Rejects UUID collisions; leave unchecked to create new IDs.")
+  remote_credentials = forms.FileField(required=False, label="Remote MQTT credentials (JSON)",
+                                      help_text="Required for remote children; keyed by remote scene UUID.")
   class Meta:
     model = SceneImport
     fields = ('__all__')

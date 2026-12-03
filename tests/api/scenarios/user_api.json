@@ -36,8 +36,7 @@
             "email": "user_full@example.com",
             "is_active": true,
             "first_name": "John",
-            "last_name": "Doe",
-            "scene": "16fd2706-8baf-433b-82eb-8c7fada847da"
+            "last_name": "Doe"
           }
         },
         "expected_status": {
@@ -209,6 +208,10 @@
                   "access": 1
                 },
                 {
+                  "topic": "POINTCLOUD_CAMERA",
+                  "access": 1
+                },
+                {
                   "topic": "CMD_DATABASE",
                   "access": 3
                 },
@@ -331,11 +334,25 @@
                 {
                   "topic": "DATA_CAMERA",
                   "access": 1
+                },
+                {
+                  "topic": "POINTCLOUD_CAMERA",
+                  "access": 2
                 }
               ]
             },
             {
               "uid": "4",
+              "username": "positioning",
+              "is_active": true,
+              "is_staff": false,
+              "is_superuser": false,
+              "first_name": "",
+              "last_name": "",
+              "email": ""
+            },
+            {
+              "uid": "5",
               "username": "admin",
               "is_active": true,
               "is_staff": true,
@@ -345,7 +362,7 @@
               "email": "admin@domain.com"
             },
             {
-              "uid": "${USER_ID}",
+              "uid": "6",
               "username": "${USER_NAME_MINIMAL}",
               "is_active": true,
               "is_staff": false,
@@ -355,7 +372,7 @@
               "email": ""
             },
             {
-              "uid": "${USER_ID_FULL}",
+              "uid": "7",
               "username": "${USER_NAME_FULL}",
               "is_active": true,
               "is_staff": false,

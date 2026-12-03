@@ -52,7 +52,7 @@ jobs:
 
       - name: Checkout code
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -74,18 +74,23 @@ jobs:
           echo "PR State \"isDraft\": $PR_STATE"
 
   filter:
-    name: "Filter Changed Code Paths"
+    name: "Filter Changed Code and OpenAPI Paths"
     needs: check-pr-state
     runs-on: ubuntu-latest
     if: ${{ needs.check-pr-state.outputs.pr_state != 'true' || github.event_name == 'workflow_dispatch' }}
     outputs:
       code_changed: ${{ steps.filter.outputs.code }}
       bat_workflow_changed: ${{ steps.filter.outputs.bat_workflow }}
+      manager_contract_changed: ${{ steps.contracts.outputs.manager == 'true' || steps.contracts.outputs.shared == 'true' || steps.filter.outputs.bat_workflow == 'true' }}
+      autocalibration_contract_changed: ${{ steps.contracts.outputs.autocalibration == 'true' || steps.contracts.outputs.shared == 'true' || steps.filter.outputs.bat_workflow == 'true' }}
+      mapping_contract_changed: ${{ steps.contracts.outputs.mapping == 'true' || steps.contracts.outputs.shared == 'true' || steps.filter.outputs.bat_workflow == 'true' }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set paths filter
         id: filter
-        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4.0.2
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           predicate-quantifier: "every"
           filters: |
@@ -107,6 +112,66 @@ jobs:
             bat_workflow:
               - '.github/workflows/tests-bat.yml'
 
+      - name: Filter contract paths
+        id: contracts
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            manager:
+              - 'manager/**'
+              - 'docs/user-guide/api-docs/api.yaml'
+              - 'tests/sscape_tests/api/manager_api/**'
+              - 'tests/sscape_tests/settings_unittest.py'
+            autocalibration:
+              - 'autocalibration/**'
+              - 'docs/user-guide/microservices/auto-calibration/_assets/autocalibration-api.yaml'
+              - 'tests/sscape_tests/api/autocalibration_api/**'
+            mapping:
+              - 'mapping/**'
+              - 'docs/user-guide/microservices/mapping-service/_assets/mapping-api.yaml'
+              - 'tests/sscape_tests/api/mapping_api/**'
+            shared:
+              - 'Makefile'
+              - 'scene_common/**'
+              - 'tests/requirements*.txt'
+              - 'tests/conftest.py'
+              - 'tests/pytest.ini'
+              - 'tests/sscape_tests/conftest.py'
+              - 'tests/sscape_tests/api/common.py'
+              - 'tests/sscape_tests/api/conftest.py'
+              - 'tests/sscape_tests/api/test_openapi_helpers.py'
+
+  check-openapi-contracts:
+    name: "Check OpenAPI Contracts"
+    runs-on: [bat]
+    timeout-minutes: 30
+    needs: [filter, check-pr-state]
+    if: ${{ github.event_name == 'workflow_dispatch' || (needs.check-pr-state.outputs.pr_state != 'true' && (needs.filter.outputs.manager_contract_changed == 'true' || needs.filter.outputs.autocalibration_contract_changed == 'true' || needs.filter.outputs.mapping_contract_changed == 'true')) }}
+    steps:
+      - name: "Checkout Repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+
+      - name: Generate secrets
+        id: setup-secrets
+        run: make init-secrets
+
+      - name: "Check Manager OpenAPI Contract"
+        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.manager_contract_changed == 'true') }}
+        run: make check-manager-contract
+
+      - name: "Check Autocalibration OpenAPI Contract"
+        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.autocalibration_contract_changed == 'true') }}
+        run: make check-autocalibration-contract
+
+      - name: "Check Mapping OpenAPI Contract"
+        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.mapping_contract_changed == 'true') }}
+        run: make check-mapping-contract
+
   run-basic-acceptance-tests:
     name: "Run Basic Acceptance Tests"
     runs-on: [bat]
@@ -116,24 +181,33 @@ jobs:
     needs: [filter, check-pr-state]
     if: ${{ (needs.filter.outputs.code_changed == 'true' || needs.filter.outputs.bat_workflow_changed == 'true') && (needs.check-pr-state.outputs.pr_state != 'true' || github.event_name == 'workflow_dispatch') }}
     steps:
+      - name: "Pre-clean workspace"
+        run: |
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
       - name: "Checkout Repository"
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: "Remove all Docker images"
         if: ${{ github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "Check Zephyr Test IDs"
+        if: always() && steps.setup-test-env.outcome == 'success'
+        run: |
+          make check-zephyr-ids
 
       - name: "Run Basic Acceptance Tests (BAT)"
         if: always() && steps.setup-test-env.outcome == 'success'
@@ -145,9 +219,13 @@ jobs:
       - name: "Run Unit Tests"
         if: always() && steps.setup-test-env.outcome == 'success'
         run: |
-          source tests/.venv/bin/activate
           mkdir -p reports
-          pytest tests/sscape_tests/ --junitxml=reports/unit_results.xml --log-level=ERROR
+          make run_sscape_unit_suite \
+            UNIT_TEST_EXTRA_ARGS="--junitxml=reports/unit_results.xml --log-level=ERROR --cov --cov-config=tests/config.coveragerc --cov-report="
+
+      - name: "Check per-service unit coverage"
+        if: always() && steps.setup-test-env.outcome == 'success'
+        run: make check-unit-coverage
 
       - name: Run Mapping Service tests
         if: always() && steps.setup-test-env.outcome == 'success'
@@ -180,7 +258,7 @@ jobs:
           pytest . --confcutdir=. --junitxml=../../reports/pipeline_runner_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bat-report
           path: |
@@ -188,7 +266,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
 
   chart-deployment-test:
     name: "Chart Deployment Test"
@@ -201,17 +279,22 @@ jobs:
     timeout-minutes: 90
     if: ${{ (needs.filter.outputs.code_changed == 'true' || needs.filter.outputs.bat_workflow_changed == 'true') && (needs.check-pr-state.outputs.pr_state != 'true' || github.event_name == 'workflow_dispatch') }}
     steps:
+      - name: "Pre-clean workspace"
+        run: |
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
       - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Helm
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -228,7 +311,7 @@ jobs:
           pytest tests/kubernetes --backend=kubernetes --junitxml=reports/k8s_results.xml --log-level=ERROR
 
       - name: Upload Test Report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: k8s-report
           path: |
@@ -236,4 +319,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup

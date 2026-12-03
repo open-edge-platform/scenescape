@@ -1,142 +1,275 @@
-// SPDX-FileCopyrightText: (C) 2019 - 2025 Intel Corporation
+// SPDX-FileCopyrightText: (C) 2019 - 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
 #include "rv/tracking/MultipleObjectTracker.hpp"
 #include <algorithm>
-#include <charconv>
+#include <array>
 #include <cmath>
-#include <optional>
+#include <unordered_map>
 #include "rv/Utils.hpp"
 #include "rv/tracking/Classification.hpp"
+#include "rv/tracking/MetadataFusion.hpp"
+#include "rv/tracking/OrientationAttributes.hpp"
 
 namespace rv {
 namespace tracking {
 
 namespace {
 
-constexpr const char *METADATA_PREFIX = "metadata.";
-constexpr const char *METADATA_CONFIDENCE_PREFIX = "metadata_confidence.";
-
-bool startsWith(const std::string &value, const char *prefix)
+/**
+ * Information matrix of a geometry R without its z row and column: the inverse of the remaining
+ * 5x5 covariance, embedded with zeros for z.
+ */
+cv::Matx<double, 6, 6> informationWithoutZ(const cv::Matx<double, 6, 6> &noise)
 {
-  return value.rfind(prefix, 0) == 0;
-}
-
-std::optional<double> metadataConfidence(const TrackedObject &object, const std::string &field)
-{
-  const auto confidence = object.attributes.find(METADATA_CONFIDENCE_PREFIX + field);
-  if (confidence == object.attributes.end())
+  constexpr int kReduced = 5;
+  constexpr std::array<int, kReduced> kKept = {MeasurementIndex::X,
+                                               MeasurementIndex::Y,
+                                               MeasurementIndex::LENGTH,
+                                               MeasurementIndex::WIDTH,
+                                               MeasurementIndex::HEIGHT};
+  cv::Matx<double, kReduced, kReduced> reduced;
+  for (int row = 0; row < kReduced; ++row)
   {
-    return std::nullopt;
-  }
-
-  double value{};
-  const auto *begin = confidence->second.data();
-  const auto *end = begin + confidence->second.size();
-  const auto [ptr, error] = std::from_chars(begin, end, value);
-  if (error != std::errc{} || ptr != end || !std::isfinite(value))
-  {
-    return std::nullopt;
-  }
-  return value;
-}
-
-void clearMetadataAttributes(TrackedObject &object)
-{
-  for (auto attribute = object.attributes.begin(); attribute != object.attributes.end();)
-  {
-    if (startsWith(attribute->first, METADATA_PREFIX) || startsWith(attribute->first, METADATA_CONFIDENCE_PREFIX))
+    for (int col = 0; col < kReduced; ++col)
     {
-      attribute = object.attributes.erase(attribute);
-    }
-    else
-    {
-      ++attribute;
+      reduced(row, col) = noise(kKept[row], kKept[col]);
     }
   }
+  const cv::Matx<double, kReduced, kReduced> reducedInv = reduced.inv(cv::DECOMP_SVD);
+  cv::Matx<double, 6, 6> information;
+  for (int row = 0; row < kReduced; ++row)
+  {
+    for (int col = 0; col < kReduced; ++col)
+    {
+      information(kKept[row], kKept[col]) = reducedInv(row, col);
+    }
+  }
+  return information;
 }
 
-void fuseMetadata(const std::vector<std::pair<size_t, size_t>> &matches,
+constexpr int kGeometrySize = MeasurementIndex::HEIGHT + 1;
+static_assert(MeasurementIndex::X == 0 && MeasurementIndex::HEIGHT == 5 && MeasurementIndex::YAW == 6,
+              "x, y, z, length, width, height must lead the measurement vector, followed by yaw");
+
+bool anyMatchMeasuredZ(const std::vector<std::pair<size_t, size_t>> &matches,
+                       const std::vector<std::vector<TrackedObject>> &objectsPerCamera)
+{
+  return std::any_of(matches.begin(), matches.end(), [&](const auto &match) {
+    return objectsPerCamera[match.first][match.second].z_measured;
+  });
+}
+
+/**
+ * Information on [x, y, z, length, width, height] that one match contributes to the fusion: the inverse of its
+ * geometry R (the tracker default without one). z comes from the measured detections only: a detection without
+ * measured z carries the ground point, so it gives no z information when another match measured z.
+ */
+cv::Matx<double, kGeometrySize, kGeometrySize>
+fusionInformation(const TrackedObject &object, bool anyZMeasured, double defaultMeasurementNoise)
+{
+  // track() has dropped detections with an invalid R; unset means the tracker default.
+  const auto noise
+    = object.measurementNoiseCov.value_or(TrackedObject::MeasurementMatrix::eye() * defaultMeasurementNoise)
+        .get_minor<kGeometrySize, kGeometrySize>(0, 0);
+  return anyZMeasured && !object.z_measured ? informationWithoutZ(noise) : noise.inv(cv::DECOMP_SVD);
+}
+
+/**
+ * @brief Fuse world position and size across multi-camera matches into measurement.
+ *
+ * Without any per-detection R this is the equal-weight average: last-camera-wins for x/y
+ * biases static objects when cameras disagree on the ground-plane projection. When at least
+ * one match carries R, [x, y, z, length, width, height] are fused in information form
+ * (R_f = (sum R_i^-1)^-1, z_f = R_f * sum R_i^-1 z_i), using the tracker default R for
+ * matches without one, and R_f is attached to the fused measurement for the Kalman update.
+ * In both paths z comes from measured detections only when any match measured z (planar ground
+ * points must not pull a measured box centre), matching informationWithoutZ on the R path.
+ * Yaw is not averaged: non-orienting detections carry no yaw, and its variance is kept from
+ * the seed measurement here and replaced by the selected detection's in applyOrientingYaw, which
+ * also fills the geometry-yaw covariance.
+ */
+void fuseGeometry(const std::vector<std::pair<size_t, size_t>> &matches,
                   const std::vector<std::vector<TrackedObject>> &objectsPerCamera,
-                  TrackedObject &measurement)
+                  TrackedObject &measurement,
+                  double defaultMeasurementNoise)
 {
-  struct Winner
+  if (matches.size() <= 1)
   {
-    std::optional<double> confidence;
-    size_t cameraIndex;
-  };
+    return;
+  }
 
-  std::unordered_map<std::string, Winner> winners;
-  clearMetadataAttributes(measurement);
+  const bool anyMeasurementNoise = std::any_of(matches.begin(), matches.end(), [&](const auto &match) {
+    return objectsPerCamera[match.first][match.second].measurementNoiseCov.has_value();
+  });
+
+  if (anyMeasurementNoise)
+  {
+    constexpr int kFusedSize = kGeometrySize;
+    using FusedMatrix = cv::Matx<double, kFusedSize, kFusedSize>;
+    using FusedVector = cv::Matx<double, kFusedSize, 1>;
+    const TrackedObject::MeasurementMatrix defaultNoise
+      = TrackedObject::MeasurementMatrix::eye() * defaultMeasurementNoise;
+
+    const bool anyZMeasured = anyMatchMeasuredZ(matches, objectsPerCamera);
+
+    FusedMatrix information;
+    FusedVector informationVector;
+    for (const auto &[cameraIndex, objectIndex] : matches)
+    {
+      const auto &object = objectsPerCamera[cameraIndex][objectIndex];
+      const FusedMatrix noiseInv = fusionInformation(object, anyZMeasured, defaultMeasurementNoise);
+      information += noiseInv;
+      informationVector += noiseInv * object.measurementVector().get_minor<kFusedSize, 1>(0, 0);
+    }
+
+    const FusedMatrix fusedCov = information.inv(cv::DECOMP_SVD);
+    const FusedVector fused = fusedCov * informationVector;
+    measurement.x = fused(MeasurementIndex::X);
+    measurement.y = fused(MeasurementIndex::Y);
+    measurement.z = fused(MeasurementIndex::Z);
+    measurement.length = fused(MeasurementIndex::LENGTH);
+    measurement.width = fused(MeasurementIndex::WIDTH);
+    measurement.height = fused(MeasurementIndex::HEIGHT);
+
+    TrackedObject::MeasurementMatrix fusedNoise;
+    for (int row = 0; row < kFusedSize; ++row)
+    {
+      for (int col = 0; col < kFusedSize; ++col)
+      {
+        fusedNoise(row, col) = fusedCov(row, col);
+      }
+    }
+    fusedNoise(MeasurementIndex::YAW, MeasurementIndex::YAW)
+      = measurement.measurementNoiseCov.value_or(defaultNoise)(MeasurementIndex::YAW, MeasurementIndex::YAW);
+    measurement.measurementNoiseCov = fusedNoise;
+    return;
+  }
+
+  const bool anyZMeasured = anyMatchMeasuredZ(matches, objectsPerCamera);
+  double sumX = 0.0;
+  double sumY = 0.0;
+  double sumZ = 0.0;
+  double sumLength = 0.0;
+  double sumWidth = 0.0;
+  double sumHeight = 0.0;
+  size_t zCount = 0;
 
   for (const auto &[cameraIndex, objectIndex] : matches)
   {
     const auto &object = objectsPerCamera[cameraIndex][objectIndex];
-    for (const auto &[key, value] : object.attributes)
+    sumX += object.x;
+    sumY += object.y;
+    sumLength += object.length;
+    sumWidth += object.width;
+    sumHeight += object.height;
+    // Mirror informationWithoutZ: when any match measured z, planar ground points contribute none.
+    if (!anyZMeasured || object.z_measured)
     {
-      if (!startsWith(key, METADATA_PREFIX))
-      {
-        continue;
-      }
-
-      const std::string field = key.substr(std::char_traits<char>::length(METADATA_PREFIX));
-      const auto confidence = metadataConfidence(object, field);
-      const auto winner = winners.find(field);
-      const bool winnerExists = winner != winners.end();
-      const std::optional<double> winnerConfidence = winnerExists ? winner->second.confidence : std::optional<double>{};
-      const size_t winnerCameraIndex = winnerExists ? winner->second.cameraIndex : 0;
-      if (!metadata_fusion::shouldReplace(winnerExists, confidence, cameraIndex, winnerConfidence, winnerCameraIndex))
-      {
-        continue;
-      }
-
-      measurement.attributes[key] = value;
-      const std::string confidenceKey = METADATA_CONFIDENCE_PREFIX + field;
-      if (confidence)
-      {
-        measurement.attributes[confidenceKey] = object.attributes.at(confidenceKey);
-      }
-      else
-      {
-        measurement.attributes.erase(confidenceKey);
-      }
-      winners[field] = Winner{confidence, cameraIndex};
+      sumZ += object.z;
+      ++zCount;
     }
+  }
+
+  const double n = static_cast<double>(matches.size());
+  measurement.x = sumX / n;
+  measurement.y = sumY / n;
+  measurement.z = sumZ / static_cast<double>(zCount);
+  measurement.length = sumLength / n;
+  measurement.width = sumWidth / n;
+  measurement.height = sumHeight / n;
+}
+
+/**
+ * Prefer yaw from an orienting detection among matches. Position and size are
+ * fused separately by fuseGeometry. When several orienting
+ * detections match, pick the highest classification confidence and break ties
+ * with later camera order. When the fused measurement carries R, its yaw variance
+ * follows the selected detection, and so does its geometry-yaw covariance when several
+ * matches were fused: x_f = R_f * sum I_i x_i with independent detections gives
+ * Cov(x_f, yaw_s) = R_f * I_s * Cov(x_s, yaw_s), I_s the information fuseGeometry took from s.
+ */
+void applyOrientingYaw(const std::vector<std::pair<size_t, size_t>> &matches,
+                       const std::vector<std::vector<TrackedObject>> &objectsPerCamera,
+                       TrackedObject &fusedObject,
+                       double defaultMeasurementNoise)
+{
+  const TrackedObject *best = nullptr;
+  double bestConfidence = -1.0;
+  size_t bestCameraIndex = 0;
+
+  for (const auto &[cameraIndex, objectIndex] : matches)
+  {
+    const auto &object = objectsPerCamera[cameraIndex][objectIndex];
+    if (!orientation::hasOrientation(object))
+    {
+      continue;
+    }
+    const double confidence = object.classification.size() > 0 ? object.classification.maxCoeff() : 0.0;
+    if (best == nullptr || confidence > bestConfidence
+        || (confidence == bestConfidence && cameraIndex > bestCameraIndex))
+    {
+      best = &object;
+      bestConfidence = confidence;
+      bestCameraIndex = cameraIndex;
+    }
+  }
+
+  if (best != nullptr)
+  {
+    fusedObject.yaw = best->yaw;
+    orientation::setHasOrientation(fusedObject, true);
+    if (fusedObject.measurementNoiseCov)
+    {
+      auto &noise = *fusedObject.measurementNoiseCov;
+      const TrackedObject::MeasurementMatrix bestNoise
+        = best->measurementNoiseCov.value_or(TrackedObject::MeasurementMatrix::eye() * defaultMeasurementNoise);
+      noise(MeasurementIndex::YAW, MeasurementIndex::YAW) = bestNoise(MeasurementIndex::YAW, MeasurementIndex::YAW);
+      // A single match is its own measurement and keeps its R as it is.
+      if (matches.size() > 1)
+      {
+        const auto cross = noise.get_minor<kGeometrySize, kGeometrySize>(0, 0)
+          * fusionInformation(*best, anyMatchMeasuredZ(matches, objectsPerCamera), defaultMeasurementNoise)
+          * bestNoise.get_minor<kGeometrySize, 1>(0, MeasurementIndex::YAW);
+        for (int row = 0; row < kGeometrySize; ++row)
+        {
+          noise(row, MeasurementIndex::YAW) = noise(MeasurementIndex::YAW, row) = cross(row);
+        }
+      }
+    }
+  }
+  else
+  {
+    orientation::setHasOrientation(fusedObject, false);
   }
 }
 
-void mergeHistoricalMetadata(const TrackedObject &track, TrackedObject &measurement)
+/// Drops the detections whose R validMeasurementNoiseCov rejects and keeps the symmetrized R of the others, so
+/// association, fusion, birth and the update use R as is. Returns the number dropped.
+std::size_t dropDetectionsWithInvalidMeasurementNoise(std::vector<TrackedObject> &objects)
 {
-  for (const auto &[key, value] : track.attributes)
+  std::size_t kept = 0;
+  for (std::size_t index = 0; index < objects.size(); ++index)
   {
-    if (!startsWith(key, METADATA_PREFIX))
+    auto &object = objects[index];
+    if (object.measurementNoiseCov)
     {
-      continue;
+      const auto valid = validMeasurementNoiseCov(*object.measurementNoiseCov);
+      if (!valid)
+      {
+        continue;
+      }
+      object.measurementNoiseCov = *valid;
     }
-
-    const std::string field = key.substr(std::char_traits<char>::length(METADATA_PREFIX));
-    const auto storedConfidence = metadataConfidence(track, field);
-    const auto currentValue = measurement.attributes.find(key);
-    const auto currentConfidence = metadataConfidence(measurement, field);
-
-    const bool currentIsHigher = currentValue != measurement.attributes.end() && currentConfidence
-      && (!storedConfidence || *currentConfidence > *storedConfidence);
-    if (currentIsHigher)
+    if (kept != index)
     {
-      continue;
+      objects[kept] = std::move(object);
     }
-
-    measurement.attributes[key] = value;
-    const std::string confidenceKey = METADATA_CONFIDENCE_PREFIX + field;
-    if (storedConfidence)
-    {
-      measurement.attributes[confidenceKey] = track.attributes.at(confidenceKey);
-    }
-    else
-    {
-      measurement.attributes.erase(confidenceKey);
-    }
+    ++kept;
   }
+  const std::size_t dropped = objects.size() - kept;
+  objects.erase(objects.begin() + static_cast<std::ptrdiff_t>(kept), objects.end());
+  return dropped;
 }
 
 } // namespace
@@ -176,19 +309,21 @@ MultipleObjectTracker::matchAndAssignMeasurements(const std::vector<tracking::Tr
                                                   std::vector<tracking::TrackedObject> &objects,
                                                   const DistanceType &distanceType,
                                                   double distanceThreshold,
-                                                  std::vector<size_t> &unassignedObjects)
+                                                  std::vector<size_t> &unassignedObjects,
+                                                  double maxRadiusM)
 {
   std::vector<std::pair<size_t, size_t>> assignments;
   std::vector<size_t> unassignedTracks;
 
-  match(tracks, objects, assignments, unassignedTracks, unassignedObjects, distanceType, distanceThreshold);
+  match(tracks, objects, assignments, unassignedTracks, unassignedObjects, distanceType, distanceThreshold,
+        maxRadiusM);
 
   // Update measurements - set measurement
   for (const auto &assignment : assignments)
   {
     auto const &track = tracks[assignment.first];
     auto &measurement = objects[assignment.second];
-    mergeHistoricalMetadata(track, measurement);
+    metadata_fusion::mergeHistoricalMetadata(track, measurement);
     mTrackManager.setMeasurement(track.id, measurement);
   }
 
@@ -200,15 +335,17 @@ void MultipleObjectTracker::track(std::vector<tracking::TrackedObject> objects,
                                   const std::chrono::system_clock::time_point &timestamp,
                                   double scoreThreshold)
 {
-  track(objects, timestamp, mDistanceType, mDistanceThreshold, scoreThreshold);
+  track(objects, timestamp, mDistanceType, mDistanceThreshold, scoreThreshold, mMaxRadiusM);
 }
 
 void MultipleObjectTracker::track(std::vector<tracking::TrackedObject> objects,
                                   const std::chrono::system_clock::time_point &timestamp,
                                   const DistanceType &distanceType,
                                   double distanceThreshold,
-                                  double scoreThreshold)
+                                  double scoreThreshold,
+                                  double maxRadiusM)
 {
+  mRejectedDetectionCount = dropDetectionsWithInvalidMeasurementNoise(objects);
   if (objects.empty())
   {
     mTrackManager.predict(timestamp);
@@ -227,24 +364,27 @@ void MultipleObjectTracker::track(std::vector<tracking::TrackedObject> objects,
   auto tracks = mTrackManager.getReliableTracks();
 
   std::vector<size_t> unassignedObjects;
-  tracks = matchAndAssignMeasurements(tracks, objects, distanceType, distanceThreshold, unassignedObjects);
+  tracks
+    = matchAndAssignMeasurements(tracks, objects, distanceType, distanceThreshold, unassignedObjects, maxRadiusM);
 
   std::vector<size_t> unassignedLowScoreObjects;
-  tracks
-    = matchAndAssignMeasurements(tracks, lowScoreObjects, distanceType, distanceThreshold, unassignedLowScoreObjects);
+  tracks = matchAndAssignMeasurements(tracks, lowScoreObjects, distanceType, distanceThreshold,
+                                      unassignedLowScoreObjects, maxRadiusM);
 
   // 3.1 Update measurements - Match to unreliable objects first and then suspended tracks.
   // Remove objects already assigned to tracks
   objects = filterByIndex(objects, unassignedObjects);
 
   auto unreliableTracks = mTrackManager.getUnreliableTracks();
-  matchAndAssignMeasurements(unreliableTracks, objects, distanceType, distanceThreshold, unassignedObjects);
+  matchAndAssignMeasurements(unreliableTracks, objects, distanceType, distanceThreshold, unassignedObjects,
+                             maxRadiusM);
 
   // Remove objects already assigned to Unreliable tracks
   objects = filterByIndex(objects, unassignedObjects);
 
   auto suspendedTracks = mTrackManager.getSuspendedTracks();
-  matchAndAssignMeasurements(suspendedTracks, objects, distanceType, distanceThreshold, unassignedObjects);
+  matchAndAssignMeasurements(suspendedTracks, objects, distanceType, distanceThreshold, unassignedObjects,
+                             maxRadiusM);
 
   // 3.2 Update measurements - Correct measurements
   mTrackManager.correct();
@@ -264,7 +404,8 @@ std::vector<tracking::TrackedObject>
 MultipleObjectTracker::matchAndAssignMeasurements(const std::vector<tracking::TrackedObject> &tracks,
                                                   std::vector<std::vector<tracking::TrackedObject>> &objectsPerCamera,
                                                   const DistanceType &distanceType,
-                                                  double distanceThreshold)
+                                                  double distanceThreshold,
+                                                  double maxRadiusM)
 {
   const size_t numCameras = objectsPerCamera.size();
   if (numCameras == 0 || tracks.empty())
@@ -290,11 +431,13 @@ MultipleObjectTracker::matchAndAssignMeasurements(const std::vector<tracking::Tr
           unassignedTracks,
           unassignedObjectsPerCamera[i],
           distanceType,
-          distanceThreshold);
+          distanceThreshold,
+          maxRadiusM);
   }
 
   // Group all camera matches per track index so each track gets one fused measurement.
   std::vector<std::vector<std::pair<size_t, size_t>>> matchesPerTrack(tracks.size());
+  const double defaultMeasurementNoise = mTrackManager.getConfig().mDefaultMeasurementNoise;
   for (size_t cameraIdx = 0; cameraIdx < numCameras; ++cameraIdx)
   {
     for (const auto &assignment : assignments[cameraIdx])
@@ -312,11 +455,20 @@ MultipleObjectTracker::matchAndAssignMeasurements(const std::vector<tracking::Tr
       continue;
     }
 
-    // Keep geometry/measurement from the latest matched camera for compatibility.
+    // Seed from the latest matched camera, then fuse geometry across all cameras
+    // that matched this track (metadata still uses confidence / camera-order policy).
     const auto &lastMatch = matches.back();
     auto fusedObject = objectsPerCamera[lastMatch.first][lastMatch.second];
-    fuseMetadata(matches, objectsPerCamera, fusedObject);
-    mergeHistoricalMetadata(tracks[trackIdx], fusedObject);
+    fuseGeometry(matches, objectsPerCamera, fusedObject, defaultMeasurementNoise);
+    applyOrientingYaw(matches, objectsPerCamera, fusedObject, defaultMeasurementNoise);
+    // The inverse of the summed information is symmetric only up to rounding, and positive definite only up to it.
+    clearInvalidMeasurementNoiseCov(fusedObject);
+    // The update measured z if any matched camera did, whichever camera seeds the fused object.
+    fusedObject.z_measured = std::any_of(matches.begin(), matches.end(), [&](const auto &match) {
+      return objectsPerCamera[match.first][match.second].z_measured;
+    });
+    metadata_fusion::fuseMetadata(matches, objectsPerCamera, fusedObject);
+    metadata_fusion::mergeHistoricalMetadata(tracks[trackIdx], fusedObject);
 
     mTrackManager.setMeasurement(tracks[trackIdx].id, fusedObject);
     isTrackAssigned[trackIdx] = true;
@@ -348,21 +500,30 @@ void MultipleObjectTracker::track(std::vector<std::vector<tracking::TrackedObjec
                                   const std::chrono::system_clock::time_point &timestamp,
                                   double scoreThreshold)
 {
-  track(objectsPerCamera, timestamp, mDistanceType, mDistanceThreshold, scoreThreshold);
+  track(objectsPerCamera, timestamp, mDistanceType, mDistanceThreshold, scoreThreshold, mMaxRadiusM);
 }
 
 void MultipleObjectTracker::track(std::vector<std::vector<tracking::TrackedObject>> objectsPerCamera,
                                   const std::chrono::system_clock::time_point &timestamp,
                                   const DistanceType &distanceType,
                                   double distanceThreshold,
-                                  double scoreThreshold)
+                                  double scoreThreshold,
+                                  double maxRadiusM,
+                                  double birthClusterRadiusM)
 {
+  mRejectedDetectionCount = 0;
   if (objectsPerCamera.empty())
   {
     mTrackManager.predict(timestamp);
     mTrackManager.correct();
     mLastTimestamp = timestamp;
     return;
+  }
+
+  // Before association, fusion, birth and the Kalman update; a camera left without detections stays in the batch.
+  for (auto &cameraObjects : objectsPerCamera)
+  {
+    mRejectedDetectionCount += dropDetectionsWithInvalidMeasurementNoise(cameraObjects);
   }
 
   std::vector<std::vector<tracking::TrackedObject>> lowScoreObjectsPerCamera;
@@ -380,54 +541,81 @@ void MultipleObjectTracker::track(std::vector<std::vector<tracking::TrackedObjec
   // 2.- Associate with the reliable states first
   auto tracks = mTrackManager.getReliableTracks();
 
-  tracks = matchAndAssignMeasurements(tracks, objectsPerCamera, distanceType, distanceThreshold);
+  tracks = matchAndAssignMeasurements(tracks, objectsPerCamera, distanceType, distanceThreshold, maxRadiusM);
 
-  tracks = matchAndAssignMeasurements(tracks, lowScoreObjectsPerCamera, distanceType, distanceThreshold);
+  tracks = matchAndAssignMeasurements(tracks, lowScoreObjectsPerCamera, distanceType, distanceThreshold, maxRadiusM);
 
   // 3.1 Update measurements - Match to unreliable objects first and then suspended tracks.
   auto unreliableTracks = mTrackManager.getUnreliableTracks();
-  matchAndAssignMeasurements(unreliableTracks, objectsPerCamera, distanceType, distanceThreshold);
+  matchAndAssignMeasurements(unreliableTracks, objectsPerCamera, distanceType, distanceThreshold, maxRadiusM);
 
   auto suspendedTracks = mTrackManager.getSuspendedTracks();
-  matchAndAssignMeasurements(suspendedTracks, objectsPerCamera, distanceType, distanceThreshold);
+  matchAndAssignMeasurements(suspendedTracks, objectsPerCamera, distanceType, distanceThreshold, maxRadiusM);
 
   // 3.2 Update measurements - Correct measurements
   mTrackManager.correct();
 
   // 4. - Group unmatched detections across cameras before creating tracks.
+  // Detection-to-detection clustering must use Euclidean meters: raw detections
+  // do not carry track predictedMeasurementCov, so PositionMahalanobis treats
+  // them as near-delta covariances and fails to fuse the same object seen by
+  // two cameras (duplicate frozen tracks). EuclideanBirth uses XY unless both
+  // sides have measured Z (z_measured), so planar + 3D OD still fuse; two 3D
+  // detections use XYZ so stacked floors stay separate. Use birthClusterRadiusM
+  // (default 2 m) — not maxRadiusM — so a Mahalanobis association ceiling
+  // (e.g. 10 m) does not over-merge nearby people at birth. Track-to-detection
+  // association above still uses distanceType / distanceThreshold / maxRadiusM.
   std::vector<tracking::TrackedObject> newObjects;
+  // (camera, object) members of each newObjects entry, re-fused together so each camera counts once.
+  std::vector<std::vector<std::pair<size_t, size_t>>> clusterMembers;
+  const double defaultMeasurementNoise = mTrackManager.getConfig().mDefaultMeasurementNoise;
   size_t totalUnassignedObjects = 0;
   for (auto &cameraObjects : objectsPerCamera)
   {
     totalUnassignedObjects += cameraObjects.size();
   }
   newObjects.reserve(totalUnassignedObjects);
+  clusterMembers.reserve(totalUnassignedObjects);
 
-  for (auto &cameraObjects : objectsPerCamera)
+  for (size_t cameraIndex = 0; cameraIndex < objectsPerCamera.size(); ++cameraIndex)
   {
+    const auto &cameraObjects = objectsPerCamera[cameraIndex];
     if (newObjects.empty())
     {
-      newObjects.insert(newObjects.end(), cameraObjects.begin(), cameraObjects.end());
+      for (size_t objectIndex = 0; objectIndex < cameraObjects.size(); ++objectIndex)
+      {
+        newObjects.push_back(cameraObjects[objectIndex]);
+        clusterMembers.push_back({{cameraIndex, objectIndex}});
+      }
       continue;
     }
 
     std::vector<std::pair<size_t, size_t>> assignments;
     std::vector<size_t> unassignedTracks;
     std::vector<size_t> unassignedObjects;
-    match(newObjects, cameraObjects, assignments, unassignedTracks, unassignedObjects, distanceType, distanceThreshold);
+    match(newObjects, cameraObjects, assignments, unassignedTracks, unassignedObjects,
+          DistanceType::EuclideanBirth, birthClusterRadiusM, birthClusterRadiusM);
 
     for (const auto &[newObjectIndex, cameraObjectIndex] : assignments)
     {
-      auto fusedObject = cameraObjects[cameraObjectIndex];
-      const std::vector<std::vector<TrackedObject>> candidates = {{newObjects[newObjectIndex]}, {fusedObject}};
-      const std::vector<std::pair<size_t, size_t>> matches = {{0, 0}, {1, 0}};
-      fuseMetadata(matches, candidates, fusedObject);
-      newObjects[newObjectIndex] = std::move(fusedObject);
+      auto &members = clusterMembers[newObjectIndex];
+      members.emplace_back(cameraIndex, cameraObjectIndex);
+      // Re-fuse on every join, not once after the loop: later cameras are matched against the fused cluster.
+      auto &fusedObject = newObjects[newObjectIndex];
+      fuseGeometry(members, objectsPerCamera, fusedObject, defaultMeasurementNoise);
+      applyOrientingYaw(members, objectsPerCamera, fusedObject, defaultMeasurementNoise);
+      clearInvalidMeasurementNoiseCov(fusedObject);
+      // Same sticky rule as track↔detection fusion: any measured-z camera marks the birth seed.
+      fusedObject.z_measured = std::any_of(members.begin(), members.end(), [&](const auto &match) {
+        return objectsPerCamera[match.first][match.second].z_measured;
+      });
+      metadata_fusion::fuseMetadata(members, objectsPerCamera, fusedObject);
     }
 
     for (const auto objectIndex : unassignedObjects)
     {
       newObjects.push_back(cameraObjects[objectIndex]);
+      clusterMembers.push_back({{cameraIndex, objectIndex}});
     }
   }
 

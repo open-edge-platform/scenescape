@@ -216,7 +216,8 @@
           "inlier_threshold": 0.5,
           "geospatial_provider": "google",
           "map_zoom": 15.0,
-          "map_bearing": 0.0
+          "map_bearing": 0.0,
+          "map_contributor": ""
         }
       }
     ]
@@ -283,7 +284,8 @@
           "inlier_threshold": 0.5,
           "geospatial_provider": "google",
           "map_zoom": 15.0,
-          "map_bearing": 0.0
+          "map_bearing": 0.0,
+          "map_contributor": ""
         }
       }
     ]
@@ -602,7 +604,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -658,6 +660,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -680,7 +685,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -716,6 +721,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -731,6 +739,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_BC_UID": "uid"
         }
       },
       {
@@ -753,7 +764,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_C_UID}"
+          "uid": "${CHILD_LINK_BC_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -764,7 +775,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -800,6 +811,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -822,7 +836,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -858,6 +872,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -873,6 +890,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_BC_UID": "uid"
         }
       },
       {
@@ -892,7 +912,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_C_UID}"
+          "uid": "${CHILD_LINK_BC_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -903,7 +923,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -939,6 +959,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -954,6 +977,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_AC_UID": "uid"
         }
       },
       {
@@ -993,7 +1019,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_C_UID}"
+          "uid": "${CHILD_LINK_AC_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -1004,7 +1030,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -1040,6 +1066,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -1055,6 +1084,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_BC_UID": "uid"
         }
       },
       {
@@ -1062,7 +1094,7 @@
         "api": "child",
         "method": "updateChildScene",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}",
+          "uid": "${CHILD_LINK_UID}",
           "body": {
             "child_type": "local",
             "parent": "${CIRC_SCENE_C_UID}",
@@ -1078,7 +1110,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_C_UID}"
+          "uid": "${CHILD_LINK_BC_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -1089,7 +1121,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -1125,6 +1157,9 @@
         },
         "expected_status": {
           "status_code": 201
+        },
+        "save": {
+          "CHILD_LINK_UID": "uid"
         }
       },
       {
@@ -1132,7 +1167,7 @@
         "api": "child",
         "method": "updateChildScene",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}",
+          "uid": "${CHILD_LINK_UID}",
           "body": {
             "child_type": "local",
             "parent": "${CIRC_SCENE_D_UID}",
@@ -1160,7 +1195,7 @@
         "api": "child",
         "method": "deleteChildSceneLink",
         "request": {
-          "uid": "${CIRC_SCENE_B_UID}"
+          "uid": "${CHILD_LINK_UID}"
         },
         "expected_status": {
           "status_code": 200
@@ -1279,6 +1314,25 @@
         },
         "expected_status": {
           "status_code": 404
+        }
+      }
+    ]
+  },
+  {
+    "test_name": "Vision_AI/SSCAPE/API/SCENE/34: POST /import-scene/ without zipFile returns 400",
+    "test_steps": [
+      {
+        "step_name": "POST documented import-scene path",
+        "api": "scene",
+        "method": "request",
+        "request": {
+          "method": "POST",
+          "path": "import-scene/",
+          "json": {},
+          "allow_redirects": false
+        },
+        "expected_status": {
+          "status_code": 400
         }
       }
     ]
