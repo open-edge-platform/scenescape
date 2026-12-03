@@ -91,7 +91,11 @@ in the steps below watches it).
 ### PointPillars model initialization
 
 `lidar-model-init` runs
+<<<<<<< HEAD
 [model_installer/install-pointpillars](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/lidar_intersection/model_installer/install-pointpillars),
+=======
+[model_installer/install-pointpillars](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/lidar_intersection/model_installer/install-pointpillars),
+>>>>>>> main
 which installs the current embedded-model interface into `vol-models`:
 
 1. Clones the pinned [openvino_contrib](https://github.com/openvinotoolkit/openvino_contrib)
