@@ -5,6 +5,7 @@
 
 - **Time to Complete:** 30-45 minutes (plus first-time PointPillars model build)
 
+> [!WARNING]
 > **Disclaimer: demo-only, not for production use.** This demo has known
 > limitations that make it unsuitable as a benchmark or production reference:
 >
@@ -16,7 +17,7 @@
 >   representative long-running capture.
 > - **LiDAR/camera synchronization is a recorded-playback artifact:** see
 >   [LiDAR/camera stream synchronization](#lidarcamera-stream-synchronization-recorded-playback-only)
->   below - it does not reflect how real, independently-clocked sensors
+>   below — it does not reflect how real, independently-clocked sensors
 >   behave.
 
 This guide walks through running the **LiDAR-Intersection fusion demo**, a
@@ -28,7 +29,8 @@ all of its data, scene configuration, and pipeline assets live under
 and it is started with its own dedicated `make demo-lidar` target, so it
 never affects the standard `make demo` deployment.
 
-> **Note:** The scene itself is seeded using Scenescape's existing
+> [!NOTE]
+> The scene itself is seeded using Scenescape's existing
 > [scene import](./build-a-scene/create-new-scene.md#importing-the-scene)
 > feature - no Manager DB-fixture changes needed. Default vehicle/cyclist
 > Asset3D objects, 2D/3D UI source labels (lidar vs camera), and `source`
@@ -111,14 +113,17 @@ instead. Once installed, subsequent initializer runs reuse the model.
 
 - Complete [Get Scenescape](../get-started/installation.md#step-1-get-scenescape) and [Preparation](./deployment/preparation.md) (get the
   source and build the container images) at least once.
-- **Download the recorded LiDAR/camera dataset manually** - it is not
+- **Download the recorded LiDAR/camera dataset manually** — it is not
   committed to this repo because it's too large (hundreds of MB of `.pcd`
   point clouds and `.jpg` images):
 
 1. Download the [V2X-Seq-SPD-Example](https://drive.google.com/file/d/1gjOmGEBMcipvDzu2zOrO9ex_OscUZMYY/view) `.zip` archive.
 
+   > [!NOTE]
    > 📌 **Source**: Official sample dataset provided by Tsinghua University (AIR-THU).
-
+   >
+   > ---
+   >
    > ⚠️ **Manual Download Required**: Google Drive's virus scan prompt for large files makes scripted downloads (`wget`/`curl`) fail. **Please download this file manually** via your browser and move it to your `Scenescape` directory.
 
 2. Extract it so the result is
@@ -153,6 +158,8 @@ full dataset, license terms, and citation details.
   [DL Streamer system requirements](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/get_started/system_requirements.html)
   and [install guide](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/get_started/install/install_guide_ubuntu.html)
   for details (NPU is not used by this demo, but the same script covers it).
+
+  > [!CAUTION]
   > **Performance note:** running the LiDAR branch without a GPU
   > (`LIDAR_DEVICE=CPU`, see [Using GPU acceleration](#using-gpu-acceleration))
   > works on any target, but PointPillars 3-D inference on CPU is
@@ -260,14 +267,13 @@ After it runs, a new **Lidar Intersection** scene appears with the
 `intersection-cam1` camera and `intersection-lidar1` LiDAR sensor already
 positioned and calibrated.
 
-> **Manual re-import:** if you ever need to force a re-import (e.g. after
+> [!TIP]
+> **Manual re-import:** if you ever need to force a re-import (e.g., after
 > editing `LidarIntersection-scene-import.zip`), delete the existing "Lidar
 > Intersection" scene from the UI (or via the API) and re-run
 > `docker compose up -d lidar-scene-init`, or import the same ZIP manually
-> via **Scenes -> + Import Scene** in the UI, or `curl -F
-zipFile=@sample_data/lidar_intersection/LidarIntersection-scene-import.zip`
-> against `/api/v1/import-scene/` (see
-> [Importing the scene](./build-a-scene/create-new-scene.md#importing-the-scene)
+> via **Scenes -> + Import Scene** in the UI, or `curl -F zipFile=@sample_data/lidar_intersection/LidarIntersection-scene-import.zip`
+> against `/api/v1/import-scene/` (see [Importing the scene](./build-a-scene/create-new-scene.md#importing-the-scene)
 > for the full token/curl pattern).
 
 ### What to expect in the UI
