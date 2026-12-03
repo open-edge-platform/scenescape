@@ -12,7 +12,7 @@ adapter behavior unchanged and adds a backend-neutral gRPC boundary.
 ## Current Scope
 
 The service provides health, `FindMatches`, `FindSchemaMetadata`, manual
-`PurgeExpired`, `IngestStats`, authorized `CreateCollection`, `EnrollPoi`, and
+`PurgeExpired`, `IngestStats`, authorized `CreateCollection`, `EnrollPoi`,
 `AppendPoiEmbeddings`, and `DeletePoi` alongside Tracker MQTT ingestion.
 The Controller still uses compatible `controller.reid*` imports for its
 in-process path. Controller retirement, POI APIs, gallery management, and
@@ -60,11 +60,11 @@ schema only; it does not enroll descriptors. The configured live-gallery,
 default live-gallery, and internal schema-marker names are reserved. Compatible
 repeats return `created:false`; mismatches return `FAILED_PRECONDITION`.
 `EnrollPoi` requires a declared collection, object type, 1-5 valid vectors,
-severity, notes, and `enrolled_by`; the service generates the POI id.
+severity, notes, and `enrolled_by`; the service generates the POI ID.
 `AppendPoiEmbeddings` requires an existing POI and `enrolled_by`, and accepts
 1-5 additional vectors. Each successful operation stores an immutable audit
 record with writer, timestamp, operation, and vector hashes. A failed batch
-returns no POI id or success count; this is not a storage transaction or
+returns no POI ID or success count; this is not a storage transaction or
 durability guarantee. No general-gallery descriptor-write RPC is exposed.
 
 `DeletePoi` requires the POI writer token, a declared non-live collection, a
@@ -80,7 +80,7 @@ collection before retrying. Enroll, append, and delete operations are serialized
 within one service process; concurrent external backend writers or multiple
 service replicas are not coordinated.
 
-Deletion is irreversible removal from searchable records, **not secure erasure**.
+Deletion is an irreversible removal from searchable records, **not secure erasure**.
 VDMS v2.12 uses a collection-linked `FindDescriptor` query with exact UUID and
 the native `_deletion` constraint to remove graph records. It may retain vector
 bytes in descriptor index files; this API does not reclaim those files.
@@ -132,7 +132,7 @@ sockets use a five-second I/O timeout.
 | `INVALID_ARGUMENT`    | Missing, unsupported, or malformed request fields                                                          |
 | `PERMISSION_DENIED`   | Collection-creation or POI-writer token is missing, invalid, or not configured                             |
 | `FAILED_PRECONDITION` | Named collection exists with incompatible or unverifiable schema                                           |
-| `NOT_FOUND`           | POI id does not exist in the named collection                                                              |
+| `NOT_FOUND`           | POI ID does not exist in the named collection                                                              |
 | `UNAVAILABLE`         | Matching, schema lookup, or purge failed against the backend; no fabricated empty success                  |
 | `INTERNAL`            | Unexpected service failure; private exception details are not returned                                     |
 | `UNIMPLEMENTED`       | RPC is not part of the baseline contract, including gallery-write methods                                  |
@@ -206,7 +206,7 @@ region output, and marks undecided Tracker objects as `pending_collection`.
 
 The cumulative counter is owned by each scene/category matcher and resets when
 the service restarts. It increments when a track is first registered without a
-usable embedding or while ReID is disabled, and when a query has no accepted
+usable embedding or while Re-ID is disabled, and when a query has no accepted
 match. A later no-match after an initially missing embedding increments it again,
 as in the Controller. A no-match result after a track leaves also increments it.
 It is not current occupancy or a count derived from terminal states.

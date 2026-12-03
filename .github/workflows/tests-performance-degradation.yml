@@ -66,13 +66,13 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event.inputs.cleanup == 'true' }}
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: ./.github/actions/setup-tests
+        uses: $/.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -95,4 +95,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup

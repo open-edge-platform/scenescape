@@ -38,7 +38,7 @@ Running the `DeepScenario` script requires additional Python modules installed o
 Create a Dockerfile named `Dockerfile.dls-deepscenario` and copy the following into it:
 
 ```Dockerfile
-FROM docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+FROM docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
 
 USER root
 
@@ -251,7 +251,12 @@ Add `maxlag` option to the scene controller command:
 command: controller --broker broker.scenescape.intel.com --ntp ntpserv --maxlag 25
 ```
 
-**Note**: The above video analytics pipeline is compute heavy due to the monocular 3D Object Detection and typically runs at 1.5-4 fps depending on HW configuration. As a result, the max tolerable lag needs to be set to a high value, to tolerate the lag from the arrival of frame for inferencing to when the metadata is received by controller. Without this change, all of the detections arriving at controller will be discarded with the console message "FELL BEHIND".
+> [!NOTE]
+> The above video analytics pipeline is compute heavy due to the monocular 3D Object Detection
+> and typically runs at 1.5-4 fps depending on HW configuration. As a result, the max tolerable
+> lag needs to be set to a high value, to tolerate the lag from the arrival of frame for
+> inferencing to when the metadata is received by controller. Without this change, all of the
+> detections arriving at controller will be discarded with the console message "FELL BEHIND".
 
 ### 7. Required Files Structure
 

@@ -27,6 +27,6 @@ jobs:
           persist-credentials: false
       - name: Cleanup
         if: always()
-        uses: ./.github/actions/cleanup
+        uses: $/.github/actions/cleanup
         with:
           system-prune: "true"
