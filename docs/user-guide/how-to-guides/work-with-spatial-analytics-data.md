@@ -368,7 +368,9 @@ Each event includes object metadata and spatial context.
 
 **Topic:** `scenescape/event/region/302cf49a.../5908cfbe.../count`
 
-> **Note**: UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values will be longer and more precise.
+> [!NOTE]
+> UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values
+> will be longer and more precise.
 
 ```json
 {
@@ -902,7 +904,9 @@ export MQTT_USER="dedicated-mqtt-user"
 export MQTT_PASS="dedicated-mqtt-password"
 ```
 
-> **Note:** WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires exposing additional ports.
+> [!NOTE]
+> WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires
+> exposing additional ports.
 
 ## Conclusion
 

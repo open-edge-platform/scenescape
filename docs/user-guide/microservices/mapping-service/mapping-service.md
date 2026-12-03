@@ -57,9 +57,6 @@ The following diagram shows the dataflow between the Scenescape Web UI, database
 broker, and the Mapping Service.
 
 ```mermaid
----
-config: {"theme": "dark"}
----
 sequenceDiagram
     Scenescape Web UI ->>+Database: Query camera info
     Scenescape Web UI ->>+MQTT Broker: Get latest frame for each camera
