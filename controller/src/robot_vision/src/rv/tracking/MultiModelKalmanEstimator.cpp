@@ -413,9 +413,9 @@ void MultiModelKalmanEstimator::singleModelCorrect(const TrackedObject &measurem
   auto newMeasurement = measurement;
   orientation::prepareYawMeasurement(mCurrentState, newMeasurement);
   const TrackedObject priorState = mCurrentState;
-  auto correctedState = mKalmanFilters[0]->correct(newMeasurement.measurementVector(),
-                                                   observedMeasurementRows(priorState, newMeasurement),
-                                                   measurementNoise(newMeasurement));
+  auto correctedState
+    = mKalmanFilters[0]->correct(newMeasurement.measurementVector(),
+                                 observedMeasurementRows(priorState, newMeasurement), measurementNoise(newMeasurement));
 
   mCurrentState.errorCovariance = mKalmanFilters[0]->getErrorCov();
   mCurrentState.setStateVector(correctedState);

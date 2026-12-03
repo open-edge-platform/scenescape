@@ -45,9 +45,9 @@ TEST(TrackedObjectTest, IsDynamicIncludesVerticalVelocityOnlyWhenZMeasured)
   obj.vx = 0.0;
   obj.vy = 0.0;
   obj.vz = 0.0;
-  obj.z_measured = false;
   EXPECT_FALSE(obj.isDynamic());
 
+  obj.z_measured = false;
   obj.vz = 1.1; // filter vz alone must not age planar tracks on the dynamic coast
   EXPECT_FALSE(obj.isDynamic());
 

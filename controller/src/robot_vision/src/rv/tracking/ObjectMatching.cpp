@@ -253,6 +253,11 @@ PositionMahalanobisTrackCache buildPositionMahalanobisCache(const TrackedObject 
   return cache;
 }
 
+/// Cost against match()'s single threshold chi2(p, 3). When position_gate::gatesZ is false, d² is on x/y only and
+/// scaled by xy_scale so both subspaces pass at the same p (see position_gate::xyCostScaleForChi2Threshold3).
+double positionMahalanobisCostFromCache(const TrackedObject &measurement, const PositionMahalanobisTrackCache &cache,
+                                        double max_radius_m, double xy_scale)
+{
 PositionMahalanobisTrackCache buildPositionMahalanobisTrackCache(const TrackedObject &track)
 {
   return buildPositionMahalanobisCache(track, positionBlock(track.predictedMeasurementCov));

@@ -123,7 +123,6 @@ only skips the TrackEval plots, with a warning.
 Recorded detections with a per-detection R (`Sensor::positionCovariance`) add it as `measurement_noise_covariance`
 (7×7), and the steps of their tracks add `HPHt`, S without R: the association gate of such a detection is
 `HPHt + R`, not S; `render_video.py --detection-gates` draws it.
-
 Any file may be missing. Tracks are paired with ground-truth objects by position (x, y and z) with `match_tracks()` from
 [utils/tracks.py](../utils/tracks.py), so their ids may differ; frames count from the first track or ground-truth
 sample, as in the evaluators. Recorder timestamps start at the `system_clock` epoch; the tools show seconds since the
