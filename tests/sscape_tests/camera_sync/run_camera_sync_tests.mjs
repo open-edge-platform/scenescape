@@ -1368,7 +1368,14 @@ async function calibrationHarness() {
   const submitted = [];
   const context = vm.createContext({
     console,
-    document: { getElementById: () => ({}) },
+    // The embed bridge registers listeners and wraps alert() when the module loads.
+    window: {
+      addEventListener() {},
+      alert() {},
+      location: { origin: "" },
+      parent: null,
+    },
+    document: { getElementById: () => ({}), addEventListener() {} },
     $: (selector) => ({
       0: {
         submit() {
@@ -1651,7 +1658,17 @@ test("calibration accepts explicit sensor metadata but rejects invalid dimension
 });
 
 test("calibration canvas rescales existing point coordinates when preview dimensions change", async () => {
-  const context = vm.createContext({});
+  class StubImage {
+    constructor() {
+      this.width = 320;
+      this.height = 240;
+    }
+  }
+  const context = vm.createContext({
+    Image: StubImage,
+    requestAnimationFrame() {},
+    window: { setTimeout() {} },
+  });
   const module = new vm.SourceTextModule(
     await readFile(new URL("camcanvas.js", STATIC), "utf8"),
     { context },
@@ -1675,14 +1692,22 @@ test("calibration canvas rescales existing point coordinates when preview dimens
     );
   });
   await module.evaluate();
-  const canvas = Object.create(module.namespace.CamCanvas.prototype);
-  Object.assign(canvas, {
-    image: { width: 320, height: 240 },
-    canvas: { clientWidth: 320 },
-    scale: 1,
-    calibrationPoints: [{ x: 160, y: 120 }],
-    drawImage() {},
-  });
+  // Built through the real constructor: the pane layout helpers are private members.
+  const canvas = new module.namespace.CamCanvas(
+    {
+      clientWidth: 320,
+      clientHeight: 240,
+      getContext: () => ({}),
+      addEventListener() {},
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    },
+    "",
+  );
+  canvas.drawImage = () => {};
+  canvas.calibrationPoints = [{ x: 160, y: 120 }];
+  canvas.image.width = 320;
+  canvas.image.height = 240;
   canvas.handleImageLoad();
   canvas.image.width = 640;
   canvas.image.height = 480;
@@ -1718,7 +1743,9 @@ test("calibration projection preserves unequal focal lengths and principal-point
         ? Object.fromEntries(
             [
               "CALIBRATION_POINT_COLORS",
+              "CALIBRATION_POINT_SCALE",
               "CALIBRATION_SCALE_FACTOR",
+              "INITIAL_PROJECTION_OPACITY",
               "CALIBRATION_TEXT_SIZE",
               "CAMERA_FOV",
               "CAMERA_ASPECT",
