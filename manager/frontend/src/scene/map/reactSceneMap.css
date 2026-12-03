@@ -213,3 +213,38 @@ body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] .ar
     transition: none;
   }
 }
+
+/* Tracker association gates (circle: Euclidean, ellipse: Mahalanobis). */
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .association-window {
+  fill: none;
+  stroke: #33cc66;
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .person .association-window {
+  stroke: #009933;
+}
+
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .vehicle .association-window {
+  stroke: #0099ff;
+}
+
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .cyclist .association-window {
+  stroke: #f39c12;
+}
+
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .apriltag .association-window {
+  stroke: #888888;
+}
+
+/* Debug aid: un-fused lidar detections get a dashed outline, camera ones a solid one. */
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-lidar .mark-core {
+  stroke-dasharray: 4 3;
+}
+
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-camera .mark-core {
+  stroke-dasharray: none;
+}

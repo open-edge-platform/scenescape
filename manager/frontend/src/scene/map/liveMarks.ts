@@ -12,13 +12,34 @@ import { metersToPixels } from "./coords";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAX_TRAIL_SEGMENTS = 300;
 
+export type AssociationWindow = {
+  shape?: string;
+  radius_m?: number;
+  semi_major_m?: number;
+  semi_minor_m?: number;
+  angle_rad?: number;
+};
+
 export type SceneObjectMark = {
   id: string | number;
   type?: string;
   translation?: number[] | { x?: number; y?: number };
   tag_id?: string | number;
   persistent_data?: Record<string, unknown>;
+  /** Detection source from the LiDAR/camera debug pipeline. */
+  source?: string;
+  /** Tracker gate: circle (Euclidean) or ellipse (Mahalanobis), in meters. */
+  association_window?: AssociationWindow;
 };
+
+// Source is untrusted (published over MQTT): only known values reach class names.
+const KNOWN_SOURCES = ["lidar", "camera"];
+
+function sanitizeSource(source: unknown): string | undefined {
+  return typeof source === "string" && KNOWN_SOURCES.includes(source)
+    ? source
+    : undefined;
+}
 
 type MarkEntry = {
   el: SVGGElement;
@@ -31,6 +52,7 @@ const trails = new Map<string, SVGGElement>();
 
 let layerHost: SVGGElement | null = null;
 let showTrails = false;
+let showAssociationWindows = false;
 let assetColors: Record<string, string> = {};
 let mapScale = 100;
 let sceneYMax = 1000;
@@ -173,6 +195,10 @@ function addNewMark(
   const g = document.createElementNS(SVG_NS, "g");
   g.setAttribute("id", `mark_${id}`);
   g.setAttribute("class", `mark ${type}`);
+  const source = sanitizeSource(o.source);
+  if (source) {
+    g.classList.add(`source-${source}`);
+  }
   // Snap used "T x,y"; BAT compares transform changing over time.
   g.setAttribute("transform", `translate(${x},${y})`);
 
@@ -216,6 +242,7 @@ function addNewMark(
   host.appendChild(g);
   const entry = { el: g, x, y };
   marks.set(id, entry);
+  updateAssociationWindow(g, o);
   return entry;
 }
 
@@ -237,6 +264,41 @@ export function setLiveMarksShowTrails(on: boolean): void {
   if (!on) {
     clearLiveTrails();
   }
+}
+
+export function setLiveMarksShowAssociationWindows(on: boolean): void {
+  showAssociationWindows = on;
+  if (!on) {
+    marks.forEach((m) => removeAssociationWindow(m.el));
+  }
+}
+
+function removeAssociationWindow(el: SVGGElement): void {
+  el.querySelector(".association-window")?.remove();
+}
+
+function updateAssociationWindow(el: SVGGElement, o: SceneObjectMark): void {
+  removeAssociationWindow(el);
+  const gate = o.association_window;
+  if (!showAssociationWindows || !gate) {
+    return;
+  }
+  let shape: SVGElement;
+  if (gate.shape === "ellipse") {
+    shape = document.createElementNS(SVG_NS, "ellipse");
+    shape.setAttribute("rx", String(Math.max(1, (gate.semi_major_m || 0) * mapScale)));
+    shape.setAttribute("ry", String(Math.max(1, (gate.semi_minor_m || 0) * mapScale)));
+    // Scene +Y is up and SVG +Y is down, so the scene angle is negated.
+    const angleDeg = (-(gate.angle_rad || 0) * 180) / Math.PI;
+    shape.setAttribute("transform", `rotate(${angleDeg})`);
+  } else {
+    shape = document.createElementNS(SVG_NS, "circle");
+    shape.setAttribute("r", String(Math.max(1, (gate.radius_m || 0) * mapScale)));
+  }
+  shape.setAttribute("cx", "0");
+  shape.setAttribute("cy", "0");
+  shape.setAttribute("class", "association-window");
+  el.insertBefore(shape, el.firstChild);
 }
 
 export function clearLiveTrails(): void {
@@ -291,6 +353,7 @@ export function plotLiveMarks(objects: SceneObjectMark[] | null | undefined): vo
         entry.x = x;
         entry.y = y;
       }
+      updateAssociationWindow(entry.el, o);
       if (showTrails) {
         const trail = ensureTrail(id, o.type || "unknown");
         if (trail) {

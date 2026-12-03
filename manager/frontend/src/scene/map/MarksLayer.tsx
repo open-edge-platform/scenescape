@@ -7,6 +7,7 @@ import {
   configureLiveMarks,
   plotLiveMarks,
   setLiveMarksShowTrails,
+  setLiveMarksShowAssociationWindows,
   type SceneObjectMark,
 } from "./liveMarks";
 
@@ -35,6 +36,15 @@ export const MarksLayer = memo(function MarksLayer({
     ) as HTMLInputElement | null;
     setLiveMarksShowTrails(Boolean(trailsInput?.checked));
 
+    const gatesInput = document.getElementById(
+      "show-association-windows",
+    ) as HTMLInputElement | null;
+    setLiveMarksShowAssociationWindows(Boolean(gatesInput?.checked));
+    const onGatesInput = () => {
+      setLiveMarksShowAssociationWindows(Boolean(gatesInput?.checked));
+    };
+    gatesInput?.addEventListener("change", onGatesInput);
+
     const onObjects = (ev: Event) => {
       const detail = (ev as CustomEvent<{ objects?: SceneObjectMark[] }>).detail;
       plotLiveMarks(detail?.objects);
@@ -54,6 +64,7 @@ export const MarksLayer = memo(function MarksLayer({
       window.removeEventListener("ss-scene-objects", onObjects);
       window.removeEventListener("ss-show-trails", onTrails);
       trailsInput?.removeEventListener("change", onTrailsInput);
+      gatesInput?.removeEventListener("change", onGatesInput);
       clearLiveMarks();
     };
   }, []);

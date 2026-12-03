@@ -88,6 +88,11 @@ export function ensureSceneDetailDom(bootstrap: SceneDetailBootstrap): void {
     toggles.append(
       toggleSwitch("show-trails", "Show Trails", "Toggle Show Trails"),
       toggleSwitch("show-telemetry", "Show Telemetry", "Toggle Show Telemetry"),
+      toggleSwitch(
+        "show-association-windows",
+        "Show Association Windows",
+        "Toggle association gates (circle for Euclidean, ellipse for Mahalanobis)",
+      ),
       toggleSwitch("coloring-switch", "Visualize ROIs", "Toggle Coloring"),
     );
     controls.appendChild(toggles);
