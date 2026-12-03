@@ -168,6 +168,8 @@ export function CameraCalibratePanel({
   const [undistort, setUndistort] = useState(false);
   const [modelconfig, setModelconfig] = useState("model_config.json");
   const [useCameraPipeline, setUseCameraPipeline] = useState(false);
+  const [poseLocked, setPoseLocked] = useState(true);
+  const [poseOrigin, setPoseOrigin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -249,6 +251,17 @@ export function CameraCalibratePanel({
         const res = resolutionParts(cam.resolution);
         setWidth(res.width);
         setHeight(res.height);
+        // Mirrors CamCalibrateForm: calibrated cameras open locked, others keep the stored value.
+        setPoseLocked(
+          Array.isArray(cam.transforms) && cam.transforms.length > 0
+            ? true
+            : Boolean(cam.pose_locked),
+        );
+        const provenance =
+          cam.pose_provenance && typeof cam.pose_provenance === "object"
+            ? (cam.pose_provenance as Record<string, unknown>)
+            : {};
+        setPoseOrigin(String(cam.calibration_origin || provenance.origin || ""));
         if (hasAdvanced) {
           setCvSubsystem(String(cam.cv_subsystem || "AUTO"));
           setUndistort(Boolean(cam.undistort));
@@ -420,6 +433,7 @@ export function CameraCalibratePanel({
     };
     const w = parseNum(width);
     const h = parseNum(height);
+    payload.pose_locked = poseLocked;
     if (w !== undefined && h !== undefined) {
       payload.resolution = { width: w, height: h };
     }
@@ -503,6 +517,31 @@ export function CameraCalibratePanel({
           readOnly
           disabled
         />
+      </FormSection>
+
+      <FormSection
+        id="ss-cam-cal-pose"
+        title="Pose"
+        description="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used."
+      >
+        <div className="ss-cal-focal-lock">
+          <input
+            type="checkbox"
+            id="ss-cam-cal-pose-locked"
+            checked={poseLocked}
+            disabled={busy}
+            onChange={(ev) => {
+              setPoseLocked(ev.target.checked);
+              markDirty();
+            }}
+          />
+          <label htmlFor="ss-cam-cal-pose-locked">Pose locked</label>
+        </div>
+        {poseOrigin ? (
+          <p className="ss-workspace-panel-hint" id="ss-cam-cal-pose-origin">
+            Calibration origin: {poseOrigin}
+          </p>
+        ) : null}
       </FormSection>
 
       <FormSection

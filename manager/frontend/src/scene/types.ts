@@ -40,6 +40,9 @@ export type SceneDetailBootstrap = {
     id: string;
     name: string;
     scale: number | null;
+    /** World coordinates (m) of the 2D map image's bottom-left corner. */
+    mapOriginX?: number;
+    mapOriginY?: number;
     mapUrl: string | null;
     thumbnailUrl: string | null;
     wssConnection?: string | null;

@@ -221,6 +221,8 @@ def build_scene_detail_bootstrap(request, scene_id) -> dict:
       "id": str(scene.id),
       "name": scene.name,
       "scale": scene.scale,
+      "mapOriginX": scene.map_origin_x,
+      "mapOriginY": scene.map_origin_y,
       "mapUrl": scene.map.url if scene.map else None,
       "thumbnailUrl": scene.thumbnail.url if scene.thumbnail else None,
       "wssConnection": scene.wssConnection(),
@@ -499,6 +501,10 @@ def build_list_sheets_bootstrap(request, kind: str) -> dict:
       }
       for sensor in SingletonSensor.objects.all()
     ]
+    payload["mapOrigins"] = {
+      str(scene.id): [scene.map_origin_x, scene.map_origin_y]
+      for scene in Scene.objects.all()
+    }
   return payload
 
 

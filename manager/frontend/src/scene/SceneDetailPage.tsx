@@ -10,6 +10,7 @@ import {
 } from "react";
 import { SCENE_TAB_COUNTS_EVENT, type SceneTabCounts } from "../lib/sceneTab";
 import { fitSceneMapDisplay } from "../lib/legacyBridge";
+import { setMapOrigin } from "./map/coords";
 import { useSceneMqtt, useCameraStripMqtt } from "../mqtt";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ToastProvider } from "../components/ToastProvider";
@@ -83,6 +84,8 @@ const LAYOUT_OPTIONS: {
 
 function SceneDetailInner({ bootstrap }: Props) {
   const { scene, urls, isSuperuser } = bootstrap;
+  // Before children render: geometry and marks convert meters using this origin.
+  setMapOrigin([scene.mapOriginX, scene.mapOriginY]);
   const { layout, mode, setMode, autoLayout } = useWorkspaceLayout();
   const { panelSizePx, setPanelSizePx, mapFocus, toggleMapFocus } =
     useWorkspaceDensity(layout);

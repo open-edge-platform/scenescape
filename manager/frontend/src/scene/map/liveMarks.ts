@@ -7,6 +7,8 @@
  * BAT expects class `mark` and a changing `transform` attribute.
  */
 
+import { metersToPixels } from "./coords";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAX_TRAIL_SEGMENTS = 300;
 
@@ -39,7 +41,8 @@ function metersToPixelsRounded(
   scale: number,
   yMax: number,
 ): [number, number] {
-  return [Math.round(mx * scale), Math.round(yMax - my * scale)];
+  const [px, py] = metersToPixels(mx, my, scale, yMax);
+  return [Math.round(px), Math.round(py)];
 }
 
 function translationToMeters(t: SceneObjectMark["translation"]): [number, number] | null {

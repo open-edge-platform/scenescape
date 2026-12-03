@@ -11,6 +11,7 @@ import { SensorSheet } from "./sheets/SensorSheet";
 import { AssetSheet } from "./sheets/AssetSheet";
 import { CameraCalibratePanel } from "./sheets/CameraCalibratePanel";
 import { SensorCalibratePanel } from "./sheets/SensorCalibratePanel";
+import { setMapOrigin } from "./scene/map/coords";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
 import type { SheetAction } from "./lib/sheetQuery";
 import "./tokens/tokens.css";
@@ -30,6 +31,8 @@ type ListBootstrap = {
   isKubernetes?: boolean;
   cameras?: ListEntity[];
   sensors?: ListEntity[];
+  /** Scene id -> world coordinates (m) of the 2D map image's bottom-left corner. */
+  mapOrigins?: Record<string, [number, number]>;
   scenes?: { id: string; name: string }[];
 };
 
@@ -131,6 +134,11 @@ function ListSheetsApp({ bootstrap }: { bootstrap: ListBootstrap }) {
   if (!bootstrap.isSuperuser) {
     return null;
   }
+
+  // The sensor area preview converts meters using the owning scene's map origin.
+  setMapOrigin(
+    bootstrap.mapOrigins?.[calibrateSensor?.sceneId || sceneId || ""],
+  );
 
   return (
     <>
