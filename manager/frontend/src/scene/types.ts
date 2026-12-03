@@ -130,6 +130,7 @@ declare global {
         volumetric?: boolean;
         height?: number;
         buffer_size?: number;
+        roiType?: string;
         greenMin?: number;
         yellowMin?: number;
         redMin?: number;

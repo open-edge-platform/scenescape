@@ -15,6 +15,8 @@ type RoiDraft = {
   volumetric?: boolean;
   height?: number;
   buffer_size?: number;
+  roi_type?: string;
+  type?: string;
   range_max?: number;
   sectors?:
     | { color: string; color_min: number }[]
@@ -112,6 +114,7 @@ function regionPayload(
     volumetric: Boolean(roi.volumetric),
     height: typeof roi.height === "number" ? roi.height : 1,
     buffer_size: typeof roi.buffer_size === "number" ? roi.buffer_size : 0,
+    roi_type: roi.roi_type ?? roi.type ?? "",
   };
   const occ = occupancyFromDraft(roi);
   if (occ) {
@@ -175,6 +178,7 @@ export async function persistSceneGeometry(
           volumetric: r.volumetric,
           height: r.height,
           buffer_size: r.buffer_size,
+          roi_type: r.roi_type,
           range_max: r.range_max,
           sectors: r.sectors,
         }))

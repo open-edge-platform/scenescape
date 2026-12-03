@@ -1935,6 +1935,7 @@ function drawRoi(e, index, type) {
         volumetric: Boolean(e.volumetric),
         height: e.height !== undefined ? Number(e.height) : 1.0,
         buffer_size: e.buffer_size !== undefined ? Number(e.buffer_size) : 0.0,
+        roiType: e.type || "",
         greenMin: greenMin,
         yellowMin: yellowMin,
         redMin: redMin,

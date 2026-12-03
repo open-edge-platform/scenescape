@@ -127,6 +127,19 @@ export function RegionEditorCard({
                     />
                   </label>
                   <label className="ss-editor-inline-field">
+                    <span>Type</span>
+                    <input
+                      type="text"
+                      className="form-control roi-type"
+                      value={roi.roiType}
+                      maxLength={150}
+                      placeholder="e.g. cycleway"
+                      onChange={(e) =>
+                        onChange({ ...roi, roiType: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="ss-editor-inline-field">
                     <span>Buffer</span>
                     <input
                       type="number"

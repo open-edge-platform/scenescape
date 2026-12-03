@@ -16,6 +16,7 @@ export type RoiGeometry = {
   volumetric: boolean;
   height: number;
   buffer_size: number;
+  roi_type: string;
   range_max: number;
   sectors: { color: string; color_min: number }[];
 };
@@ -78,6 +79,7 @@ export function upsertRoiMeta(
     volumetric: patch.volumetric ?? prev?.volumetric ?? false,
     height: patch.height ?? prev?.height ?? 1,
     buffer_size: patch.buffer_size ?? prev?.buffer_size ?? 0,
+    roi_type: patch.roi_type ?? prev?.roi_type ?? "",
     range_max: patch.range_max ?? prev?.range_max ?? 10,
     sectors: patch.sectors ??
       prev?.sectors ?? [
@@ -162,6 +164,7 @@ export function replaceRoiPoints(uuid: string, points: GeometryPoint[]): void {
       volumetric: false,
       height: 1,
       buffer_size: 0,
+      roi_type: "",
       range_max: 10,
       sectors: [
         { color: "green", color_min: 0 },
@@ -196,6 +199,8 @@ export function ingestStringifyRois(
     volumetric?: boolean;
     height?: number;
     buffer_size?: number;
+    type?: string;
+    roi_type?: string;
     range_max?: number;
     sectors?:
       | { color: string; color_min: number }[]
@@ -231,6 +236,7 @@ export function ingestStringifyRois(
       volumetric: d.volumetric,
       height: d.height,
       buffer_size: d.buffer_size,
+      roi_type: d.roi_type ?? d.type,
       range_max: rangeMax,
       sectors: flatSectors,
     });
@@ -281,6 +287,7 @@ export function flushGeometryToHidden(): void {
     volumetric: r.volumetric,
     height: r.height,
     buffer_size: r.buffer_size,
+    type: r.roi_type,
     sectors: {
       thresholds: r.sectors,
       range_max: r.range_max,

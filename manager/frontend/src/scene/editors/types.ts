@@ -18,6 +18,8 @@ export type RoiEntity = {
   redMin: number;
   rangeMax: number;
   topic: string;
+  /** Region of interest category (REST roi_type; e.g. set by OSM suggestions). */
+  roiType: string;
   readOnly?: boolean;
 };
 
@@ -35,6 +37,7 @@ export type RoiLoadJson = {
   volumetric?: boolean;
   height?: number;
   buffer_size?: number;
+  type?: string;
   sectors?: {
     thresholds?: RoiSector[];
     range_max?: number;
@@ -77,6 +80,7 @@ export function roiFromLoad(
     volumetric: Boolean(raw.volumetric),
     height: Number(raw.height ?? 1.0),
     buffer_size: Number(raw.buffer_size ?? 0.0),
+    roiType: String(raw.type ?? ""),
     greenMin: sectorMin(thresholds, "green", 0),
     yellowMin: sectorMin(thresholds, "yellow", 2),
     redMin: sectorMin(thresholds, "red", 5),

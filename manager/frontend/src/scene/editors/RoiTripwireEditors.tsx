@@ -77,6 +77,7 @@ function pushRoiToModel(roi: RoiEntity, points?: number[][]): void {
     volumetric: roi.volumetric,
     height: roi.height,
     buffer_size: roi.buffer_size,
+    roi_type: roi.roiType,
     range_max: roi.rangeMax,
     sectors,
     ...(points
@@ -285,6 +286,7 @@ export function RoiTripwireEditors({
             volumetric: payload.volumetric ?? false,
             height: payload.height ?? 1.0,
             buffer_size: payload.buffer_size ?? 0.0,
+            roiType: payload.roiType ?? "",
             greenMin: payload.greenMin ?? 0,
             yellowMin: payload.yellowMin ?? 2,
             redMin: payload.redMin ?? 5,
