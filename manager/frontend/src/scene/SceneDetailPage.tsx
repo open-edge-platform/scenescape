@@ -453,6 +453,7 @@ function SceneDetailInner({ bootstrap }: Props) {
           childrenLinks={childrenLinks}
           isSuperuser={isSuperuser}
           sceneId={scene.id}
+          osmRoiDisabledReason={scene.osmRoiDisabledReason}
           wssConnection={bootstrap.scene.wssConnection || ""}
           authToken={bootstrap.authToken}
           onCamerasChange={setCameras}

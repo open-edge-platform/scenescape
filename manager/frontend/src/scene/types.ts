@@ -43,6 +43,8 @@ export type SceneDetailBootstrap = {
     /** World coordinates (m) of the 2D map image's bottom-left corner. */
     mapOriginX?: number;
     mapOriginY?: number;
+    /** Set when OSM ROI suggestions are unavailable (e.g. non-geospatial map, no API key). */
+    osmRoiDisabledReason?: string | null;
     mapUrl: string | null;
     thumbnailUrl: string | null;
     wssConnection?: string | null;

@@ -51,6 +51,7 @@ type Props = {
   childrenLinks?: SceneChildBootstrap[];
   isSuperuser?: boolean;
   sceneId?: string;
+  osmRoiDisabledReason?: string | null;
   wssConnection?: string;
   authToken?: string;
   onCamerasChange?: Dispatch<SetStateAction<SceneCameraBootstrap[]>>;
@@ -96,6 +97,7 @@ export function SceneSidePanel({
   childrenLinks = [],
   isSuperuser = false,
   sceneId = "",
+  osmRoiDisabledReason = null,
   wssConnection = "",
   authToken = "",
   onCamerasChange,
@@ -156,7 +158,13 @@ export function SceneSidePanel({
             tabPanelId={(tab) => PANE_BY_TAB[tab.id] || tab.id}
           />
           <div className="ss-tabs-toolbar" data-active-tab={activeId}>
-            <TabToolbar activeTab={activeId} isSuperuser={isSuperuser} />
+            <TabToolbar
+              activeTab={activeId}
+              isSuperuser={isSuperuser}
+              sceneId={sceneId}
+              authToken={authToken}
+              osmRoiDisabledReason={osmRoiDisabledReason}
+            />
           </div>
           {activeId === "cameras" ? (
             <CameraStripEnhancer rates={cameraRates} />

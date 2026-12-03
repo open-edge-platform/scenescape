@@ -3,11 +3,18 @@
 
 import { useEffect, useState, type MouseEvent } from "react";
 import { persistGeometry } from "../lib/legacyBridge";
+import { addOsmRoiPreviews, fetchOsmRoiPreviews } from "../lib/osmRoi";
+import { useAppToast } from "../components/ToastProvider";
+import type { RestError } from "../lib/rest";
 import "./TabToolbar.css";
 
 type Props = {
   activeTab: string;
   isSuperuser: boolean;
+  sceneId?: string;
+  authToken?: string;
+  /** Why OSM suggestions are unavailable for this scene; null/undefined when enabled. */
+  osmRoiDisabledReason?: string | null;
 };
 
 function onPersistGeometry(ev: MouseEvent): void {
@@ -75,9 +82,38 @@ function LiveToggle({
  * Active-tab toolbar controls with stable DOM ids for sscape.js handlers.
  * Dirty state comes from ss-roi-dirty / ss-trip-dirty events only.
  */
-export function TabToolbar({ activeTab, isSuperuser }: Props) {
+export function TabToolbar({
+  activeTab,
+  isSuperuser,
+  sceneId = "",
+  authToken = "",
+  osmRoiDisabledReason = null,
+}: Props) {
+  const toast = useAppToast();
   const [roiDirty, setRoiDirty] = useState(false);
   const [tripDirty, setTripDirty] = useState(false);
+  const [osmBusy, setOsmBusy] = useState(false);
+
+  const suggestRoisFromOsm = async () => {
+    setOsmBusy(true);
+    try {
+      const preview = await fetchOsmRoiPreviews(authToken, sceneId);
+      const added = addOsmRoiPreviews(preview);
+      toast.show(
+        added
+          ? `${added} OSM ROI(s) added. Adjust them, then save.`
+          : "No OSM ROIs found in the map bounding box.",
+        added ? "ok" : "info",
+      );
+    } catch (err) {
+      toast.show(
+        (err as RestError).message || "OSM ROI suggestion failed",
+        "bad",
+      );
+    } finally {
+      setOsmBusy(false);
+    }
+  };
 
   useEffect(() => {
     const onRoi = (ev: Event) => {
@@ -158,6 +194,19 @@ export function TabToolbar({ activeTab, isSuperuser }: Props) {
                 title="Create a new region"
               >
                 + New Region
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm"
+                id="generateRoisBtn"
+                title={
+                  osmRoiDisabledReason ||
+                  "Suggest regions from OpenStreetMap roads and footways"
+                }
+                disabled={Boolean(osmRoiDisabledReason) || osmBusy}
+                onClick={() => void suggestRoisFromOsm()}
+              >
+                {osmBusy ? "Suggesting…" : "Suggest ROIs with OSM"}
               </button>
               <button
                 type="button"
