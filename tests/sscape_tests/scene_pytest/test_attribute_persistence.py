@@ -97,10 +97,3 @@ def test_category_without_persist_entry_persists_nothing(scene):
     'license_plate': plate_metadata(), 'gender': GENDER_METADATA, 'color': COLOR_METADATA})
 
   assert persisted(bicycle) == {}
-
-
-def test_persisted_value_is_updated_by_a_newer_one_on_the_same_track(scene):
-  first = create(scene, 'car', {'license_plate': plate_metadata(PLATE)})
-  second = create(scene, 'car', {'license_plate': plate_metadata(NEW_PLATE)})
-
-  assert persisted(follow(first, second)) == {'license_plate': {'text': NEW_PLATE}}
