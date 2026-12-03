@@ -29,6 +29,13 @@ import {
 } from "./coords";
 import { reapplyRoiColors } from "../../lib/legacyBridge";
 import {
+  getRoiGroupsVersion,
+  isRoiGroupDeselected,
+  roiGroupColor,
+  roiGroupKey,
+  subscribeRoiGroups,
+} from "../editors/roiGroups";
+import {
   commitSelection,
   getAreaSelectSnapshot,
   subscribeAreaSelect,
@@ -155,6 +162,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
   const [mode, setMode] = useState<Mode>("idle");
   const [draft, setDraft] = useState<GeometryPoint[]>([]);
   const area = useSyncExternalStore(subscribeAreaSelect, getAreaSelectSnapshot);
+  useSyncExternalStore(subscribeRoiGroups, getRoiGroupsVersion);
   const [areaDrag, setAreaDrag] = useState<{
     a: [number, number];
     b: [number, number];
@@ -426,8 +434,21 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         const pointsAttr = pts.map((p) => p.join(",")).join(" ");
         const labelAt = polyLabelPoint(pts);
         return (
-          <g key={roi.uuid} id={`roi_${roi.uuid}`} className="roi">
-            <polygon points={pointsAttr} className="ss-react-roi-poly" />
+          <g
+            key={roi.uuid}
+            id={`roi_${roi.uuid}`}
+            className={`roi${isRoiGroupDeselected(roiGroupKey(roi.roi_type)) ? " roi-hidden" : ""}`}
+          >
+            <polygon
+              points={pointsAttr}
+              className="ss-react-roi-poly is-group-fill"
+              style={{
+                stroke: roiGroupColor(roiGroupKey(roi.roi_type)),
+                ["--roi-group-color" as string]: roiGroupColor(
+                  roiGroupKey(roi.roi_type),
+                ),
+              }}
+            />
             {roi.title && labelAt ? (
               <text
                 className="ss-react-roi-title"

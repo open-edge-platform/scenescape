@@ -9,7 +9,9 @@
  */
 let mapOrigin: [number, number] = [0, 0];
 
-export function setMapOrigin(origin: ReadonlyArray<unknown> | null | undefined) {
+export function setMapOrigin(
+  origin: ReadonlyArray<unknown> | null | undefined,
+) {
   const [x, y] = origin ?? [];
   mapOrigin = [
     Number.isFinite(Number(x)) ? Number(x) : 0,
@@ -36,10 +38,7 @@ export function metersToPixels(
   scale: number,
   sceneYMax: number,
 ): [number, number] {
-  return [
-    (mx - mapOrigin[0]) * scale,
-    sceneYMax - (my - mapOrigin[1]) * scale,
-  ];
+  return [(mx - mapOrigin[0]) * scale, sceneYMax - (my - mapOrigin[1]) * scale];
 }
 
 export function readMapScale(): number {

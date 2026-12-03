@@ -20,6 +20,8 @@ export type RoiEntity = {
   topic: string;
   /** Region of interest category (REST roi_type; e.g. set by OSM suggestions). */
   roiType: string;
+  /** Unsaved suggestion generated from OpenStreetMap data. */
+  osmDerived?: boolean;
   readOnly?: boolean;
 };
 

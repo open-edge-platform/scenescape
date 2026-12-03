@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { publishSceneTabCounts } from "../../lib/sceneTab";
 import {
   numberRois,
@@ -11,11 +17,22 @@ import {
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { RegionEditorCard } from "./RegionEditorCard";
+import { RoiGroupBox } from "./RoiGroupBox";
+import {
+  getRoiGroupsVersion,
+  isRoiGroupDeselected,
+  renameRoiGroup,
+  resolveRoiGroupColors,
+  roiGroupKey,
+  sortedGroupKeys,
+  subscribeRoiGroups,
+} from "./roiGroups";
 import { TripwireEditorCard } from "./TripwireEditorCard";
 import { persistSceneGeometry, type PersistIdMap } from "../../lib/roiPersist";
 import { useAppToast } from "../../components/ToastProvider";
 import { installSsMapFacade } from "../map/ssMap";
 import {
+  clearOsmDerivedFlags,
   removeRoi as modelRemoveRoi,
   removeTripwire as modelRemoveTrip,
   upsertRoiMeta,
@@ -40,9 +57,7 @@ type Props = {
 };
 
 type PendingRemove =
-  | { kind: "roi"; svgId: string }
-  | { kind: "trip"; svgId: string }
-  | null;
+  { kind: "roi"; svgId: string } | { kind: "trip"; svgId: string } | null;
 
 function remapEntityIds<
   T extends { uuid: string; svgId: string; topic: string },
@@ -178,7 +193,12 @@ export function RoiTripwireEditors({
       }
       try {
         const result = await persistSceneGeometry(authToken, sceneId, opts);
-        setRois((prev) => remapEntityIds(prev, result.roiIds, "roi"));
+        setRois((prev) =>
+          remapEntityIds(prev, result.roiIds, "roi").map((r) =>
+            r.osmDerived ? { ...r, osmDerived: false } : r,
+          ),
+        );
+        clearOsmDerivedFlags();
         setTripwires((prev) =>
           remapEntityIds(prev, result.tripIds, "tripwire"),
         );
@@ -287,6 +307,7 @@ export function RoiTripwireEditors({
             height: payload.height ?? 1.0,
             buffer_size: payload.buffer_size ?? 0.0,
             roiType: payload.roiType ?? "",
+            osmDerived: payload.osmDerived ?? false,
             greenMin: payload.greenMin ?? 0,
             yellowMin: payload.yellowMin ?? 2,
             redMin: payload.redMin ?? 5,
@@ -482,27 +503,65 @@ export function RoiTripwireEditors({
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
+  useSyncExternalStore(subscribeRoiGroups, getRoiGroupsVersion);
+  const groupedRois = new Map<string, RoiEntity[]>();
+  rois.forEach((roi) => {
+    const key = roiGroupKey(roi.roiType);
+    groupedRois.set(key, [...(groupedRois.get(key) ?? []), roi]);
+  });
+  const groupKeys = sortedGroupKeys(groupedRois.keys());
+  const groupColors = resolveRoiGroupColors(groupKeys);
+
+  const renameGroupType = (oldKey: string, newKey: string) => {
+    renameRoiGroup(oldKey, newKey);
+    setRoiDirty(true);
+    setRois((prev) =>
+      prev.map((r) => {
+        if (roiGroupKey(r.roiType) !== oldKey) {
+          return r;
+        }
+        const next = { ...r, roiType: newKey };
+        pushRoiToModel(next);
+        return next;
+      }),
+    );
+  };
+
+  const renderRoiCard = (roi: RoiEntity) => (
+    <RegionEditorCard
+      key={roi.svgId}
+      roi={roi}
+      index={rois.indexOf(roi)}
+      isSuperuser={isSuperuser}
+      deselected={isRoiGroupDeselected(roiGroupKey(roi.roiType))}
+      onChange={(next) => {
+        setRoiDirty(true);
+        pushRoiToModel(next);
+        setRois((prev) => prev.map((r) => (r.svgId === next.svgId ? next : r)));
+      }}
+      onRemove={requestRemoveRoi}
+    />
+  );
+
   return (
     <>
       {roiHost
         ? createPortal(
             <>
-              {rois.map((roi, index) => (
-                <RegionEditorCard
-                  key={roi.svgId}
-                  roi={roi}
-                  index={index}
-                  isSuperuser={isSuperuser}
-                  onChange={(next) => {
-                    setRoiDirty(true);
-                    pushRoiToModel(next);
-                    setRois((prev) =>
-                      prev.map((r) => (r.svgId === next.svgId ? next : r)),
-                    );
-                  }}
-                  onRemove={requestRemoveRoi}
-                />
-              ))}
+              {isSuperuser
+                ? groupKeys.map((key) => (
+                    <RoiGroupBox
+                      key={key}
+                      groupKey={key}
+                      color={groupColors.get(key) ?? "#cccccc"}
+                      selected={!isRoiGroupDeselected(key)}
+                      count={groupedRois.get(key)?.length ?? 0}
+                      onRename={(next) => renameGroupType(key, next)}
+                    >
+                      {(groupedRois.get(key) ?? []).map(renderRoiCard)}
+                    </RoiGroupBox>
+                  ))
+                : rois.map(renderRoiCard)}
             </>,
             roiHost,
           )
@@ -533,9 +592,7 @@ export function RoiTripwireEditors({
       <ConfirmDialog
         open={pendingRemove !== null}
         title={
-          pendingRemove?.kind === "trip"
-            ? "Remove tripwire?"
-            : "Remove region?"
+          pendingRemove?.kind === "trip" ? "Remove tripwire?" : "Remove region?"
         }
         confirmLabel="Remove"
         danger

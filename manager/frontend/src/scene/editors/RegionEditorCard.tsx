@@ -12,6 +12,8 @@ type Props = {
   roi: RoiEntity;
   index: number;
   isSuperuser: boolean;
+  /** The ROI's type group is hidden on the map. */
+  deselected?: boolean;
   onChange: (next: RoiEntity) => void;
   onRemove: (svgId: string) => void;
 };
@@ -20,6 +22,7 @@ export function RegionEditorCard({
   roi,
   index,
   isSuperuser,
+  deselected = false,
   onChange,
   onRemove,
 }: Props) {
@@ -30,7 +33,7 @@ export function RegionEditorCard({
 
   return (
     <div
-      className="form-roi"
+      className={`form-roi${roi.osmDerived ? " proposed-roi" : ""}${deselected ? " roi-row-deselected" : ""}`}
       id={`form-${roi.svgId}`}
       ref={(el) => el?.setAttribute("for", roi.svgId)}
     >
@@ -57,6 +60,14 @@ export function RegionEditorCard({
                 numberRois();
               }}
             />
+            {roi.osmDerived ? (
+              <span
+                className="osm-badge"
+                title="This region was generated from OpenStreetMap data"
+              >
+                OSM
+              </span>
+            ) : null}
             <button
               type="button"
               className="ss-editor-row__toggle"

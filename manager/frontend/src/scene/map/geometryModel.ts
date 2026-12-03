@@ -17,6 +17,8 @@ export type RoiGeometry = {
   height: number;
   buffer_size: number;
   roi_type: string;
+  /** Unsaved OSM suggestion (cleared once saved). */
+  osm_derived?: boolean;
   range_max: number;
   sectors: { color: string; color_min: number }[];
 };
@@ -80,6 +82,7 @@ export function upsertRoiMeta(
     height: patch.height ?? prev?.height ?? 1,
     buffer_size: patch.buffer_size ?? prev?.buffer_size ?? 0,
     roi_type: patch.roi_type ?? prev?.roi_type ?? "",
+    osm_derived: patch.osm_derived ?? prev?.osm_derived ?? false,
     range_max: patch.range_max ?? prev?.range_max ?? 10,
     sectors: patch.sectors ??
       prev?.sectors ?? [
@@ -90,6 +93,16 @@ export function upsertRoiMeta(
   };
   rois.set(uuid, next);
   flushGeometryToHidden();
+  notify();
+}
+
+/** Called after a successful save: suggestions are now stored regions. */
+export function clearOsmDerivedFlags(): void {
+  rois.forEach((roi, uuid) => {
+    if (roi.osm_derived) {
+      rois.set(uuid, { ...roi, osm_derived: false });
+    }
+  });
   notify();
 }
 

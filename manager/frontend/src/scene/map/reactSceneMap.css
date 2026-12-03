@@ -180,8 +180,16 @@ body.ss-use-react-map #ss-map-host .ss-react-sensor .value {
 }
 
 /* Legacy Snap sensor chrome (child overlays only). */
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] #name,
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] text.value {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-snap-legacy
+  .area-group[id^="child_"]
+  #name,
+body.ss-use-react-map
+  #ss-map-host
+  .ss-snap-legacy
+  .area-group[id^="child_"]
+  text.value {
   display: block !important;
   fill: #c65d00;
   font-family: var(--ss-font-sans, sans-serif);
@@ -195,11 +203,19 @@ body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] tex
   text-anchor: unset;
 }
 
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] text.value {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-snap-legacy
+  .area-group[id^="child_"]
+  text.value {
   text-anchor: middle;
 }
 
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] .area {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-snap-legacy
+  .area-group[id^="child_"]
+  .area {
   fill: #c65d00;
   fill-opacity: var(--ss-map-area-fill-opacity, 0.4);
   opacity: 1;
@@ -210,7 +226,11 @@ body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] .ar
 @media (prefers-reduced-motion: reduce) {
   .ss-react-roi-poly,
   body.ss-use-react-map #ss-map-host .ss-react-sensor .area,
-  body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] .area {
+  body.ss-use-react-map
+    #ss-map-host
+    .ss-snap-legacy
+    .area-group[id^="child_"]
+    .area {
     transition: none;
   }
 }
@@ -225,28 +245,52 @@ body.ss-use-react-map #ss-map-host .ss-react-marks-layer .association-window {
   pointer-events: none;
 }
 
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .person .association-window {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .person
+  .association-window {
   stroke: #009933;
 }
 
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .vehicle .association-window {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .vehicle
+  .association-window {
   stroke: #0099ff;
 }
 
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .cyclist .association-window {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .cyclist
+  .association-window {
   stroke: #f39c12;
 }
 
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .apriltag .association-window {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .apriltag
+  .association-window {
   stroke: #888888;
 }
 
 /* Debug aid: un-fused lidar detections get a dashed outline, camera ones a solid one. */
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-lidar .mark-core {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .source-lidar
+  .mark-core {
   stroke-dasharray: 4 3;
 }
 
-body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-camera .mark-core {
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .source-camera
+  .mark-core {
   stroke-dasharray: none;
 }
 
@@ -255,4 +299,14 @@ body.ss-use-react-map #ss-map-host .ss-react-marks-layer .source-camera .mark-co
   stroke: #0d6efd;
   stroke-width: 2;
   stroke-dasharray: 6 4;
+}
+
+/* Group color fill; inline occupancy fill (coloring on) takes precedence. */
+.ss-react-scene-map .ss-react-roi-poly.is-group-fill {
+  fill: var(--roi-group-color);
+  fill-opacity: 0.25;
+}
+
+.ss-react-scene-map .roi-hidden {
+  display: none;
 }

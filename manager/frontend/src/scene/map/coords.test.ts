@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  metersToPixels,
-  pixelsToMeters,
-  setMapOrigin,
-} from "./coords";
+import { metersToPixels, pixelsToMeters, setMapOrigin } from "./coords";
 
 describe("map origin", () => {
   afterEach(() => setMapOrigin(null));

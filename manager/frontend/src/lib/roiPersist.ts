@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { api } from "./rest";
+import { isDroppedOnSave } from "../scene/editors/roiGroups";
 import {
   publishGeometry,
   rekeyRoi,
@@ -171,17 +172,19 @@ export async function persistSceneGeometry(
     const fromModelRois = window.ssMap?.getRois?.();
     const fromModelTrips = window.ssMap?.getTripwires?.();
     rois = fromModelRois
-      ? fromModelRois.map((r) => ({
-          uuid: r.uuid,
-          title: r.title,
-          points: r.points,
-          volumetric: r.volumetric,
-          height: r.height,
-          buffer_size: r.buffer_size,
-          roi_type: r.roi_type,
-          range_max: r.range_max,
-          sectors: r.sectors,
-        }))
+      ? fromModelRois
+          .filter((r) => !isDroppedOnSave(r))
+          .map((r) => ({
+            uuid: r.uuid,
+            title: r.title,
+            points: r.points,
+            volumetric: r.volumetric,
+            height: r.height,
+            buffer_size: r.buffer_size,
+            roi_type: r.roi_type,
+            range_max: r.range_max,
+            sectors: r.sectors,
+          }))
       : parseHiddenJson<RoiDraft>("id_rois");
     trips = fromModelTrips
       ? fromModelTrips.map((t) => ({

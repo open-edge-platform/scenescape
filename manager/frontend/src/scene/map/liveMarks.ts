@@ -67,7 +67,9 @@ function metersToPixelsRounded(
   return [Math.round(px), Math.round(py)];
 }
 
-function translationToMeters(t: SceneObjectMark["translation"]): [number, number] | null {
+function translationToMeters(
+  t: SceneObjectMark["translation"],
+): [number, number] | null {
   if (!t) {
     return null;
   }
@@ -286,14 +288,23 @@ function updateAssociationWindow(el: SVGGElement, o: SceneObjectMark): void {
   let shape: SVGElement;
   if (gate.shape === "ellipse") {
     shape = document.createElementNS(SVG_NS, "ellipse");
-    shape.setAttribute("rx", String(Math.max(1, (gate.semi_major_m || 0) * mapScale)));
-    shape.setAttribute("ry", String(Math.max(1, (gate.semi_minor_m || 0) * mapScale)));
+    shape.setAttribute(
+      "rx",
+      String(Math.max(1, (gate.semi_major_m || 0) * mapScale)),
+    );
+    shape.setAttribute(
+      "ry",
+      String(Math.max(1, (gate.semi_minor_m || 0) * mapScale)),
+    );
     // Scene +Y is up and SVG +Y is down, so the scene angle is negated.
     const angleDeg = (-(gate.angle_rad || 0) * 180) / Math.PI;
     shape.setAttribute("transform", `rotate(${angleDeg})`);
   } else {
     shape = document.createElementNS(SVG_NS, "circle");
-    shape.setAttribute("r", String(Math.max(1, (gate.radius_m || 0) * mapScale)));
+    shape.setAttribute(
+      "r",
+      String(Math.max(1, (gate.radius_m || 0) * mapScale)),
+    );
   }
   shape.setAttribute("cx", "0");
   shape.setAttribute("cy", "0");
@@ -314,7 +325,9 @@ export function clearLiveMarks(): void {
 }
 
 /** Plot one regulated-scene frame of objects onto the React marks layer. */
-export function plotLiveMarks(objects: SceneObjectMark[] | null | undefined): void {
+export function plotLiveMarks(
+  objects: SceneObjectMark[] | null | undefined,
+): void {
   if (!ensureLayer()) {
     return;
   }

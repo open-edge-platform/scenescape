@@ -71,6 +71,7 @@ export function addOsmRoiPreviews(response: OsmRoiPreviewResponse): number {
       height: 1,
       buffer_size: 0,
       roi_type: roi.type ?? "",
+      osm_derived: true,
       range_max: 10,
       sectors: [
         { color: "green", color_min: 0 },
@@ -85,6 +86,7 @@ export function addOsmRoiPreviews(response: OsmRoiPreviewResponse): number {
           uuid: roi.uuid,
           title,
           roiType: roi.type ?? "",
+          osmDerived: true,
         },
       }),
     );

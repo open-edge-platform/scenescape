@@ -46,7 +46,8 @@ export const MarksLayer = memo(function MarksLayer({
     gatesInput?.addEventListener("change", onGatesInput);
 
     const onObjects = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ objects?: SceneObjectMark[] }>).detail;
+      const detail = (ev as CustomEvent<{ objects?: SceneObjectMark[] }>)
+        .detail;
       plotLiveMarks(detail?.objects);
     };
     const onTrails = (ev: Event) => {
