@@ -4,12 +4,19 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
 
 import pytest
 
 from scene_common.reid_constants import SCHEMA_NAME
 from tests.functional.reid_backend import wait_for_reid_backend_ready
-from tests.functional.reid_multi_controller_support import assert_schema_rejected
+from tests.functional.reid_multi_controller_support import (
+  RACE_HOST_DIR_ENV,
+  assert_schema_rejected,
+  compose_env,
+  reset_reid_stack,
+  run_schema_race,
+)
 from tests.functional.reid_scene_collector import (
   SceneIdentityCollector,
   assert_single_global_id,
@@ -41,9 +48,8 @@ def scene_message(*objects):
   })
 
 
-@STUB
 @pytest.mark.test_name("NEX-T32040")
-def test_concurrent_schema_init_on_empty_vdms():
+def test_concurrent_schema_init_on_empty_vdms(scenescape_env, params, result_recorder, tmp_path):
   """
   ## Name
   Concurrent schema init on empty VDMS
@@ -76,7 +82,20 @@ def test_concurrent_schema_init_on_empty_vdms():
   10. Query every ReidSchemaMarker row for the set and assert at least one row and the only pair is (256, IP); duplicate rows are acceptable.
   11. Fail the run on the first failing iteration, keep per-controller logs and timelines, and do not retry to mask a flake; cap each iteration at 180 s.
   """
-  pass
+  iterations = int(os.environ.get("REID_SCHEMA_RACE_ITERATIONS", "10"))
+  assert iterations >= 5, "at least 5 iterations are needed to exercise the creation race"
+
+  race_dir = tmp_path / "schema-race"
+  race_dir.mkdir()
+  race_dir.chmod(0o777)  # the controllers write their timelines as another uid
+  try:
+    with compose_env(RACE_HOST_DIR_ENV, str(race_dir)):
+      run_schema_race(scenescape_env, params, race_dir, iterations)
+  finally:
+    # Recreate the controllers without the hook so later tests share a normal stack.
+    reset_reid_stack(scenescape_env)
+
+  result_recorder.success()
 
 
 @STUB

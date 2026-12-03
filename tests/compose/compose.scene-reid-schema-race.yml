@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Test-only schema-race hook for the three controllers. Inert unless the test
+# exports REID_SCHEMA_RACE_HOST_DIR, the host directory the hooks share.
+x-schema-race: &schema-race
+  PYTHONPATH: /opt/reid-test-hooks
+  REID_SCHEMA_RACE_DIR: ${REID_SCHEMA_RACE_HOST_DIR:+/reid-schema-race}
+
+x-schema-race-volumes: &schema-race-volumes
+  - ./tests/compose/reid_hooks:/opt/reid-test-hooks:ro
+  - ${REID_SCHEMA_RACE_HOST_DIR:-./tests/compose/reid_hooks}:/reid-schema-race
+
+services:
+  scene:
+    volumes: *schema-race-volumes
+    environment:
+      <<: *schema-race
+      REID_SCHEMA_RACE_NAME: scene
+  scene-b:
+    volumes: *schema-race-volumes
+    environment:
+      <<: *schema-race
+      REID_SCHEMA_RACE_NAME: scene-b
+  scene-c:
+    volumes: *schema-race-volumes
+    environment:
+      <<: *schema-race
+      REID_SCHEMA_RACE_NAME: scene-c

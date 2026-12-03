@@ -313,11 +313,13 @@ REID_CORE = ServiceProfile(
 )
 
 # REID_CORE plus two more controllers (scene, scene-b, scene-c) sharing one
-# broker, scene configuration and VDMS, for ReID schema-sharing tests.
+# broker, scene configuration and VDMS, for ReID schema-sharing tests. The
+# schema-race overlay only takes effect when a test exports REID_SCHEMA_RACE_HOST_DIR.
 REID_MULTI_CONTROLLER = ServiceProfile(
   name="reid_multi_controller",
   compose_files=REID_CORE.compose_files + (
     f"{COMPOSE}/compose.scene-reid-peers.yml",
+    f"{COMPOSE}/compose.scene-reid-schema-race.yml",
   ),
   wait_for={
     **REID_CORE.wait_for,
