@@ -48,6 +48,8 @@ type Props = {
   onSaved: () => void;
 };
 
+type FocalLock = { fx: boolean; fy: boolean };
+
 type NumMap = Record<string, string>;
 
 type CalibratePose = {
@@ -138,7 +140,7 @@ export function CameraCalibratePanel({
 }: Props) {
   const toast = useAppToast();
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const lockFocalRef = useRef(true);
+  const lockFocalRef = useRef<FocalLock>({ fx: true, fy: true });
   const [layoutMode, setLayoutMode] = useState<PanelLayoutMode>(() =>
     typeof window !== "undefined" ? readPanelLayoutMode() : "auto",
   );
@@ -160,8 +162,8 @@ export function CameraCalibratePanel({
     p2: "",
     k3: "",
   });
-  /** When true, fx/fy are known constraints (not estimated). Matches main Lock value. */
-  const [lockFocal, setLockFocal] = useState(true);
+  /** Per-axis: when true, the focal length is a known constraint (not estimated). */
+  const [lockFocal, setLockFocal] = useState<FocalLock>({ fx: true, fy: true });
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
   const [cvSubsystem, setCvSubsystem] = useState("AUTO");
@@ -187,7 +189,7 @@ export function CameraCalibratePanel({
   }, [loaded]);
 
   const pushOpticsToIframe = useCallback(
-    (nextIn: NumMap, nextDist: NumMap, locked: boolean) => {
+    (nextIn: NumMap, nextDist: NumMap, locked: FocalLock) => {
       const win = iframeRef.current?.contentWindow;
       if (!win) {
         return;
@@ -197,7 +199,7 @@ export function CameraCalibratePanel({
           type: "ss-calibrate-optics-set",
           intrinsics: nextIn,
           distortion: nextDist,
-          fixIntrinsics: { fx: locked, fy: locked },
+          fixIntrinsics: { fx: locked.fx, fy: locked.fy },
         },
         window.location.origin,
       );
@@ -214,7 +216,7 @@ export function CameraCalibratePanel({
     setError(null);
     setDirty(false);
     setLoaded(false);
-    setLockFocal(true);
+    setLockFocal({ fx: true, fy: true });
     setIframeReady(false);
     if (cameraName) {
       setName(cameraName);
@@ -261,7 +263,9 @@ export function CameraCalibratePanel({
           cam.pose_provenance && typeof cam.pose_provenance === "object"
             ? (cam.pose_provenance as Record<string, unknown>)
             : {};
-        setPoseOrigin(String(cam.calibration_origin || provenance.origin || ""));
+        setPoseOrigin(
+          String(cam.calibration_origin || provenance.origin || ""),
+        );
         if (hasAdvanced) {
           setCvSubsystem(String(cam.cv_subsystem || "AUTO"));
           setUndistort(Boolean(cam.undistort));
@@ -312,14 +316,14 @@ export function CameraCalibratePanel({
         const locked = lockFocalRef.current;
         if (nextIn) {
           setIntrinsics((prev) => {
-            if (locked) {
-              return {
-                ...prev,
-                cx: nextIn.cx ?? prev.cx,
-                cy: nextIn.cy ?? prev.cy,
-              };
+            const next = { ...prev, ...nextIn };
+            if (locked.fx) {
+              next.fx = prev.fx;
             }
-            return { ...prev, ...nextIn };
+            if (locked.fy) {
+              next.fy = prev.fy;
+            }
+            return next;
           });
         }
         if (nextDist && distortionEditable) {
@@ -376,7 +380,7 @@ export function CameraCalibratePanel({
   }, [open, panelSizePx, resolvedLayout]);
 
   const setFocal = (key: "fx" | "fy", value: string) => {
-    if (lockFocal) {
+    if (lockFocal[key]) {
       return;
     }
     setIntrinsics((prev) => ({ ...prev, [key]: value }));
@@ -547,52 +551,46 @@ export function CameraCalibratePanel({
       <FormSection
         id="ss-cam-cal-intrinsics"
         title="Intrinsics"
-        description="Lock fx and fy when focal length is known so calibration treats them as constraints. Unlock to estimate them (6+ point pairs). cx and cy follow resolution."
+        description="Lock fx and fy independently when a focal length is known so calibration treats it as a constraint. Unlock to estimate them (6+ point pairs). cx and cy follow resolution."
         className="ss-form-section--columns"
       >
-        <div className="ss-cal-focal-lock">
-          <input
-            type="checkbox"
-            id="ss-cam-cal-lock-focal"
-            checked={lockFocal}
-            disabled={busy}
-            onChange={(ev) => {
-              setLockFocal(ev.target.checked);
-              markDirty();
-            }}
+        {(["fx", "fy"] as const).map((axis) => (
+          <div className="ss-cal-focal-lock" key={`lock-${axis}`}>
+            <input
+              type="checkbox"
+              id={`ss-cam-cal-lock-${axis}`}
+              checked={lockFocal[axis]}
+              disabled={busy}
+              onChange={(ev) => {
+                setLockFocal((prev) => ({
+                  ...prev,
+                  [axis]: ev.target.checked,
+                }));
+                markDirty();
+              }}
+            />
+            <label htmlFor={`ss-cam-cal-lock-${axis}`}>
+              Lock {axis} (known focal length)
+            </label>
+          </div>
+        ))}
+        {(["fx", "fy"] as const).map((axis) => (
+          <TextField
+            key={axis}
+            id={`ss-cam-cal-${axis}`}
+            label={axis}
+            inputMode="decimal"
+            value={intrinsics[axis]}
+            onChange={(ev) => setFocal(axis, ev.target.value)}
+            disabled={busy || lockFocal[axis]}
+            readOnly={lockFocal[axis]}
+            title={
+              lockFocal[axis]
+                ? `Unlock ${axis} to edit or estimate focal length`
+                : `Focal length ${axis === "fx" ? "x" : "y"}`
+            }
           />
-          <label htmlFor="ss-cam-cal-lock-focal">
-            Lock fx &amp; fy (known intrinsics)
-          </label>
-        </div>
-        <TextField
-          id="ss-cam-cal-fx"
-          label="fx"
-          inputMode="decimal"
-          value={intrinsics.fx}
-          onChange={(ev) => setFocal("fx", ev.target.value)}
-          disabled={busy || lockFocal}
-          readOnly={lockFocal}
-          title={
-            lockFocal
-              ? "Unlock fx & fy to edit or estimate focal length"
-              : "Focal length x"
-          }
-        />
-        <TextField
-          id="ss-cam-cal-fy"
-          label="fy"
-          inputMode="decimal"
-          value={intrinsics.fy}
-          onChange={(ev) => setFocal("fy", ev.target.value)}
-          disabled={busy || lockFocal}
-          readOnly={lockFocal}
-          title={
-            lockFocal
-              ? "Unlock fx & fy to edit or estimate focal length"
-              : "Focal length y"
-          }
-        />
+        ))}
         <TextField
           id="ss-cam-cal-cx"
           label="cx"
