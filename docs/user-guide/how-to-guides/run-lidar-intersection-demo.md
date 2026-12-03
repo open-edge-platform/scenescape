@@ -122,7 +122,7 @@ instead. Once installed, subsequent initializer runs reuse the model.
    > [!NOTE]
    > 📌 **Source**: Official sample dataset provided by Tsinghua University (AIR-THU).
    >
-   > ---
+   > ***
    >
    > ⚠️ **Manual Download Required**: Google Drive's virus scan prompt for large files makes scripted downloads (`wget`/`curl`) fail. **Please download this file manually** via your browser and move it to your `Scenescape` directory.
 
