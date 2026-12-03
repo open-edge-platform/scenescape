@@ -68,7 +68,7 @@ All sensor and camera messages share two properties: timestamp and ID.
 1. **Sensor ID**
    The ID is the key used to associate the published data with the camera or sensor as provisioned in Scenescape. Before its data can be analyzed, each camera or sensor must be added to an existing scene with a unique ID.
 
-   > **Notes:**
+   > [!NOTE]
    >
    > - Publishing data using an ID that has not been provisioned will result in a "Camera not in database" error and the data being discarded.
    > - If a scene with cameras or sensors is deleted, those sensors will be "orphaned." They can be added back to a scene by editing them from the camera or sensor lists.
@@ -76,7 +76,7 @@ All sensor and camera messages share two properties: timestamp and ID.
 2. **Timestamps**
    Timestamps are in ISO 8601 UTC format. Time synchronization is an entire discipline of its own, but since Scenescape scene controller must merge various sources of data the following two principles are paramount:
 
-   > **Notes:**
+   > [!NOTE]
    >
    > - Systems feeding data into Scenescape must be time synchronized with the scene controller.
    > - Data should be timestamped as close to acquisition as possible.
@@ -136,7 +136,9 @@ All sensor and camera messages share two properties: timestamp and ID.
    }
    ```
 
-   > **Note:** Bounding boxes are in normalized image space. For more information on how to transform pixel-based bounding boxes, see [how Scenescape converts Pixel-Based Bounding Boxes to Normalized Image Space](../additional-resources/convert-object-detections-to-normalized-image-space.md).
+   > [!NOTE]
+   > Bounding boxes are in normalized image space. For more information on how to transform
+   > pixel-based bounding boxes, see [how Scenescape converts Pixel-Based Bounding Boxes to Normalized Image Space](../additional-resources/convert-object-detections-to-normalized-image-space.md).
 
 2. **3D Detections from Cameras and Other Sensors**
    LiDAR, radar, and similar detectors that emit object metadata also use the
@@ -144,8 +146,8 @@ All sensor and camera messages share two properties: timestamp and ID.
    [Camera Input Message Format](../microservices/controller/data_formats.md#camera-input-message-format)).
    Sometimes sensors and AI models provide 3D detections
    instead of 2D detections. 3D detections may be directly measured by sensors
-   (e.g. GPS), inferred from 2D data (e.g. monocular images), and/or inferred from
-   3D data (e.g. point clouds). In those cases a 3D bounding box (i.e. cuboid) can
+   (e.g., GPS), inferred from 2D data (e.g., monocular images), and/or inferred from
+   3D data (e.g., point clouds). In those cases a 3D bounding box (i.e. cuboid) can
    be provided like in the example below:
 
    ```json
@@ -201,16 +203,20 @@ All sensor and camera messages share two properties: timestamp and ID.
    }
    ```
 
-   > **Note:** Translation and size currently need to be also provided in the bounding_box property.
-   > When providing 3d detection data, one of the key things to keep in mind is the Scenescape's coordinate system convention. 3D data in other conventions should be converted in order to ensure correct ingestion. Scenescape follows the same convention as OpenCV where the scene axes are oriented like below:
-
-   ```text
-   # Right-handed, z-UP
-   #    z
-   #    | y
-   #    |/
-   #    +---x
-   ```
+   > [!TIP]
+   > Translation and size currently need to be also provided in the bounding_box property.
+   > When providing 3d detection data, one of the key things to keep in mind is the
+   > Scenescape's coordinate system convention. 3D data in other conventions should be
+   > converted in order to ensure correct ingestion. Scenescape follows the same convention
+   > as OpenCV where the scene axes are oriented like below:
+   >
+   > ```text
+   > # Right-handed, z-UP
+   > #    z
+   > #    | y
+   > #    |/
+   > #    +---x
+   > ```
 
 It is also important to keep in mind the orientation of a camera with no translation or rotation with respect to the scene. Again, the convention is the same as the one used by OpenCV, where the right side of the image is in the x direction, the top of the image is in the -y direction, and the camera looks in the z direction.
 
@@ -318,7 +324,9 @@ optional arguments:
 
 "Singleton" sensors publish a given value that varies in time. This could be a temperature reading, a light sensor, whatever. They are **not** detection publishers: they do not carry pose or optics, and they do not use `pose_locked`. Currently, Scenescape tags a given object track with any singleton data received when the object is within the singleton measurement area.
 
-> **Note:** For a complete guide on using light sensors to control 3D scene lighting in real-time, see [Controlling Scene Lighting with Physical Light Sensors](../other-topics/light-sensor-integration.md).
+> [!NOTE]
+> For a complete guide on using light sensors to control 3D scene lighting in real-time,
+> see [Controlling Scene Lighting with Physical Light Sensors](../other-topics/light-sensor-integration.md).
 
 Suppose a temperature sensor is configured to apply to an entire scene. Scenescape tags each object track in the scene with the latest temperature value and any changes to that temperature value that occurred while that object is tracked. The same thing applies when the measurement area is configured as a smaller portion of the scene (currently a circle or polygon area), except that objects are only tagged with the value if they are within the measurement area.
 
@@ -344,7 +352,8 @@ The "id" should match the topic, which in this case would be:
 **Singleton sample code**
 See [singleton.py](https://github.com/open-edge-platform/scenescape/blob/main/tools/singleton.py) for a sample of publishing random values to a singleton topic. You can run this sample by providing the required arguments from within an Scenescape container or adapt it to run in your own code.
 
-> **Note:** Ensure that the broker service is running.
+> [!IMPORTANT]
+> Ensure that the broker service is running.
 
 Here is its help output from inside a container:
 
