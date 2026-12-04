@@ -76,6 +76,10 @@ class ValidateCamerachainHelperTestCase(CamerachainValidationMixin, TestCase):
       validate_camerachain('retail+pv2000')
     self.assertIn('pv2000', str(ctx.exception))
 
+  def test_skips_validation_when_configs_folder_is_not_mounted(self):
+    os.environ['MODEL_CONFIGS_FOLDER'] = os.path.join(self._tmpdir.name, 'not-mounted')
+    self.assertEqual(validate_camerachain('pv2000'), 'pv2000')
+
   def test_rejects_missing_config_file(self):
     with self.assertRaises(ValidationError) as ctx:
       validate_camerachain('retail', modelconfig_filename='missing_config.json')

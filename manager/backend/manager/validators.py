@@ -248,6 +248,12 @@ def validate_camerachain(camerachain, modelconfig_filename=None):
   if not camerachain:
     return camerachain
 
+  # Compose deployments do not mount the models volume into the manager; there is
+  # nothing to validate against then, so only an existing configs folder enforces it.
+  configs_folder = os.environ.get('MODEL_CONFIGS_FOLDER', '/models/model_configs')
+  if not os.path.isdir(configs_folder):
+    return camerachain
+
   model_config_filename = modelconfig_filename or 'model_config.json'
   try:
     model_config = load_model_config(model_config_filename)
