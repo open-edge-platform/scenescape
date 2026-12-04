@@ -9,8 +9,8 @@
 > Do not use it in production deployments.
 
 The MLOps Flow is the first stage of the MLOps integration described in
-[ADR 12](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0012-mlops-integration-reuse.md) and the
-[MLOps integration design document](https://github.com/open-edge-platform/scenescape/blob/main/docs/design/mlops-integration-reuse.md):
+[ADR 12](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0012-mlops-integration-reuse.md) and the
+[MLOps integration design document](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/design/mlops-integration-reuse.md):
 pipelines are authored in ViPPET (Visual Pipeline and Platform Evaluation
 Tool), and Scenescape runs them on DL Streamer Pipeline Server 2.0 (DLSPS).
 
@@ -19,7 +19,7 @@ pipeline strings. Superusers can create them by hand or import them from ViPPET.
 Selecting a stored pipeline on a camera runs it on DLSPS.
 
 For a ready-to-run setup with an external ViPPET, see the
-[MLOps Flow demo](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/mlops_flow/README.md).
+[MLOps Flow demo](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/mlops_flow/README.md).
 
 ## Enabling the MLOps Flow
 
