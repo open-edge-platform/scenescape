@@ -35,13 +35,20 @@ def enter_and_validate_parameters(browser, button_id, initial_value, step):
   # Enter parameters
   assert common.wait_for_elements(browser, "id_intrinsics_fx", findBy=By.ID)
   parameter_elems = browser.find_elements(By.CSS_SELECTOR, "[id^=id_intrinsics], [id^=id_distortion]")
+  expected_values = {}
   value = initial_value
   for elem in parameter_elems:
+    field_id = elem.get_attribute("id")
+    if field_id in {"id_intrinsics_cx", "id_intrinsics_cy"}:
+      continue
     readonly = elem.get_attribute("readonly")
     disabled = elem.get_attribute("disabled")
-    if not readonly and not disabled:
-      elem.clear()
-      elem.send_keys('{:.1f}'.format(value))
+    if readonly or disabled:
+      continue
+    formatted_value = "{:.1f}".format(value)
+    elem.clear()
+    elem.send_keys(formatted_value)
+    expected_values[field_id] = formatted_value
     value += step
 
   log.info("Saving changes...")
@@ -56,17 +63,23 @@ def enter_and_validate_parameters(browser, button_id, initial_value, step):
 
   # Validate parameters
   assert common.wait_for_elements(browser, "id_intrinsics_fx", findBy=By.ID)
-  parameter_elems = browser.find_elements(By.CSS_SELECTOR, "[id^=id_intrinsics], [id^=id_distortion]")
-  value = initial_value
-  for elem in parameter_elems:
-    current_value = elem.get_attribute('value')
-    readonly = elem.get_attribute("readonly")
-    disabled = elem.get_attribute("disabled")
-    if not readonly and not disabled:
-      print(f"Expected value: {value}, Current value: {current_value}")
-      if current_value != '{:.1f}'.format(value):
-        raise RuntimeError(f"Value mismatch: Expected {value}, but current {current_value}.")
-      value += step
+  for field_id, expected_value in expected_values.items():
+    current_value = browser.find_element(By.ID, field_id).get_attribute("value")
+    assert current_value == expected_value, (
+      f"{field_id} did not persist: expected {expected_value}, got {current_value}"
+    )
+
+  resolution = browser.find_element(By.ID, "detected_resolution").get_attribute("value")
+  width, height = (float(dimension.strip()) for dimension in resolution.lower().split("x", 1))
+  for field_id, expected_center in (
+    ("id_intrinsics_cx", width / 2),
+    ("id_intrinsics_cy", height / 2),
+  ):
+    current_center = float(browser.find_element(By.ID, field_id).get_attribute("value"))
+    assert current_center == pytest.approx(expected_center), (
+      f"{field_id} should be centered for image resolution {resolution}, "
+      f"got {current_center}"
+    )
   return True
 
 @pytest.mark.test_name("NEX-T10415")
