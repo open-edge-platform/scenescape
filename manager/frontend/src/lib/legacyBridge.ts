@@ -19,7 +19,7 @@ type RoiColorSectors = {
   range_max: number;
 };
 
-function useReactMap(): boolean {
+function isReactMapActive(): boolean {
   return Boolean(window.ssUseReactMap);
 }
 
@@ -28,7 +28,7 @@ export function fitSceneMapDisplay(): void {
     window.ssMap.fit();
     return;
   }
-  if (!useReactMap()) {
+  if (!isReactMapActive()) {
     window.fitSceneMapDisplay?.();
   }
 }
@@ -38,7 +38,7 @@ export function numberRois(): void {
     window.ssMap.numberRois();
     return;
   }
-  if (!useReactMap()) {
+  if (!isReactMapActive()) {
     window.numberRois?.();
   }
 }
@@ -48,7 +48,7 @@ export function numberTripwires(): void {
     window.ssMap.numberTripwires();
     return;
   }
-  if (!useReactMap()) {
+  if (!isReactMapActive()) {
     window.numberTripwires?.();
   }
 }
