@@ -32,9 +32,6 @@ is networking: publish unique host ports and give each service a stable DNS
 name on a shared Docker network.
 
 ```mermaid
----
-config: {"theme": "dark"}
----
 flowchart LR
   subgraph host [Single host]
     subgraph parentStack [Parent stack]
@@ -137,7 +134,8 @@ make certificates BROKER_EXTRA_HOSTS= WEB_EXTRA_HOSTS= REID_S_EXTRA_HOSTS=
 Regenerate after changing SAN lists so TLS hostname checks succeed for every
 alias.
 
-> **Note:** Separate CA/auth per controller is possible but heavier: you must
+> [!NOTE]
+> Separate CA/auth per controller is possible but heavier: you must
 > still arrange mutual MQTT TLS trust for the parent’s remote-child connection.
 > Shared secrets are the usual choice for a lab or single-host demo.
 

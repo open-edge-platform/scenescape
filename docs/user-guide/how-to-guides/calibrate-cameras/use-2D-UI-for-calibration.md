@@ -24,12 +24,14 @@ Before You Begin, ensure the following:
 2. You will be presented with a Scenes page. Click on a scene.
 3. Once a scene clicked, click on a camera to calibrate.
 4. You will see 2 view ports, a camera view port and map view port. Both view ports will have at least four matched point sets.
-   > **Notes:**
+
+   > [!NOTE]
    >
    > - Both views support panning by clicking and dragging the mouse and zooming by scrolling the mouse wheel.
    > - To add a point to a view, double click on a valid location in the view.
    > - To remove a point, right click on the point.
    > - To move a point, click and drag the point to the desired location.
+
 5. Adjust the points to refine the camera's alignment with the scene.
 6. Leave **Pose locked** checked unless this camera should accept live MQTT
    extrinsics and optics (for example a handheld device). Calibrated cameras
@@ -37,7 +39,8 @@ Before You Begin, ensure the following:
    messages. See [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
 7. Click **Save Camera** to persist the calibration.
 8. Use **Reset Points** to clear all points (if needed).
-   > **Notes:**
+
+   > [!NOTE]
    >
    > - To add new points after clicking reset, refer to the instructions in step 4 above.
    > - You must reset points if the scene map, translation, or rotation changes.
@@ -71,7 +74,11 @@ When eight or more point pairs exist:
 
 The fit status reports how many point pairs were used, the fit RMS reprojection error, and each pair's final reprojection error in pixels. A high-contrast ✕ mark (with a white/black ring) flags pairs rejected by RANSAC using a reprojection threshold scaled by the scene map resolution (pixels per meter; 10 px at 100 px/m, tighter when the map is coarser and looser when it is finer); a white ring alone (dashed in the camera view) marks pairs that remain in the fit but have a final residual above that threshold. Point fill colors stay as their identity colors so diagnostics stay readable on red or orange points. Rejected pairs are excluded from the preview pose and are not saved with the camera. If RANSAC cannot find at least four usable pairs, all pairs are used in the fit and the status says so; pairs RANSAC still flagged retain the high-contrast ✕ and ring for review. When map or camera points are too concentrated (a thin line on a 2D map, lacking depth on a 3D map, or covering too little of the image), a separate warning block shows concrete layout steps: drag map points into a wide triangle or rectangle, spread camera points toward the corners and edges, and include near and far scene pairs. Fit/RANSAC summary and per-point reprojection details stay in their own block. Low RMS on a small cluster can still misalign the rest of the view and produce poor distortion estimates. Reprojection error is a review aid, not a guarantee of calibration accuracy.
 
-> **Note:** A single view with eight points may not constrain all five distortion coefficients reliably. Spread points across the image and unlock only the parameters the data can support. Saved distortion is used for camera pose and scene projections; it does not automatically undistort the video stream in Docker deployments.
+> [!NOTE]
+> A single view with eight points may not constrain all five distortion coefficients reliably.
+> Spread points across the image and unlock only the parameters the data can support. Saved
+> distortion is used for camera pose and scene projections; it does not automatically undistort
+> the video stream in Docker deployments.
 
 ![Computed Camera Intrinsics](../../_assets/ui/camera-intrinsics.png)
 
