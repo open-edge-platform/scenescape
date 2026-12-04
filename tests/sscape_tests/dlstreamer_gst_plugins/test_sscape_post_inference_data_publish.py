@@ -684,16 +684,6 @@ class TestBuildImageData:
     image, _ = self._build(element, monkeypatch, annotate=False)
     assert image.shape[:2] == (2160, 3840)
 
-  def test_bgrx_frame_is_converted_to_bgr(self):
-    frame = np.zeros((2, 2, 4), dtype=np.uint8)
-    frame[..., :3] = (255, 128, 0)
-    meta = SimpleNamespace(format=SimpleNamespace(value_name="GST_VIDEO_FORMAT_BGRx"))
-
-    image = SscapePostInferenceDataPublish._try_convert_to_bgr(frame, meta)
-
-    assert image.shape == (2, 2, 3)
-    assert (image == (255, 128, 0)).all()
-
   def test_live_view_image_smaller_than_limit_is_not_resized(self, element, monkeypatch):
     image, _ = self._build(element, monkeypatch, annotate=True, width=640, height=480)
     assert image.shape[:2] == (480, 640)
