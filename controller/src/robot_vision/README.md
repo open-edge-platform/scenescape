@@ -114,6 +114,25 @@ run.coast(1.0);
 For several objects, pass the same id to `truth()` and as the third `FilterRun` argument. The files are described in
 [Input files](../../../tools/tracker/evaluation/visualization/README.md#input-files).
 
+Tracker-level steps (`TrackerRun`) also record whether the track was measured, the fused measurement and R_f it was
+corrected with (`TrackManager::mMeasurementMap`), and per motion model the filter's x, P, z_pred, Pyy, S and, after an
+update, its gain K, innovation and the prior x, P rebuilt from them.
+
+### Observation replay
+
+`ReplayScenarioTest.ReplaysObservations` ([test/ReplayScenarioTests.cpp](test/ReplayScenarioTests.cpp)) replays
+canonical observation data (`tracker/schema/observation-data.schema.json`) through `MultipleObjectTracker` with the
+Tracker Service's settings and records every variant. It is built only when RapidJSON is found (the Tracker Service's
+`make -C tracker build-debug` provides it) and skipped unless `RV_REPLAY_DIR` names a replay input directory; the
+[observation replay](../../../tools/tracker/evaluation/README.md#observation-replay) driver writes that directory and
+runs the test.
+
+```bash
+cd tracker && . build-debug/conanrun.sh
+RV_REPLAY_DIR=<run>/replay_input RV_SCENARIO_DIR=<run>/scenarios \
+  ./build-debug/robot_vision/test/RobotVisionTests --gtest_filter='ReplayScenarioTest.*'
+```
+
 ### Vertical motion and paired runs
 
 `Trajectory::climb(vz, seconds)` and `segment(acceleration, yawRate, vz, seconds)` add a constant vertical rate per
