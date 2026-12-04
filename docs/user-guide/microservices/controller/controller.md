@@ -112,6 +112,7 @@ by default and are toggled with the `CONTROLLER_ENABLE_METRICS` and
 `CONTROLLER_ENABLE_TRACING` environment variables (endpoints are configured
 via `CONTROLLER_METRICS_ENDPOINT` and `CONTROLLER_TRACING_ENDPOINT`).
 
+> [!CAUTION]
 > **⚠️ Experimental.** Metric names, span names, attributes, and
 > configuration keys may change between releases, and the current
 > implementation supports only insecure OTLP export. Do not enable on

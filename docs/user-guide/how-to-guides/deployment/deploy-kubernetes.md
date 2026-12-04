@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Deploy Scenescape on Kubernetes
 
-This guide deploys a clean Scenescape instance to an existing Kubernetes cluster with Helm: an empty scene database, without the bundled demo video sources or preloaded demo scenes. It assumes a cluster already exists and `kubectl` is configured with access to it. To run the demo instead, see [Deploy the Demo](./deploy-demo.md). For a self-contained local cluster managed by this repository's tooling (Kind), see [Scenescape on Kubernetes](/kubernetes/README.md) instead.
+This guide deploys a clean Scenescape instance to an existing Kubernetes cluster with Helm: an empty scene database, without the bundled demo video sources or preloaded demo scenes. It assumes a cluster already exists and `kubectl` is configured with access to it. To run the demo instead, see [Deploy the Demo](./deploy-demo.md). For a self-contained local cluster managed by this repository's tooling (Kind), see [Scenescape on Kubernetes](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/kubernetes/README.md) instead.
 
 - **Time to Complete:** 15-30 minutes
 
@@ -77,7 +77,7 @@ Enable additional chart features by setting these values on `helm upgrade`/`helm
 
 ReID is consumed by the Scene Controller. Tracker mode replaces the Scene Controller, so do not enable ReID together with `tracker.enabled=true`.
 
-See [How to Enable Re-identification](../../other-topics/how-to-enable-reidentification.md) for ReID backend details, and [Scenescape on Kubernetes](/kubernetes/README.md) for the full chart reference.
+See [How to Enable Re-identification](../../other-topics/how-to-enable-reidentification.md) for ReID backend details, and [Scenescape on Kubernetes](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/kubernetes/README.md) for the full chart reference.
 
 ### Select the Mapping Model
 
@@ -168,7 +168,7 @@ manifest. Rendering fails if both modes are on or a bound is missing. See
 [PTZ Pose Consumption](../../microservices/controller/ptz-pose-consumption.md#deploy).
 
 See the [Positioning Service](../../microservices/positioning/positioning.md)
-and [PTZ pose design](../../../design/ptz-camera-pose-service.md) for runtime behavior.
+and [PTZ pose design](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/design/ptz-camera-pose-service.md) for runtime behavior.
 
 ## Verify
 
@@ -202,4 +202,9 @@ For a local Kind deployment created by the repository's Kubernetes Makefile, use
 make -C kubernetes clean-all
 ```
 
-> **Warning:** `make -C kubernetes clean-all` runs `kind delete cluster`, which deletes the default Kind cluster named `kind` and its data regardless of the active kubectl context. Its cleanup prerequisite also deletes the generated mediaserver resource using the current kubectl context. Check `kubectl config current-context` and confirm both cleanup effects are safe before running it; do not use it to clean up an existing or production cluster.
+> [!WARNING]
+> `make -C kubernetes clean-all` runs `kind delete cluster`, which deletes the default Kind
+> cluster named `kind` and its data regardless of the active kubectl context. Its cleanup
+> prerequisite also deletes the generated mediaserver resource using the current kubectl
+> context. Check `kubectl config current-context` and confirm both cleanup effects are safe
+> before running it; do not use it to clean up an existing or production cluster.
