@@ -231,9 +231,10 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
     # test fails before join().  Five MAX_WAIT windows covers both observation
     # phases plus the CMD_DATABASE round-trip for the retrack toggle.
     total_duration = int(h.MAX_WAIT * 5)
+    stop_publishing = threading.Event()
     send_thread = threading.Thread(
       target=h.publish_timed,
-      args=(objData, client, RetrackTest.FRAME_RATE, total_duration),
+      args=(objData, client, RetrackTest.FRAME_RATE, total_duration, stop_publishing),
       daemon=True)
     send_thread.start()
 
@@ -274,7 +275,9 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
 
   finally:
     if send_thread is not None:
-      send_thread.join(timeout=1)  # daemon thread; brief grace period before teardown
+      # Stale detections would keep tracks alive in later tests on the same camera id.
+      stop_publishing.set()
+      send_thread.join(timeout=5)
     if client is not None:
       client.loopStop()
     if rest_client is not None:
