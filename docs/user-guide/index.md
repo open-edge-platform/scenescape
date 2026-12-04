@@ -77,7 +77,7 @@ Polls ONVIF PTZ cameras and publishes a resolved scene pose for each accepted sa
 
 Standalone gRPC service for person re-identification that matches embeddings against a VDMS or Qdrant vector database. The Tracker publishes embeddings to it and consumes its decisions; the Scene Controller still uses its in-process Re-ID path. For more information, refer to [Re-ID Service](./microservices/reid-service/reid-service.md).
 
-#### **Scene Scene Manager (Web Server)**
+#### **Scene Manager (Web Server)**
 
 Apache web server providing a Django-based web UI which allows users to view updates to the scene graph and manage scenes, cameras, sensors, and analytics. It also serves the Scenescape REST API.
 
