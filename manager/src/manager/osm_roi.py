@@ -436,13 +436,16 @@ def _get_or_fetch_ways(scene: Scene) -> List[Dict[str, Any]]:
   south, west, north, east = bbox_from_map_corners(scene.map_corners_lla)
   current_bbox = [south, west, north, east]
 
-  if _cache_is_current(scene, current_bbox):
+  # The local source reads a file per query, so it neither reads nor fills the ohsome-result cache.
+  use_cache = osm_query.get_osm_source() != "local"
+  if use_cache and _cache_is_current(scene, current_bbox):
     return scene.osm_ways_cache
 
   ways = osm_query.query_osm_ways_geometry(south, west, north, east)
-  scene.osm_ways_cache = ways
-  scene.osm_ways_cache_bbox = current_bbox
-  scene.save(update_fields=["osm_ways_cache", "osm_ways_cache_bbox"])
+  if use_cache:
+    scene.osm_ways_cache = ways
+    scene.osm_ways_cache_bbox = current_bbox
+    scene.save(update_fields=["osm_ways_cache", "osm_ways_cache_bbox"])
   return ways
 
 
