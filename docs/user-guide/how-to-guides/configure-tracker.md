@@ -124,7 +124,8 @@ Always experimentally verify which parameters work best for your specific use ca
 
 ## Immediate Mode (Time-Chunking Disabled)
 
-> **Note:** Scene Controller only.
+> [!NOTE]
+> Scene Controller only.
 
 Immediate mode means `time_chunking_enabled` is set to `false`, so inputs are
 processed as they arrive without time-chunk buffering.
@@ -180,7 +181,8 @@ specific deployment scenario.
 
 ## Suspended Track Timeout
 
-> **Note:** Scene Controller only.
+> [!NOTE]
+> Scene Controller only.
 
 The tracker may accumulate suspended tracks for some time for re-tracking purposes (tracks that have been temporarily suspended rather than deleted). To avoid unbounded memory growth, suspended tracks are deleted after a configurable period. You can set an upper bound on how long suspended tracks are retained.
 
@@ -246,7 +248,7 @@ trackers; the Tracker service reads it at startup.
 `TRACKER_ASSOCIATION_GATE_PROBABILITY`, `TRACKER_ASSOCIATION_MAX_RADIUS_M`,
 `TRACKER_ASSOCIATION_BIRTH_CLUSTER_RADIUS_M`.
 
-A `gate_probability` outside (0, 1], or a negative or non-finite (`nan`, `inf`) `max_radius_m` or
+A `gate_probability` outside `[0, 1]`, or a negative or non-finite (`nan`, `inf`) `max_radius_m` or
 `birth_cluster_radius_m`, fails Tracker service startup; the Controller logs an error and uses the
 default (for `birth_cluster_radius_m`: 2 m, not the `tracking_radius` gate).
 
@@ -296,6 +298,7 @@ The shipped configs have no `filter` block. Treat any change as a tuning step:
 
 ## Experimental Observation Processor
 
+> [!CAUTION]
 > **⚠️ Experimental.** Settings, behavior and metric names may change between releases.
 
 By default, the Scene Controller and the Tracker service project each pixel bounding box onto the
@@ -394,7 +397,8 @@ observation processor). Only `ωz` is filter-estimated (yaw rate); `ωx` and `ω
 
 ## Persisting Object Attributes Across Detection Gaps
 
-> **Note:** Scene Controller only.
+> [!NOTE]
+> Scene Controller only.
 
 Detection pipelines do not always re-report every attribute (e.g., shirt color, license plate,
 age/gender) on every frame. By default, an attribute that is missing from the current detection is
@@ -415,9 +419,9 @@ between updates instead of letting them flicker or disappear.
   ```
 
   - Top-level keys are detection types and must match the object type string the pipeline
-    publishes (e.g. `person`, `vehicle`).
+    publishes (e.g., `person`, `vehicle`).
   - List entries are either a plain attribute name (`"color"`) or a `{parent: "sub,fields"}` dict
-    for nested/sub-attributes (e.g. a `license` object with `plate` and `state` fields) — only the
+    for nested/sub-attributes (e.g., a `license` object with `plate` and `state` fields) — only the
     listed sub-fields are persisted, not the whole nested object.
   - Only list attributes that actually appear in the detection pipeline's output metadata;
     persisting a key that never appears has no effect.

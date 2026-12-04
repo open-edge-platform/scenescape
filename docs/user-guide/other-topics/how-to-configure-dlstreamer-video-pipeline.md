@@ -45,7 +45,11 @@ By default, only a limited number of models is downloaded during helm chart inst
   - Use `NPU` (e.g., `retail=NPU`) to run the inference on NPU (Neural Processing Unit).
   - **Default device**: If no device is specified, CPU is used as the default.
 
-> **Note:** On systems with Intel GPU (either integrated or discrete), it is highly recommended to run both the decoding and the inference on GPU, so that other Scenescape services can fully benefit from available CPU cores. GPU inference typically provides better performance for complex models.
+> [!TIP]
+> On systems with Intel GPU (either integrated or discrete), it is highly recommended to run
+> both the decoding and the inference on GPU, so that other Scenescape services can fully
+> benefit from available CPU cores. GPU inference typically provides better performance for
+> complex models.
 
 **Example**: `retail=GPU+reid=GPU` runs person detection on GPU, then feeds the results to person re-identification also running on GPU.
 
@@ -88,11 +92,23 @@ retail=GPU+agegender=GPU
 pose+reid
 ```
 
-> **Note**: The `yolo11n-pose` model is installed by `make -C model_download install-models` into `ultralytics/public/yolo11n-pose/` in the Models Volume. See the [DL Streamer Pipeline Server documentation](/dlstreamer-pipeline-server/README.md#enable-pose-estimation) for setup instructions.
-
-> **Note**: To enable pose-based bounding box adjustment in the Scene Controller, set the `--pose-adjustment` flag or `CONTROLLER_ENABLE_POSE_ADJUSTMENT=true` environment variable. See the [Scene Controller documentation](../microservices/controller/controller.md) for details.
-
-> **Note**: Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g., `pose+reid`) cannot use `reidPolicy` as the metadata generation policy — `detectionPolicy` must be used. The `--pose-adjustment` controller flag is also incompatible with Extended ReID (cross-camera re-identification via the configured vector backend).
+> [!NOTE]
+> The `yolo11n-pose` model is installed by `make -C model_download install-models` into
+> `ultralytics/public/yolo11n-pose/` in the Models Volume. See the
+> [DL Streamer Pipeline Server documentation](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/dlstreamer-pipeline-server/README.md#enable-pose-estimation) for setup instructions.
+>
+> ---
+>
+> To enable pose-based bounding box adjustment in the Scene Controller, set the
+> `--pose-adjustment` flag or `CONTROLLER_ENABLE_POSE_ADJUSTMENT=true` environment variable.
+> See the [Scene Controller documentation](../microservices/controller/controller.md) for details.
+>
+> ---
+>
+> Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g., `pose+reid`)
+> cannot use `reidPolicy` as the metadata generation policy — `detectionPolicy` must be used.
+> The `--pose-adjustment` controller flag is also incompatible with Extended ReID
+> (cross-camera re-identification via the configured vector backend).
 
 **Vehicle Analytics Workflows:**
 
@@ -145,11 +161,25 @@ pvbcross16=GPU+reid=GPU
 - **Model Config**: references a model configuration file. Model configuration files are managed in the Models page and stored in the folder `Models/models/model_configs`. You can upload custom model configuration files or modify existing ones using the Models page. The Models page is accessible in the top menu of the Scenescape UI.
 - **Use Camera Pipeline**: when enabled, directly applies the Camera Pipeline string in the camera VA pipeline instead of generating it automatically from camera settings on saving the camera configuration. When disabled (default), the system automatically generates the pipeline from other form fields.
 
-> **Note:** The `AUTO` setting for decode device does not assume the optimal setting in each possible case. There might be cases when the optimal configuration can be achieved by setting the decode device manually.
-
-> **Note:** The Model Config field references configuration files that define AI model parameters and processing settings. The default configuration file `model_config.json` is auto-generated for the models downloaded by the Scenescape model installer. See [Model Configuration File Format](model-configuration-file-format.md) for more details on the file format and when/how it should be updated.
-
-> **Note:** When the **Use Camera Pipeline** checkbox is enabled, the values of camera settings from other form fields ('Camera', 'Camera Chain', 'Decode Device', 'Undistort', 'Model Config') do not impact the effective Visual Analytics pipeline. Enable the checkbox only when you want to use a custom pipeline that should not be auto-generated and remember to update it manually when needed.
+> [!NOTE]
+> The `AUTO` setting for decode device does not assume the optimal setting in each
+> possible case. There might be cases when the optimal configuration can be achieved by
+> setting the decode device manually.
+>
+> ---
+>
+> The Model Config field references configuration files that define AI model parameters and
+> processing settings. The default configuration file `model_config.json` is auto-generated
+> for the models downloaded by the Scenescape model installer. See [Model Configuration File Format](./model-configuration-file-format.md)
+> for more details on the file format and when or how it should be updated.
+>
+> ---
+>
+> When the **Use Camera Pipeline** checkbox is enabled, the values of camera settings from
+> other form fields (`Camera`, `Camera Chain`, `Decode Device`, `Undistort`, `Model Config`)
+> do not impact the effective Visual Analytics pipeline. Enable the checkbox only when you
+> want to use a custom pipeline that should not be auto-generated and remember to update it
+> manually when needed.
 
 #### Camera Intrinsics and Distortion
 
@@ -183,15 +213,22 @@ After generating a pipeline preview, you can make manual adjustments:
 1. **Edit Pipeline String**: modify the generated pipeline in the Camera Pipeline text area.
    - Add or remove GStreamer elements as needed.
    - Adjust element parameters for specific requirements.
-   - Ensure the pipeline maintains compatibility with Scenescape - do not modify `gvapython` or `cameraundistort` elements.
+   - Ensure the pipeline maintains compatibility with Scenescape - do not modify `gvapython`
+     or `cameraundistort` elements.
 
 2. **Common Customizations**:
    - **Video Source**: change input source type (RTSP, HTTP, device).
-   - **Model Parameters**: fine-tune AI model inference settings either in model config file or the **Camera Pipeline** field.
+   - **Model Parameters**: fine-tune AI model inference settings either in model config file
+     or the **Camera Pipeline** field.
 
-3. **Enable Use Camera Pipeline**: check the **Use Camera Pipeline** checkbox to apply your custom pipeline string directly instead of auto-generation from form fields.
+3. **Enable Use Camera Pipeline**: check the **Use Camera Pipeline** checkbox to apply your
+   custom pipeline string directly instead of auto-generation from form fields.
 
-4. **Validation**: when you save the configuration or generate the pipeline preview, the system performs preliminary checks of the pipeline and reports an error if pipeline generation is not possible. However, it does not validate pipeline correctness in terms of GStreamer pipeline syntax and its functionality. You need to verify that the pipeline performs as expected.
+4. **Validation**: when you save the configuration or generate the pipeline preview, the
+   system performs preliminary checks of the pipeline and reports an error if pipeline
+   generation is not possible. However, it does not validate pipeline correctness in terms of
+   GStreamer pipeline syntax and its functionality. You need to verify that the pipeline
+   performs as expected.
 
 ### Saving and Applying Configuration
 
@@ -200,9 +237,14 @@ After generating a pipeline preview, you can make manual adjustments:
    - Configuration is stored and deployed to the Kubernetes cluster.
    - The camera deployment is updated with the new pipeline.
 
-2. **Automatic Pipeline Generation**: if you save the form with **Use Camera Pipeline** checkbox disabled, the system automatically generates a pipeline based on other form fields, following best practices and standards for Scenescape. This ensures every camera has a valid pipeline configuration.
+2. **Automatic Pipeline Generation**: if you save the form with **Use Camera Pipeline**
+   checkbox disabled, the system automatically generates a pipeline based on other form fields,
+   following best practices and standards for Scenescape. This ensures every camera has a valid
+   pipeline configuration.
 
-3. **Error Handling**: If pipeline generation fails, the form remains open for correction and error messages are displayed. Common issues include missing model configurations or invalid command syntax.
+3. **Error Handling**: If pipeline generation fails, the form remains open for correction and
+   error messages are displayed. Common issues include missing model configurations or
+   invalid command syntax.
 
 ### Best Practices
 
@@ -224,16 +266,16 @@ You can upload custom models to the Models Volume using the Models page. The Mod
 
 ### Using Your Own Video Files
 
-The Helm chart does not deploy any media/RTSP server, and camera pipeline Pods have no video-file volume mounted, so the **Camera (Video Source)** field cannot point at a local file the way it can in a Docker Compose deployment. To use a video file as a camera source, serve it over RTSP yourself from anywhere reachable by the cluster - for example a small standalone stack pairing an RTSP server such as `mediamtx` with an `ffmpeg` process that reads your file and republishes it as a stream. The bundled Retail and Queuing demo scenes use exactly this pattern; see [compose.retail-video.yml](/sample_data/demo_scenes/Retail/compose.retail-video.yml) and [compose.queuing-video.yml](/sample_data/demo_scenes/Queuing/compose.queuing-video.yml) for one working example.
+The Helm chart does not deploy any media/RTSP server, and camera pipeline Pods have no video-file volume mounted, so the **Camera (Video Source)** field cannot point at a local file the way it can in a Docker Compose deployment. To use a video file as a camera source, serve it over RTSP yourself from anywhere reachable by the cluster - for example a small standalone stack pairing an RTSP server such as `mediamtx` with an `ffmpeg` process that reads your file and republishes it as a stream. The bundled Retail and Queuing demo scenes use exactly this pattern; see [compose.retail-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Retail/compose.retail-video.yml) and [compose.queuing-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Queuing/compose.queuing-video.yml) for one working example.
 
 Once you have an RTSP source reachable from the cluster:
 
-1. Set the **Camera (Video Source)** field to that RTSP URL (e.g. `rtsp://<host-or-service-reachable-from-cluster>:<port>/<path>`).
-2. If the RTSP source runs outside the cluster (e.g. on a separate Docker host), make sure it's reachable from cluster Pods first - see [Video Source (sample/demo camera feeds)](/kubernetes/README.md#video-source-sampledemo-camera-feeds) for how this is wired up for the demo scenes, as one example of exposing an external RTSP source to the cluster.
+1. Set the **Camera (Video Source)** field to that RTSP URL (e.g., `rtsp://<host-or-service-reachable-from-cluster>:<port>/<path>`).
+2. If the RTSP source runs outside the cluster (e.g., on a separate Docker host), make sure it is reachable from cluster Pods first - see [Video Source (sample/demo camera feeds)](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/kubernetes/README.md#video-source-sampledemo-camera-feeds) for how this is wired up for the demo scenes, as one example of exposing an external RTSP source to the cluster.
 
 ### Limitations
 
-- Only serial chaining of detectors with classification or re-identification models is supported in the **Camera Chain** field, where the ROI from the detection model serves as input to the classification or re-identification model in the chain. Serial chaining of two or more detectors is not supported (e.g. vehicle detector → license plate detector → OCR). Parallel inference on multiple models is not yet supported.
+- Only serial chaining of detectors with classification or re-identification models is supported in the **Camera Chain** field, where the ROI from the detection model serves as input to the classification or re-identification model in the chain. Serial chaining of two or more detectors is not supported (e.g., vehicle detector → license plate detector → OCR). Parallel inference on multiple models is not yet supported.
 - Distortion correction is temporarily disabled due to a bug in DL Streamer Pipeline Server.
 - Explicit frame rate and resolution configuration is not available yet.
 - Network instability and camera disconnects are not handled gracefully for network-based streams (RTSP/HTTP/HTTPS) and may cause the pipeline to fail.
@@ -241,7 +283,7 @@ Once you have an RTSP source reachable from the cluster:
 - Cross-stream batching is not supported since in Scenescape Kubernetes deployment each camera pipeline is running in a separate Pod.
 - Direct selection of a specific GPU as decode device on systems with multiple GPUs is not supported. As a workaround, use specific GStreamer elements in the **Camera Pipeline** field according to [DL Streamer documentation](https://docs.openedgeplatform.intel.com/2026.3/edge-ai-libraries/dlstreamer/dev_guide/gpu_device_selection.html).
 - MP4 input files are not reliably supported. This is due to a GStreamer limitation: the combination of `multifilesrc` and `decodebin3` elements may fail because MP4 container metadata is unavailable when data is provided as discrete file fragments. As a workaround, convert MP4 files to a streaming-friendly format such as MPEG-TS (.ts).
-- Pose estimation pipelines using `gvatrack` + `gvainference` (e.g. `yolo11n-pose` + `mars-small128`) are not compatible with `reidPolicy`. These cameras must use `detectionPolicy`. Additionally, the controller `--pose-adjustment` flag cannot be used together with Extended ReID.
+- Pose estimation pipelines using `gvatrack` + `gvainference` (e.g., `yolo11n-pose` + `mars-small128`) are not compatible with `reidPolicy`. These cameras must use `detectionPolicy`. Additionally, the controller `--pose-adjustment` flag cannot be used together with Extended ReID.
 
 ### Troubleshooting
 
@@ -252,9 +294,11 @@ Once you have an RTSP source reachable from the cluster:
 
 ## Manual Video Pipeline Configuration (in Docker Compose deployment)
 
-Scenescape uses DL Streamer Pipeline Server as the Video Analytics microservice. The video-source compose files [compose.retail-video.yml](/sample_data/demo_scenes/Retail/compose.retail-video.yml) and [compose.queuing-video.yml](/sample_data/demo_scenes/Queuing/compose.queuing-video.yml) show how a DL Streamer Pipeline Server docker container is configured to stream video analytics data for consumption by Scenescape. It leverages DL Streamer pipelines definitions in [queuing-config.json](/sample_data/demo_scenes/Queuing/queuing-config.json) and [retail-config.json](/sample_data/demo_scenes/Retail/retail-config.json).
+Scenescape uses DL Streamer Pipeline Server as the Video Analytics microservice. The video-source compose files [compose.retail-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Retail/compose.retail-video.yml) and [compose.queuing-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Queuing/compose.queuing-video.yml) show how a DL Streamer Pipeline Server docker container is configured to stream video analytics data for consumption by Scenescape. It leverages DL Streamer pipelines definitions in [queuing-config.json](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Queuing/queuing-config.json) and [retail-config.json](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Retail/retail-config.json).
 
-> **Note:** To run DL Streamer Pipeline Server pipelines on hardware accelerators (GPU or NPU), see the DL Streamer Pipeline Server service [user documentation](/dlstreamer-pipeline-server/README.md).
+> [!NOTE]
+> To run DL Streamer Pipeline Server pipelines on hardware accelerators (GPU or NPU), see the
+> DL Streamer Pipeline Server service [user documentation](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/dlstreamer-pipeline-server/README.md).
 
 ### Video Pipeline Configuration
 
@@ -264,7 +308,7 @@ The following is the GStreamer command that defines the video processing pipelin
 "pipeline": "rtspsrc location=rtsp://mediaserver:8554/queuing-cam1 add-reference-timestamp-meta=true latency=200 ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvadetect model=/home/pipeline-server/models/huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
 ```
 
-This example is taken from the bundled Queuing demo scene: its `mediaserver` service republishes the sample video files over RTSP (see [compose.queuing-video.yml](/sample_data/demo_scenes/Queuing/compose.queuing-video.yml)), and the pipeline above consumes that RTSP stream. `multifilesrc` (reading a video file directly, see [Adding custom video files](#adding-custom-video-files) below) is also supported for a fully custom pipeline.
+This example is taken from the bundled Queuing demo scene: its `mediaserver` service republishes the sample video files over RTSP (see [compose.queuing-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Queuing/compose.queuing-video.yml)), and the pipeline above consumes that RTSP stream. `multifilesrc` (reading a video file directly, see [Adding custom video files](#adding-custom-video-files) below) is also supported for a fully custom pipeline.
 
 #### Breakdown of gstreamer command
 
@@ -274,7 +318,7 @@ This example is taken from the bundled Queuing demo scene: its `mediaserver` ser
 
 `sscape_timestamp_capture` is a custom GStreamer element that captures timestamps for each video frame. The `ntp-server` parameter specifies the NTP server to synchronize timestamps, and the `use-frame-ntp-timestamp` parameter determines whether to use the NTP timestamp embedded in the RTSP frame metadata or the post-decode system time.
 
-`sscape_post_inference_data_publish`, processes frames after inference and publishes metadata in Scenescape detection format as described in [metadata.schema.json](/controller/src/schema/metadata.schema.json)
+`sscape_post_inference_data_publish`, processes frames after inference and publishes metadata in Scenescape detection format as described in [metadata.schema.json](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/controller/src/schema/metadata.schema.json)
 
 `gvadetect` performs object detection using a pre-trained deep learning model. The `model` parameter specifies the path to the model file, and the `model-proc` parameter points to the model's preprocessing configuration.
 
@@ -376,7 +420,7 @@ This section describes the metadata schema and the format that the payload needs
   system clock automatically.
 - **cameraid** (string): Unique identifier for the camera.
 - **metadatagenpolicy** (string): Policy for generating metadata. Possible values:
-  - `detectionPolicy` (default): Metadata for object detection. When a pose estimation model is used (e.g. `yolo11n-pose`), also includes `keypoints` (e.g. joints) and `keypoint_connections` (e.g. skeleton bone pairs) in each detection object. Keypoint `x`/`y` are relative to the detection bounding box (0..1), not the frame; the Scene Controller converts them to pixels as `bbox_x + x * bbox_width` and `bbox_y + y * bbox_height`. Keypoints are read from the inference tensor, so the pipeline must use `gvametaconvert add-tensor-data=true`. Without it no error is raised, but no keypoints are published and pose adjustment has no effect.
+  - `detectionPolicy` (default): Metadata for object detection. When a pose estimation model is used (e.g., `yolo11n-pose`), also includes `keypoints` (e.g., joints) and `keypoint_connections` (e.g., skeleton bone pairs) in each detection object. Keypoint `x`/`y` are relative to the detection bounding box (0..1), not the frame; the Scene Controller converts them to pixels as `bbox_x + x * bbox_width` and `bbox_y + y * bbox_height`. Keypoints are read from the inference tensor, so the pipeline must use `gvametaconvert add-tensor-data=true`. Without it no error is raised, but no keypoints are published and pose adjustment has no effect.
   - `reidPolicy`: Metadata for re-identification.
   - `classificationPolicy`: Metadata for classification.
 - **publish_frame** (boolean): Indicates whether to publish the video frame to MQTT.
@@ -486,11 +530,11 @@ You can upload custom models to the Models Volume, and add your own input video 
 You can upload custom models to the Models Volume using the command line. Use the instructions in the [How to Manage Files in Volumes](./how-to-manage-files-in-volumes.md) guide.
 
 1. Upload the model in OpenVINO IR format with desired precision(s).
-2. Reference the model in the video pipeline inference element (e.g. `gvadetect`).
+2. Reference the model in the video pipeline inference element (e.g., `gvadetect`).
 
 #### Adding custom video files
 
-There is no shared volume for video files; bind-mount your own video folder directly into a service in your compose file instead, following the pattern used by the bundled demo scenes ([compose.queuing-video.yml](/sample_data/demo_scenes/Queuing/compose.queuing-video.yml), [compose.retail-video.yml](/sample_data/demo_scenes/Retail/compose.retail-video.yml)):
+There is no shared volume for video files; bind-mount your own video folder directly into a service in your compose file instead, following the pattern used by the bundled demo scenes ([compose.queuing-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Queuing/compose.queuing-video.yml), [compose.retail-video.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/demo_scenes/Retail/compose.retail-video.yml)):
 
 1. Bind-mount your video folder into a `mediamtx`-based `mediaserver` service plus an `ffmpeg` looper that republishes the file(s) over RTSP (recommended, matches the bundled demos), or bind-mount it directly into the DL Streamer Pipeline Server container for a `multifilesrc`-based setup.
 2. Reference the resulting source (RTSP URL or file path) in the video pipeline source element (`rtspsrc` or `multifilesrc`).

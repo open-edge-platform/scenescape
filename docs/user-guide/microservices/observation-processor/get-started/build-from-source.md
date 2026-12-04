@@ -41,7 +41,7 @@ port are configured. See
 [Experimental Observation Processor](../../../how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 For deployment credentials, environment variables, and a sample request, see
-the [Observation Processor service README](../../../../../observation_processor/README.md).
+the [Observation Processor service README](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/observation_processor/README.md).
 
 ## Tests
 
