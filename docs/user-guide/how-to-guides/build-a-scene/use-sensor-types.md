@@ -59,9 +59,9 @@ refresh. This setting is shared across users and devices that view the scene.
 
 From a third party application, publish sensor data to the topic `scenescape/data/sensor/<sensorName>`
 
-> **Notes:**
->
-> - Refer to [Singleton Sensor Data](../integrate-cameras-and-sensors.md#singleton-sensor-data) on what a sensor data looks and how to publish sensor data.
+> [!NOTE]
+> Refer to [Singleton Sensor Data](../integrate-cameras-and-sensors.md#singleton-sensor-data)
+> on what a sensor data looks and how to publish sensor data.
 
 #### Verify the Results
 
@@ -93,9 +93,9 @@ Refer to [Modify the Sensor](#modify-the-sensor) on how to modify the attribute 
 
 From a third party application, publish sensor data to the topic `scenescape/data/sensor/<sensorName>`
 
-> **Notes:**
->
-> - Refer to [Singleton Sensor Data](../integrate-cameras-and-sensors.md#singleton-sensor-data) on what a sensor data looks and how to publish sensor data.
+> [!NOTE]
+> Refer to [Singleton Sensor Data](../integrate-cameras-and-sensors.md#singleton-sensor-data)
+> on what a sensor data looks and how to publish sensor data.
 
 #### Step 3: Verify the Results
 

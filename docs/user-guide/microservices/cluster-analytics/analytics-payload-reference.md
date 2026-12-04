@@ -31,7 +31,8 @@ Cluster Analytics service.
 
 The Cluster Analytics service publishes optimized cluster metadata in batch format.
 
-> **Note:** Scene identification is extracted from topic structure, not payload content.
+> [!NOTE]
+> Scene identification is extracted from topic structure, not payload content.
 
 ### Cluster Batch Format
 

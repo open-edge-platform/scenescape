@@ -35,6 +35,7 @@ Before You Begin, ensure the following:
   - Flat, unwrinkled, and glare-free on the floor plane.
   - Large enough to be seen clearly from each camera.
 
+> [!TIP]
 > For best results, print on material that prevents glare and test different sizes.
 
 ### 2. Test for Detectability
@@ -60,7 +61,9 @@ Layout requirements are based on the matched tag geometry, not the map file type
   within the pixel threshold. Height or depth variation still improves conditioning when
   tags can be placed off the floor plane, but it is not required for GLB maps.
 
-> **Note**: The same AprilTags can be visible in multiple camera views, but ensure at least 4 tags are detectable in each camera.
+> [!NOTE]
+> The same AprilTags can be visible in multiple camera views, but ensure at least 4 tags are
+> detectable in each camera.
 
 For both map types, calibration rejects a pose when the camera's z-coordinate is more than
 half the configured AprilTag size below the lowest matched tag's z-coordinate. This threshold
@@ -82,10 +85,11 @@ Use a phone/tablet with LiDAR or another method to scan the scene. Export as a `
 
 _Figure 2: Export top-down orthographic scene view._
 
-> **Notes**
+> [!NOTE]
 >
 > - Ensure AprilTags are clearly visible in the exported image.
-> - It may be useful to enable the grid since it helps in determining the pixels per meter for the image (it is a 1-meter grid).
+> - It may be useful to enable the grid since it helps in determining the pixels per meter for
+>   the image (it is a 1-meter grid).
 
 ---
 
@@ -96,29 +100,29 @@ _Figure 2: Export top-down orthographic scene view._
 3. Set Calibration Type to `Apriltag`.
 4. Enter the physical size of the tags.
 
-![Update Scene Map](../../_assets/ui/update-scene-map.png "update scene map")
+   ![Update Scene Map](../../_assets/ui/update-scene-map.png "update scene map")
 
-_Figure 3: Upload scene image and set calibration method._
+   _Figure 3: Upload scene image and set calibration method._
 
-![AprilTag dimensions](../../_assets/apriltag-dimensions.png "apriltag dimensions")
+   ![AprilTag dimensions](../../_assets/apriltag-dimensions.png "apriltag dimensions")
 
-_Figure 4: Enter AprilTag dimensions._
+   _Figure 4: Enter AprilTag dimensions._
 
 5. Ensure `docker-compose.yml` contains `autocalibration` service:
 
-```yaml
-autocalibration:
-  image: intel/scenescape-autocalibration:${VERSION:-latest}
-  # ...
-  # Refer to one of the sample docker-compose yaml files on how to configure the rest
-```
+   ```yaml
+   autocalibration:
+     image: intel/scenescape-autocalibration:${VERSION:-latest}
+     # ...
+     # Refer to one of the sample docker-compose yaml files on how to configure the rest
+   ```
 
 6. Restart Scenescape (see [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles) for details on choosing profiles):
 
-```bash
-docker compose --profile controller down
-docker compose --profile controller up
-```
+   ```bash
+   docker compose --profile controller down
+   docker compose --profile controller up
+   ```
 
 7. Navigate to the camera page and click **Auto Calibrate**.
 8. Adjust opacity slider to verify alignment.
@@ -134,7 +138,7 @@ _Figure 5: Auto Calibrate using AprilTags._
 2. Uploaded `.glb` files are expected to be Y-up, the glTF standard, and are rotated by `90.0` on **X Rotation** to convert Y-up to Z-up. This is applied automatically when the map is uploaded.
 3. Adjust scale manually.
 
-> **Tips**:
+> [!TIP]
 >
 > - .glb files are usually in meters.
 > - Scale differences between 2D/3D often stem from incorrect pixels-per-meter.
