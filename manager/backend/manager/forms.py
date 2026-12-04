@@ -104,6 +104,35 @@ class CamUpdateForm(CameraPipelineForm):
     fields = ['sensor_id', 'name', 'scene', 'pipeline']
 
 
+def _split_transform_text(raw):
+  if not raw:
+    return []
+  if not raw.startswith('['):
+    return [piece.strip() for piece in raw.split(',') if piece.strip()]
+  try:
+    parsed = json.loads(raw)
+  except json.JSONDecodeError:
+    return []
+  return parsed if isinstance(parsed, list) else []
+
+
+def _transform_items(value):
+  """Posted transforms as raw items: CSV text, a JSON list string or a list."""
+  if isinstance(value, str):
+    return _split_transform_text(value.strip())
+  return value if isinstance(value, list) else []
+
+
+def _as_floats(items):
+  result = []
+  for item in items:
+    try:
+      result.append(float(item))
+    except (TypeError, ValueError):
+      continue
+  return result
+
+
 class CamCalibrateForm(CameraPipelineForm):
   class Meta:
     model = Cam
@@ -183,31 +212,7 @@ class CamCalibrateForm(CameraPipelineForm):
     self._configureKubernetesWidgets()
 
   def clean_transforms(self):
-    value = self.cleaned_data.get('transforms')
-    if value is None or value == '' or value == []:
-      return []
-    items = value
-    if isinstance(value, str):
-      raw = value.strip()
-      if not raw:
-        return []
-      if raw.startswith('['):
-        try:
-          parsed = json.loads(raw)
-        except json.JSONDecodeError:
-          parsed = []
-        items = parsed if isinstance(parsed, list) else []
-      else:
-        items = [piece.strip() for piece in raw.split(',') if piece.strip()]
-    if not isinstance(items, list):
-      return []
-    result = []
-    for item in items:
-      try:
-        result.append(float(item))
-      except (TypeError, ValueError):
-        continue
-    return result
+    return _as_floats(_transform_items(self.cleaned_data.get('transforms')))
 
   def clean_camerachain(self):
     """Reject camerachain values that reference models missing from model-config."""

@@ -436,6 +436,13 @@ class ManageThing(APIView):
       raise ValidationError({param: ["Unknown query parameter."] for param in unknown_params})
     return
 
+  @staticmethod
+  def _parse_uuid4(uid):
+    try:
+      return uuid.UUID(uid, version=4)
+    except (TypeError, ValueError):
+      raise ValidationError({"uid": "Invalid UUID format"})
+
   def _parse_uid(self, uid, thing_type):
     """
     Parse and convert a UID string to its appropriate type based on the thing_type.
@@ -449,47 +456,44 @@ class ManageThing(APIView):
       return uid
 
     # Child links are addressed by ChildScene pk, local Scene UUID, or remote_child_id.
-    if thing_type in ("child",):
+    if thing_type == "child":
       if isinstance(uid, str) and uid.isdigit():
         return int(uid)
-      try:
-        return uuid.UUID(uid, version=4)
-      except (TypeError, ValueError):
-        raise ValidationError({"uid": "Invalid UUID format"})
+      return self._parse_uuid4(uid)
 
-    if uid_field == 'pk' and thing_type not in ['scene']:
-      if uid.isdigit():
-        return int(uid)
-      return None
+    if uid_field == 'pk' and thing_type != 'scene':
+      return int(uid) if uid.isdigit() else None
 
-    if uid_field in ['uuid'] or thing_type in ['region', 'tripwire', 'scene']:
-      try:
-        return uuid.UUID(uid, version=4)
-      except ValueError:
-        raise ValidationError({"uid": "Invalid UUID format"})
+    if uid_field == 'uuid' or thing_type in ['region', 'tripwire', 'scene']:
+      return self._parse_uuid4(uid)
 
     return uid
 
+  @staticmethod
+  def _numeric_pk(uid):
+    if isinstance(uid, int):
+      return uid
+    return int(uid) if str(uid).isdigit() else None
+
+  @staticmethod
+  def _resolve_child(thing_class, uid):
+    thing = (thing_class.objects.filter(remote_child_id=uid).first()
+             or thing_class.objects.filter(child_id=uid).first())
+    if thing is None and isinstance(uid, int):
+      thing = thing_class.objects.filter(pk=uid).first()
+    return thing
+
   def _resolve_thing(self, thing_class, thing_type, uid_field, uid):
     thing = thing_class.objects.filter(**{uid_field: uid}).first()
-    if thing is not None:
+    if thing is not None or uid is None:
       return thing
-    if thing_type in ("child",) and uid is not None:
-      thing = thing_class.objects.filter(remote_child_id=uid).first()
-      if thing is None:
-        thing = thing_class.objects.filter(child_id=uid).first()
-      if thing is None and isinstance(uid, int):
-        thing = thing_class.objects.filter(pk=uid).first()
-      return thing
+    if thing_type == "child":
+      return self._resolve_child(thing_class, uid)
     # Django delete URLs use Cam/SingletonSensor pk; REST clients use sensor_id.
-    if thing_type in ("camera", "sensor") and uid is not None:
-      pk = None
-      if isinstance(uid, int):
-        pk = uid
-      elif str(uid).isdigit():
-        pk = int(uid)
+    if thing_type in ("camera", "sensor"):
+      pk = self._numeric_pk(uid)
       if pk is not None:
-        thing = thing_class.objects.filter(pk=pk).first()
+        return thing_class.objects.filter(pk=pk).first()
     return thing
 
   def get(self, request, thing_type, uid=None):

@@ -1103,19 +1103,81 @@ class SceneSerializer(NonNullSerializer):
     )
     return
 
+  @staticmethod
+  def _validate_map_source(map_source):
+    if not map_source:
+      return
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from manager.mapping_store import validate_slug
+    try:
+      validate_slug(str(map_source))
+    except DjangoValidationError as exc:
+      raise serializers.ValidationError({"source": exc.messages})
+
+  @staticmethod
+  def _parent_link_request(child_data):
+    """(parent pk, camera pose) requested through the nested ``parent`` payload."""
+    child_data = child_data or {}
+    parent_uid = child_data['parent']['pk'] if 'parent' in child_data else None
+    return parent_uid, child_data.get('cameraPose')
+
+  def _apply_map_upload(self, instance, validated_data, map_path, request_keys):
+    """Store an uploaded map; True when a GLB was placed explicitly."""
+    if not map_path:
+      return False
+    validated_data.pop('map', None)
+    ext = self._save_map_upload(instance, map_path)
+    explicit_mesh_transform = any(
+      key in request_keys for key in ('mesh_rotation', 'mesh_translation', 'mesh_scale'))
+    if ext == ".glb":
+      self._prepare_glb_upload(instance, validated_data, explicit_mesh_transform)
+      return True
+    instance._explicit_mesh_transform = explicit_mesh_transform
+    return False
+
+  def _apply_child_pose(self, instance, transform):
+    child_link = getattr(instance, 'parent', None)
+    if not child_link:
+      return
+    transform_source = self.initial_data.get(
+        'transform_source', TRANSFORM_SOURCE_MANUAL)
+    should_compute = (
+        transform_source == TRANSFORM_SOURCE_GEOSPATIAL
+        or (not transform and scenes_are_georeferenced(child_link.parent, instance))
+    )
+    if should_compute:
+      apply_geospatial_pose(child_link)
+    elif transform:
+      self.update_child_transform(child_link, transform)
+
+  @staticmethod
+  def _persist_scene(instance, validated_data, is_update, map_path, send_update_command):
+    if is_update:
+      for key, value in validated_data.items():
+        setattr(instance, key, value)
+      instance.save(send_update_command=send_update_command)
+      return
+    if map_path:
+      instance.save(send_update_command=False)
+    instance.notifyDbUpdate()
+
+  @staticmethod
+  def _sync_runtime_scene(instance, output_lla, map_corners_lla, use_tracker):
+    if not (output_lla or map_corners_lla or use_tracker):
+      return
+    runtime = instance.scenescapeScene
+    if output_lla:
+      runtime.output_lla = output_lla
+    if map_corners_lla:
+      runtime.map_corners_lla = map_corners_lla
+    if use_tracker:
+      runtime.use_tracker = use_tracker
+
   def create_update(self, validated_data, instance=None):
     is_update = instance is not None
     map_source = validated_data.pop('source', None)
-    if map_source:
-      from django.core.exceptions import ValidationError as DjangoValidationError
-      from manager.mapping_store import validate_slug
-      try:
-        validate_slug(str(map_source))
-      except DjangoValidationError as exc:
-        raise serializers.ValidationError({"source": exc.messages})
+    self._validate_map_source(map_source)
 
-    parent_uid = None
-    transform = None
     output_lla = validated_data.get('output_lla', None)
     map_path = validated_data.get('map', None)
     use_tracker = validated_data.get('use_tracker', True)
@@ -1124,12 +1186,7 @@ class SceneSerializer(NonNullSerializer):
     send_update_command = not (is_update and request_keys == {"trs_matrix"})
 
     self.handleMeshTransform(self.initial_data, validated_data)
-    child_data = validated_data.pop('parent', None)
-    if child_data:
-      if 'parent' in child_data:
-        parent_uid = child_data['parent']['pk']
-      if 'cameraPose' in child_data:
-        transform = child_data['cameraPose']
+    parent_uid, transform = self._parent_link_request(validated_data.pop('parent', None))
 
     if not is_update:
       instance = Scene(**{key: value for key, value in validated_data.items() if key != 'map'})
@@ -1143,51 +1200,17 @@ class SceneSerializer(NonNullSerializer):
       Scene.objects.filter(pk=instance.pk).update(trs_matrix=trs_matrix)
       instance.trs_matrix = trs_matrix
 
-    glb_map_handled = False
-    if map_path:
-      validated_data.pop('map', None)
-      ext = self._save_map_upload(instance, map_path)
-      explicit_mesh_transform = any(
-        key in request_keys for key in ('mesh_rotation', 'mesh_translation', 'mesh_scale'))
-      if ext == ".glb":
-        self._prepare_glb_upload(instance, validated_data, explicit_mesh_transform)
-        glb_map_handled = True
-      else:
-        instance._explicit_mesh_transform = explicit_mesh_transform
+    glb_map_handled = self._apply_map_upload(instance, validated_data, map_path, request_keys)
 
     if parent_uid:
       self.link_parent(parent_uid, instance)
-    child_link = getattr(instance, 'parent', None)
-    transform_source = self.initial_data.get(
-        'transform_source', TRANSFORM_SOURCE_MANUAL)
-    if child_link:
-      parent_scene = child_link.parent
-      should_compute = (
-          transform_source == TRANSFORM_SOURCE_GEOSPATIAL
-          or (not transform and scenes_are_georeferenced(parent_scene, instance))
-      )
-      if should_compute:
-        apply_geospatial_pose(child_link)
-      elif transform:
-        self.update_child_transform(child_link, transform)
+    self._apply_child_pose(instance, transform)
 
     # Avoid model.save() re-running autoAlign after explicit GLB placement.
     if glb_map_handled:
       instance._original_map = instance.map.name
-    if is_update:
-      for key, value in validated_data.items():
-        setattr(instance, key, value)
-      instance.save(send_update_command=send_update_command)
-    else:
-      if map_path:
-        instance.save(send_update_command=False)
-      instance.notifyDbUpdate()
-    if output_lla:
-      instance.scenescapeScene.output_lla = output_lla
-    if map_corners_lla:
-      instance.scenescapeScene.map_corners_lla = map_corners_lla
-    if use_tracker:
-      instance.scenescapeScene.use_tracker = use_tracker
+    self._persist_scene(instance, validated_data, is_update, map_path, send_update_command)
+    self._sync_runtime_scene(instance, output_lla, map_corners_lla, use_tracker)
     self._record_source_map(instance, map_path, map_source)
     return instance
 
@@ -1493,52 +1516,53 @@ class ChildSceneSerializer(NonNullSerializer):
   validate_cached_tripwires = _validate_cache
   validate_cached_sensors = _validate_cache
 
+  REQUIRED_FIELDS = {
+    'remote': ['remote_child_id', 'child_name', 'host_name', 'mqtt_username', 'mqtt_password'],
+    'local': ['child'],
+  }
+
+  def _reject_self_or_duplicate(self, field, value, parent):
+    if value == parent:
+      raise serializers.ValidationError({field: f'{field} cannot be the same as parent.'})
+    existing = ChildScene.objects.filter(**{field: value, 'parent': parent})
+    if self.instance:
+      existing = existing.exclude(pk=self.instance.pk)
+    if existing.exists():
+      raise serializers.ValidationError({field: f"{value} already exists for this parent."})
+
+  def _resolved_transform_source(self, data):
+    transform_source = data.get('transform_source')
+    if transform_source is None and self.instance is not None:
+      transform_source = self.instance.transform_source or TRANSFORM_SOURCE_MANUAL
+    return TRANSFORM_SOURCE_MANUAL if transform_source is None else transform_source
+
+  def _apply_geospatial_if_needed(self, data, parent, child):
+    instance = self.instance
+    resolved_parent = parent or (instance.parent if instance else None)
+    resolved_child = child
+    if resolved_child is None and instance is not None:
+      resolved_child = instance.child
+    transform_source = self._resolved_transform_source(data)
+    if self._should_compute_geospatial(resolved_parent, resolved_child, transform_source):
+      self._apply_geospatial_to_validated(data, resolved_parent, resolved_child)
+
   def validate(self, data):
     child_type = data.get('child_type')
     parent = data.get('parent')
     child = data.get('child', None)
     remote_child_id = data.get('remote_child_id', None)
 
-    required = []
-    if child_type == 'remote':
-      required = ['remote_child_id', 'child_name', 'host_name', 'mqtt_username', 'mqtt_password']
-    elif child_type == 'local':
-      required = ['child']
-
+    required = self.REQUIRED_FIELDS.get(child_type, [])
     missing = [field for field in required if not data.get(field)]
     if missing:
       raise serializers.ValidationError({field: "required" for field in missing})
 
     if child_type == 'remote' and remote_child_id and parent:
-      if remote_child_id == parent:
-        raise serializers.ValidationError({'remote_child_id': 'remote_child_id cannot be the same as parent.'})
-      query_child = ChildScene.objects.filter(remote_child_id=remote_child_id, parent=parent)
-      if self.instance:
-        query_child = query_child.exclude(pk=self.instance.pk)
-      if query_child.exists():
-        raise serializers.ValidationError({'remote_child_id': f"{remote_child_id} already exists for this parent."})
-
+      self._reject_self_or_duplicate('remote_child_id', remote_child_id, parent)
     if child_type == 'local' and child and parent:
-      if child == parent:
-        raise serializers.ValidationError({'child': 'child cannot be the same as parent.'})
-      query_child = ChildScene.objects.filter(child=child, parent=parent)
-      if self.instance:
-        query_child = query_child.exclude(pk=self.instance.pk)
-      if query_child.exists():
-        raise serializers.ValidationError({'child': f"{child} already exists for this parent."})
+      self._reject_self_or_duplicate('child', child, parent)
 
-    transform_source = data.get('transform_source')
-    if transform_source is None and self.instance is not None:
-      transform_source = self.instance.transform_source or TRANSFORM_SOURCE_MANUAL
-    if transform_source is None:
-      transform_source = TRANSFORM_SOURCE_MANUAL
-    resolved_parent = parent or (self.instance.parent if self.instance else None)
-    resolved_child = child
-    if resolved_child is None and self.instance is not None:
-      resolved_child = self.instance.child
-    if self._should_compute_geospatial(resolved_parent, resolved_child, transform_source):
-      self._apply_geospatial_to_validated(data, resolved_parent, resolved_child)
-
+    self._apply_geospatial_if_needed(data, parent, child)
     return data
 
   def create_update(self, validated_data, instance=None):

@@ -954,43 +954,50 @@ def _sign_in_success_url(request, value_next: str | None) -> str:
   return reverse("index")
 
 
+def _bind_sign_in_form(request, max_length):
+  if len(request.POST['username']) <= max_length:
+    return AuthenticationForm(data=request.POST, request=request)
+  form = AuthenticationForm()
+  form.cleaned_data = {}
+  form.add_error(None, 'Username should not be more than {} characters'.format(max_length))
+  return form
+
+
+def _sign_in_errors(form) -> list[str]:
+  errors = [str(e) for e in form.non_field_errors()]
+  errors += [
+    str(err)
+    for field, field_errors in form.errors.items() if field != "__all__"
+    for err in field_errors
+  ]
+  return errors or ["Invalid username or password."]
+
+
+def _sign_in_success(request, user, value_next):
+  Token.objects.get_or_create(user=user)
+  login(request, user)
+  redirect_to = _sign_in_success_url(request, value_next)
+  if _wants_json(request):
+    return JsonResponse({"ok": True, "redirect": redirect_to})
+  return redirect(redirect_to)
+
+
 @ensure_csrf_cookie
 def sign_in(request):
   form = AuthenticationForm()
-  maxLength = form['username'].field.max_length
   value_next = request.GET.get('next')
   if request.method == 'POST':
     delay = get_login_delay(request)
     if delay:
       time.sleep(delay)
 
-    if len(request.POST['username']) <= maxLength:
-      form = AuthenticationForm(data=request.POST, request=request)
-      value_next = request.GET.get('next')
-    else:
-      form.cleaned_data = {}
-      form.add_error(None, 'Username should not be more than {} characters'.format(maxLength))
-
-    if form.is_valid():
-      user = form.get_user()
-      if user is not None:
-        Token.objects.get_or_create(user=user)
-        login(request, user)
-        redirect_to = _sign_in_success_url(request, value_next)
-        if _wants_json(request):
-          return JsonResponse({"ok": True, "redirect": redirect_to})
-        return redirect(redirect_to)
+    form = _bind_sign_in_form(request, form['username'].field.max_length)
+    user = form.get_user() if form.is_valid() else None
+    if user is not None:
+      return _sign_in_success(request, user, value_next)
 
     if _wants_json(request):
-      errors = [str(e) for e in form.non_field_errors()]
-      for field, field_errors in form.errors.items():
-        if field == "__all__":
-          continue
-        for err in field_errors:
-          errors.append(str(err))
-      if not errors:
-        errors = ["Invalid username or password."]
-      return JsonResponse({"ok": False, "errors": errors}, status=400)
+      return JsonResponse({"ok": False, "errors": _sign_in_errors(form)}, status=400)
 
   return render(request, 'sscape/sign_in.html', {'form': form})
 
@@ -1001,6 +1008,45 @@ def sign_out(request):
 def account_locked(request):
   return render(request, 'sscape/account_locked.html')
 
+def _render_cam_calibrate(request, form, cam_inst, embed):
+  return render(request, 'cam/cam_calibrate.html', {
+    'form': form,
+    'caminst': cam_inst,
+    'generated_pipeline_url': reverse(
+      'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk}),
+    'embed': embed,
+  })
+
+
+def _calibrate_redirect(cam_inst, embed):
+  """Redirect for requests that cannot show the embedded calibrate panel, else None."""
+  if embed and cam_inst.scene_id:
+    return None
+  if not embed and cam_inst.scene_id:
+    return sheet_redirect(reverse('cam_list'), 'calibrate-cam', cam_inst.pk)
+  return redirect(reverse('cam_list'))
+
+
+def _kubernetes_pipeline_error(form, cam_inst):
+  """Message when the camera's pipeline settings are unusable, else None."""
+  if cam_inst.use_camera_pipeline and not cam_inst.camera_pipeline:
+    return ("ERROR! Camera Pipeline field cannot be empty if "
+            "'Use Camera Pipeline' is enabled.")
+  try:
+    generated_pipeline = generate_pipeline_string_from_dict(form.cleaned_data)
+    log.info(
+      "Camera settings validated. Successfully generated pipeline: "
+      f"{generated_pipeline[:100]}...")
+  except (PipelineGenerationValueError,
+          PipelineGenerationNotImplementedError) as e:
+    log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
+    return f"ERROR! Invalid camera settings: {str(e)}."
+  except Exception as e:
+    log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
+    return "ERROR! Invalid camera settings: internal error."
+  return None
+
+
 @superuser_required
 @_mlops_atomic
 def cameraCalibrate(request, sensor_id):
@@ -1008,82 +1054,29 @@ def cameraCalibrate(request, sensor_id):
   cam_inst = get_object_or_404(_cameras_for(request), pk=sensor_id)
   embed = request.GET.get('embed') == '1' or request.POST.get('embed') == '1'
 
-  if not embed:
-    if cam_inst.scene_id:
-      return sheet_redirect(
-        reverse('cam_list'), 'calibrate-cam', cam_inst.pk
-      )
-    return redirect(reverse('cam_list'))
-  if not cam_inst.scene_id:
-    return redirect(reverse('cam_list'))
+  redirect_response = _calibrate_redirect(cam_inst, embed)
+  if redirect_response is not None:
+    return redirect_response
 
-  if request.method == 'POST':
-    form = CamCalibrateForm(request.POST, request.FILES, instance=cam_inst)
-    if form.is_valid():
-      log.info('Form received {}'.format(form.cleaned_data))
-
-      if settings.KUBERNETES_SERVICE_HOST:
-        if cam_inst.use_camera_pipeline and not cam_inst.camera_pipeline:
-          form.add_error(
-            None,
-            "ERROR! Camera Pipeline field cannot be empty if "
-            "'Use Camera Pipeline' is enabled.")
-          generated_pipeline_url = reverse(
-            'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk})
-          return render(request, 'cam/cam_calibrate.html', {
-            'form': form,
-            'caminst': cam_inst,
-            'generated_pipeline_url': generated_pipeline_url,
-            'embed': embed,
-          })
-        try:
-          generated_pipeline = generate_pipeline_string_from_dict(
-            form.cleaned_data)
-          log.info(
-            "Camera settings validated. Successfully generated pipeline: "
-            f"{generated_pipeline[:100]}...")
-        except (PipelineGenerationValueError,
-                PipelineGenerationNotImplementedError) as e:
-          log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
-          form.add_error(None, f"ERROR! Invalid camera settings: {str(e)}.")
-          generated_pipeline_url = reverse(
-            'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk})
-          return render(request, 'cam/cam_calibrate.html', {
-            'form': form,
-            'caminst': cam_inst,
-            'generated_pipeline_url': generated_pipeline_url,
-            'embed': embed,
-          })
-        except Exception as e:
-          log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
-          form.add_error(None, "ERROR! Invalid camera settings: internal error.")
-          generated_pipeline_url = reverse(
-            'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk})
-          return render(request, 'cam/cam_calibrate.html', {
-            'form': form,
-            'caminst': cam_inst,
-            'generated_pipeline_url': generated_pipeline_url,
-            'embed': embed,
-          })
-
-      instance = form.save()
-      _reconcile_camera_pipeline(request, instance)
-      return render(request, 'cam/cam_calibrate_done.html', {
-        'reload': True,
-      })
-    log.warning('Form not valid!')
-  else:
+  if request.method != 'POST':
     form = CamCalibrateForm(instance=cam_inst)
+    return _render_cam_calibrate(request, form, cam_inst, embed)
 
-  generated_pipeline_url = reverse(
-    'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk})
+  form = CamCalibrateForm(request.POST, request.FILES, instance=cam_inst)
+  if not form.is_valid():
+    log.warning('Form not valid!')
+    return _render_cam_calibrate(request, form, cam_inst, embed)
 
-  return render(request, 'cam/cam_calibrate.html', {
-    'form': form,
-    'caminst': cam_inst,
-    'generated_pipeline_url': generated_pipeline_url,
-    'embed': embed,
-  })
+  log.info('Form received {}'.format(form.cleaned_data))
+  error = (_kubernetes_pipeline_error(form, cam_inst)
+           if settings.KUBERNETES_SERVICE_HOST else None)
+  if error:
+    form.add_error(None, error)
+    return _render_cam_calibrate(request, form, cam_inst, embed)
+
+  instance = form.save()
+  _reconcile_camera_pipeline(request, instance)
+  return render(request, 'cam/cam_calibrate_done.html', {'reload': True})
 
 def getAllChildrenMetaData(scene_id):
   children = ChildScene.objects.filter(parent=scene_id)
