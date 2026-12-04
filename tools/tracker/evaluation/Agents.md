@@ -21,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0
 - Architecture & flow: [docs/design/tracker-evaluation-pipeline.md](../../../docs/design/tracker-evaluation-pipeline.md)
 - Main tracker evaluation README (canonical formats, usage, CLI): [README.md](README.md)
 - ADR context: [docs/adr/0009-tracking-evaluation.md](../../../docs/adr/0009-tracking-evaluation.md)
+- Observation replay (UKF-IMM and fusion debugging): [README.md#observation-replay](README.md#observation-replay), plan and findings [.github/plans/plan-observation-replay.md](../../../.github/plans/plan-observation-replay.md)
 - Example configurations:
   - Black-box suite (default Unity dataset): [pipeline_configs/black_box_unity/](pipeline_configs/black_box_unity/); Wildtrack variant: [pipeline_configs/black_box_wildtrack/](pipeline_configs/black_box_wildtrack/); Rolling Terrain variant (observation processor enabled): [pipeline_configs/black_box_rolling_terrain/](pipeline_configs/black_box_rolling_terrain/)
   - Association variants: euclidean baseline YAMLs plus `*_mahalanobis.yaml` companions (`run_black_box_evaluation.py --association mahalanobis|both`) exercise HPHt + R
@@ -40,7 +41,9 @@ SPDX-License-Identifier: Apache-2.0
 - `tests/` – pytest suites covering pipeline engine plus per-component integration tests.
 - `utils/` – reusable helpers (format converters, stream loaders, timeline, track matching) shared across component groups.
 - `visualization/` – plots and videos of robot-vision scenario recordings and evaluation pipeline runs; see `visualization/README.md`
-  - `visualization/tests/` - unit tests, recorded fixture and a copy of the 3D camera-data schema
+  - `visualization/tests/` - unit tests, recorded fixtures (incl. an observation replay) and a copy of the 3D camera-data schema
+- `replay/` – observation replay: Stage 1 through the observation processor service (`process_observations.py`, `client/` runs in its container), Stage 2 driver (`run_replay.py`), parity (`compare_runs.py`), sweeps (`sweeps/`, `summarize_variants.py`)
+  - `replay/tests/` - unit tests
 
 ## Datasets
 
@@ -149,6 +152,7 @@ Check `evaluators/README.md` for more details
 - **Camera projection harness**: [harnesses/camera_projection_harness/camera_projection_harness.py](harnesses/camera_projection_harness/camera_projection_harness.py), container script: [harnesses/camera_projection_harness/run_projection.py](harnesses/camera_projection_harness/run_projection.py).
 - **Camera accuracy evaluator**: [evaluators/camera_accuracy_evaluator.py](evaluators/camera_accuracy_evaluator.py).
 - **Track matching**: [utils/tracks.py](utils/tracks.py) (`match_tracks()` and `position_distance()`, over x, y and z by default or the `xy`/`z` space with `--xy-only`/`--z-only`; used by the diagnostic evaluator and the visualization tools).
+- **Observation replay**: [replay/run_replay.py](replay/run_replay.py) (`python -m replay.run_replay <pipeline yaml> [--split first] [--black-box <run dir>] [--sweep <file>]`), Stage 1 [replay/process_observations.py](replay/process_observations.py) on the service session of [harnesses/black_box_harness/observation_processor_service.py](harnesses/black_box_harness/observation_processor_service.py) (shared with BlackBoxHarness), Stage 2 `ReplayScenarioTest.ReplaysObservations` in [ReplayScenarioTests.cpp](../../../controller/src/robot_vision/test/ReplayScenarioTests.cpp), parity [replay/compare_runs.py](replay/compare_runs.py), sweep summary [replay/summarize_variants.py](replay/summarize_variants.py).
 - **Scenario visualization**: [visualization/plot_scenario.py](visualization/plot_scenario.py) (PNG plots) and [visualization/render_video.py](visualization/render_video.py) (MP4/GIF videos), both on a scenario directory or pipeline run directory loaded by [visualization/scenario_data.py](visualization/scenario_data.py); workflow in [visualization/README.md](visualization/README.md).
 
 ## Guidelines for Adding New Component or Updating Existing One
@@ -180,6 +184,7 @@ Check `evaluators/README.md` for more details
 - `harnesses/tests/` - component-specific unit tests
 - `evaluators/tests/` - component-specific unit tests
 - `visualization/tests/` - visualization unit tests
+- `replay/tests/` - observation replay unit tests
 - `tests/` – pytest suites covering format converters, pipeline engine plus per-component integration tests.
 
 ### Running tests
