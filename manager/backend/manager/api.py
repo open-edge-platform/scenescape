@@ -595,6 +595,11 @@ class PreviewGeospatialChildTransform(APIView):
   permission_classes = [IsAdminOrReadOnly]
 
   def post(self, request):
+    if not isinstance(request.data, dict):
+      return Response(
+        {'non_field_errors': ['Expected a JSON object.']},
+        status=status.HTTP_400_BAD_REQUEST,
+      )
     parent_uid = request.data.get('parent')
     child_uid = request.data.get('child')
     missing = {}

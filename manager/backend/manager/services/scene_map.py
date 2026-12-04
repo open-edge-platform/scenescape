@@ -112,7 +112,7 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
   """
   if glb_from_zip:
     extract_glb_from_zip(scene, glb_from_zip)
-    auto_align_uploaded_map(scene)
+    scene.autoAlignSceneMap()
 
   originals = {
     "mesh_scale": getattr(
@@ -137,7 +137,7 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
   if not scene.map:
     scene.thumbnail = None
     scene.map_processed = None
-    reset_map_origin(scene)
+    scene.resetMapOrigin()
     return True
 
   ext = os.path.splitext(scene.map.path)[1].lower()
@@ -145,14 +145,15 @@ def finalize_scene_map(scene, *, original_map, glb_from_zip=None):
     glb_file = extractMeshFromPointCloud(scene.map.path)
     with open(glb_file, "rb") as f:
       scene.map.save(os.path.basename(glb_file), File(f), save=False)
-    save_scene_thumbnail(scene)
+    scene.saveThumbnail()
   elif ext == ".glb":
     # Generated meshes skip align via _from_generate_mesh inside auto_align.
     if original_map != scene.map:
-      auto_align_uploaded_map(scene)
-    save_scene_thumbnail(scene)
+      scene.autoAlignSceneMap()
+    scene.saveThumbnail()
   else:
     scene.thumbnail = None
-    reset_map_pose(scene)
-    reset_map_origin(scene)
+    scene.resetRotation()
+    scene.resetTranslation()
+    scene.resetMapOrigin()
   return True

@@ -72,6 +72,8 @@ paths:
           description: Validation error
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden - only superusers can create, update or delete
   /childscene/preview-geospatial-transform/:
     post:
       tags:
@@ -3131,6 +3133,90 @@ paths:
           description: Unauthorized
         "404":
           description: Scene not found
+  /scene/{uid}/generate-mesh/:
+    post:
+      tags:
+        - scene
+      operationId: scene_generate_mesh_create
+      summary: Start mesh generation for a scene
+      description: >-
+        Starts mesh reconstruction through the mapping service, optionally from
+        an uploaded map. Requires a superuser.
+      security:
+        - tokenAuth: []
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                mesh_type:
+                  type: string
+                  default: mesh
+                map:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              type: object
+              properties:
+                mesh_type:
+                  type: string
+                  default: mesh
+      responses:
+        "200":
+          description: Mesh generation started; body carries the request id
+        "400":
+          description: Mesh generation could not be started
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - superuser required
+        "404":
+          description: Scene not found
+        "500":
+          description: Mapping service error
+  /scene/{uid}/generate-mesh-status/:
+    get:
+      tags:
+        - scene
+      operationId: scene_generate_mesh_status_retrieve
+      summary: Poll mesh generation status
+      description: >-
+        Returns the mapping service state for `request_id` and finalizes the
+        scene map when generation completed. Requires a superuser.
+      security:
+        - tokenAuth: []
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - in: query
+          name: request_id
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Current generation state
+        "400":
+          description: Missing request_id or the result could not be applied
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - superuser required
+        "404":
+          description: Scene not found
   /import-scene/:
     post:
       tags:
@@ -4643,6 +4729,15 @@ components:
         transform_type:
           $ref: "#/components/schemas/TransformTypeEnum"
           default: matrix
+        transform_source:
+          $ref: "#/components/schemas/TransformSourceEnum"
+          default: manual
+          description: >
+            `geospatial` computes and stores the child pose from both scenes'
+            map corners. `visual` stores a client Euler pose from the 3D
+            placement gizmo. `manual` uses typed transform values.
+            Geospatial links are recomputed when either scene's map corners or
+            scale change. Visual and manual links are never auto-refreshed.
         transform1:
           type: number
           format: double
@@ -5298,6 +5393,10 @@ components:
             - $ref: "#/components/schemas/OutputLlaEnum"
             - $ref: "#/components/schemas/NullEnum"
           default: false
+        georeferenced:
+          type: boolean
+          readOnly: true
+          description: True when output_lla is enabled and four map_corners_lla are set.
         trs_matrix:
           type: array
           nullable: true
