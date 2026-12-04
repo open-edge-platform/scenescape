@@ -888,7 +888,7 @@ class SceneSerializer(NonNullSerializer):
   # Model BooleanFields use Yes/No choices; without an explicit BooleanField
   # DRF treats them as ChoiceField and rejects multipart "true"/"false".
   output_lla = serializers.BooleanField(required=False, allow_null=True)
-  use_tracker = serializers.BooleanField(required=False)
+  use_tracker = serializers.BooleanField(required=False, default=True)
   map_contributor = serializers.CharField(required=False, allow_blank=True, max_length=200)
   source = serializers.CharField(required=False, allow_blank=True, write_only=True, max_length=32)
   map_source = serializers.SerializerMethodField('get_map_source')
