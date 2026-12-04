@@ -87,7 +87,11 @@ export function PipelinesApp({ authToken, isSuperuser }: Props) {
         await pipelineApi.create(authToken, data);
         toast.show("Pipeline created", "ok");
       } else {
-        const result = await pipelineApi.update(authToken, editing.row.id, data);
+        const result = await pipelineApi.update(
+          authToken,
+          editing.row.id,
+          data,
+        );
         toast.show("Pipeline updated", "ok");
         result.warnings.forEach((w) => toast.show(w, "info"));
       }
@@ -95,7 +99,8 @@ export function PipelinesApp({ authToken, isSuperuser }: Props) {
       setEditing(null);
       await reload();
     } catch (err) {
-      const body = (err as RestError).body as Record<string, string[]> | undefined;
+      const body = (err as RestError).body as
+        Record<string, string[]> | undefined;
       const parts =
         body && typeof body === "object"
           ? Object.entries(body)
@@ -190,8 +195,9 @@ export function PipelinesApp({ authToken, isSuperuser }: Props) {
             onChange={(ev) => setTags(ev.target.value)}
           />
           {["any", "all"].map((value) => (
-            <label key={value} className="form-check-label">
+            <div key={value} className="form-check form-check-inline m-0">
               <input
+                id={`pipeline-tag-match-${value}`}
                 type="radio"
                 className="form-check-input"
                 name="pipeline-tag-match"
@@ -199,9 +205,14 @@ export function PipelinesApp({ authToken, isSuperuser }: Props) {
                 checked={tagMatch === value}
                 disabled={!enabled || syncing}
                 onChange={() => setTagMatch(value)}
-              />{" "}
-              {value === "any" ? "Any" : "All"}
-            </label>
+              />
+              <label
+                className="form-check-label"
+                htmlFor={`pipeline-tag-match-${value}`}
+              >
+                {value === "any" ? "Any" : "All"}
+              </label>
+            </div>
           ))}
           <Button
             id="pipeline-sync"

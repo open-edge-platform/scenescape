@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ToastProvider } from "../components/ToastProvider";
 import { LegacyConfirmHost } from "../components/LegacyConfirmHost";
 import { SceneQrModal } from "./SceneQrModal";
+import { QrCodeIcon } from "./QrCodeIcon";
 import { SceneMapPane } from "./SceneMapPane";
 import { SceneMapSetupHelper } from "./SceneMapSetupHelper";
 import { SceneSidePanel } from "./SceneSidePanel";
@@ -270,7 +271,7 @@ function SceneDetailInner({ bootstrap }: Props) {
           title="Scene QR code for the Scenescape app"
           aria-label="Scene QR code"
         >
-          <i className="bi bi-qr-code" aria-hidden="true" />
+          <QrCodeIcon />
         </button>
       ) : null}
       {isSuperuser ? (

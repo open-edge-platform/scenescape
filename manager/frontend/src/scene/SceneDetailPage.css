@@ -105,7 +105,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: min(100%, 28rem);
+  width: max-content;
+  max-width: min(100%, 44rem);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
