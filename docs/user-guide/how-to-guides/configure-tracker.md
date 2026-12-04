@@ -1,19 +1,24 @@
 # How to Configure the Tracker
 
 This document guides users and developers on configuring the tracker for specific use cases
-during Scenescape deployment.
+during Scenescape deployment. It covers the tracker of both the [Scene Controller](../microservices/controller/controller.md)
+(`--profile controller`) and the [Tracker service](../microservices/tracker/tracker.md)
+(`--profile tracker`). Sections that apply to one of them only are marked.
 
-> [!NOTE]
-> When using the separate Tracker microservice (`--profile tracker` /
-> `make demo-tracker`), configure the Tracker service rather than the Scene
-> Controller's `tracker-config.json`. Scene Controller tracker configuration
-> applies to Controller-proper deployments (`--profile controller`).
+## Configuration Files
+
+|                       | Scene Controller                                                                              | Tracker service                                            |
+| --------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Default file          | `controller/config/tracker-config.json`                                                       | `tracker/config/tracker.json`                              |
+| Mount target          | `/home/scenescape/Scenescape/tracker-config.json` (`configs` section of `docker-compose.yml`) | `/scenescape/config/tracker.json`                          |
+| Tracking parameters   | Top level of the file                                                                         | `tracking` block of the file                               |
+| Environment overrides | Observation processor only, see [below](#experimental-observation-processor)                  | `TRACKER_*` variables, which take precedence over the file |
 
 ## Tracker Configuration with Time-Based Parameters
 
 ### Enabling Time-Based Parameters
 
-A `tracker-config.json` file is pre-stored in the [`config` directory](https://github.com/open-edge-platform/scenescape/tree/release-2026.3.0/controller/config) in the repository.
+For the Scene Controller, a `tracker-config.json` file is pre-stored in the [`config` directory](https://github.com/open-edge-platform/scenescape/tree/release-2026.3.0/controller/config) in the repository.
 The only change required is to mount this file to the Docker container in the `scene` service.
 The `scene` service in the `docker-compose.yml` file should look as follows. Note the `configs`
 section.
@@ -41,6 +46,7 @@ keep the default values of these parameters unchanged.
 }
 ```
 
+The Tracker service reads the same parameters from the `tracking` block of `tracker.json`.
 Here is a brief description of each configuration parameter:
 
 - `max_unreliable_time_s`: Defines the time (in seconds) the tracker will wait before
@@ -55,10 +61,11 @@ Here is a brief description of each configuration parameter:
   positive number.
 
 - `time_chunking_enabled`: Enables or disables the time-chunking feature. Set to `true` for
-  time-chunking mode (default).
+  time-chunking mode (default). Scene Controller only; the Tracker service always uses
+  time-chunking.
 
 - `time_chunking_rate_fps`: Defines the tracker processing rate in frames per second (valid
-  range: 1–100). The tracker processes data in chunks at intervals of `1 / time_chunking_rate_fps`
+  range: 1–100 for the Scene Controller, 1–60 for the Tracker service). The tracker processes data in chunks at intervals of `1 / time_chunking_rate_fps`
   seconds. For example, if `time_chunking_rate_fps` is 10, the time chunking interval is 0.1
   seconds (100 ms). **Note:** This parameter is used when `time_chunking_enabled` is `true`.
   If time chunking is disabled, this parameter is ignored and may be omitted.
@@ -89,7 +96,8 @@ be carefully balanced against performance benefits.
 
 ## Time-Chunking Overview
 
-Time-chunking is the default tracking mode. Instead of processing each camera frame
+Time-chunking is the default tracking mode of the Scene Controller and the only mode of the
+Tracker service. Instead of processing each camera frame
 individually, the tracker processes data at a constant rate defined by
 `time_chunking_rate_fps`. Detections from different cameras are grouped into chunks based on
 a time window of `1 / time_chunking_rate_fps` seconds. If a single camera produces multiple
@@ -115,6 +123,9 @@ You may need to adjust the time-based parameters depending on:
 Always experimentally verify which parameters work best for your specific use case.
 
 ## Immediate Mode (Time-Chunking Disabled)
+
+> [!NOTE]
+> Scene Controller only.
 
 Immediate mode means `time_chunking_enabled` is set to `false`, so inputs are
 processed as they arrive without time-chunk buffering.
@@ -168,77 +179,10 @@ For example:
 This ensures that the tracker's internal timing parameters are calibrated correctly for your
 specific deployment scenario.
 
-## Converting from Frame-Based to Time-Based Configuration
-
-If you have an older configuration that has proven to work well using frame-based parameters, use the following instructions to convert it to the time-based format.
-
-### Converting with Immediate Mode
-
-First, determine the `effective_object_update_rate` as described above, then apply the following conversion formula:
-
-```
-time_parameter_s = frame_parameter / effective_object_update_rate
-```
-
-For example, to convert this frame-based configuration:
-
-```json
-{
-  "max_unreliable_frames": 10,
-  "non_measurement_frames_dynamic": 8,
-  "non_measurement_frames_static": 16,
-  "baseline_frame_rate": 30
-}
-```
-
-Assuming `effective_object_update_rate = 10`, the converted time-based configuration would be:
-
-```json
-{
-  "max_unreliable_time_s": 1.0,
-  "non_measurement_time_dynamic_s": 0.8,
-  "non_measurement_time_static_s": 1.6,
-  "effective_object_update_rate": 10,
-  "time_chunking_enabled": false
-}
-```
-
-### Converting with Time-Chunking Enabled
-
-When converting to a time-chunking enabled configuration, apply the following conversion formulas:
-
-```
-time_parameter_s = frame_parameter / time_chunking_rate_fps
-time_chunking_rate_fps = 1000 / time_chunking_interval_milliseconds
-```
-
-For example, to convert this frame-based configuration with time-chunking:
-
-```json
-{
-  "max_unreliable_frames": 10,
-  "non_measurement_frames_dynamic": 8,
-  "non_measurement_frames_static": 16,
-  "time_chunking_enabled": true,
-  "time_chunking_interval_milliseconds": 100,
-  "suspended_track_timeout_secs": 60.0
-}
-```
-
-The converted time-based configuration would be:
-
-```json
-{
-  "max_unreliable_time_s": 1.0,
-  "non_measurement_time_dynamic_s": 0.8,
-  "non_measurement_time_static_s": 1.6,
-  "time_chunking_enabled": true,
-  "time_chunking_rate_fps": 10,
-  "suspended_track_timeout_secs": 60.0
-}
-```
-
 ## Suspended Track Timeout
+
+> [!NOTE]
+> Scene Controller only.
 
 The tracker may accumulate suspended tracks for some time for re-tracking purposes (tracks that have been temporarily suspended rather than deleted). To avoid unbounded memory growth, suspended tracks are deleted after a configurable period. You can set an upper bound on how long suspended tracks are retained.
 
@@ -288,7 +232,7 @@ same values as its `tracker-mahalanobis.json`.
 **Euclidean:** with `"method": "euclidean"` and no `max_radius_m`, as in the shipped configs,
 association works as before the `association` block: the
 Scene Controller gates and clusters cross-camera births on the average `tracking_radius` of the
-frame's objects (set per object class in the [Object Library](../../other-topics/how-to-define-object-properties.md#tracking-behavior-settings));
+frame's objects (set per object class in the [Object Library](../other-topics/how-to-define-object-properties.md#tracking-behavior-settings));
 the Tracker service on 2 m. With `max_radius_m`, every class uses that gate, births cluster at 2 m,
 and the Scene Controller logs a warning for objects whose `tracking_radius` it ignores.
 
@@ -404,7 +348,7 @@ Failed calls and invalid replies do not stop the service. They are counted in
 `scenescape_controller_observation_processor_failed_calls` (Scene Controller) or
 `tracker.observation_processor.failed_calls` (Tracker service), with the gRPC status name or the
 validation failure in the `reason` attribute, and logged as a warning at most every 10 seconds per
-scene and category. An unobservable depth is not counted. See [How to Enable Observability](../../other-topics/how-to-enable-observability.md).
+scene and category. An unobservable depth is not counted. See [How to Enable Observability](../other-topics/how-to-enable-observability.md).
 
 A remote measurement replaces the position and size of its detection; detector yaw is kept.
 
@@ -439,7 +383,7 @@ With an observation processor, each published track also carries `uncertainty`, 
 the track state that is published (`translation`, `velocity`, and `size` from the filter). It is
 taken from the filter's posterior covariance, so it grows while a track coasts and shrinks with
 measurements that carry a small R. Without an observation processor nothing is published. See the
-[data formats](data_formats.md) for the keys, units and rules:
+[data formats](../microservices/controller/data_formats.md) for the keys, units and rules:
 
 - `translation` describes the published footprint base, not the centre of mass.
 - `translation` and `velocity` are always 3×3; for a track without measured z the z-related values
@@ -452,6 +396,9 @@ Tracks also publish `angular_velocity` `[ωx, ωy, ωz]` in rad/s (always on, no
 observation processor). Only `ωz` is filter-estimated (yaw rate); `ωx` and `ωy` are 0.
 
 ## Persisting Object Attributes Across Detection Gaps
+
+> [!NOTE]
+> Scene Controller only.
 
 Detection pipelines do not always re-report every attribute (e.g., shirt color, license plate,
 age/gender) on every frame. By default, an attribute that is missing from the current detection is

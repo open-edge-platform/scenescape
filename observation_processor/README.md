@@ -60,7 +60,7 @@ The gRPC service is private to the Compose network at
 the service; the Scene Controller and Tracker service send detections to it only
 when the experimental observation processor flag is set and the service host and
 port are configured. See
-[Experimental Observation Processor](../docs/user-guide/microservices/controller/how-to-configure-tracker.md#experimental-observation-processor).
+[Experimental Observation Processor](../docs/user-guide/how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 To send a sample request from inside the running service container, replace the
 scene and camera IDs with IDs from your deployment:
