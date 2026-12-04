@@ -15,8 +15,9 @@ import paho.mqtt.client as mqtt
 from PIL import Image
 
 from django.core.files.base import ContentFile
+from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.db.models import Q
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
@@ -1325,7 +1326,61 @@ def default_center_of_mass():
 def default_friction_coefficients():
   return [0.5, 0.4]
 
+class AssetFileLock(models.Model):
+  """Shared write target for model-file changes, even when no Asset3D rows remain."""
+
+  revision = models.BigIntegerField(default=0)
+
+  @classmethod
+  def acquire(cls, using: str) -> None:
+    """Write inside the caller's transaction so cleanup and new references cannot overlap."""
+    rows = cls.objects.using(using)
+    lock = rows.filter(pk=1)
+    if not lock.update(revision=models.F('revision') + 1):
+      _, created = rows.get_or_create(pk=1)
+      if not created:
+        lock.update(revision=models.F('revision') + 1)
+
+
+class Asset3DQuerySet(models.QuerySet):
+  def delete(self):
+    batch = self.all()
+    batch._for_write = True
+    batch.query.clear_deferred_loading()
+    batch.deleted_file_names = set()
+    with transaction.atomic(using=batch.db):
+      AssetFileLock.acquire(batch.db)
+      result = super(Asset3DQuerySet, batch).delete()
+      if result[0]:
+        _schedule_deleted_assets(batch.deleted_file_names, batch.db)
+    self._result_cache = None
+    return result
+
+  delete.alters_data = True
+  delete.queryset_only = True
+
+  def update(self, **kwargs):
+    if 'model_3d' in kwargs:
+      raise ValueError('Use Asset3D.save() to change model_3d')
+    return super().update(**kwargs)
+
+  def bulk_create(self, objs, batch_size=None, ignore_conflicts=False, update_conflicts=False,
+                  update_fields=None, unique_fields=None):
+    if update_conflicts and update_fields is not None:
+      update_fields = tuple(update_fields)
+      if 'model_3d' in update_fields:
+        raise ValueError('Use Asset3D.save() to change model_3d')
+    objs = list(objs)
+    if any(asset.model_3d for asset in objs):
+      raise ValueError('Use Asset3D.save() to attach model_3d')
+    return super().bulk_create(objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts,
+                               update_conflicts=update_conflicts, update_fields=update_fields,
+                               unique_fields=unique_fields)
+
+
 class Asset3D(models.Model):
+  objects = Asset3DQuerySet.as_manager()
+  _loaded_model_name = models.DEFERRED
   name = models.CharField("Class Name", max_length=200, unique=True)
   x_size = models.FloatField("Object size in x-axis", default=1.0, validators=[MinValueValidator(0.0)])
   y_size = models.FloatField("Object size in y-axis", default=1.0, validators=[MinValueValidator(0.0)])
@@ -1390,23 +1445,80 @@ class Asset3D(models.Model):
   def __str__(self):
     return self.name
 
-  def delete(self, *args, **kwargs):
-    # Check if a 3D model also needs to be deleted
-    if self.model_3d:
-      storage, path = self.model_3d.storage, self.model_3d.path
-      # Delete the model before the file
-      super().delete(*args, **kwargs)
-      # Delete the file after the model
-      storage.delete(path)
-    else:
-      super().delete(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
-    return
+  @classmethod
+  def from_db(cls, db, field_names, values):
+    asset = super().from_db(db, field_names, values)
+    if 'model_3d' in field_names:
+      asset._loaded_model_name = asset.model_3d.name
+    return asset
 
-  def save(self, *args, **kwargs):
-    super().save(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
+  def refresh_from_db(self, using=None, fields=None, **kwargs):
+    fields = None if fields is None else tuple(fields)
+    super().refresh_from_db(using=using, fields=fields, **kwargs)
+    if 'model_3d' in self.__dict__ and (fields is None or 'model_3d' in fields):
+      self._loaded_model_name = self.model_3d.name
+
+  def _locked_model_name(self, using):
+    row = Asset3D.objects.using(using).select_for_update().filter(pk=self.pk)
+    return row.values_list('model_3d', flat=True).first()
+
+  def _prepare_model_file(self, using):
+    AssetFileLock.acquire(using)
+    if self.pk is None:
+      return None
+    old_name = self._locked_model_name(using)
+    model_file = self.model_3d
+    if model_file._committed and model_file.name == self._loaded_model_name:
+      self.model_3d = old_name
+    return old_name
+
+  def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+    using = using or router.db_for_write(type(self), instance=self)
+    update_fields = None if update_fields is None else frozenset(update_fields)
+    writes_file = 'model_3d' in self.__dict__ and (update_fields is None or 'model_3d' in update_fields)
+    with transaction.atomic(using=using):
+      old_name = self._prepare_model_file(using) if writes_file else None
+      super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)
+      if writes_file:
+        self._finish_model_file(old_name, using)
+      transaction.on_commit(sendUpdateCommand, using=using)
+
+  def _finish_model_file(self, old_name, using):
+    name = self.model_3d.name
+    if name and old_name != name and not self.model_3d.storage.exists(name):
+      raise ValidationError({'model_3d': 'The referenced model file no longer exists.'})
+    self._loaded_model_name = name
+    if old_name and old_name != name:
+      _schedule_asset_file_cleanup({old_name}, using)
+
+
+def _schedule_asset_file_cleanup(names, using):
+  def delete_unreferenced_files():
+    with transaction.atomic(using=using):
+      AssetFileLock.acquire(using)
+      referenced = Asset3D.objects.using(using).filter(model_3d__in=names).values_list('model_3d', flat=True)
+      storage = Asset3D._meta.get_field('model_3d').storage
+      for name in names.difference(referenced):
+        storage.delete(name)
+
+  transaction.on_commit(delete_unreferenced_files, using=using, robust=True)
+
+
+def _schedule_deleted_assets(names, using):
+  if names:
+    _schedule_asset_file_cleanup(names, using)
+  transaction.on_commit(sendUpdateCommand, using=using)
+
+
+@receiver(pre_delete, sender=Asset3D)
+def schedule_deleted_asset_cleanup(sender, instance, using, origin, **kwargs):
+  if isinstance(origin, Asset3DQuerySet) and hasattr(origin, 'deleted_file_names'):
+    if instance.model_3d:
+      origin.deleted_file_names.add(instance.model_3d.name)
     return
+  AssetFileLock.acquire(using)
+  name = instance._locked_model_name(using)
+  _schedule_deleted_assets({name} if name else set(), using)
 
 class DatabaseStatus(models.Model):
   is_ready = models.BooleanField(default=False)
