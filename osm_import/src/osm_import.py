@@ -3,9 +3,10 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-"""Convert an OpenStreetMap PBF extract into the local road file read by the manager.
+"""Download an OpenStreetMap PBF extract and convert it into the local road file read by the manager.
 
-Output (in ``out_dir``): ``roads.parquet`` (one row per road way) and ``meta.json``.
+Subcommands: ``plan`` (install/refresh decision), ``download`` (fixed Geofabrik host, https only,
+redirects only to that host, size cap) and ``convert`` (PBF to ``roads.parquet`` + ``meta.json`` in ``out_dir``).
 Rows are Z-order sorted by bbox centre so pyarrow predicate pushdown prunes bbox queries.
 """
 
@@ -15,6 +16,9 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 
 import numpy as np
@@ -30,6 +34,9 @@ META_FILE = "meta.json"
 # Same meaning as manager osm_query.ROAD_FILTER: ways with a highway or footway key.
 ROAD_KEYS = ("highway", "footway")
 ROW_GROUP_SIZE = 20_000
+DOWNLOAD_TIMEOUT_S = 30
+MAX_DOWNLOAD_MB_ENV_VAR = "OSM_MAX_DOWNLOAD_MB"
+DEFAULT_MAX_DOWNLOAD_MB = 2048
 
 _EXTRACT_RE = re.compile(r"[a-z0-9-]+(/[a-z0-9-]+)*\.osm\.pbf")
 
@@ -149,18 +156,142 @@ def convert(pbf_path, out_dir, extract=None):
   return meta
 
 
+class DownloadError(Exception):
+  """Raised when an extract cannot be downloaded safely."""
+
+
+class GuardedRedirect(urllib.request.HTTPRedirectHandler):
+  """Follow a redirect only to another valid extract URL on the fixed Geofabrik host."""
+
+  max_redirections = 2
+
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+    # Geofabrik redirects to http:// on its own host; upgrade it so every request stays https.
+    if newurl.startswith(f"http://{GEOFABRIK_HOST}/"):
+      newurl = "https://" + newurl[len("http://"):]
+    try:
+      # Equality also rejects other schemes, hosts, userinfo, ports, queries and fragments.
+      if newurl != validate_extract(urllib.parse.urlsplit(newurl).path.lstrip("/")):
+        return None
+    except ValueError:
+      return None
+    return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _default_opener(url, timeout):
+  # build_opener adds proxy support from HTTP(S)_PROXY/NO_PROXY and verified TLS by default.
+  return urllib.request.build_opener(GuardedRedirect()).open(url, timeout=timeout)
+
+
+def _max_download_bytes():
+  raw = os.environ.get(MAX_DOWNLOAD_MB_ENV_VAR, "") or str(DEFAULT_MAX_DOWNLOAD_MB)
+  try:
+    megabytes = int(raw)
+  except ValueError:
+    megabytes = 0
+  if megabytes < 1:
+    raise DownloadError(f"Invalid {MAX_DOWNLOAD_MB_ENV_VAR}={raw!r}; expected a positive integer")
+  return megabytes * 1024 * 1024
+
+
+def _verify_pbf(path):
+  try:
+    with osmium.io.Reader(osmium.io.File(path, "pbf"), osmium.osm.osm_entity_bits.NOTHING) as reader:
+      reader.header()
+  except (RuntimeError, OSError) as exc:
+    raise DownloadError(f"Downloaded file is not a readable PBF: {exc}") from exc
+
+
+def download(extract, dest, opener=None, max_bytes=None):
+  """Fetch a validated Geofabrik extract to dest; dest is only created if the PBF opens."""
+  url = validate_extract(extract)
+  opener = opener or _default_opener
+  max_bytes = max_bytes or _max_download_bytes()
+  part = dest + ".part"
+  try:
+    try:
+      response = opener(url, DOWNLOAD_TIMEOUT_S)
+    except urllib.error.HTTPError as exc:
+      kind = "Redirect refused" if 300 <= exc.code < 400 else "HTTP error"
+      target = exc.headers.get("Location") if exc.headers else None
+      raise DownloadError(f"{kind} ({exc.code}) for {url}" + (f" to {target!r}" if target else "")) from exc
+    with response:
+      if getattr(response, "status", 200) != 200:
+        raise DownloadError(f"Unexpected HTTP status {response.status} for {url}")
+      declared = response.headers.get("Content-Length")
+      if declared and declared.isdigit() and int(declared) > max_bytes:
+        raise DownloadError(f"Extract is {declared} bytes, over the {max_bytes} byte limit")
+      total = 0
+      with open(part, "wb") as out:
+        for chunk in iter(lambda: response.read(1 << 20), b""):
+          total += len(chunk)
+          if total > max_bytes:
+            raise DownloadError(f"Download exceeded the {max_bytes} byte limit")
+          out.write(chunk)
+    _verify_pbf(part)
+    os.replace(part, dest)
+  finally:
+    if os.path.exists(part):
+      os.remove(part)
+
+
+def read_valid_meta(out_dir):
+  """meta.json contents if the installed data is usable by the manager, else None."""
+  try:
+    with open(os.path.join(out_dir, META_FILE), encoding="utf-8") as f:
+      meta = json.load(f)
+  except (OSError, ValueError):
+    return None
+  usable = (isinstance(meta, dict) and meta.get("schema_version") == SCHEMA_VERSION
+            and os.path.isfile(os.path.join(out_dir, ROADS_FILE)))
+  return meta if usable else None
+
+
+def plan_install(out_dir, extract=None, refresh=False, local_pbf=False):
+  """Decide what install-osm does: ("skip", None) or ("run", extract-or-None)."""
+  meta = read_valid_meta(out_dir)
+  if meta and not refresh:
+    return "skip", None
+  if extract is None and meta and refresh:
+    extract = meta.get("extract")
+  if extract is not None:
+    validate_extract(extract)
+  elif not local_pbf:
+    raise ValueError("No extract to install: pass OSM_EXTRACT=<path> (e.g. europe/monaco-latest.osm.pbf)")
+  return "run", extract
+
+
 def main(argv=None):
   parser = argparse.ArgumentParser(description=__doc__)
   sub = parser.add_subparsers(dest="command", required=True)
+  plan = sub.add_parser("plan", help="print 'skip' or 'run [extract]'")
+  plan.add_argument("--out", required=True)
+  plan.add_argument("--extract")
+  plan.add_argument("--refresh", action="store_true")
+  plan.add_argument("--local-pbf", action="store_true", help="a local PBF is provided, no extract needed")
+  dl = sub.add_parser("download", help="download a Geofabrik extract")
+  dl.add_argument("--extract", required=True)
+  dl.add_argument("--out", required=True)
   conv = sub.add_parser("convert", help="convert a local PBF to roads.parquet + meta.json")
   conv.add_argument("--pbf", required=True)
   conv.add_argument("--out", required=True)
   conv.add_argument("--extract", help="relative Geofabrik path recorded in meta.json")
   args = parser.parse_args(argv)
-  if args.extract:
-    validate_extract(args.extract)
-  meta = convert(args.pbf, args.out, extract=args.extract)
-  print(f"Wrote {meta['feature_count']} roads to {args.out}")
+  try:
+    if args.command == "plan":
+      action, extract = plan_install(args.out, args.extract, args.refresh, args.local_pbf)
+      print(f"{action} {extract}" if extract else action)
+    elif args.command == "download":
+      download(args.extract, args.out)
+      print(f"Downloaded {args.extract}")
+    else:
+      if args.extract:
+        validate_extract(args.extract)
+      meta = convert(args.pbf, args.out, extract=args.extract)
+      print(f"Wrote {meta['feature_count']} roads to {args.out}")
+  except (ValueError, DownloadError) as exc:
+    print(f"Error: {exc}", file=sys.stderr)
+    return 1
   return 0
 
 

@@ -186,6 +186,8 @@ help:
 	@echo "  list-dependencies           List all apt/pip dependencies for all microservices"
 	@echo "  build-sources-image         Build the image with 3rd party sources"
 	@echo "  install-models              Install custom OpenVINO Zoo models to models volume"
+	@echo "  install-osm                 Install local OSM road data (OSM_EXTRACT=<geofabrik path>, optional OSM_PBF=<file>)"
+	@echo "  refresh-osm                 Optionally refresh local OSM road data (same as install-osm OSM_REFRESH=true)"
 	@echo "  check-db-upgrade            Check if the database needs to be upgraded"
 	@echo "  upgrade-database            Backup and upgrade database to a newer PostgreSQL version"
 	@echo "                              (automatically transfers data to Docker volumes)"
@@ -448,6 +450,14 @@ build-sources-image: sources.Dockerfile
 .PHONY: install-models
 install-models:
 	@$(MAKE) -C model_download install-models
+
+# Opt-in local OSM road data; deliberately not part of build-core/build-all.
+.PHONY: install-osm refresh-osm
+install-osm:
+	@$(MAKE) -C osm_import install-osm OSM_PBF=$(if $(OSM_PBF),$(abspath $(OSM_PBF)))
+
+refresh-osm:
+	@$(MAKE) install-osm OSM_REFRESH=true
 
 # =========================== Run Tests ==============================
 
