@@ -436,6 +436,11 @@ def create_scene(browser, scene_name, scale, map_image):
   """
   wait = WebDriverWait(browser, BROWSER_WAIT)
   browser.find_element(By.ID, "nav-scenes").click()
+  try:
+    wait.until(EC.presence_of_element_located(
+      (By.CSS_SELECTOR, ".ss-scene-gallery, .ss-scene-gallery-empty")))
+  except TimeoutException:
+    pass
   if scene_name in browser.page_source:
     print("Scene already exists, deleting it before proceeding ...")
     if not delete_scene(browser, scene_name):

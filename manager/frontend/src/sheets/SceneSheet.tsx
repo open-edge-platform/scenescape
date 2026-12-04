@@ -328,7 +328,7 @@ export function SceneSheet({
 
           {mode === "edit" || mapSource === "upload" ? (
             <FormSection
-              id="ss-scene-map"
+              id="ss-scene-map-section"
               title="Map"
               description={
                 mode === "create"

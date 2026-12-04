@@ -22,6 +22,7 @@ MAX_RETRIES = 5
 RETRY_DELAY = 30
 PAGE_LOAD_TIMEOUT = 30
 LOGIN_BUTTON_TIMEOUT = 30
+LOGIN_FORM_TIMEOUT = 30
 # geckodriver startup retries: Selenium's own ~30s /status budget is not
 # configurable, so retrying is the only way to absorb a slow or unlucky start.
 DRIVER_START_ATTEMPTS = 3
@@ -224,9 +225,11 @@ class Browser(Firefox):
         print("Fetch error")
       else:
         try:
-          field = self.find_element(By.ID, "username")
-        except NoSuchElementException:
-          pass
+          # The React sign-in form mounts after the page's bootstrap fetch.
+          field = WebDriverWait(self, LOGIN_FORM_TIMEOUT).until(
+            EC.presence_of_element_located((By.ID, "username")))
+        except TimeoutException:
+          print("Sign-in form never appeared")
         else:
           field.clear()
           field.send_keys(user)

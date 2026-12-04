@@ -9,6 +9,8 @@ import tests.ui.common_ui_test_utils as common
 from tests.utils.spec import FuncTestSpec
 from tests.utils.profiles import FULL_STACK_WITH_VIDEO_AND_RETAIL
 import pytest
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 
 SCENESCAPE_SPEC = FuncTestSpec(
   profile=FULL_STACK_WITH_VIDEO_AND_RETAIL,
@@ -35,7 +37,8 @@ def test_scene_details_main(params, record_xml_attribute):
     browser = Browser()
     assert common.check_page_login(browser, params)
     browser.find_element(By.ID, "nav-scenes").click()
-    assert SCENE_NAME in browser.page_source
+    WebDriverWait(browser, 30).until(
+      EC.presence_of_element_located((By.NAME, SCENE_NAME)))
 
     print("Scene is accessible from the list of scenes")
     assert common.navigate_to_scene(browser, SCENE_NAME)
