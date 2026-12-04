@@ -148,7 +148,7 @@ Explicit detection sizes and library size priors remain unchanged.
 > include `id` in every detection object.
 
 > **③ Height reference**: with
-> [experimental observation processor](how-to-configure-tracker.md#height-reference-of-tracked-objects),
+> [experimental observation processor](../../how-to-guides/configure-tracker.md#height-reference-of-tracked-objects),
 > the tracker reads `translation` as the object's centre of mass and publishes tracks at their
 > footprint base (`z` minus half the height).
 
@@ -426,7 +426,7 @@ position-based ROI, tripwire, and sensor-tagging analytics, but are excluded fro
 volume/occupancy/collision analytics.
 
 Report `translation` at the object's centre of mass: with
-[experimental observation processor](how-to-configure-tracker.md#height-reference-of-tracked-objects),
+[experimental observation processor](../../how-to-guides/configure-tracker.md#height-reference-of-tracked-objects),
 tracked objects are published at their footprint base (`z` minus half the height). Objects with
 `track=false` bypass the tracker and keep the reported `z`.
 

@@ -140,6 +140,7 @@ Build a Scene <./how-to-guides/build-a-scene/index.md>
 Integrate Cameras and Sensors <./how-to-guides/integrate-cameras-and-sensors.md>
 Build Applications with Scenescape <./how-to-guides/build-applications-with-scenescape.md>
 Publish External Source Adapter <./how-to-guides/publish-external-source-adapter.md>
+Configure the Tracker <./how-to-guides/configure-tracker.md>
 Calibrate Cameras <./how-to-guides/calibrate-cameras/index.md>
 Work with Spatial Analytics Data <./how-to-guides/work-with-spatial-analytics-data.md>
 Run the LiDAR-Intersection Fusion Demo <./how-to-guides/run-lidar-intersection-demo.md>

@@ -146,7 +146,7 @@ The Scene Controller emits the following OpenTelemetry instruments under the
 
 **Time-chunking counters** (emitted only when `time_chunking_enabled: true`
 in the tracker configuration — see
-[How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md)):
+[How to Configure the Tracker](../how-to-guides/configure-tracker.md)):
 
 - `scenescape_controller_time_chunking_duplicated_cameras` — buffered
   camera frames overwritten before dispatch.
@@ -159,7 +159,7 @@ in the tracker configuration — see
 
 **Observation processor counter** (emitted only with the experimental observation
 processor — see
-[How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md#experimental-observation-processor)):
+[How to Configure the Tracker](../how-to-guides/configure-tracker.md#experimental-observation-processor)):
 
 - `scenescape_controller_observation_processor_failed_calls` — camera frames
   whose observation processor call failed or returned an invalid response,
@@ -352,6 +352,6 @@ After enabling either signal, restart the affected service and check:
 - ADR: [0002 Adopt OpenTelemetry in Controller Microservice](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0002-controller-otel.md)
 - Design: [Tracker Service — Observability](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/design/tracker-service.md#observability)
 - [Scene Controller Service](../microservices/controller/controller.md)
-- [How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md)
+- [How to Configure the Tracker](../how-to-guides/configure-tracker.md)
 - Tracker service source: [`tracker/`](https://github.com/open-edge-platform/scenescape/tree/release-2026.3.0/tracker)
 - Example collector configuration: [`tracker/test/load/config/otel-collector.yaml`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/test/load/config/otel-collector.yaml)

@@ -287,7 +287,7 @@ same values as its `tracker-mahalanobis.json`.
 **Euclidean:** with `"method": "euclidean"` and no `max_radius_m`, as in the shipped configs,
 association works as before the `association` block: the
 Scene Controller gates and clusters cross-camera births on the average `tracking_radius` of the
-frame's objects (set per object class in the [Object Library](../../other-topics/how-to-define-object-properties.md#tracking-behavior-settings));
+frame's objects (set per object class in the [Object Library](../other-topics/how-to-define-object-properties.md#tracking-behavior-settings));
 the Tracker service on 2 m. With `max_radius_m`, every class uses that gate, births cluster at 2 m,
 and the Scene Controller logs a warning for objects whose `tracking_radius` it ignores.
 
@@ -402,7 +402,7 @@ Failed calls and invalid replies do not stop the service. They are counted in
 `scenescape_controller_observation_processor_failed_calls` (Scene Controller) or
 `tracker.observation_processor.failed_calls` (Tracker service), with the gRPC status name or the
 validation failure in the `reason` attribute, and logged as a warning at most every 10 seconds per
-scene and category. An unobservable depth is not counted. See [How to Enable Observability](../../other-topics/how-to-enable-observability.md).
+scene and category. An unobservable depth is not counted. See [How to Enable Observability](../other-topics/how-to-enable-observability.md).
 
 A remote measurement replaces the position and size of its detection; detector yaw is kept.
 
@@ -437,7 +437,7 @@ With an observation processor, each published track also carries `uncertainty`, 
 the track state that is published (`translation`, `velocity`, and `size` from the filter). It is
 taken from the filter's posterior covariance, so it grows while a track coasts and shrinks with
 measurements that carry a small R. Without an observation processor nothing is published. See the
-[data formats](data_formats.md) for the keys, units and rules:
+[data formats](../microservices/controller/data_formats.md) for the keys, units and rules:
 
 - `translation` describes the published footprint base, not the centre of mass.
 - `translation` and `velocity` are always 3×3; for a track without measured z the z-related values

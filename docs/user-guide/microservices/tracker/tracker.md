@@ -26,13 +26,13 @@ The Tracker is deployed instead of the Scene Controller, with the `tracker` Dock
 
 - **Detection inputs:** pixel bounding boxes projected with the camera calibration, or sensor-frame 3D `translation` and `size` with an optional `rotation` quaternion.
 - **Time-chunked processing:** detections are processed at a constant rate (`time_chunking_rate_fps`) by parallel workers, one per scene and object category (at most `max_workers`).
-- **Association:** Hungarian matching of detections to tracks with either Euclidean (shipped configuration) or covariance-aware Mahalanobis distance. See [Detection-to-Track Association](../controller/how-to-configure-tracker.md#detection-to-track-association).
+- **Association:** Hungarian matching of detections to tracks with either Euclidean (shipped configuration) or covariance-aware Mahalanobis distance. See [Detection-to-Track Association](../../how-to-guides/configure-tracker.md#detection-to-track-association).
 - **Scene sources:** scenes and object-class assets are loaded from the Manager REST API (default) or from a file.
 - **Health checks:** `/healthz` (liveness) and `/readyz` (readiness) on the configured HTTP port (default `8080`).
 - **Horizontal scaling:** each instance tracks a fixed set of scenes configured at startup.
 - **Re-ID sightings:** tracks carry `reid_sighting` when the detection contains a Re-ID embedding, for the [Re-ID service](../reid-service/reid-service.md).
 - **Observability (experimental):** OpenTelemetry metrics and traces. See [How to Enable Observability](../../other-topics/how-to-enable-observability.md#enable-observability-for-the-tracker-service).
-- **Probabilistic tracking (experimental):** tracks carry location covariance when the observation processor is enabled. See [Configure the Tracker](../controller/how-to-configure-tracker.md#experimental-observation-processor).
+- **Probabilistic tracking (experimental):** tracks carry location covariance when the observation processor is enabled. See [Configure the Tracker](../../how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 ### Differences from the Scene Controller
 
@@ -40,7 +40,7 @@ The Tracker does not yet support scene hierarchy, cross-scene fusion, or PTZ pos
 
 ## Configuration
 
-The Tracker reads a JSON configuration file (default [`tracker.json`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/config/tracker.json), validated against [`config.schema.json`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/schema/config.schema.json)). Any value can be overridden with a `TRACKER_*` environment variable, which takes precedence over the file. For tracking parameters, see [Configure the Tracker](../controller/how-to-configure-tracker.md).
+The Tracker reads a JSON configuration file (default [`tracker.json`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/config/tracker.json), validated against [`config.schema.json`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/schema/config.schema.json)). Any value can be overridden with a `TRACKER_*` environment variable, which takes precedence over the file. For tracking parameters, see [Configure the Tracker](../../how-to-guides/configure-tracker.md).
 
 ## Input/Output Message Formats
 
@@ -49,7 +49,7 @@ The Tracker subscribes to `scenescape/data/camera/{sensor_id}` and publishes to 
 ## Supporting Resources
 
 - [Build Tracker from Source](./get-started/build-from-source.md)
-- [Configure the Tracker](../controller/how-to-configure-tracker.md)
+- [Configure the Tracker](../../how-to-guides/configure-tracker.md)
 - [Tracker Service README](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/README.md)
 - [Tracker Service Design](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/design/tracker-service.md)
 - [Analytics Service](../analytics/analytics.md)

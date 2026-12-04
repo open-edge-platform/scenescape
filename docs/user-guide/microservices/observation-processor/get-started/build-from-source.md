@@ -38,7 +38,7 @@ certificate mounted by the Compose profile. Deploying the profile starts the
 service; the Scene Controller and Tracker service send detections to it only
 when the experimental observation processor flag is set and the service host and
 port are configured. See
-[Experimental Observation Processor](../../controller/how-to-configure-tracker.md#experimental-observation-processor).
+[Experimental Observation Processor](../../../how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 For deployment credentials, environment variables, and a sample request, see
 the [Observation Processor service README](../../../../../observation_processor/README.md).

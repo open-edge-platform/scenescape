@@ -14,7 +14,7 @@ Design context (architecture, contracts, rollout) is in
 The service is available through the Docker Compose
 `observation-processor` profile. The Scene Controller and Tracker service call
 it only when the experimental observation processor is enabled; see
-[Experimental Observation Processor](../controller/how-to-configure-tracker.md#experimental-observation-processor).
+[Experimental Observation Processor](../../how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 ## Processing
 
