@@ -32,7 +32,7 @@
     "bounding_box": {
       "type": "object",
       "title": "Bounding Box",
-      "description": "Bounding box for signaling the normalized camera coordinates of a detected object. These coordinates should be in normalized camera space. The origin is the principal point, so x and y can be negative and values are not limited to [0, 1].",
+      "description": "Bounding box on the normalized image plane (1-meter / camera-agnostic plane). Origin is the camera principal point, so x and y may be negative and values are not limited to [0, 1]. This is not COCO-style image-size normalization (x/width or y/height in [0, 1]). See docs/user-guide/additional-resources/convert-object-detections-to-normalized-image-space.md.",
       "properties": {
         "x": {
           "type": "number",
@@ -58,7 +58,7 @@
     "bounding_box_px": {
       "type": "object",
       "title": "Bounding Box",
-      "description": "Bounding box for signaling the normalized camera coordinates of a detected object. These coordinates should be in camera pixel space.",
+      "description": "Bounding box in camera pixel coordinates (image pixel space), not normalized. When bounding_box is absent, the controller unprojects these pixels for tracking. When both fields are present, bounding_box is used for tracking and bounding_box_px is retained for ReID crop-quality checks (for example minimum bbox area).",
       "properties": {
         "x": {
           "type": "number",

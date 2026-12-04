@@ -318,7 +318,7 @@ The DAG execution produces structured JSON metadata that combines results from a
       "camera_id": "cam_north",
       "category": "vehicle",
       "confidence": 0.94,
-      "bounding_box": { "x": 120, "y": 80, "width": 200, "height": 120 },
+      "bounding_box_px": { "x": 120, "y": 80, "width": 200, "height": 120 },
       "id": 1,
       "vattrib": {
         "subtype": "car",
@@ -328,7 +328,7 @@ The DAG execution produces structured JSON metadata that combines results from a
         {
           "category": "license_plate",
           "confidence": 0.89,
-          "bounding_box": { "x": 180, "y": 160, "width": 80, "height": 20 },
+          "bounding_box_px": { "x": 180, "y": 160, "width": 80, "height": 20 },
           "lpr": {
             "text": "ABC123",
             "confidence": 0.91
@@ -341,7 +341,7 @@ The DAG execution produces structured JSON metadata that combines results from a
       "camera_id": "cam_north",
       "category": "person",
       "confidence": 0.87,
-      "bounding_box": { "x": 350, "y": 100, "width": 60, "height": 180 },
+      "bounding_box_px": { "x": 350, "y": 100, "width": 60, "height": 180 },
       "id": 2,
       "reid": "eyJ2ZWN0b3IiOiJbMC4xMiwgMC44NywgLi4uXSJ9"
     }

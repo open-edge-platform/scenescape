@@ -108,7 +108,9 @@ service on port **443**; no external TCP MQTT port is required.
 ### Detection Object Fields (`objects.<category>[*]`)
 
 For a 2D box, `distance` is depth along the optical axis in metres, not radial
-range. A normalized `bounding_box` is already on the normalized image plane:
+range. A normalized `bounding_box` is already on the normalized image plane
+(1-meter / camera-agnostic plane; principal-point origin — see
+[Convert object detections to normalized image space](../../additional-resources/convert-object-detections-to-normalized-image-space.md)):
 its coordinates are scaled by depth, not unprojected through intrinsics again.
 Only `bounding_box_px` requires pixel unprojection. Native 3D boxes already supply
 their camera-frame geometry and pose; an accompanying `distance` is ignored for
@@ -121,7 +123,7 @@ Explicit detection sizes and library size priors remain unchanged.
 | Field                  | Type               | Required | Description                                                                                                                                                                           |
 | ---------------------- | ------------------ | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `category`             | string             |   Yes    | Object class label (e.g. `"person"`, `"car"`)                                                                                                                                         |
-| `bounding_box`         | object             | One of ① | Normalized image-space bounding box (`x`, `y`, `width`, `height`)                                                                                                                     |
+| `bounding_box`         | object             | One of ① | Normalized image-plane bounding box (`x`, `y`, `width`, `height`); not COCO-style image-size normalization                                                                            |
 | `bounding_box_px`      | object             | One of ① | Pixel-space bounding box (`x`, `y`, `width`, `height`; optional `z`, `depth`)                                                                                                         |
 | `translation`          | array[3] of number | One of ① | 3D world position (`x`, `y`, `z`) in metres ③                                                                                                                                         |
 | `lat_long_alt`         | array[3] of number | One of ① | Geographic position (latitude, longitude, altitude); converted to ECEF internally                                                                                                     |
@@ -137,10 +139,21 @@ Explicit detection sizes and library size priors remain unchanged.
 > **① Location constraint**: every detection must provide location in exactly one
 > of these forms (enforced by the schema's `oneOf`):
 >
-> - **2D image-based**: `bounding_box` and/or `bounding_box_px` (at least one required;
->   both may be present — if so, `bounding_box` takes precedence)
+> - **2D image-based**: `bounding_box` and/or `bounding_box_px` (at least one required).
+>   Both may be present on purpose: `bounding_box` drives tracking / scene projection,
+>   and `bounding_box_px` is retained for ReID crop-quality checks (for example
+>   `minimum_bbox_area`). When both are present, `bounding_box` takes precedence for
+>   geometry; the controller does not warn and does not cross-check the two fields.
 > - **3D world-space**: `translation` + `size`
 > - **Geographic**: `lat_long_alt` + `size` (converted to ECEF `translation` internally)
+>
+> **Common mistake**: do not put COCO-style image-size-normalized values
+> (`x_px / image_width`, `y_px / image_height`, … in roughly `[0, 1]`) into
+> `bounding_box`. That field is the normalized image plane (principal-point origin;
+> negatives are legal). Sending a COCO-style `bounding_box` together with a correct
+> `bounding_box_px` still tracks from the wrong box and yields smoothly warped scene
+> positions. Prefer pixels-only (`bounding_box_px`) unless you have already converted
+> to the 1-meter plane, or send both only when `bounding_box` uses that plane.
 
 > **② Schema vs runtime**: The JSON schema currently lists `id` as optional (only
 > `category` is in the schema's `required` array). However, the controller accesses

@@ -82,15 +82,18 @@ graph LR
 
 See full schema: [`camera-data.schema.json`](../../tracker/schema/camera-data.schema.json)
 
-Each detection must use exactly one geometry form: `bounding_box_px`, or
-`translation` plus `size`. Pixel boxes are projected using the configured
-camera calibration. A 3D position is expressed in the sensor frame associated
-with the registered sensor ID in the topic, in metres; Tracker transforms it
-into world coordinates using that sensor's configured pose. `size` is `[length, width, height]` in
-metres. Optional `rotation` is a sensor-frame quaternion in `[x, y, z, w]`
-order. Tracker composes it with the sensor pose and supplies the resulting
-world Z-yaw to the tracking filter; pitch and roll are not tracked. A zero-norm
-quaternion is treated as absent orientation.
+The current camera-data schema requires exactly one tracking geometry form per
+detection: `bounding_box_px`, or `translation` plus `size` (they are mutually
+exclusive today). Pixel boxes are projected using the configured camera
+calibration. A 3D position is expressed in the sensor frame associated with the
+registered sensor ID in the topic, in metres; Tracker transforms it into world
+coordinates using that sensor's configured pose. `size` is
+`[length, width, height]` in metres. Optional `rotation` is a sensor-frame
+quaternion in `[x, y, z, w]` order. Tracker composes it with the sensor pose and
+supplies the resulting world Z-yaw to the tracking filter; pitch and roll are
+not tracked. A zero-norm quaternion is treated as absent orientation.
+
+See [Known Issues](#known-issues).
 
 Example sensor-frame 3D detection:
 
@@ -546,3 +549,11 @@ flowchart LR
 ### End-to-End Tests
 
 End-to-end tests are validated manually for this release. Automation is planned for the next release — it will validate the full pipeline from DL Streamer through Tracker to Analytics with real video streams.
+
+## Known Issues
+
+- **Exclusive geometry blocks ReID.** Requiring exactly one of `bounding_box_px`
+  or `translation` + `size` prevents attaching a pixel crop when tracking
+  geometry is already 3D. Allow `bounding_box_px` alongside other forms and
+  propagate it to ReID (as the Scene Controller already does for dual 2D
+  fields).
