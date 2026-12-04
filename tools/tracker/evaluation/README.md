@@ -345,6 +345,16 @@ The pipeline uses standardized data formats defined by JSON schemas to enable in
 
 **Purpose**: 3D tracking results from the tracker (evaluator input).
 
+### Observation Data Format
+
+**Schema**: `tracker/schema/observation-data.schema.json`
+
+**Purpose**: Observation processor output with its uncertainty (observation replay Stage 1, visualization input). One
+JSONL line per camera frame: `scene_id`, `camera_id`, `timestamp`, applied `mode` and `measurements[]`, each with its
+`detection_id` (index in the frame's `objects[category]`), `status`, `depth_source`, the 7-value `measurement` mean
+and noise covariance R in robot-vision layout, and the `frustum` (ray, depth estimate and σ) and `amodal` diagnostics.
+It mirrors `ProcessDetectionsResponse` v1.
+
 ### Ground Truth Format (Canonical JSONL)
 
 **Purpose**: Ground-truth tracks for evaluation (evaluator reference data).
