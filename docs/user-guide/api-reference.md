@@ -42,7 +42,7 @@ have no provenance field; optics-only MQTT updates do not stamp
 `pose_provenance`. The 3D UI follows poses when `pose_provenance.class` is
 `live` (and the camera is unlocked). The deprecated `dynamic_pose` flag remains
 as an alias of `class === "live"` during migration. See
-[ADR 18](../adr/0018-camera-pose-provenance.md) and
+[ADR 18](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0018-camera-pose-provenance.md) and
 [Analytics data formats](microservices/analytics/data_formats.md).
 
 Upgrade Manager, the shared library, Controller, and Analytics together before
@@ -94,13 +94,16 @@ Example:
 docker run -p 80:8080 --user $(id -u):$(id -g) -e SWAGGER_JSON=/mnt/api.yaml -v ~/scenescape/docs/user-guide/api-docs:/mnt swaggerapi/swagger-ui
 ```
 
-> **Note:** Ensure that for the -v option you use the correct path to where Scenescape repository was cloned (`~/scenescape/` in the example above).
+> [!NOTE]
+> Ensure that for the `-v` option you use the correct path to where Scenescape repository was
+> cloned (`~/scenescape/` in the example above).
 
 ### 3. View API docs via a browser
 
 Navigate to `http://localhost`
 
-> **Note:** `https:` is not supported. `localhost` can be replaced with the ip address.
+> [!NOTE]
+> `https:` is not supported. `localhost` can be replaced with the ip address.
 
 It should look something like this example:
 

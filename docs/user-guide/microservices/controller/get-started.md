@@ -44,13 +44,17 @@
   --ntp ntpserv
   ```
 
-- **Note**:
-  The `scene` service **depends on** the `broker`,`web` and `ntpserv`services.
-  Before starting this container, ensure that:
-  - The **broker** service at `broker.scenescape.intel.com` is up and reachable.
-  - The **web** service at `https://web.scenescape.intel.com:443` is accessible.
-  - The **ntpserv** service at `udp://<host-ip>:123` whihc maps to port `123/udp` inside the container.
-  - For Extended ReID, a vector database is reachable at the shared defaults (`reid.scenescape.intel.com:55555`, TLS). Mount the shared `scenescape-reid` client certs as shown above. Select the backend with `REID_DATABASE` (`VDMS` or `QDRANT`). See [How to enable re-identification](../../other-topics/how-to-enable-reidentification.md).
+> [!IMPORTANT]
+> The `scene` service **depends on** the `broker`,`web` and `ntpserv`services.
+> Before starting this container, ensure that:
+>
+> - The **broker** service at `broker.scenescape.intel.com` is up and reachable.
+> - The **web** service at `https://web.scenescape.intel.com:443` is accessible.
+> - The **ntpserv** service at `udp://<host-ip>:123` whihc maps to port `123/udp` inside the container.
+> - For Extended ReID, a vector database is reachable at the shared defaults
+>   (`reid.scenescape.intel.com:55555`, TLS). Mount the shared `scenescape-reid` client certs
+>   as shown above. Select the backend with `REID_DATABASE` (`VDMS` or `QDRANT`).
+>   See [How to enable re-identification](../../other-topics/how-to-enable-reidentification.md).
 
 - **Verify the service**:
   Check that the service is running:
@@ -79,7 +83,10 @@ For deployments where a separate Tracker publishes tracks on MQTT, run the
 
 ## Enabling Pose Adjustment
 
-When using a pose estimation model (e.g. `yolo11n-pose`) in the DL Streamer video pipeline, the Scene Controller can use pose keypoints to refine bounding boxes for supported detection types before projecting them into world coordinates. This improves localization accuracy. The feature is disabled by default.
+When using a pose estimation model (e.g., `yolo11n-pose`) in the DL Streamer video pipeline,
+the Scene Controller can use pose keypoints to refine bounding boxes for supported detection
+types before projecting them into world coordinates. This improves localization accuracy. The
+feature is disabled by default.
 
 - **Enable pose adjustment via CLI flag**:
 
@@ -142,7 +149,9 @@ When using a pose estimation model (e.g. `yolo11n-pose`) in the DL Streamer vide
   }
   ```
 
-- **Note**: This feature requires the DL Streamer video pipeline to use a pose estimation model (e.g. `yolo11n-pose`) that provides keypoint data. See the [DL Streamer Pipeline Server documentation](/dlstreamer-pipeline-server/README.md#enable-pose-estimation) for pipeline setup instructions.
+> [!NOTE]
+> This feature requires the DL Streamer video pipeline to use a pose estimation model (e.g.,
+> `yolo11n-pose`) that provides keypoint data. See the [DL Streamer Pipeline Server documentation](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/dlstreamer-pipeline-server/README.md#enable-pose-estimation) for the pipeline setup instructions.
 
 <!--hide_directive
 :::{toctree}
