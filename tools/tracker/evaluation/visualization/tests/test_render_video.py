@@ -9,14 +9,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 from matplotlib import animation
+from matplotlib.colors import to_rgba
 from PIL import Image
 import matplotlib.pyplot as plt
 
 from visualization import render_video as render_video_module
 from visualization.scenario_data import load_scenario
+from visualization.uncertainty import object_observations
 from visualization.render_video import (
   RenderError,
   Series,
+  UncertaintyArtist,
   ZoomArtist,
   association_gate,
   box_corners,
@@ -322,3 +325,43 @@ def test_detection_gates_are_off_by_default(noisy_recording, monkeypatch, flag, 
 
   assert len(received) == 1
   assert (received[0] is not None and len(received[0]) == 11) == expect_detections
+
+
+def test_renders_the_uncertainty_overlay(observation_replay):
+  """--uncertainty draws the camera rays, R, R_f and the prior and posterior P in the zoom video."""
+  written = render_video(observation_replay, zoom=["0"], gif=True, uncertainty=True, zoom_size=10.0)
+
+  assert [path.name for path in written] == ["overview.gif", "zoom_0.gif"]
+  assert gif_frames(written[1]) == 11
+
+
+def test_uncertainty_artist_follows_the_cameras(observation_replay):
+  scenario = load_scenario(observation_replay)
+  figure, ax = plt.subplots()
+  artist = UncertaintyArtist(ax, "C0", scenario.estimator["1"],
+                             object_observations(scenario, "0"))
+
+  artist.update(0.0, 0.1)
+  rays = {camera: parts[0].get_visible() for camera, parts in artist.cameras.items()}
+  assert rays == {"cam_back_right": True, "cam_front_left": True}
+  assert artist.fused_ellipse.get_visible() and artist.prior.get_visible()
+  assert artist.posterior.get_visible()
+  artist.update(0.67, 0.1)  # cam_back_right lost the person at 0.41 s
+  assert not artist.cameras["cam_back_right"][2].get_visible()
+  assert artist.cameras["cam_front_left"][2].get_visible()
+  plt.close(figure)
+
+
+def test_uncertainty_ellipses_differ_from_the_boxes(observation_replay):
+  """The prior is not drawn like the truth box, the posterior not like the track box; R_f is in the legend."""
+  scenario = load_scenario(observation_replay)
+  figure, ax = plt.subplots()
+  truth = render_video_module.BoxArtist(ax, render_video_module.TRUTH_COLOR, "--", "truth")
+  artist = UncertaintyArtist(ax, "C0", scenario.estimator["1"], object_observations(scenario, "0"))
+
+  assert artist.prior.get_linestyle() != truth.box.get_linestyle()
+  assert artist.prior.get_edgecolor() != to_rgba(render_video_module.TRUTH_COLOR)
+  assert artist.prior.get_edgecolor() != artist.posterior.get_edgecolor()
+  assert artist.posterior.get_fill() and 0.0 < artist.posterior.get_facecolor()[3] < 1.0
+  assert "fused z (◆), R_f" in ax.get_legend_handles_labels()[1]
+  plt.close(figure)

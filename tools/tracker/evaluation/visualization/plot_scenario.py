@@ -51,6 +51,15 @@ from visualization.scenario_data import (  # noqa: E402
   load_scenario,
   match_tracks_to_truth,
 )
+from visualization.uncertainty import (  # noqa: E402
+  CHI2_PROBABILITY,
+  chi2_band,
+  consistency,
+  has_internals,
+  object_observations,
+  ray_table,
+  single_camera_intervals,
+)
 # pylint: enable=wrong-import-position
 
 Pairs = Dict[str, Optional[str]]  # track_id -> matched object_id or None
@@ -341,6 +350,158 @@ def plot_std_dev(scenario: Scenario, pairs: Pairs) -> Optional[plt.Figure]:
   return fig
 
 
+def _internal_pairs(scenario: Scenario, pairs: Pairs) -> List[Tuple[str, str]]:
+  """(track, object) pairs whose track has the fused measurement and per-model filters."""
+  return [(track_id, object_id) for track_id, object_id in pairs.items()
+          if object_id is not None and has_internals(scenario.estimator.get(track_id))]
+
+
+def _shade_single_camera(ax, intervals: Sequence[Tuple[float, float]]) -> None:
+  for index, (start, end) in enumerate(intervals):
+    ax.axvspan(start, end, color="0.88", zorder=0, label="single camera" if index == 0 else "_nolegend_")
+
+
+def _chi2_lines(ax, dof: pd.Series) -> None:
+  """The two-sided χ² band of the most common number of degrees of freedom."""
+  dof = dof.dropna()
+  if dof.empty:
+    return
+  degrees = int(dof.mode().iloc[0])
+  for index, bound in enumerate(chi2_band(degrees)):
+    ax.axhline(bound, color="0.4", linestyle="--", linewidth=0.8,
+               label=f"χ²({degrees}) {CHI2_PROBABILITY:.0%}" if index == 0 else "_nolegend_")
+
+
+def plot_consistency(scenario: Scenario, pairs: Pairs) -> Optional[plt.Figure]:
+  """NIS of the fused position measurement and position NEES against GT, with χ² bands."""
+  internal = _internal_pairs(scenario, pairs)
+  tables = [(track_id, object_id, consistency(scenario, track_id, object_id))
+            for track_id, object_id in internal]
+  tables = [item for item in tables if not item[2].empty]
+  if not tables:
+    return None
+  fig, axes = plt.subplots(2 * len(tables), 1, figsize=(11, 5 * len(tables) + 1), sharex=True,
+                           squeeze=False)
+  for row, (track_id, object_id, table) in enumerate(tables):
+    intervals = single_camera_intervals(object_observations(scenario, object_id))
+    for ax, name, title in ((axes[2 * row, 0], "nis", "NIS ν^T (HPHt + R_f)^-1 ν"),
+                            (axes[2 * row + 1, 0], "nees", "position NEES e^T P^-1 e")):
+      _shade_single_camera(ax, intervals)
+      ax.plot(table["t"], table[name], ".-", color=track_color(pairs, track_id), markersize=3,
+              linewidth=0.8, label=f"track {label(track_id)}")
+      _chi2_lines(ax, table[f"{name}_dof"])
+      ax.set_yscale("log")
+      _finish(ax, None, title)
+  axes[-1, 0].set_xlabel("t [s]")
+  axes[0, 0].set_title(_title(scenario, "Consistency"))
+  return fig
+
+
+GAP_FRAMES = 3  # a camera without measurements for longer than this many frame intervals breaks its lines
+
+
+def break_gaps(table: pd.DataFrame) -> pd.DataFrame:
+  """`table` sorted by t, with an all-NaN row inside every gap longer than GAP_FRAMES intervals."""
+  table = table.sort_values("t").reset_index(drop=True)
+  if len(table) < 3:
+    return table
+  steps = np.diff(table["t"].to_numpy())
+  gaps = np.flatnonzero(steps > GAP_FRAMES * np.median(steps))
+  if not len(gaps):
+    return table
+  breaks = pd.DataFrame({"t": table["t"].to_numpy()[gaps] + steps[gaps] / 2.0})
+  return pd.concat([table, breaks], ignore_index=True).sort_values("t").reset_index(drop=True)
+
+
+def _ray_panels(scenario: Scenario, pairs: Pairs) -> List[Tuple[str, str, pd.DataFrame, list]]:
+  """(track, camera, ray table rows, single-camera intervals) per camera of each internal pair."""
+  panels = []
+  for track_id, object_id in _internal_pairs(scenario, pairs):
+    table = ray_table(scenario, track_id, object_id)
+    if table.empty:
+      continue
+    intervals = single_camera_intervals(table)
+    for camera in sorted(table["camera_id"].unique()):
+      panels.append((track_id, camera, break_gaps(table[table["camera_id"] == camera]), intervals))
+  return panels
+
+
+def _ray_figure(scenario: Scenario, pairs: Pairs, rows: int, title: str):
+  panels = _ray_panels(scenario, pairs)
+  if not panels:
+    return None, None, []
+  fig, axes = plt.subplots(rows * len(panels), 1, figsize=(11, 2.8 * rows * len(panels) + 1),
+                           sharex=True, squeeze=False)
+  for index, (_, _, _, intervals) in enumerate(panels):
+    for row in range(rows):
+      _shade_single_camera(axes[rows * index + row, 0], intervals)
+  axes[0, 0].set_title(_title(scenario, title))
+  axes[-1, 0].set_xlabel("t [s]")
+  return fig, axes[:, 0], panels
+
+
+def _band(ax, t, value, sigma, color, name, style="-"):
+  """value with a ±2σ band."""
+  ax.plot(t, value, style, color=color, markersize=3, linewidth=1.0, label=name)
+  ax.fill_between(t, value - 2 * sigma, value + 2 * sigma, color=color, alpha=0.15, linewidth=0)
+
+
+def plot_ray_uncertainty(scenario: Scenario, pairs: Pairs) -> Optional[plt.Figure]:
+  """Per camera: measurement and track error along and across its ray, ±2σ, and the σ along it."""
+  fig, axes, panels = _ray_figure(scenario, pairs, 3, "Error and uncertainty per camera ray")
+  if fig is None:
+    return None
+  for index, (track_id, camera, table, _) in enumerate(panels):
+    along, across, sigma = axes[3 * index: 3 * index + 3]
+    for ax, axis in ((along, "along"), (across, "across")):
+      _band(ax, table["t"], table[f"meas_err_{axis}"], table[f"meas_sigma_{axis}"], "C0",
+            "measurement ±2σ R", ".")
+      _band(ax, table["t"], table[f"track_err_{axis}"], table[f"posterior_sigma_{axis}"], "C3",
+            f"track {label(track_id)} ±2σ P")
+      ax.axhline(0.0, color="0.3", linewidth=0.6)
+      _finish(ax, None, f"{camera}\n{axis} ray [m]")
+    for column, name, style in (("meas_sigma_along", "R (camera)", "-"), ("depth_sigma", "depth σ", ":"),
+                                ("fused_sigma_along", "R_f (fused)", "-"),
+                                ("prior_sigma_along", "prior P", "--"),
+                                ("posterior_sigma_along", "posterior P", "-")):
+      sigma.plot(table["t"], table[column], style, linewidth=1.0, label=name)
+    sigma.set_yscale("log")
+    _finish(sigma, None, f"{camera}\nσ along ray [m]")
+  return fig
+
+
+def plot_gain(scenario: Scenario, pairs: Pairs) -> Optional[plt.Figure]:
+  """Per camera: share r^T K_pos r of the innovation along its ray the update applies, and the shift."""
+  fig, axes, panels = _ray_figure(scenario, pairs, 2, "Update along each camera ray")
+  if fig is None:
+    return None
+  for index, (_, camera, table, _) in enumerate(panels):
+    gain, shift = axes[2 * index: 2 * index + 2]
+    for column in sorted(column for column in table.columns if column.startswith("gain_")):
+      gain.plot(table["t"], table[column], linewidth=1.0, label=column[len("gain_"):])
+    gain.set_ylim(0.0, 1.0)
+    _finish(gain, None, f"{camera}\nr^T K_pos r")
+    for axis in ("along", "across", "vertical"):
+      shift.plot(table["t"], table[f"shift_{axis}"], linewidth=1.0, label=axis)
+    shift.axhline(0.0, color="0.3", linewidth=0.6)
+    _finish(shift, None, f"{camera}\nprior → posterior [m]")
+  return fig
+
+
+def plot_innovation(scenario: Scenario, pairs: Pairs) -> Optional[plt.Figure]:
+  """Per camera: fused innovation along and across its ray against ±2σ of HPHt + R_f."""
+  fig, axes, panels = _ray_figure(scenario, pairs, 2, "Innovation per camera ray")
+  if fig is None:
+    return None
+  for index, (_, camera, table, _) in enumerate(panels):
+    for ax, axis in zip(axes[2 * index: 2 * index + 2], ("along", "across")):
+      _band(ax, table["t"], table[f"innovation_{axis}"], table[f"innovation_sigma_{axis}"], "C2",
+            "ν ±2σ (HPHt + R_f)", ".-")
+      ax.axhline(0.0, color="0.3", linewidth=0.6)
+      _finish(ax, None, f"{camera}\nν {axis} ray [m]")
+  return fig
+
+
 def run_trackeval(scenario: Scenario, fps: Optional[float] = None,
                   space: str = "xyz") -> Optional[pd.Series]:
   """TrackEval results of a scenario: the COMBINED row of TrackEval's detailed CSV.
@@ -447,6 +608,10 @@ PLOTS: Dict[str, Callable[..., Optional[plt.Figure]]] = {
   "size": plot_size,
   "model_probability": plot_model_probability,
   "std_dev": plot_std_dev,
+  "consistency": plot_consistency,
+  "ray_uncertainty": plot_ray_uncertainty,
+  "gain": plot_gain,
+  "innovation": plot_innovation,
   "trackeval": plot_trackeval,
 }
 
