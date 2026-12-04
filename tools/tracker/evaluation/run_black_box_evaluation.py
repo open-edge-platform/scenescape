@@ -148,6 +148,19 @@ def _label_observation_processor_run(cfg: dict) -> None:
     pipeline["run_name"] = name + OBSERVATION_PROCESSOR_RUN_SUFFIX
 
 
+def resolve_config_paths(cfg: dict) -> dict:
+  """Make the relative ``dataset.config.data_path`` and ``harness.config.tracker_config_path``
+  of a loaded pipeline config absolute, relative to this directory, so a config works
+  regardless of the caller's working directory.  Modifies and returns *cfg*.
+  """
+  for section, key in (("dataset", "data_path"), ("harness", "tracker_config_path")):
+    section_cfg = cfg.get(section, {}).get("config", {})
+    raw_path = section_cfg.get(key, "")
+    if raw_path and not Path(raw_path).is_absolute():
+      section_cfg[key] = str((_SCRIPT_DIR / raw_path).resolve())
+  return cfg
+
+
 def _run_config(
   config_path: Path,
   session_output: Path,
@@ -173,31 +186,15 @@ def _run_config(
   # Redirect output into the shared session directory.
   # PipelineEngine will append run-ID as a subdirectory.
   cfg["pipeline"]["output"]["path"] = str(session_output)
-
-  # Resolve data_path relative to _SCRIPT_DIR so this function works
-  # regardless of the caller's working directory.
-  dataset_cfg = cfg.get("dataset", {}).get("config", {})
-  raw_path = dataset_cfg.get("data_path", "")
-  if raw_path and not Path(raw_path).is_absolute():
-    cfg["dataset"]["config"]["data_path"] = str(
-      (_SCRIPT_DIR / raw_path).resolve()
-    )
-
-  # Resolve tracker_config_path the same way.
-  harness_cfg = cfg.get("harness", {}).get("config", {})
+  resolve_config_paths(cfg)
 
   # Override the container image tag when one is supplied.
+  harness_cfg = cfg.get("harness", {}).get("config", {})
   if image_tag is not None:
     raw_image = harness_cfg.get("container_image", "")
     if raw_image:
       image_name = raw_image.split(":")[0]
       cfg["harness"]["config"]["container_image"] = f"{image_name}:{image_tag}"
-
-  raw_tracker_cfg = harness_cfg.get("tracker_config_path", "")
-  if raw_tracker_cfg and not Path(raw_tracker_cfg).is_absolute():
-    cfg["harness"]["config"]["tracker_config_path"] = str(
-      (_SCRIPT_DIR / raw_tracker_cfg).resolve()
-    )
 
   if observation_processor is not None:
     _set_observation_processor(cfg, observation_processor)
