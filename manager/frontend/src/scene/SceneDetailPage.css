@@ -388,6 +388,12 @@ body.is-map-fullscreen .ss-scene-chrome-gap {
   display: none;
 }
 
+/* Row layout overlays the panel on the map's right edge; sit left of it. */
+.ss-scene-detail--workspace.ss-workspace--row:not(.ss-workspace--map-focus)
+  .ss-scene-rate {
+  right: calc(min(var(--ss-panel-size, 20rem), 48vw) + 0.5rem);
+}
+
 .ss-scene-detail--workspace .scene-detail-mqtt-pill {
   display: inline-flex;
   align-items: center;
