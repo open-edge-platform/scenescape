@@ -127,7 +127,7 @@ def test_geospatial_child_link_mqtt_matches_pose(
   existing_stack = bool(os.environ.get("SCENESCAPE_EXISTING_STACK"))
   rest = _rest_client(params)
 
-  map_image = f"{repo_root}/sample_data/HazardZoneSceneLarge.png"
+  map_image = f"{repo_root}/tests/resources/maps/HazardZoneSceneLarge.png"
   assert os.path.exists(map_image)
   with open(map_image, "rb") as handle:
     map_data = handle.read()
@@ -231,6 +231,7 @@ def test_geospatial_child_link_mqtt_matches_pose(
 
     client.onConnect = on_connect
     client.onMessage = on_message
+    client.connect()
     client.loopStart()
 
     deadline = time.time() + WAIT_TIMEOUT_S

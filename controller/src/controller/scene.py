@@ -351,10 +351,25 @@ class Scene(SceneModel):
 
     return
 
+  @staticmethod
+  def _preferChildTranslation(jdata):
+    """Drop lat_long_alt from child observations that also carry a translation.
+
+    A georeferenced child publishes both; the child pose maps the scene-local
+    translation, and the ambiguity check would otherwise reject every object.
+    """
+    objects = jdata['objects']
+    if not any('translation' in obj and 'lat_long_alt' in obj for obj in objects):
+      return jdata
+    return {**jdata, 'objects': [
+      {key: value for key, value in obj.items()
+       if not (key == 'lat_long_alt' and 'translation' in obj)}
+      for obj in objects]}
+
   def processSceneData(self, jdata, child, cameraPose,
                        detectionType, when=None):
     objects, child_objects = self.createMovingObjectsForSceneData(
-      jdata, child, cameraPose, detectionType, when)
+      self._preferChildTranslation(jdata), child, cameraPose, detectionType, when)
     # (None, None) => rejected input (e.g. lat_long_alt + translation).
     if objects is None:
       return True
