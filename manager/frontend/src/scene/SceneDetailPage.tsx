@@ -25,7 +25,10 @@ import { SceneWorkspaceSheets } from "../sheets/SceneWorkspaceSheets";
 import { deleteViaRest } from "../lib/restDelete";
 import { useWorkspaceLayout } from "./useWorkspaceLayout";
 import type { WorkspaceLayoutMode } from "./useWorkspaceLayout";
-import { useWorkspaceDensity } from "./useWorkspaceDensity";
+import {
+  SCENE_PANEL_MIN_ROW_PX,
+  useWorkspaceDensity,
+} from "./useWorkspaceDensity";
 import { WorkspaceSplitter } from "./WorkspaceSplitter";
 import { useMqttConnected, useCameraRates } from "./useLiveChrome";
 import type { SceneDetailBootstrap } from "./types";
@@ -90,7 +93,7 @@ function SceneDetailInner({ bootstrap }: Props) {
   setMapOrigin([scene.mapOriginX, scene.mapOriginY]);
   const { layout, mode, setMode, autoLayout } = useWorkspaceLayout();
   const { panelSizePx, setPanelSizePx, mapFocus, toggleMapFocus } =
-    useWorkspaceDensity(layout);
+    useWorkspaceDensity(layout, { minRowPx: SCENE_PANEL_MIN_ROW_PX });
   const [sceneRate, setSceneRate] = useState("--");
   const [sceneDeleteOpen, setSceneDeleteOpen] = useState(false);
   const [sceneDeleteBusy, setSceneDeleteBusy] = useState(false);

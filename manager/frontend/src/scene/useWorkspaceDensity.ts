@@ -14,6 +14,8 @@ const MIN_STACK_PX = 140;
 const MAX_STACK_PX = 520;
 const MIN_ROW_PX = 220;
 const MAX_ROW_PX = 560;
+/** Scene inspector row panel floor; keep in sync with `min-width` in SceneDetailPage.css. */
+export const SCENE_PANEL_MIN_ROW_PX = 480;
 
 type StoredSizes = {
   stack: number;
@@ -87,6 +89,8 @@ type DensityOptions = {
   storageKey?: string;
   /** Map-only focus + Escape. Off for calibrate overlays. */
   enableFocus?: boolean;
+  /** Narrowest row-layout panel; defaults to the shared floor. */
+  minRowPx?: number;
 };
 
 /**
@@ -107,9 +111,14 @@ export function useWorkspaceDensity(
     typeof window !== "undefined" && enableFocus ? readFocus() : false,
   );
 
-  const minPx = layout === "stack" ? MIN_STACK_PX : MIN_ROW_PX;
+  const minPx =
+    layout === "stack" ? MIN_STACK_PX : (options.minRowPx ?? MIN_ROW_PX);
   const maxPx = layout === "stack" ? MAX_STACK_PX : MAX_ROW_PX;
-  const panelSizePx = layout === "stack" ? sizes.stack : sizes.row;
+  const panelSizePx = clamp(
+    layout === "stack" ? sizes.stack : sizes.row,
+    minPx,
+    maxPx,
+  );
 
   const setPanelSizePx = useCallback(
     (px: number) => {
