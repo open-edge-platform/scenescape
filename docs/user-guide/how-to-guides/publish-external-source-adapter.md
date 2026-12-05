@@ -231,3 +231,6 @@ The adapter and this guide do **not** cover:
 - Example MAVLink adapter:
   [`tools/external_source_adapters/`](https://github.com/open-edge-platform/scenescape/blob/main/tools/external_source_adapters/README.md)
   (`mavlink_to_external_source.py`)
+- Example Marvelmind indoor positioning adapter:
+  [`tools/external_source_adapters/`](https://github.com/open-edge-platform/scenescape/blob/main/tools/external_source_adapters/README.md)
+  (`marvelmind_to_external_source.py`)
