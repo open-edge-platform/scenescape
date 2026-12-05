@@ -1,0 +1,118 @@
+<!--
+SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+-->
+
+{% load static %}
+{% load user_tags %}
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script src="{% static 'js/theme-boot.js' %}"></script>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no"
+    />
+    <meta name="description" content="" />
+    <meta name="author" content="" />
+
+    <title>{{ APP_PROPER_NAME }}</title>
+
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="{% static 'apple-touch-icon.png' %}"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="{% static '/favicon-32x32.png' %}"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="{% static '/favicon-16x16.png' %}"
+    />
+    <link rel="manifest" href="{% static '/site.webmanifest' %}" />
+
+    <!-- Bootstrap core CSS -->
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap-reboot.min.css' %}"
+    />
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap.min.css' %}"
+    />
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap-grid.min.css' %}"
+    />
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap-icons.css' %}"
+    />
+    <!-- Custom styles for this template -->
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=css-split-2" />
+    <link
+      rel="stylesheet"
+      href="{% static 'ui/manager-ui.css' %}?v=chrome-1"
+    />
+  </head>
+
+  <body class="{% if embed %}ss-embed{% endif %}">
+    {% if not embed %}
+      {# Chrome via GET /api/v1/ui-bootstrap/?page=chrome — skip on calibrate embeds. #}
+      <div id="ss-chrome-root"></div>
+      <script type="module" src="{% static 'ui/chrome.js' %}?v=chrome-1"></script>
+    {% endif %}
+
+    <div class="container-fluid wrapper">
+      <div class="content">
+        {% block messages %}
+          {% include 'sscape/messages.html' %}
+        {% endblock %}
+        {% block content %}
+        {% endblock %}
+      </div>
+    </div>
+    <!-- /.container -->
+
+    {% if user.is_authenticated %}
+      <form class="d-none" aria-hidden="true" id="ss-csrf-form">
+        {% csrf_token %}
+      </form>
+      {{ SS_AUTH_TOKEN|json_script:"ss-auth-bootstrap" }}
+    {% endif %}
+
+    <script src="{% static 'assets/jquery-3.6.0.min.js' %}"></script>
+    <script src="{% static 'js/theme.js' %}"></script>
+    <script src="{% static 'assets/socket.io.min.js' %}"></script>
+    <script src="{% static 'assets/snap.svg-min.js' %}"></script>
+    <script src="{% static 'assets/tether.min.js' %}"></script>
+    <script src="{% static 'assets/imagesloaded.pkgd.min.js' %}"></script>
+    <script src="{% static 'assets/mqtt.min.js' %}"></script>
+    <script src="{% static 'assets/glfx.min.js' %}"></script>
+    <script src="{% static 'assets/jszip.min.js' %}"></script>
+    <script src="{% static 'bootstrap/js/bootstrap.bundle.min.js' %}"></script>
+    <script
+      type="module"
+      src="{% static 'js/sscape.js' %}?v=mqtt-attach-4"
+    ></script>
+    {% if user.is_authenticated and not embed %}
+      <script
+        type="module"
+        src="{% static 'ui/destructive-actions.js' %}?v=actions-1"
+      ></script>
+    {% endif %}
+    {% if embed %}
+      <script src="{% static 'js/embed-bridge.js' %}"></script>
+    {% endif %}
+    {% block scripts %}
+    {% endblock %}
+  </body>
+</html>

@@ -74,6 +74,52 @@ paths:
           description: Unauthorized
         "403":
           description: Forbidden - only superusers can create, update or delete
+  /childscene/preview-geospatial-transform/:
+    post:
+      tags:
+        - child
+      operationId: child_preview_geospatial_transform
+      summary: Preview a geospatial child-to-parent pose
+      description: >
+        Compute the Euler pose that maps a local child scene into its parent
+        using each scene's four-corner geospatial calibration. Does not write
+        to the database. Both scenes must have `output_lla` and
+        `map_corners_lla`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - parent
+                - child
+              properties:
+                parent:
+                  type: string
+                  format: uuid
+                  description: Parent scene UID
+                child:
+                  type: string
+                  format: uuid
+                  description: Child scene UID
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: Computed pose
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeospatialChildTransformPreview"
+        "400":
+          description: Missing fields or scenes are not georeferenced
+        "401":
+          description: Unauthorized
+        "404":
+          description: Parent or child scene not found
+        "403":
+          description: Forbidden - only superusers can create, update or delete
   /asset/{uid}:
     get:
       tags:
@@ -640,6 +686,205 @@ paths:
           description: Unauthorized
         "403":
           description: Forbidden - only superusers can create, update or delete
+  /camera/{sensor_id}/pipeline:
+    get:
+      tags:
+        - camera
+      operationId: camera_pipeline_retrieve
+      summary: Get the DL Streamer pipeline selection of a camera
+      description: >
+        Returns the pipeline currently selected for the camera, the pipelines
+        still available to it, the DLSPS instance id and whether the experimental
+        MLOps Flow is enabled. The camera resource itself never carries the
+        pipeline, so API clients cannot overwrite a selection made in the UI.
+      parameters:
+        - in: path
+          name: sensor_id
+          schema:
+            type: string
+          required: true
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Pipeline state
+        "401":
+          description: Unauthorized
+        "404":
+          description: Camera not found
+    put:
+      tags:
+        - camera
+      operationId: camera_pipeline_update
+      summary: Select or clear the pipeline of a camera
+      description: >
+        Starts the selected pipeline on DL Streamer Pipeline Server for this
+        camera; changing or clearing it stops the running instance. Requires
+        superuser access and the MLOps Flow (`ENABLE_MLOPS_FLOW`). Warnings from
+        the reconciliation are returned in `warnings`.
+      parameters:
+        - in: path
+          name: sensor_id
+          schema:
+            type: string
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pipeline:
+                  type: integer
+                  nullable: true
+                  description: Pipeline id, or null to clear the selection
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Updated pipeline state
+        "400":
+          description: Unknown pipeline, or pipeline already used by another camera
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "404":
+          description: Camera not found
+  /pipelines:
+    get:
+      tags:
+        - camera
+      operationId: pipeline_options_list
+      summary: List pipelines that can still be assigned to a camera
+      description: >-
+        Superusers additionally receive the full pipeline library (`pipelines`,
+        including pipeline strings) and the last ViPPET sync filter (`syncFilter`).
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Pipeline options and MLOps Flow state
+        "401":
+          description: Unauthorized
+    post:
+      tags:
+        - camera
+      operationId: pipelines_create
+      summary: Create a pipeline (superuser, MLOps Flow enabled)
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, pipeline]
+              properties:
+                name:
+                  type: string
+                pipeline:
+                  type: string
+      responses:
+        "201":
+          description: Created pipeline
+        "400":
+          description: Validation errors keyed by field
+        "403":
+          description: Forbidden or MLOps Flow disabled
+  /pipelines/{id}:
+    put:
+      tags:
+        - camera
+      operationId: pipelines_update
+      summary: Update a pipeline and reconcile cameras using it
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, pipeline]
+              properties:
+                name:
+                  type: string
+                pipeline:
+                  type: string
+      responses:
+        "200":
+          description: Updated pipeline with DLSPS reconciliation `warnings`
+        "400":
+          description: Validation errors keyed by field
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "404":
+          description: Pipeline not found
+    delete:
+      tags:
+        - camera
+      operationId: pipelines_delete
+      summary: Delete a pipeline and stop its cameras' DLSPS instances
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted; body carries reconciliation `warnings`
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "404":
+          description: Pipeline not found
+  /pipelines/sync:
+    post:
+      tags:
+        - camera
+      operationId: pipelines_sync
+      summary: Import pipeline variants from ViPPET
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tags:
+                  type: string
+                  description: Comma-separated tag filter.
+                tag_match:
+                  type: string
+                  enum: [any, all]
+      responses:
+        "200":
+          description: Sync `summary`, `skipped` entries and `warnings`
+        "400":
+          description: Invalid filter
+        "403":
+          description: Forbidden or MLOps Flow disabled
+        "502":
+          description: ViPPET could not be reached
   /cameras:
     get:
       tags:
@@ -2888,6 +3133,90 @@ paths:
           description: Unauthorized
         "404":
           description: Scene not found
+  /scene/{uid}/generate-mesh/:
+    post:
+      tags:
+        - scene
+      operationId: scene_generate_mesh_create
+      summary: Start mesh generation for a scene
+      description: >-
+        Starts mesh reconstruction through the mapping service, optionally from
+        an uploaded map. Requires a superuser.
+      security:
+        - tokenAuth: []
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                mesh_type:
+                  type: string
+                  default: mesh
+                map:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              type: object
+              properties:
+                mesh_type:
+                  type: string
+                  default: mesh
+      responses:
+        "200":
+          description: Mesh generation started; body carries the request id
+        "400":
+          description: Mesh generation could not be started
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - superuser required
+        "404":
+          description: Scene not found
+        "500":
+          description: Mapping service error
+  /scene/{uid}/generate-mesh-status/:
+    get:
+      tags:
+        - scene
+      operationId: scene_generate_mesh_status_retrieve
+      summary: Poll mesh generation status
+      description: >-
+        Returns the mapping service state for `request_id` and finalizes the
+        scene map when generation completed. Requires a superuser.
+      security:
+        - tokenAuth: []
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+        - in: query
+          name: request_id
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: Current generation state
+        "400":
+          description: Missing request_id or the result could not be applied
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - superuser required
+        "404":
+          description: Scene not found
   /import-scene/:
     post:
       tags:
@@ -3527,6 +3856,15 @@ components:
         transform_type:
           $ref: "#/components/schemas/TransformTypeEnum"
           default: matrix
+        transform_source:
+          $ref: "#/components/schemas/TransformSourceEnum"
+          default: manual
+          description: >
+            `geospatial` computes and stores the child pose from both scenes'
+            map corners. `visual` stores a client Euler pose from the 3D
+            placement gizmo. `manual` uses typed transform values.
+            Geospatial links are recomputed when either scene's map corners or
+            scale change. Visual and manual links are never auto-refreshed.
         transform1:
           type: number
           format: double
@@ -4391,6 +4729,15 @@ components:
         transform_type:
           $ref: "#/components/schemas/TransformTypeEnum"
           default: matrix
+        transform_source:
+          $ref: "#/components/schemas/TransformSourceEnum"
+          default: manual
+          description: >
+            `geospatial` computes and stores the child pose from both scenes'
+            map corners. `visual` stores a client Euler pose from the 3D
+            placement gizmo. `manual` uses typed transform values.
+            Geospatial links are recomputed when either scene's map corners or
+            scale change. Visual and manual links are never auto-refreshed.
         transform1:
           type: number
           format: double
@@ -4561,6 +4908,10 @@ components:
             - $ref: "#/components/schemas/OutputLlaEnum"
             - $ref: "#/components/schemas/NullEnum"
           default: false
+        georeferenced:
+          type: boolean
+          readOnly: true
+          description: True when output_lla is enabled and four map_corners_lla are set.
         trs_matrix:
           type: array
           nullable: true
@@ -5042,6 +5393,10 @@ components:
             - $ref: "#/components/schemas/OutputLlaEnum"
             - $ref: "#/components/schemas/NullEnum"
           default: false
+        georeferenced:
+          type: boolean
+          readOnly: true
+          description: True when output_lla is enabled and four map_corners_lla are set.
         trs_matrix:
           type: array
           nullable: true
@@ -5500,6 +5855,50 @@ components:
         * `matrix` - Matrix
         * `euler` - Euler Angles
         * `quaternion` - Quaternion
+    TransformSourceEnum:
+      enum:
+        - manual
+        - geospatial
+        - visual
+      type: string
+      description: |-
+        * `manual` - Client-supplied Euler or matrix pose
+        * `geospatial` - Computed from both scenes' map_corners_lla
+        * `visual` - Client Euler pose from the 3D placement gizmo; never auto-refreshed
+    GeospatialChildTransformPreview:
+      type: object
+      properties:
+        translation:
+          type: array
+          items:
+            type: number
+            format: double
+          minItems: 3
+          maxItems: 3
+        rotation:
+          type: array
+          items:
+            type: number
+            format: double
+          minItems: 3
+          maxItems: 3
+          description: XYZ Euler angles in degrees
+        scale:
+          type: array
+          items:
+            type: number
+            format: double
+          minItems: 3
+          maxItems: 3
+        residual_m:
+          type: number
+          format: double
+          description: Max parent-local error of the stored Euler pose versus the composed child-to-parent transform, in meters
+      required:
+        - translation
+        - rotation
+        - scale
+        - residual_m
     Tripwire:
       type: object
       properties:

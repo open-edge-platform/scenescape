@@ -1,0 +1,19 @@
+<!--
+SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+-->
+
+{% extends "sscape/base.html" %}
+{% load static %}
+
+{% block content %}
+  {# React island via GET /api/v1/ui-bootstrap/?page=sign-in (JSON POST /sign_in/). #}
+  <div id="ss-sign-in-root"></div>
+  <form class="d-none" aria-hidden="true" id="ss-csrf-form">{% csrf_token %}</form>
+{% endblock %}
+{% block scripts %}
+  <script
+    type="module"
+    src="{% static 'ui/sign-in.js' %}?v=api-boot-1"
+  ></script>
+{% endblock %}

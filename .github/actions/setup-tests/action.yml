@@ -62,7 +62,7 @@ runs:
       shell: bash
       run: |
         mkdir -p build/intel
-        make -C manager src/manager/static/assets/three.module.js
+        make -C manager backend/manager/static/assets/three.module.js
 
     - name: "Setup Test Environment"
       shell: bash

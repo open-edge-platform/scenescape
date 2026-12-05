@@ -8,7 +8,7 @@ import test from "node:test";
 
 const source = await readFile(
   new URL(
-    "../../../manager/src/manager/static/js/thing/scene.js",
+    "../../../manager/backend/manager/static/js/thing/scene.js",
     import.meta.url,
   ),
   "utf8",
@@ -16,7 +16,7 @@ const source = await readFile(
 
 const validationSource = await readFile(
   new URL(
-    "../../../manager/src/manager/static/js/thing/controls/validateinputcontrols.js",
+    "../../../manager/backend/manager/static/js/thing/controls/validateinputcontrols.js",
     import.meta.url,
   ),
   "utf8",

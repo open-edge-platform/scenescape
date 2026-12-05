@@ -9,9 +9,9 @@ import { setImmediate } from "node:timers/promises";
 register("./stub_hooks.mjs", import.meta.url);
 globalThis.document = { addEventListener() {}, getElementById() {} };
 const { manageCalibrationState, registerSceneFor3DView } =
-  await import("../../../manager/src/manager/static/js/calibration.js");
+  await import("../../../manager/backend/manager/static/js/calibration.js");
 const { default: Toast } =
-  await import("../../../manager/src/manager/static/js/toast.js");
+  await import("../../../manager/backend/manager/static/js/toast.js");
 
 const SCENE_ID = "scene-one";
 const API = "/api/v1/autocalibration";

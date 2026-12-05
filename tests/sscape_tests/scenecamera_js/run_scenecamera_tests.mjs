@@ -13,7 +13,7 @@ import test from "node:test";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 register("./stub_hooks.mjs", import.meta.url);
 
-const JS_DIR = join(__dirname, "../../../manager/src/manager/static/js");
+const JS_DIR = join(__dirname, "../../../manager/backend/manager/static/js");
 const { default: SceneCamera } = await import(
   pathToFileURL(join(JS_DIR, "thing/scenecamera.js")).href
 );

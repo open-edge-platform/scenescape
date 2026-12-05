@@ -7,7 +7,7 @@ import test from "node:test";
 
 const source = await readFile(
   new URL(
-    "../../../manager/src/manager/static/js/scene-archive.js",
+    "../../../manager/backend/manager/static/js/scene-archive.js",
     import.meta.url,
   ),
   "utf8",

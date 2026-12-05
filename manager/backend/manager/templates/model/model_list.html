@@ -1,0 +1,18 @@
+<!--
+SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+-->
+
+{% extends 'sscape/base.html' %}
+{% load static %}
+{% block content %}
+  {# Bootstrap via GET /api/v1/ui-bootstrap/?page=models. #}
+  <div id="ss-models-directory-root"></div>
+{% endblock %}
+
+{% block scripts %}
+  <script
+    type="module"
+    src="{% static 'ui/models-directory.js' %}?v=api-boot-1"
+  ></script>
+{% endblock %}

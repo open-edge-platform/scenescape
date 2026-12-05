@@ -1,0 +1,1432 @@
+# SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+import math
+import os
+import random
+import time
+import traceback
+import uuid
+from collections import namedtuple
+from functools import partial, wraps
+import tempfile
+import subprocess
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.admin.views.decorators import user_passes_test
+from django.contrib.auth import REDIRECT_FIELD_NAME
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth import user_logged_in, user_login_failed
+from django.contrib.sessions.models import Session
+from rest_framework.authtoken.models import Token
+from django.db import IntegrityError, transaction
+from django.utils.decorators import method_decorator
+from django.dispatch.dispatcher import receiver
+from django.http import FileResponse, HttpResponse, HttpResponseNotFound, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views import View
+from django.views.generic import DetailView, ListView, RedirectView, TemplateView
+from django.views.generic.edit import CreateView, DeleteView, UpdateView
+from django.core.files.storage import default_storage
+from django.urls import reverse
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.authentication import SessionAuthentication, TokenAuthentication
+
+from manager.api import IsAdminOrReadOnly
+from manager import osm_query, osm_roi
+from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
+from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
+  reconcile_pipeline_cameras, sync_vippet_pipelines
+from manager.models import Scene, ChildScene, \
+  Cam, Asset3D, Pipeline, \
+  SingletonSensor, \
+  Region, RegionPoint, Tripwire, TripwirePoint, \
+  UserSession, FailedLogin, \
+  RegionOccupancyThreshold, SceneImport, sendUpdateCommand
+from manager.forms import ROIForm, CamCalibrateForm, PipelineForm, PipelineSyncForm
+from manager.validators import add_form_error, validate_uuid
+from manager.services.ui_bootstrap import osm_roi_disabled_reason
+
+
+def _is_number(v):
+  """True for real, finite numbers; rejects bool (an int subclass) and NaN/Infinity."""
+  return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+MIN_REGION_POINTS = 3
+MIN_TRIPWIRE_POINTS = 2
+
+
+def _valid_points(points, min_points):
+  """True if points has at least min_points entries, each an [x, y] pair of finite, non-bool numbers."""
+  return isinstance(points, (list, tuple)) and len(points) >= min_points and all(
+    isinstance(p, (list, tuple)) and len(p) == 2 and _is_number(p[0]) and _is_number(p[1])
+    for p in points)
+
+
+REGION_NAME_MAX_LENGTH = Region._meta.get_field('name').max_length
+REGION_TYPE_MAX_LENGTH = Region._meta.get_field('roi_type').max_length
+
+
+def _scoped_uuid(model, query_uuid, scene):
+  """Force a fresh uuid if the client-supplied one belongs to another scene,
+  so a reused/guessed uuid can't reassign that scene's region/tripwire."""
+  if model.objects.filter(uuid=query_uuid).exclude(scene=scene).exists():
+    return uuid.uuid4()
+  return query_uuid
+
+
+def _dedupe_name(name, seen):
+  """Append a numeric suffix to keep a name unique within one save batch.
+
+  shortcut: silently renames rather than rejecting the save; upgrade to a form
+  error if users need to be told about the collision instead.
+  """
+  seen[name] = seen.get(name, 0) + 1
+  return name if seen[name] == 1 else f"{name}-{seen[name]}"
+
+from scene_common.options import *
+from scene_common.scene_model import SceneModel
+from scene_common.transform import applyChildTransform
+from scene_common import log
+
+@receiver(user_login_failed)
+def login_has_failed(sender, credentials, request, **kwargs):
+  user = FailedLogin.objects.filter(ip=request.META.get('REMOTE_ADDR')).first()
+  if user:
+    log.warning("User had already failed a login will update delay")
+    old_delay = user.delay
+    user.delay = random.uniform(0.1, old_delay + 0.9)
+    user.save()
+  else:
+    FailedLogin.objects.create(ip=request.META.get('REMOTE_ADDR'), delay=0.7)
+    log.warning("User 1st wrong credentials attempt")
+
+@receiver(user_logged_in)
+def remove_other_sessions(sender, user, request, **kwargs):
+  # Force other sessions to expire
+  old_sessions = Session.objects.filter(usersession__user=user)
+
+  request.session.save()
+
+  old_sessions = old_sessions.exclude(session_key=request.session.session_key)
+  if old_sessions:
+    for session in old_sessions:
+      session.delete()
+
+  # create a link from the user to the current session (for later removal)
+  UserSession.objects.get_or_create(
+      user=user,
+      session=Session.objects.get(pk=request.session.session_key)
+  )
+  failed_login = FailedLogin.objects.filter(ip=request.META.get('REMOTE_ADDR'))
+  if failed_login:
+    failed_login.delete()
+
+class SuperUserCheck(UserPassesTestMixin):
+  def test_func(self):
+    return self.request.user.is_superuser
+
+def sheet_redirect(path, action, entity_id=None):
+  """Redirect into a host page that opens a React sheet via ?ss=&id=."""
+  sep = '&' if '?' in path else '?'
+  url = f"{path}{sep}ss={action}"
+  if entity_id is not None:
+    url += f"&id={entity_id}"
+  return redirect(url)
+
+def scene_path(scene_id):
+  return f"/{scene_id}/"
+
+
+class MlopsFlowSuperUserCheck(SuperUserCheck):
+  """Superuser-only MLOps Flow views; forbidden while ENABLE_MLOPS_FLOW is off."""
+
+  def test_func(self):
+    return super().test_func() and settings.ENABLE_MLOPS_FLOW
+
+
+def _mlops_atomic(view):
+  """Keep camera view locking and its transaction exclusive to the MLOps Flow."""
+  @wraps(view)
+  def wrapped(*args, **kwargs):
+    if settings.ENABLE_MLOPS_FLOW:
+      with transaction.atomic():
+        return view(*args, **kwargs)
+    return view(*args, **kwargs)
+  return wrapped
+
+def superuser_required(view_func=None, redirect_field_name=REDIRECT_FIELD_NAME,
+                   login_url='sign_in'):
+
+  actual_decorator = user_passes_test(
+      lambda u: u.is_active and u.is_superuser,
+      login_url=login_url,
+      redirect_field_name=redirect_field_name
+  )
+  if view_func:
+    return actual_decorator(view_func)
+  return actual_decorator
+
+@login_required(login_url="sign_in")
+def index(request):
+  return render(request, 'sscape/index.html', {})
+
+def _media_request_authenticated(request):
+  """!True for a logged-in browser session or a valid API token.
+
+  Scene map files live under /media/. The handheld downloads them with the
+  same Token header as the REST API. This view used to accept only a Django
+  session, so that download returned 401 even after a successful API login.
+  """
+  user = getattr(request, "user", None)
+  if user is not None and user.is_authenticated:
+    return True
+  header = request.META.get("HTTP_AUTHORIZATION", "")
+  scheme, _, key = header.partition(" ")
+  if scheme.lower() != "token" or not key.strip():
+    return False
+  try:
+    token = Token.objects.select_related("user").get(key=key.strip())
+  except Token.DoesNotExist:
+    return False
+  return bool(token.user.is_active)
+
+
+def protected_media(request, path, media_root):
+  if _media_request_authenticated(request):
+    if path != "":
+      media_root_real = os.path.realpath(media_root)
+      file = os.path.realpath(os.path.join(media_root, path))
+      # startswith (not commonpath) is required here: it's the check CodeQL's
+      # path-injection analysis recognizes as sanitizing the path below.
+      if file.startswith(media_root_real + os.sep) and os.path.isfile(file):
+        response = FileResponse(open(file, 'rb'))
+        return response
+    return HttpResponseNotFound()
+  return HttpResponse("401 Unauthorized", status=401)
+
+@superuser_required
+def list_resources(request, folder_name):
+  """! List files in folder_name inside MEDIA_ROOT and return them as JSON."""
+  media_root_real = os.path.realpath(settings.MEDIA_ROOT)
+  base_path = os.path.realpath(os.path.join(settings.MEDIA_ROOT, folder_name))
+  # startswith (not commonpath) is required here: it's the check CodeQL's
+  # path-injection analysis recognizes as sanitizing the path below.
+  if base_path.startswith(media_root_real + os.sep) and os.path.isdir(base_path):
+    files = [f for f in os.listdir(base_path) if os.path.isfile(os.path.join(base_path, f))]
+    return JsonResponse({"files": files})
+  return JsonResponse({"error": "Invalid folder"}, status=400)
+
+@login_required(login_url="sign_in")
+def sceneDetail(request, scene_id):
+  # Ensure scene exists (404) without embedding full island bootstrap.
+  scene = get_object_or_404(Scene, pk=scene_id)
+  return render(request, 'sscape/sceneDetail.html', {
+    'scene_id': str(scene_id),
+    'osm_roi_disabled_reason': osm_roi_disabled_reason(scene),
+    'google_maps_api_key': getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
+    'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
+  })
+
+@login_required(login_url="sign_in")
+def child_scene_metadata(request, scene_id):
+  """Return the current transformed child overlays for a parent scene."""
+  scene = get_object_or_404(Scene, pk=scene_id)
+  rois, tripwires, sensors = getAllChildrenMetaData(scene.id)
+  return JsonResponse({
+    'rois': json.loads(rois),
+    'tripwires': json.loads(tripwires),
+    'sensors': json.loads(sensors),
+  })
+
+@superuser_required
+def saveROI(request, scene_id):
+  scene = get_object_or_404(Scene, pk=scene_id)
+
+  if request.method == 'POST':
+    form = ROIForm(request.POST)
+    if form.is_valid():
+      try:
+        # Inner atomic block so a tripwire validation error also rolls back region changes;
+        # ATOMIC_REQUESTS alone would commit them because the 400 is returned, not raised.
+        with transaction.atomic():
+          regions_changed = saveRegionData(scene, form)
+          tripwires_changed = saveTripwireData(scene, form)
+      except ValueError as e:
+        form.add_error(None, str(e))
+        return render(request, 'sscape/sceneDetail.html', {'form': form, 'scene': scene}, status=400)
+      # Single batched notification per save, regardless of how many regions/tripwires changed.
+      if regions_changed or tripwires_changed:
+        transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
+      return redirect('/' + str(scene.id))
+    else:
+      log.error("Form bad", request.POST)
+  return redirect('/' + str(scene.id))
+
+def saveTripwireData(scene, form):
+  """Save tripwires from the form. Returns True if anything was created, updated or deleted.
+
+  Notification is batched by the caller (saveROI) instead of per-tripwire, to avoid
+  flooding MQTT with one update per tripwire in a single save.
+  """
+  jdata = json.loads(form.cleaned_data['tripwires'],
+                        object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
+
+  if not all(_valid_points(trip.points, MIN_TRIPWIRE_POINTS) for trip in jdata):
+    raise ValueError(f'Each tripwire needs at least {MIN_TRIPWIRE_POINTS} numeric, finite [x, y] points')
+
+  current_tripwire_ids = set()
+  changed = False
+  seen_names = {}
+
+  for trip in jdata:
+    changed = True
+    query_uuid = trip.uuid
+
+    # when a new tripwire is created uuid is invalid
+    if not validate_uuid(trip.uuid):
+      query_uuid = uuid.uuid4()
+    query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
+
+    # Use the provided title or default to "tripwire_<query_uuid>"
+    trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
+    trip_title = _dedupe_name(trip_title, seen_names)
+
+    tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults={
+        'scene':scene, 'name':trip_title,
+      })
+    current_tripwire_ids.add(tripwire.uuid)
+
+    current_tripwire_point_ids= set()
+    for point in trip.points:
+      point, _ = TripwirePoint.objects.update_or_create(tripwire=tripwire, x=point[0], y=point[1])
+      current_tripwire_point_ids.add(point.id)
+
+    # when tripwire is modified older points should be deleted
+    TripwirePoint.objects.filter(tripwire = tripwire).exclude(id__in=current_tripwire_point_ids).delete()
+
+  # delete older tripwires; bulk delete (not per-instance) to avoid triggering
+  # the model's own per-instance notifydbupdate() on top of the batched notification
+  tripwires_to_delete = Tripwire.objects.filter(scene=scene).exclude(uuid__in=current_tripwire_ids)
+  if tripwires_to_delete.exists():
+    changed = True
+  TripwirePoint.objects.filter(tripwire__in=tripwires_to_delete).delete()
+  tripwires_to_delete.delete()
+
+  return changed
+
+def _save_one_region(scene, roi, seen_names):
+  """Create/update one Region (with its points and optional sectors) from a parsed roi.
+
+  Returns the saved Region.
+  """
+  query_uuid = roi.uuid
+
+  # when a new roi is created uuid is invalid
+  if not validate_uuid(roi.uuid):
+    query_uuid = uuid.uuid4()
+  query_uuid = _scoped_uuid(Region, query_uuid, scene)
+
+  # Use the provided title or default to "roi_<query_uuid>"
+  roi_title = roi.title if roi.title else f"roi_{query_uuid}"
+  roi_title = _dedupe_name(roi_title, seen_names)
+
+  region, _ = Region.objects.update_or_create(uuid=query_uuid, defaults={
+    'scene': scene,
+    'name': roi_title,
+    'volumetric': getattr(roi, 'volumetric', False),
+    'height': getattr(roi, 'height', 1),
+    'buffer_size': getattr(roi, 'buffer_size', 0),
+    'roi_type': getattr(roi, 'type', '')
+    })
+
+  current_region_point_ids = set()
+  # sequence field stores order of points
+  for point_idx, point in enumerate(roi.points):
+    point, _ = RegionPoint.objects.update_or_create(region=region, x=point[0], y=point[1],
+                                                    sequence=point_idx)
+    current_region_point_ids.add(point.id)
+
+  # when roi is modified older points should be deleted
+  RegionPoint.objects.filter(region=region).exclude(id__in=current_region_point_ids).delete()
+
+  if hasattr(roi, 'sectors'):
+    sectors = [{"color": sector.color, "color_min": sector.color_min} for sector in roi.sectors]
+    RegionOccupancyThreshold.objects.update_or_create(region=region, defaults={
+      'sectors': sectors, 'range_max': roi.range_max
+    })
+
+  return region
+
+
+def saveRegionData(scene, form):
+  """Save regions (manual or OSM-derived) from the form. Returns True if anything was
+  created, updated or deleted.
+
+  Notification is batched by the caller (saveROI) instead of per-region, to avoid
+  flooding MQTT with one update per region in a single save (e.g. 50 OSM ROIs).
+  """
+  jdata = json.loads(form.cleaned_data['rois'],
+                        object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
+
+  if not all(_valid_points(roi.points, MIN_REGION_POINTS) for roi in jdata):
+    raise ValueError(f'Each roi needs at least {MIN_REGION_POINTS} numeric, finite [x, y] points')
+
+  current_region_ids = set()
+  changed = False
+  seen_names = {}
+
+  for roi in jdata:
+    changed = True
+    region = _save_one_region(scene, roi, seen_names)
+    current_region_ids.add(region.uuid)
+
+  # delete older rois; bulk delete (not per-instance) to avoid triggering the
+  # model's own per-instance notifydbupdate() on top of the batched notification
+  regions_to_delete = Region.objects.filter(scene=scene).exclude(uuid__in=current_region_ids)
+  if regions_to_delete.exists():
+    changed = True
+  RegionPoint.objects.filter(region__in=regions_to_delete).delete()
+  RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
+  regions_to_delete.delete()
+
+  return changed
+
+#Cam CRUD
+class CamCreateView(SuperUserCheck, View):
+  """React drawer only; URL redirects into ?ss=cam-create."""
+
+  def _sheet(self, request):
+    scene_id = request.GET.get('scene') or request.POST.get('scene')
+    if scene_id:
+      return sheet_redirect(scene_path(scene_id), 'cam-create')
+    return sheet_redirect(reverse('cam_list'), 'cam-create')
+
+  def get(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+  def post(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+class CamDeleteView(SuperUserCheck, DeleteView):
+  model = Cam
+  # Confirm UX is React; GET redirects away. POST still deletes.
+  template_name = "sscape/embed_done.html"
+
+  def get(self, request, *args, **kwargs):
+    self.object = self.get_object()
+    if self.object.scene_id:
+      return redirect(scene_path(self.object.scene_id))
+    return redirect(reverse('cam_list'))
+
+  def get_success_url(self):
+    if self.object.scene is not None:
+      scene_id = self.object.scene.id
+      return '/' + str(scene_id)
+    return reverse_lazy('cam_list')
+
+class CamDetailView(SuperUserCheck, View):
+  """Legacy detail URL → calibrate sheet on the camera list."""
+
+  def get(self, request, *args, **kwargs):
+    cam = get_object_or_404(Cam, pk=kwargs['pk'])
+    if cam.scene_id:
+      return sheet_redirect(reverse('cam_list'), 'calibrate-cam', cam.pk)
+    return redirect(reverse('cam_list'))
+
+class CamListView(LoginRequiredMixin, TemplateView):
+  template_name = "cam/cam_list.html"
+
+
+class CamUpdateView(SuperUserCheck, View):
+  """React sheet only; URL redirects into ?ss=cam-edit."""
+
+  def get(self, request, *args, **kwargs):
+    cam = get_object_or_404(Cam, pk=kwargs['pk'])
+    return sheet_redirect(reverse('cam_list'), 'cam-edit', cam.sensor_id)
+
+  def post(self, request, *args, **kwargs):
+    return self.get(request, *args, **kwargs)
+
+#Scene CRUD
+class SceneCreateView(SuperUserCheck, View):
+  """React sheet only; URL redirects into ?ss=scene-create."""
+
+  def get(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('index'), 'scene-create')
+
+  def post(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('index'), 'scene-create')
+
+class SceneDeleteView(SuperUserCheck, DeleteView):
+  model = Scene
+  template_name = "sscape/embed_done.html"
+  success_url = reverse_lazy('index')
+
+  def get(self, request, *args, **kwargs):
+    return redirect(reverse('index'))
+
+class SceneDetailView(LoginRequiredMixin, DetailView):
+  model = Scene
+  template_name = "scene/scene_detail.html"
+
+  def get_context_data(self, **kwargs):
+    # Call the base implementation first to get a context
+    context = super().get_context_data(**kwargs)
+    # Add in a QuerySet of all available 3D assets
+    context['assets'] = Asset3D.objects.all()
+    context['child_rois'], context['child_tripwires'], context['child_sensors'] = getAllChildrenMetaData(context['scene'].id)
+
+    return context
+
+class SceneListView(LoginRequiredMixin, RedirectView):
+  """Scenes home is React on index; keep URL for bookmarks."""
+  permanent = False
+
+  def get_redirect_url(self, *args, **kwargs):
+    return reverse('index')
+
+class SceneUpdateView(SuperUserCheck, View):
+  """React manage panel only; no Django embed form."""
+
+  def get(self, request, *args, **kwargs):
+    scene = get_object_or_404(Scene, pk=kwargs['pk'])
+    return sheet_redirect(scene_path(scene.pk), 'scene-manage')
+
+  def post(self, request, *args, **kwargs):
+    return self.get(request, *args, **kwargs)
+
+class SceneImportView(SuperUserCheck, View):
+  """React modal only; URL redirects into ?ss=scene-import."""
+
+  def get(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('index'), 'scene-import')
+
+  def post(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('index'), 'scene-import')
+
+#Singleton Sensor CRUD
+class SingletonSensorCreateView(SuperUserCheck, View):
+  """React drawer only; URL redirects into ?ss=sensor-create."""
+
+  def _sheet(self, request):
+    scene_id = request.GET.get('scene') or request.POST.get('scene')
+    if scene_id:
+      return sheet_redirect(scene_path(scene_id), 'sensor-create')
+    return sheet_redirect(reverse('singleton_sensor_list'), 'sensor-create')
+
+  def get(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+  def post(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+class SingletonSensorDeleteView(SuperUserCheck, DeleteView):
+  model = SingletonSensor
+  template_name = "sscape/embed_done.html"
+
+  def get(self, request, *args, **kwargs):
+    self.object = self.get_object()
+    if self.object.scene_id:
+      return redirect(scene_path(self.object.scene_id))
+    return redirect(reverse('singleton_sensor_list'))
+
+  def get_success_url(self):
+    if self.object.scene is not None:
+      scene_id = self.object.scene.id
+      return '/' + str(scene_id)
+    return reverse_lazy('singleton_sensor_list')
+
+class SingletonSensorDetailView(SuperUserCheck, View):
+  """Legacy detail URL → calibrate sheet on the sensor list."""
+
+  def get(self, request, *args, **kwargs):
+    sensor = get_object_or_404(SingletonSensor, pk=kwargs['pk'])
+    if sensor.scene_id:
+      return sheet_redirect(
+        reverse('singleton_sensor_list'), 'calibrate-sensor', sensor.pk
+      )
+    return redirect(reverse('singleton_sensor_list'))
+
+class SingletonSensorListView(LoginRequiredMixin, TemplateView):
+  template_name = "singleton_sensor/singleton_sensor_list.html"
+
+
+class SingletonSensorUpdateView(SuperUserCheck, View):
+  """React sheet only; URL redirects into ?ss=sensor-edit."""
+
+  def get(self, request, *args, **kwargs):
+    sensor = get_object_or_404(SingletonSensor, pk=kwargs['pk'])
+    return sheet_redirect(
+      reverse('singleton_sensor_list'), 'sensor-edit', sensor.sensor_id
+    )
+
+  def post(self, request, *args, **kwargs):
+    return self.get(request, *args, **kwargs)
+
+# 3D Asset CRUD
+class AssetCreateView(SuperUserCheck, View):
+  """React drawer only; URL redirects into ?ss=asset-create."""
+
+  def get(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('asset_list'), 'asset-create')
+
+  def post(self, request, *args, **kwargs):
+    return sheet_redirect(reverse('asset_list'), 'asset-create')
+
+class AssetDeleteView(SuperUserCheck, DeleteView):
+  model = Asset3D
+  template_name = "sscape/embed_done.html"
+  success_url = reverse_lazy('asset_list')
+
+  def get(self, request, *args, **kwargs):
+    return redirect(reverse('asset_list'))
+
+class AssetListView(LoginRequiredMixin, TemplateView):
+  template_name = "asset/asset_list.html"
+
+
+class AssetUpdateView(SuperUserCheck, View):
+  """React sheet only; URL redirects into ?ss=asset-edit."""
+
+  def get(self, request, *args, **kwargs):
+    asset = get_object_or_404(Asset3D, pk=kwargs['pk'])
+    return sheet_redirect(reverse('asset_list'), 'asset-edit', asset.pk)
+
+  def post(self, request, *args, **kwargs):
+    return self.get(request, *args, **kwargs)
+
+
+PIPELINE_SYNC_SESSION_KEY = 'pipeline_sync_filter'
+
+
+class PipelineListView(SuperUserCheck, ListView):
+  model = Pipeline
+  template_name = "pipeline/pipeline_list.html"
+
+  def get_context_data(self, **kwargs):
+    context = super().get_context_data(**kwargs)
+    last_filter = self.request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
+    context['sync_form'] = PipelineSyncForm(
+      initial={key: last_filter[key] for key in ('tags', 'tag_match') if key in last_filter},
+      disabled=not settings.ENABLE_MLOPS_FLOW)
+    return context
+
+
+class PipelineCreateView(MlopsFlowSuperUserCheck, CreateView):
+  model = Pipeline
+  form_class = PipelineForm
+  template_name = "pipeline/pipeline_form.html"
+  success_url = reverse_lazy('pipeline_list')
+
+
+class PipelineUpdateView(MlopsFlowSuperUserCheck, UpdateView):
+  model = Pipeline
+  form_class = PipelineForm
+  template_name = "pipeline/pipeline_form.html"
+  success_url = reverse_lazy('pipeline_list')
+
+  def form_valid(self, form):
+    response = super().form_valid(form)
+    if 'pipeline' in form.changed_data:
+      reconcile_pipeline_cameras(self.object, on_warnings=partial(_add_warnings, self.request))
+    return response
+
+
+@method_decorator(transaction.atomic, name='post')
+class PipelineDeleteView(MlopsFlowSuperUserCheck, DeleteView):
+  model = Pipeline
+  template_name = "pipeline/pipeline_delete.html"
+  success_url = reverse_lazy('pipeline_list')
+
+  def get_queryset(self):
+    queryset = super().get_queryset()
+    return queryset.select_for_update() if self.request.method == 'POST' else queryset
+
+  def form_valid(self, form):
+    camera_ids = list(self.object.cameras.values_list('pk', flat=True))
+    response = super().form_valid(form)
+    for camera_id in camera_ids:
+      reconcile_camera_pipeline(camera_id, on_warnings=partial(_add_warnings, self.request))
+    return response
+
+
+class PipelineSyncView(MlopsFlowSuperUserCheck, View):
+  http_method_names = ['post']
+
+  def post(self, request):
+    form = PipelineSyncForm(request.POST)
+    if not form.is_valid():
+      for errors in form.errors.values():
+        for error in errors:
+          messages.error(request, f"Sync with ViPPET: {error}")
+      return redirect('pipeline_list')
+    request.session[PIPELINE_SYNC_SESSION_KEY] = {
+      'tags': form.cleaned_data['tags'],
+      'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
+    }
+    tag_filter = form.cleaned_data['tag_filter']
+    try:
+      result = sync_vippet_pipelines(tag_filter, on_warnings=partial(_add_warnings, request))
+    except PipelineSyncError as e:
+      messages.error(request, str(e))
+      return redirect('pipeline_list')
+    messages.success(request, _sync_summary(result, tag_filter))
+    if result.skipped:
+      messages.warning(request, "Skipped: " + "; ".join(result.skipped))
+    return redirect('pipeline_list')
+
+
+def _sync_summary(result, tag_filter):
+  counts = (f"{len(result.created)} created, {len(result.updated)} updated, "
+            f"{result.unchanged} unchanged.")
+  if not tag_filter.labels:
+    return f"Synced with ViPPET: {counts}"
+  return (f"Synced with ViPPET ({tag_filter.describe()}): {result.pipelines_matched} of "
+          f"{result.pipelines_total} pipelines matched; {counts}")
+
+
+def _add_warnings(request, warnings):
+  for warning in warnings:
+    messages.warning(request, warning)
+
+
+def _cameras_for(request):
+  """Cameras to load for ``request``.
+
+  An MLOps-enabled POST holds the camera row until the transaction ends, so concurrent saves
+  apply in turn from the latest state before reconciling its DLSPS pipeline.
+  """
+  if settings.ENABLE_MLOPS_FLOW and request.method == 'POST':
+    return Cam.objects.select_for_update()
+  return Cam.objects.all()
+
+
+def _reconcile_camera_pipeline(request, cam):
+  reconcile_camera_pipeline(cam.pk, on_warnings=partial(_add_warnings, request))
+
+
+def _mlops_disabled_response():
+  return Response({'error': settings.MLOPS_FLOW_DISABLED_HINT}, status=403)
+
+
+def _pipeline_row(pipeline):
+  return {
+    'id': pipeline.pk,
+    'name': pipeline.name,
+    'vippetPipelineId': pipeline.vippet_pipeline_id,
+    'pipeline': pipeline.pipeline,
+  }
+
+
+class PipelinesPage(SuperUserCheck, TemplateView):
+  template_name = "pipeline/pipelines.html"
+
+
+class PipelineLibrary(APIView):
+  """List the pipeline library (superusers) and create pipelines (MLOps Flow)."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def get(self, request):
+    state = CameraPipeline._state(None)
+    if request.user.is_superuser:
+      last = request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
+      state['pipelines'] = [_pipeline_row(p) for p in Pipeline.objects.all()]
+      state['syncFilter'] = {
+        'tags': last.get('tags', ''),
+        'tagMatch': last.get('tag_match') or PipelineSyncForm.MATCH_ANY,
+      }
+    return Response(state)
+
+  def post(self, request):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    form = PipelineForm(request.data)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    return Response(_pipeline_row(form.save()), status=201)
+
+
+class PipelineDetail(APIView):
+  """Update or delete one pipeline; cameras using it are reconciled with DLSPS."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def put(self, request, pk):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    pipeline = get_object_or_404(Pipeline, pk=pk)
+    form = PipelineForm(request.data, instance=pipeline)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    warnings = []
+    with transaction.atomic():
+      pipeline = form.save()
+      if 'pipeline' in form.changed_data:
+        # Deferred to commit, which precedes response rendering, so warnings are complete.
+        reconcile_pipeline_cameras(pipeline, on_warnings=warnings.extend)
+    return Response({**_pipeline_row(pipeline), 'warnings': warnings})
+
+  def delete(self, request, pk):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    warnings = []
+    with transaction.atomic():
+      pipeline = get_object_or_404(Pipeline.objects.select_for_update(), pk=pk)
+      camera_ids = list(pipeline.cameras.values_list('pk', flat=True))
+      pipeline.delete()
+      for camera_id in camera_ids:
+        reconcile_camera_pipeline(camera_id, on_warnings=warnings.extend)
+    return Response({'warnings': warnings})
+
+
+class PipelineSync(APIView):
+  """Import ViPPET pipeline variants, optionally limited by tags."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return _mlops_disabled_response()
+    form = PipelineSyncForm(request.data)
+    if not form.is_valid():
+      return Response(form.errors, status=400)
+    request.session[PIPELINE_SYNC_SESSION_KEY] = {
+      'tags': form.cleaned_data['tags'],
+      'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
+    }
+    tag_filter = form.cleaned_data['tag_filter']
+    warnings = []
+    try:
+      result = sync_vippet_pipelines(tag_filter, on_warnings=warnings.extend)
+    except PipelineSyncError as e:
+      return Response({'error': str(e)}, status=502)
+    return Response({
+      'summary': _sync_summary(result, tag_filter),
+      'skipped': list(result.skipped),
+      'warnings': warnings,
+    })
+
+
+class CameraPipeline(APIView):
+  """Read or select the DLSPS pipeline run for a camera (MLOps Flow).
+
+  Separate from the camera REST resource on purpose: that contract does not carry the
+  pipeline, so API clients cannot overwrite a pipeline selected in the UI.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  @staticmethod
+  def _state(cam, warnings=None):
+    taken = Cam.objects.filter(pipeline__isnull=False)
+    if cam is not None:
+      taken = taken.exclude(pk=cam.pk)
+    options = Pipeline.objects.exclude(pk__in=taken.values('pipeline_id'))
+    return {
+      'enabled': bool(settings.ENABLE_MLOPS_FLOW),
+      'disabledHint': settings.MLOPS_FLOW_DISABLED_HINT,
+      'pipeline': cam.pipeline_id if cam is not None else None,
+      'dlspsInstanceId': (
+        str(cam.dlsps_instance_id) if cam is not None and cam.dlsps_instance_id else None),
+      'options': [{'id': p.pk, 'name': p.name} for p in options],
+      'warnings': warnings if warnings is not None else [],
+    }
+
+  def get(self, request, sensor_id=None):
+    cam = get_object_or_404(Cam, sensor_id=sensor_id) if sensor_id is not None else None
+    return Response(self._state(cam))
+
+  def put(self, request, sensor_id):
+    if not settings.ENABLE_MLOPS_FLOW:
+      return Response({'error': settings.MLOPS_FLOW_DISABLED_HINT}, status=403)
+    raw = request.data.get('pipeline') if hasattr(request.data, 'get') else None
+    if raw in ('', None):
+      pipeline = None
+    else:
+      try:
+        pipeline = Pipeline.objects.get(pk=int(raw))
+      except (TypeError, ValueError, Pipeline.DoesNotExist):
+        return Response({'pipeline': ['Select a valid pipeline.']}, status=400)
+
+    warnings = []
+    with transaction.atomic():
+      cam = get_object_or_404(Cam.objects.select_for_update(), sensor_id=sensor_id)
+      if pipeline is not None and Cam.objects.filter(pipeline=pipeline).exclude(pk=cam.pk).exists():
+        return Response({'pipeline': ['Pipeline is already used by another camera.']}, status=400)
+      cam.pipeline = pipeline
+      cam.save()
+      # Deferred until the request transaction commits, which happens before the
+      # response is rendered, so the warnings list is complete by then.
+      reconcile_camera_pipeline(cam.pk, on_warnings=warnings.extend)
+    return Response(self._state(cam, warnings))
+
+
+# Scene Child CRUD
+class ChildCreateView(SuperUserCheck, View):
+  """React drawer only; URL redirects into ?ss=child-create."""
+
+  def _sheet(self, request):
+    scene_id = request.GET.get('scene') or request.POST.get('scene')
+    if scene_id:
+      return sheet_redirect(scene_path(scene_id), 'child-create')
+    return sheet_redirect(reverse('index'), 'child-create')
+
+  def get(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+  def post(self, request, *args, **kwargs):
+    return self._sheet(request)
+
+class ChildDeleteView(SuperUserCheck, DeleteView):
+  model = ChildScene
+  template_name = "sscape/embed_done.html"
+
+  def get(self, request, *args, **kwargs):
+    self.object = self.get_object()
+    if self.object.parent_id:
+      return redirect(scene_path(self.object.parent_id))
+    return redirect(reverse('index'))
+
+  def get_success_url(self):
+    if self.object.parent_id:
+      return scene_path(self.object.parent_id)
+    return reverse_lazy('index')
+
+class ChildUpdateView(SuperUserCheck, View):
+  """React sheet only; URL redirects into ?ss=child-edit."""
+
+  def get(self, request, *args, **kwargs):
+    child = get_object_or_404(ChildScene, pk=kwargs['pk'])
+    parent = child.parent
+    if parent is None:
+      return redirect(reverse('index'))
+    if child.child_id:
+      rest_uid = str(child.child_id)
+    elif child.remote_child_id:
+      rest_uid = str(child.remote_child_id)
+    else:
+      rest_uid = str(child.pk)
+    return sheet_redirect(scene_path(parent.id), 'child-edit', rest_uid)
+
+  def post(self, request, *args, **kwargs):
+    return self.get(request, *args, **kwargs)
+
+class ModelListView(LoginRequiredMixin, TemplateView):
+  template_name = "model/model_list.html"
+
+def get_login_delay(request):
+  log.info(request.META.get('REMOTE_ADDR'))
+  user = FailedLogin.objects.filter(ip=request.META.get('REMOTE_ADDR')).first()
+  if user:
+    return user.delay
+  else:
+    return 0
+
+def _wants_json(request) -> bool:
+  accept = request.headers.get("Accept", "")
+  return (
+    "application/json" in accept
+    or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+  )
+
+
+def _sign_in_success_url(request, value_next: str | None) -> str:
+  allowed = set(settings.ALLOWED_HOSTS)
+  if value_next:
+    if url_has_allowed_host_and_scheme(url=value_next, allowed_hosts=allowed):
+      return value_next
+    return reverse("index")
+  if Scene.objects.count() == 1:
+    return reverse("sceneDetail", args=[Scene.objects.first().id])
+  return reverse("index")
+
+
+def _bind_sign_in_form(request, max_length):
+  if len(request.POST['username']) <= max_length:
+    return AuthenticationForm(data=request.POST, request=request)
+  form = AuthenticationForm()
+  form.cleaned_data = {}
+  form.add_error(None, 'Username should not be more than {} characters'.format(max_length))
+  return form
+
+
+def _sign_in_errors(form) -> list[str]:
+  errors = [str(e) for e in form.non_field_errors()]
+  errors += [
+    str(err)
+    for field, field_errors in form.errors.items() if field != "__all__"
+    for err in field_errors
+  ]
+  return errors or ["Invalid username or password."]
+
+
+def _sign_in_success(request, user, value_next):
+  Token.objects.get_or_create(user=user)
+  login(request, user)
+  redirect_to = _sign_in_success_url(request, value_next)
+  if _wants_json(request):
+    return JsonResponse({"ok": True, "redirect": redirect_to})
+  return redirect(redirect_to)
+
+
+@ensure_csrf_cookie
+def sign_in(request):
+  form = AuthenticationForm()
+  value_next = request.GET.get('next')
+  if request.method == 'POST':
+    delay = get_login_delay(request)
+    if delay:
+      time.sleep(delay)
+
+    form = _bind_sign_in_form(request, form['username'].field.max_length)
+    user = form.get_user() if form.is_valid() else None
+    if user is not None:
+      return _sign_in_success(request, user, value_next)
+
+    if _wants_json(request):
+      return JsonResponse({"ok": False, "errors": _sign_in_errors(form)}, status=400)
+
+  return render(request, 'sscape/sign_in.html', {'form': form})
+
+def sign_out(request):
+  logout(request)
+  return HttpResponseRedirect("/")
+
+def account_locked(request):
+  return render(request, 'sscape/account_locked.html')
+
+def _render_cam_calibrate(request, form, cam_inst, embed):
+  return render(request, 'cam/cam_calibrate.html', {
+    'form': form,
+    'caminst': cam_inst,
+    'generated_pipeline_url': reverse(
+      'generate_camera_pipeline', kwargs={'sensor_id': cam_inst.pk}),
+    'embed': embed,
+  })
+
+
+def _calibrate_redirect(cam_inst, embed):
+  """Redirect for requests that cannot show the embedded calibrate panel, else None."""
+  if embed and cam_inst.scene_id:
+    return None
+  if not embed and cam_inst.scene_id:
+    return sheet_redirect(reverse('cam_list'), 'calibrate-cam', cam_inst.pk)
+  return redirect(reverse('cam_list'))
+
+
+def _kubernetes_pipeline_error(form, cam_inst):
+  """Message when the camera's pipeline settings are unusable, else None."""
+  if cam_inst.use_camera_pipeline and not cam_inst.camera_pipeline:
+    return ("ERROR! Camera Pipeline field cannot be empty if "
+            "'Use Camera Pipeline' is enabled.")
+  try:
+    generated_pipeline = generate_pipeline_string_from_dict(form.cleaned_data)
+    log.info(
+      "Camera settings validated. Successfully generated pipeline: "
+      f"{generated_pipeline[:100]}...")
+  except (PipelineGenerationValueError,
+          PipelineGenerationNotImplementedError) as e:
+    log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
+    return f"ERROR! Invalid camera settings: {str(e)}."
+  except Exception as e:
+    log.error(f"Invalid camera settings for camera {cam_inst.name}: {e}")
+    return "ERROR! Invalid camera settings: internal error."
+  return None
+
+
+@superuser_required
+@_mlops_atomic
+def cameraCalibrate(request, sensor_id):
+  """Embed-only 3D CamCanvas + Viewport for the React calibrate panel."""
+  cam_inst = get_object_or_404(_cameras_for(request), pk=sensor_id)
+  embed = request.GET.get('embed') == '1' or request.POST.get('embed') == '1'
+
+  redirect_response = _calibrate_redirect(cam_inst, embed)
+  if redirect_response is not None:
+    return redirect_response
+
+  if request.method != 'POST':
+    form = CamCalibrateForm(instance=cam_inst)
+    return _render_cam_calibrate(request, form, cam_inst, embed)
+
+  form = CamCalibrateForm(request.POST, request.FILES, instance=cam_inst)
+  if not form.is_valid():
+    log.warning('Form not valid!')
+    return _render_cam_calibrate(request, form, cam_inst, embed)
+
+  log.info('Form received {}'.format(form.cleaned_data))
+  error = (_kubernetes_pipeline_error(form, cam_inst)
+           if settings.KUBERNETES_SERVICE_HOST else None)
+  if error:
+    form.add_error(None, error)
+    return _render_cam_calibrate(request, form, cam_inst, embed)
+
+  instance = form.save()
+  _reconcile_camera_pipeline(request, instance)
+  return render(request, 'cam/cam_calibrate_done.html', {'reload': True})
+
+def getAllChildrenMetaData(scene_id):
+  children = ChildScene.objects.filter(parent=scene_id)
+  child_rois = []
+  child_trips = []
+  child_sensors = []
+  for c in children:
+    if c.child_type == "local":
+      child_scene = get_object_or_404(Scene, pk=c.child.id)
+      current_child_name = c.child.name
+
+      for region in json.loads(child_scene.roiJSON()):
+        region['from_child_scene'] = current_child_name
+        child_rois.append(applyChildTransform(region, c.cameraPose))
+
+      for tripwire in json.loads(child_scene.tripwireJSON()):
+        tripwire['from_child_scene'] = current_child_name
+        child_trips.append(applyChildTransform(tripwire, c.cameraPose))
+
+      child_scene_sensors = list(filter(lambda x: x.type=='generic', child_scene.sensor_set.all()))
+      current_child_sensors = [json.loads(s.areaJSON())|{'title': s.name} for s in child_scene_sensors]
+
+      for cs in current_child_sensors:
+        cs['from_child_scene'] = current_child_name
+        if cs['area'] in [CIRCLE, POLY]:
+          child_sensors.append(applyChildTransform(cs, c.cameraPose))
+        else:
+          child_sensors.append(cs)
+
+    elif c.child_type == "remote":
+      current_child_name = c.child_name
+      for region in (c.cached_rois or []):
+        region = dict(region)
+        region['from_child_scene'] = current_child_name
+        child_rois.append(applyChildTransform(region, c.cameraPose))
+      for tripwire in (c.cached_tripwires or []):
+        tripwire = dict(tripwire)
+        tripwire['from_child_scene'] = current_child_name
+        child_trips.append(applyChildTransform(tripwire, c.cameraPose))
+      for sensor in (c.cached_sensors or []):
+        sensor = dict(sensor)
+        sensor['from_child_scene'] = current_child_name
+        if sensor.get('area') in [CIRCLE, POLY]:
+          child_sensors.append(applyChildTransform(sensor, c.cameraPose))
+        else:
+          child_sensors.append(sensor)
+
+  return json.dumps(child_rois), json.dumps(child_trips), json.dumps(child_sensors)
+
+class SaveGeospatialSnapshot(APIView):
+  """Save geospatial snapshot as PNG and return filename for map field."""
+  # Called from an authenticated browser session, not an external API client
+  authentication_classes = [SessionAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request):
+    try:
+      import base64
+      from django.utils import timezone
+
+      # Get the image data from the request
+      image_data = request.data.get('image_data')
+      if not image_data:
+        return JsonResponse({'error': 'No image data provided'}, status=400)
+
+      # Remove data URL prefix if present
+      if image_data.startswith('data:image/png;base64,'):
+        image_data = image_data.replace('data:image/png;base64,', '')
+
+      # Decode base64 image data
+      try:
+        image_binary = base64.b64decode(image_data)
+      except Exception as decode_error:
+        return JsonResponse({'error': 'Failed to decode image data'}, status=400)
+
+      # Generate unique filename
+      timestamp = timezone.now().strftime('%Y%m%d_%H%M%S')
+      filename = f'geospatial_map_{timestamp}.png'
+
+      # Save to media directory
+      file_path = os.path.join(settings.MEDIA_ROOT, filename)
+      os.makedirs(settings.MEDIA_ROOT, exist_ok=True)
+
+      with open(file_path, 'wb') as f:
+        f.write(image_binary)
+
+      # Return the filename for the map field
+      return JsonResponse({
+        'success': True,
+        'filename': filename,
+        'media_url': settings.MEDIA_URL + filename
+      })
+
+    except Exception as e:
+      log.error("Error saving geospatial snapshot")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+def _invalid_bounds(bounds):
+  """True if bounds is present but not a dict of 4 numeric minX/minY/maxX/maxY keys."""
+  if bounds is None:
+    return False
+  return (
+    not isinstance(bounds, dict)
+    or not all(k in bounds for k in ('minX', 'minY', 'maxX', 'maxY'))
+    or not all(_is_number(bounds[k]) for k in ('minX', 'minY', 'maxX', 'maxY'))
+  )
+
+
+def _bearing_pivot(scene):
+  """Scene-local (x, y) pivot for the bearing rotation, in the same frame as ROI points.
+
+  Prefers the scene's saved map center; falls back to the map_corners_lla bbox midpoint.
+  """
+  if scene.map_center_lat is not None and scene.map_center_lng is not None:
+    center_lat, center_lng = scene.map_center_lat, scene.map_center_lng
+  else:
+    south, west, north, east = osm_roi.bbox_from_map_corners(scene.map_corners_lla)
+    center_lat, center_lng = (south + north) / 2.0, (west + east) / 2.0
+  return osm_roi.lla_to_local_xy(scene.trs_matrix, center_lat, center_lng)
+
+
+class OsmRoiPreviews(APIView):
+  """Preview OSM-derived polygon ROIs before creation.
+
+  Derives the query bounding box from the scene's saved map_corners_lla.
+  Fetches line geometries from OSM (cached on the scene after first fetch),
+  converts to scene-local coordinates, buffers to polygons, and returns a
+  preview list with temporary UUIDs without persisting to DB.
+
+  Includes the scene's map_bearing so the frontend can rotate the canvas
+  preview to match the current map orientation.
+
+  Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) scopes the
+  preview to a sub-region, keeping any polygon that at least partially overlaps
+  it (full, unclipped shape) - equivalent to dragging a selection box in the
+  Regions tab UI.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    try:
+      bounds = request.data.get('bounds')
+      if _invalid_bounds(bounds):
+        return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
+
+      # Get the scene; 404 if not found or invalid UUID
+      try:
+        scene = Scene.objects.get(pk=scene_uid)
+      except (Scene.DoesNotExist, ValueError):
+        return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+      if not scene.map_corners_lla:
+        return JsonResponse({
+          'error': 'Scene map corners not set. '
+                   'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
+        }, status=400)
+
+      previews = osm_roi.build_roi_previews(scene)
+      if bounds is not None:
+        previews = osm_roi.filter_by_bounds(previews, bounds)
+
+      center_x, center_y = _bearing_pivot(scene)
+
+      return JsonResponse({
+        'rois': previews,
+        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
+        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
+      })
+
+    except osm_roi.OsmRoiError as e:
+      log.error(f"OSM ROI preview validation error: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to preview ROIs from OSM with the provided scene data'}, status=400)
+    except osm_query.FeatureLimitError as e:
+      log.warning(f"OSM feature limit exceeded while previewing ROIs: {e}")
+      return JsonResponse({
+        'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
+      }, status=400)
+    except osm_query.OsmQueryError as e:
+      log.error(f"OSM query error while previewing ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'Unable to fetch OSM data for ROI preview'}, status=400)
+    except Exception as e:
+      log.error(f"Error previewing OSM ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+
+class _RoiValidationError(ValueError):
+  """Raised for any invalid roi entry in an OsmRois POST body; message is user-facing."""
+
+
+def _validate_roi(roi, seen_uuids):
+  """Validate and normalize one roi dict.
+
+  Returns (uuid, name, roi_type, points) on success. Raises _RoiValidationError
+  (with a user-facing message) on the first problem found.
+  """
+  if not isinstance(roi, dict):
+    raise _RoiValidationError('Each roi must be an object')
+
+  points = roi.get('points')
+  if not _valid_points(points, MIN_REGION_POINTS):
+    raise _RoiValidationError(
+      f'Each roi needs a "points" list of at least {MIN_REGION_POINTS} [x, y] number pairs')
+
+  roi_uuid = roi.get('uuid')
+  query_uuid = roi_uuid if isinstance(roi_uuid, str) and validate_uuid(roi_uuid) else str(uuid.uuid4())
+  if query_uuid in seen_uuids:
+    raise _RoiValidationError(f'Duplicate roi uuid in request: {query_uuid}')
+
+  roi_name = str(roi.get('name')) if roi.get('name') else f"roi_{query_uuid}"
+  roi_type = str(roi.get('type') or '')
+  if len(roi_name) > REGION_NAME_MAX_LENGTH:
+    raise _RoiValidationError(f'roi name exceeds {REGION_NAME_MAX_LENGTH} characters')
+  if len(roi_type) > REGION_TYPE_MAX_LENGTH:
+    raise _RoiValidationError(f'roi type exceeds {REGION_TYPE_MAX_LENGTH} characters')
+
+  return query_uuid, roi_name, roi_type, points
+
+
+def _validate_rois(rois):
+  """Validate every roi up front, so a bad entry can't leave a partially-accepted batch behind.
+
+  Returns (to_create, seen_uuids). Raises _RoiValidationError on the first invalid roi.
+  """
+  to_create = []
+  seen_uuids = set()
+  for roi in rois:
+    query_uuid, roi_name, roi_type, points = _validate_roi(roi, seen_uuids)
+    seen_uuids.add(query_uuid)
+    to_create.append((query_uuid, roi_name, roi_type, points))
+  return to_create, seen_uuids
+
+
+def _create_rois(scene, to_create):
+  """Create all validated ROIs in one transaction and schedule the scene update notification."""
+  created = []
+  with transaction.atomic():
+    for query_uuid, roi_name, roi_type, points in to_create:
+      region = Region.objects.create(
+        uuid=query_uuid, scene=scene, name=roi_name, volumetric=False,
+        buffer_size=0, roi_type=roi_type)
+      for point_idx, point in enumerate(points):
+        RegionPoint.objects.create(region=region, x=point[0], y=point[1], sequence=point_idx)
+      created.append({'uuid': str(region.uuid), 'name': region.name})
+
+  transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
+  return created
+
+
+class OsmRois(APIView):
+  """Persist chosen OSM ROI previews (from OsmRoiPreviews) as new Regions.
+
+  Unlike the form-based saveROI endpoint, which replaces the scene's entire
+  region set with whatever it's given, this only creates the posted ROIs -
+  other existing regions in the scene are left untouched. Lets API callers
+  accept previews without first re-submitting every other region in the scene.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    rois = request.data.get('rois')
+    if not isinstance(rois, list) or not rois:
+      return JsonResponse({'error': 'rois must be a non-empty list'}, status=400)
+
+    try:
+      scene = Scene.objects.get(pk=scene_uid)
+    except (Scene.DoesNotExist, ValueError):
+      return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+    try:
+      to_create, seen_uuids = _validate_rois(rois)
+    except _RoiValidationError as e:
+      log.warning(f"Rejected invalid OSM ROI payload: {e}")
+      return JsonResponse({'error': 'Invalid roi in request'}, status=400)
+
+    # Additive only: never overwrite an existing region through a reused uuid.
+    existing = Region.objects.filter(uuid__in=seen_uuids).values_list('uuid', flat=True)
+    if existing:
+      return JsonResponse(
+        {'error': 'Regions with these uuids already exist',
+         'existing': sorted(str(u) for u in existing)}, status=409)
+
+    try:
+      created = _create_rois(scene, to_create)
+    except Exception as e:
+      log.error(f"Error accepting OSM ROIs: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+    return JsonResponse({'created': created})
+
+
+@superuser_required
+def generate_camera_pipeline(request, sensor_id):
+  """Generate camera pipeline preview for a specific camera sensor."""
+  log.debug(f"generate_camera_pipeline called with sensor_id={sensor_id}, method={request.method}")
+
+  if request.method != 'POST':
+    return JsonResponse({"error": "Only POST method allowed"}, status=405)
+
+  try:
+    form_data = json.loads(request.body.decode('utf-8'))
+    log.debug(f"Received form data: {form_data}")
+  except json.JSONDecodeError as e:
+    log.error(f"JSON decode error: {e}")
+    return JsonResponse({"error": "Invalid JSON data"}, status=400)
+  except UnicodeDecodeError as e:
+    log.error(f"Unicode decode error: {e}")
+    return JsonResponse({"error": "Invalid request encoding"}, status=400)
+
+  try:
+    pipeline = generate_pipeline_string_from_dict(form_data)
+    return JsonResponse({
+      "pipeline": pipeline,
+      "success": True
+    })
+  # error messages specific for pipeline generation are controlled and should be relayed to user
+  except (PipelineGenerationValueError, PipelineGenerationNotImplementedError) as e:
+    log.error(f"Pipeline generation error: {e}")
+    log.error(f"Traceback: {traceback.format_exc()}")
+    return JsonResponse({"error": str(e)}, status=500)
+  # otherwise show generic error message and not reveal any internal details
+  except Exception as e:
+    log.error(f"Exception occurred: {e}")
+    log.error(f"Traceback: {traceback.format_exc()}")
+    return JsonResponse({"error": "Error generating pipeline"}, status=500)
+
+@superuser_required
+def check_mapping_service_status(request):
+  """Check if the mapping service is available and ready."""
+  if request.method != 'GET':
+    return JsonResponse({"error": "Only GET method allowed"}, status=405)
+
+  try:
+    from manager.mesh_generator import MappingServiceClient
+
+    # Check mapping service health
+    client = MappingServiceClient()
+    health_status = client.checkHealth()
+
+    return JsonResponse(health_status)
+
+  except Exception as e:
+    log.error(f"Error checking mapping service status: {e}")
+    return JsonResponse({
+      "available": False,
+      "error": f"An internal error occurred while checking mapping service status"
+    }, status=500)
