@@ -10,6 +10,7 @@ import {
   DATA_REGULATED,
   IMAGE_CALIBRATE,
   IMAGE_CAMERA,
+  POSITIONING_POSE,
   SYS_CHILDSCENE_STATUS,
   REST_URL,
   SUCCESS,
@@ -27,8 +28,11 @@ import {
   initializeCalibrationSettings,
   startCameraCalibration,
   updateCalibrationView,
+  updateCalibrationPTZPose,
   handleAutoCalibrationPose,
+  registerAutoCameraCalibration,
 } from "/static/js/calibration.js";
+import { PTZ_AWAY_MESSAGE } from "/static/js/ptzpose.js";
 
 var svgCanvas = null;
 try {
@@ -749,6 +753,10 @@ window.ssAttachSceneMqttClient = function (client) {
       var calSensor = calibrateSensorId();
       if (calSensor) {
         client.subscribe(APP_NAME + IMAGE_CALIBRATE + calSensor);
+        // PTZ cameras: follow the live pose on the calibration page.
+        if ($("#ptz_calibration_version").val()) {
+          client.subscribe(APP_NAME + POSITIONING_POSE + calSensor);
+        }
       }
       requestCalibrateFrames(client);
     } else {
@@ -887,6 +895,8 @@ window.ssAttachSceneMqttClient = function (client) {
       plotSingleton(msg);
     } else if (topic.includes(IMAGE_CALIBRATE)) {
       applyCalibrationImage(msg);
+    } else if (topic.includes(POSITIONING_POSE)) {
+      updateCalibrationPTZPose(msg);
     } else if (topic.includes(IMAGE_CAMERA)) {
       if (isCalibratePage() || window.ssReactOwnsCameraStrip) {
         return;
@@ -1025,8 +1035,18 @@ async function checkBrokerConnections() {
 }
 
 $("#auto-autocalibration").on("click", async function () {
+  const btn = document.getElementById("auto-autocalibration");
+  if (btn?.dataset.registrationRetry === "1") {
+    await registerAutoCameraCalibration(scene_id, socket);
+    return;
+  }
+
   const camera_id = $("#sensor_id").val();
-  document.getElementById("auto-autocalibration").disabled = true;
+  if (window.camera_calibration?.isPTZAwayFromHome()) {
+    alert(PTZ_AWAY_MESSAGE);
+    return;
+  }
+  btn.disabled = true;
 
   if (socket.connected) {
     socket.emit("register_camera", { camera_id: camera_id });
