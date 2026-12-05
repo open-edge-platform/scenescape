@@ -15,7 +15,7 @@ const MAX_STACK_PX = 520;
 const MIN_ROW_PX = 220;
 const MAX_ROW_PX = 560;
 /** Scene inspector row panel floor; keep in sync with `min-width` in SceneDetailPage.css. */
-export const SCENE_PANEL_MIN_ROW_PX = 480;
+export const SCENE_PANEL_MIN_ROW_PX = 240;
 
 type StoredSizes = {
   stack: number;

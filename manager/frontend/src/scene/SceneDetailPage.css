@@ -526,8 +526,8 @@ body.is-map-fullscreen .ss-scene-chrome-gap {
   background: var(--ss-card-bg);
   /* Preferred sensor / ROI / tripwire row width (fits doubled name field). */
   --ss-tab-entity-width: 48rem;
-  /* Narrowest a row stays usable; the row panel's min (30rem) is this plus chrome. */
-  --ss-tab-entity-min-width: 26rem;
+  /* Narrowest a row stays usable; the row panel's min (15rem) is this plus chrome. */
+  --ss-tab-entity-min-width: 11rem;
 }
 
 .ss-workspace--stack .ss-scene-side {
@@ -550,7 +550,7 @@ body.is-map-fullscreen .ss-scene-chrome-gap {
   right: 0;
   bottom: 0;
   width: var(--ss-panel-size, 20rem);
-  min-width: 30rem;
+  min-width: 15rem;
   max-width: min(var(--ss-panel-size, 20rem), 48vw);
   height: auto;
   max-height: none;
@@ -928,7 +928,7 @@ body.ss-workspace-resizing .ss-workspace--row .ss-scene-side {
 .ss-scene-detail--workspace .ss-scene-side .form-tripwire,
 .ss-scene-detail--workspace .ss-scene-side .ss-editor-card,
 .ss-scene-detail--workspace .ss-scene-side .ss-tab-row {
-  min-width: var(--ss-tab-entity-min-width, 26rem);
+  min-width: var(--ss-tab-entity-min-width, 11rem);
 }
 
 .ss-scene-detail--workspace .ss-scene-side .input-group > .form-control {
