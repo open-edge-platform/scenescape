@@ -202,28 +202,11 @@ function main() {
     },
   };
 
-  const DEFAULT_CAMERA_OPACITY = 80;
-  const DEFAULT_POINT_CLOUD_OPACITY = 85;
-  const DEFAULT_POINT_CLOUD_SIZE = 0.12;
+  const DEFAULT_SENSOR_OPACITY = 80;
   const cameraPanelSettings = {
     "project all sensors": false,
-    "all cameras opacity": DEFAULT_CAMERA_OPACITY,
-    "all point clouds opacity": DEFAULT_POINT_CLOUD_OPACITY,
-    "all point clouds size": DEFAULT_POINT_CLOUD_SIZE,
+    "all sensors opacity": DEFAULT_SENSOR_OPACITY,
   };
-
-  // Apply a value to one named control on every point cloud sensor.
-  function setOnPointCloudSensors(controlName, value) {
-    const cm = sceneThingManagers.things.camera.obj;
-    if (!cm) return;
-    for (const key in cm.sceneCameras) {
-      const cam = cm.sceneCameras[key];
-      if (key === "undefined" || !cam || !cam.isPointCloudSensor) continue;
-      cam.executeOnControl(controlName, (control) => {
-        if (control[0]) control[0].setValue(value);
-      });
-    }
-  }
 
   const projectAllSensorsControl = camerasFolder
     .add(cameraPanelSettings, "project all sensors")
@@ -243,67 +226,40 @@ function main() {
     });
   projectAllSensorsControl.$widget.id = "project-all-sensors";
 
-  const allCamerasOpacityControl = camerasFolder
-    .add(cameraPanelSettings, "all cameras opacity", 0, 100, 1)
+  const allSensorsOpacityControl = camerasFolder
+    .add(cameraPanelSettings, "all sensors opacity", 0, 100, 1)
     .onChange(function (weight) {
       const cm = sceneThingManagers.things.camera.obj;
       if (!cm) return;
       for (const key in cm.sceneCameras) {
-        if (key !== "undefined" && cm.sceneCameras[key]) {
-          if (cm.sceneCameras[key].isPointCloudSensor) continue;
-          cm.sceneCameras[key].executeOnControl("opacity", (control) => {
-            if (control[0]) control[0].setValue(weight);
-          });
-        }
+        const cam = cm.sceneCameras[key];
+        if (key === "undefined" || !cam) continue;
+        const controlName = cam.isPointCloudSensor
+          ? "point cloud opacity"
+          : "opacity";
+        cam.executeOnControl(controlName, (control) => {
+          if (control[0]) control[0].setValue(weight);
+        });
       }
     });
-  allCamerasOpacityControl.$input.id = "all-cameras-opacity";
-
-  const allPointCloudsOpacityControl = camerasFolder
-    .add(cameraPanelSettings, "all point clouds opacity", 0, 100, 1)
-    .onChange((weight) =>
-      setOnPointCloudSensors("point cloud opacity", weight),
-    );
-  allPointCloudsOpacityControl.$input.id = "all-point-clouds-opacity";
-
-  const allPointCloudsSizeControl = camerasFolder
-    .add(cameraPanelSettings, "all point clouds size", 0.01, 1.0, 0.01)
-    .onChange((size) => setOnPointCloudSensors("point size", size));
-  allPointCloudsSizeControl.$input.id = "all-point-clouds-size";
+  allSensorsOpacityControl.$input.id = "all-sensors-opacity";
 
   function refreshGlobalCameraPanelControls() {
     const cm = sceneThingManagers.things.camera.obj;
-    let hasCamera = false;
-    let hasPointCloud = false;
     let hasSensor = false;
     if (cm) {
       for (const key in cm.sceneCameras) {
         const cam = cm.sceneCameras[key];
         if (key === "undefined" || !cam) continue;
         hasSensor = true;
-        if (cam.isPointCloudSensor) hasPointCloud = true;
-        else hasCamera = true;
       }
     }
     if (hasSensor) {
       projectAllSensorsControl.show();
+      allSensorsOpacityControl.show();
     } else {
       projectAllSensorsControl.hide();
-    }
-    if (hasCamera) {
-      allCamerasOpacityControl.show();
-    } else {
-      allCamerasOpacityControl.hide();
-    }
-    for (const control of [
-      allPointCloudsOpacityControl,
-      allPointCloudsSizeControl,
-    ]) {
-      if (hasPointCloud) {
-        control.show();
-      } else {
-        control.hide();
-      }
+      allSensorsOpacityControl.hide();
     }
   }
 
