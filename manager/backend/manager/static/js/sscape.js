@@ -2312,19 +2312,25 @@ $(document).ready(function () {
   is_coloring_enabled = localStorage.getItem("visualize_rois") === "true";
   setRoiNameVisibility(is_coloring_enabled);
 
-  const coloring_toggle = $("input#coloring-switch");
-  if (coloring_toggle.length) {
-    coloring_toggle.prop("checked", is_coloring_enabled);
-    setColorForAllROIs();
+  // The React shell builds the toggle after this module loads, so bind by delegation.
+  function syncColoringToggle() {
+    const coloring_toggle = $("input#coloring-switch");
+    if (coloring_toggle.length) {
+      coloring_toggle.prop("checked", is_coloring_enabled);
+      setColorForAllROIs();
+    }
   }
+  syncColoringToggle();
 
-  coloring_toggle.on("change", function () {
-    const isChecked = $(this).is(":checked");
-    is_coloring_enabled = isChecked;
-    localStorage.setItem("visualize_rois", isChecked);
-    setRoiNameVisibility(isChecked);
-    setColorForAllROIs();
-  });
+  $(document)
+    .off("change.ssColoring", "input#coloring-switch")
+    .on("change.ssColoring", "input#coloring-switch", function () {
+      const isChecked = $(this).is(":checked");
+      is_coloring_enabled = isChecked;
+      localStorage.setItem("visualize_rois", isChecked);
+      setRoiNameVisibility(isChecked);
+      setColorForAllROIs();
+    });
 
   // Operations to take after images are loaded (retry until scene-detail map host exists)
   function ssInitSceneMap(attempt) {
@@ -2347,6 +2353,7 @@ $(document).ready(function () {
   window.ssInitSceneMap = ssInitSceneMap;
 
   function ssRunSceneSvgInit() {
+    syncColoringToggle();
     // Camera calibration interface is triggered from imagesLoaded wrapper.
 
     // SVG scene implementation
@@ -2762,7 +2769,7 @@ $(document).ready(function () {
     }
   });
 
-  $("input#show-trails").on("change", function () {
+  $(document).on("change.ssTrails", "input#show-trails", function () {
     if ($(this).is(":checked")) {
       show_trails = true;
     } else {
