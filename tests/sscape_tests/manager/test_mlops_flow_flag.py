@@ -118,11 +118,6 @@ class MlopsFlowDisabledTests(TestCase):
     response = self.client.get(reverse('pipelines'))
     self.assertContains(response, 'id="ss-pipelines-root"')
     self.assertContains(response, 'ui/pipelines.js')
-    for absent in (reverse('pipeline_sync'), reverse('pipeline_create'),
-                   reverse('pipeline_update', args=[self.first.pk]),
-                   reverse('pipeline_delete', args=[self.first.pk])):
-      with self.subTest(absent=absent):
-        self.assertNotContains(response, absent)
     api = APIClient()
     api.force_authenticate(user=self.admin)
     data = api.get('/api/v1/pipelines')
@@ -133,6 +128,11 @@ class MlopsFlowDisabledTests(TestCase):
     # Mutations stay forbidden while the flow is off.
     self.assertEqual(api.post('/api/v1/pipelines', {'name': 'X', 'pipeline': 'a ! b'},
                               format='json').status_code, 403)
+    self.assertEqual(api.put(f'/api/v1/pipelines/{self.first.pk}',
+                             {'name': 'X', 'pipeline': 'a ! b'},
+                             format='json').status_code, 403)
+    self.assertEqual(api.delete(f'/api/v1/pipelines/{self.first.pk}').status_code, 403)
+    self.assertEqual(api.post('/api/v1/pipelines/sync', {}, format='json').status_code, 403)
 
   def test_reader_cannot_access_pipeline_list(self):
     self.client.force_login(self.reader)
@@ -166,13 +166,12 @@ class MlopsFlowDisabledTests(TestCase):
     self.assert_no_external_calls()
 
   def test_superuser_cannot_mutate_or_sync(self):
-    urls = (reverse('pipeline_create'), reverse('pipeline_update', args=[self.first.pk]),
-            reverse('pipeline_delete', args=[self.first.pk]), reverse('pipeline_sync'))
     data = {'name': 'Changed', 'pipeline': 'changed ! fakesink'}
-    for url in urls:
-      for method in (self.client.get, self.client.post):
-        with self.subTest(url=url, method=method.__name__):
-          self.assertEqual(method(url, data).status_code, 403)
+    self.assertEqual(self.rest.post('/api/v1/pipelines', data, format='json').status_code, 403)
+    self.assertEqual(self.rest.put(f'/api/v1/pipelines/{self.first.pk}', data,
+                                   format='json').status_code, 403)
+    self.assertEqual(self.rest.delete(f'/api/v1/pipelines/{self.first.pk}').status_code, 403)
+    self.assertEqual(self.rest.post('/api/v1/pipelines/sync', {}, format='json').status_code, 403)
     self.assertEqual(set(Pipeline.objects.values_list('name', flat=True)), {'First', 'Second'})
     self.first.refresh_from_db()
     self.assertEqual(self.first.pipeline, 'first ! fakesink')
@@ -180,9 +179,11 @@ class MlopsFlowDisabledTests(TestCase):
 
   def test_anonymous_is_still_redirected_to_sign_in(self):
     self.client.logout()
-    response = self.client.post(reverse('pipeline_sync'))
+    response = self.client.get(reverse('pipelines'))
     self.assertEqual(response.status_code, 302)
     self.assertIn(reverse('sign_in'), response['Location'])
+    api = APIClient()
+    self.assertEqual(api.post('/api/v1/pipelines/sync', {}, format='json').status_code, 403)
 
   def test_camera_forms_disable_pipeline_field(self):
     camera = self.make_camera(pipeline=self.first)

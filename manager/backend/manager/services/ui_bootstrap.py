@@ -58,14 +58,7 @@ def _chrome_active_nav(request) -> str | None:
     return "models"
   if name in ("asset_list", "asset_create", "asset_update", "asset_delete"):
     return "assets"
-  if name in (
-      "pipelines",
-      "pipeline_list",
-      "pipeline_create",
-      "pipeline_update",
-      "pipeline_delete",
-      "pipeline_sync",
-  ):
+  if name in ("pipelines", "pipeline_list"):
     return "pipelines"
   return None
 

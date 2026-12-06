@@ -26,7 +26,6 @@ from django.contrib.auth import user_logged_in, user_login_failed
 from django.contrib.sessions.models import Session
 from rest_framework.authtoken.models import Token
 from django.db import IntegrityError, transaction
-from django.utils.decorators import method_decorator
 from django.dispatch.dispatcher import receiver
 from django.http import FileResponse, HttpResponse, HttpResponseNotFound, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -35,7 +34,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views import View
 from django.views.generic import DetailView, RedirectView, TemplateView
-from django.views.generic.edit import CreateView, DeleteView, UpdateView
+from django.views.generic.edit import DeleteView
 from django.core.files.storage import default_storage
 from django.urls import reverse
 from rest_framework.views import APIView
@@ -53,7 +52,7 @@ from manager.models import Scene, ChildScene, \
   Region, RegionPoint, Tripwire, TripwirePoint, \
   UserSession, FailedLogin, \
   RegionOccupancyThreshold, SceneImport, sendUpdateCommand
-from manager.forms import ROIForm, CamCalibrateForm, PipelineForm, PipelineSyncForm
+from manager.forms import CamCalibrateForm, PipelineForm, PipelineSyncForm
 from manager.validators import add_form_error, validate_uuid
 from manager.services.ui_bootstrap import osm_roi_disabled_reason
 
@@ -147,13 +146,6 @@ def sheet_redirect(path, action, entity_id=None):
 
 def scene_path(scene_id):
   return f"/{scene_id}/"
-
-
-class MlopsFlowSuperUserCheck(SuperUserCheck):
-  """Superuser-only MLOps Flow views; forbidden while ENABLE_MLOPS_FLOW is off."""
-
-  def test_func(self):
-    return super().test_func() and settings.ENABLE_MLOPS_FLOW
 
 
 def _mlops_atomic(view):
@@ -253,82 +245,6 @@ def child_scene_metadata(request, scene_id):
     'sensors': json.loads(sensors),
   })
 
-@superuser_required
-def saveROI(request, scene_id):
-  scene = get_object_or_404(Scene, pk=scene_id)
-
-  if request.method == 'POST':
-    form = ROIForm(request.POST)
-    if form.is_valid():
-      try:
-        # Inner atomic block so a tripwire validation error also rolls back region changes;
-        # ATOMIC_REQUESTS alone would commit them because the 400 is returned, not raised.
-        with transaction.atomic():
-          regions_changed = saveRegionData(scene, form)
-          tripwires_changed = saveTripwireData(scene, form)
-      except ValueError as e:
-        form.add_error(None, str(e))
-        return render(request, 'sscape/sceneDetail.html', {'form': form, 'scene': scene}, status=400)
-      # Single batched notification per save, regardless of how many regions/tripwires changed.
-      if regions_changed or tripwires_changed:
-        transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
-      return redirect('/' + str(scene.id))
-    else:
-      log.error("Form bad", request.POST)
-  return redirect('/' + str(scene.id))
-
-def saveTripwireData(scene, form):
-  """Save tripwires from the form. Returns True if anything was created, updated or deleted.
-
-  Notification is batched by the caller (saveROI) instead of per-tripwire, to avoid
-  flooding MQTT with one update per tripwire in a single save.
-  """
-  jdata = json.loads(form.cleaned_data['tripwires'],
-                        object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
-
-  if not all(_valid_points(trip.points, MIN_TRIPWIRE_POINTS) for trip in jdata):
-    raise ValueError(f'Each tripwire needs at least {MIN_TRIPWIRE_POINTS} numeric, finite [x, y] points')
-
-  current_tripwire_ids = set()
-  changed = False
-  seen_names = {}
-
-  for trip in jdata:
-    changed = True
-    query_uuid = trip.uuid
-
-    # when a new tripwire is created uuid is invalid
-    if not validate_uuid(trip.uuid):
-      query_uuid = uuid.uuid4()
-    query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
-
-    # Use the provided title or default to "tripwire_<query_uuid>"
-    trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
-    trip_title = _dedupe_name(trip_title, seen_names)
-
-    tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults={
-        'scene':scene, 'name':trip_title,
-      })
-    current_tripwire_ids.add(tripwire.uuid)
-
-    current_tripwire_point_ids= set()
-    for point in trip.points:
-      point, _ = TripwirePoint.objects.update_or_create(tripwire=tripwire, x=point[0], y=point[1])
-      current_tripwire_point_ids.add(point.id)
-
-    # when tripwire is modified older points should be deleted
-    TripwirePoint.objects.filter(tripwire = tripwire).exclude(id__in=current_tripwire_point_ids).delete()
-
-  # delete older tripwires; bulk delete (not per-instance) to avoid triggering
-  # the model's own per-instance notifydbupdate() on top of the batched notification
-  tripwires_to_delete = Tripwire.objects.filter(scene=scene).exclude(uuid__in=current_tripwire_ids)
-  if tripwires_to_delete.exists():
-    changed = True
-  TripwirePoint.objects.filter(tripwire__in=tripwires_to_delete).delete()
-  tripwires_to_delete.delete()
-
-  return changed
-
 def _save_one_region(scene, roi, seen_names):
   """Create/update one Region (with its points and optional sectors) from a parsed roi.
 
@@ -371,40 +287,6 @@ def _save_one_region(scene, roi, seen_names):
     })
 
   return region
-
-
-def saveRegionData(scene, form):
-  """Save regions (manual or OSM-derived) from the form. Returns True if anything was
-  created, updated or deleted.
-
-  Notification is batched by the caller (saveROI) instead of per-region, to avoid
-  flooding MQTT with one update per region in a single save (e.g. 50 OSM ROIs).
-  """
-  jdata = json.loads(form.cleaned_data['rois'],
-                        object_hook=lambda d: namedtuple('X', d.keys())(*d.values()))
-
-  if not all(_valid_points(roi.points, MIN_REGION_POINTS) for roi in jdata):
-    raise ValueError(f'Each roi needs at least {MIN_REGION_POINTS} numeric, finite [x, y] points')
-
-  current_region_ids = set()
-  changed = False
-  seen_names = {}
-
-  for roi in jdata:
-    changed = True
-    region = _save_one_region(scene, roi, seen_names)
-    current_region_ids.add(region.uuid)
-
-  # delete older rois; bulk delete (not per-instance) to avoid triggering the
-  # model's own per-instance notifydbupdate() on top of the batched notification
-  regions_to_delete = Region.objects.filter(scene=scene).exclude(uuid__in=current_region_ids)
-  if regions_to_delete.exists():
-    changed = True
-  RegionPoint.objects.filter(region__in=regions_to_delete).delete()
-  RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
-  regions_to_delete.delete()
-
-  return changed
 
 
 def _sector_ns_list(sectors_raw, range_max_fallback=10):
@@ -764,70 +646,6 @@ class PipelineListView(SuperUserCheck, RedirectView):
 
   def get_redirect_url(self, *args, **kwargs):
     return reverse('pipelines')
-
-
-class PipelineCreateView(MlopsFlowSuperUserCheck, CreateView):
-  model = Pipeline
-  form_class = PipelineForm
-  template_name = "pipeline/pipeline_form.html"
-  success_url = reverse_lazy('pipelines')
-
-
-class PipelineUpdateView(MlopsFlowSuperUserCheck, UpdateView):
-  model = Pipeline
-  form_class = PipelineForm
-  template_name = "pipeline/pipeline_form.html"
-  success_url = reverse_lazy('pipelines')
-
-  def form_valid(self, form):
-    response = super().form_valid(form)
-    if 'pipeline' in form.changed_data:
-      reconcile_pipeline_cameras(self.object, on_warnings=partial(_add_warnings, self.request))
-    return response
-
-
-@method_decorator(transaction.atomic, name='post')
-class PipelineDeleteView(MlopsFlowSuperUserCheck, DeleteView):
-  model = Pipeline
-  template_name = "pipeline/pipeline_delete.html"
-  success_url = reverse_lazy('pipelines')
-
-  def get_queryset(self):
-    queryset = super().get_queryset()
-    return queryset.select_for_update() if self.request.method == 'POST' else queryset
-
-  def form_valid(self, form):
-    camera_ids = list(self.object.cameras.values_list('pk', flat=True))
-    response = super().form_valid(form)
-    for camera_id in camera_ids:
-      reconcile_camera_pipeline(camera_id, on_warnings=partial(_add_warnings, self.request))
-    return response
-
-
-class PipelineSyncView(MlopsFlowSuperUserCheck, View):
-  http_method_names = ['post']
-
-  def post(self, request):
-    form = PipelineSyncForm(request.POST)
-    if not form.is_valid():
-      for errors in form.errors.values():
-        for error in errors:
-          messages.error(request, f"Sync with ViPPET: {error}")
-      return redirect('pipelines')
-    request.session[PIPELINE_SYNC_SESSION_KEY] = {
-      'tags': form.cleaned_data['tags'],
-      'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
-    }
-    tag_filter = form.cleaned_data['tag_filter']
-    try:
-      result = sync_vippet_pipelines(tag_filter, on_warnings=partial(_add_warnings, request))
-    except PipelineSyncError as e:
-      messages.error(request, str(e))
-      return redirect('pipelines')
-    messages.success(request, _sync_summary(result, tag_filter))
-    if result.skipped:
-      messages.warning(request, "Skipped: " + "; ".join(result.skipped))
-    return redirect('pipelines')
 
 
 def _sync_summary(result, tag_filter):
@@ -1485,10 +1303,9 @@ def _create_rois(scene, to_create):
 class OsmRois(APIView):
   """Persist chosen OSM ROI previews (from OsmRoiPreviews) as new Regions.
 
-  Unlike the form-based saveROI endpoint, which replaces the scene's entire
-  region set with whatever it's given, this only creates the posted ROIs -
-  other existing regions in the scene are left untouched. Lets API callers
-  accept previews without first re-submitting every other region in the scene.
+  Additive only: creates the posted ROIs and leaves other existing regions in
+  the scene untouched. Lets API callers accept previews without first
+  re-submitting every other region in the scene.
   """
   authentication_classes = [SessionAuthentication, TokenAuthentication]
   permission_classes = [IsAdminOrReadOnly]
@@ -1529,9 +1346,9 @@ class OsmRois(APIView):
 class SceneGeometryBatch(APIView):
   """Atomically upsert/delete a scene's regions and tripwires in one request.
 
-  Mirrors the form ``saveROI`` transaction boundary for the React persist path,
-  which previously issued sequential REST create/update/delete calls and could
-  leave partial geometry on mid-failure.
+  One transaction boundary for the React persist path, which previously issued
+  sequential REST create/update/delete calls and could leave partial geometry
+  on mid-failure.
   """
   authentication_classes = [SessionAuthentication, TokenAuthentication]
   permission_classes = [IsAdminOrReadOnly]

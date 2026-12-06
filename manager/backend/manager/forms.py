@@ -221,10 +221,6 @@ class CamCalibrateForm(CameraPipelineForm):
       getattr(self.instance, 'modelconfig', None) or 'model_config.json',
     )
 
-class ROIForm(forms.Form):
-  rois = forms.CharField()
-  tripwires = forms.CharField()
-
 class SceneImportForm(ModelForm):
   reuse_existing = forms.BooleanField(required=False, label="Reuse existing scenes",
                                      help_text="Keep existing resources and restore missing hierarchy links.")

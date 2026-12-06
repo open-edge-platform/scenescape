@@ -504,7 +504,7 @@ class TestOsmRois(TestCase):
     self.assertEqual(
       [(p.x, p.y) for p in new_region.points.order_by("sequence")], [(1, 1), (2, 1), (2, 2)])
 
-    # Additive-only: existing region in the scene must be untouched, unlike saveROI's full replace.
+    # Additive-only: existing region in the scene must be untouched.
     self.assertTrue(Region.objects.filter(pk=self.existing_region.pk).exists())
     self.assertEqual(Region.objects.filter(scene=self.scene).count(), 2)
 

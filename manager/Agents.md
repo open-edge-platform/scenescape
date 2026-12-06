@@ -306,16 +306,16 @@ docker compose exec manager python manage.py showmigrations
   while it initializes); invalid arguments or base URL raise `ValueError` before any request
 - The returned string is persisted by value in `Pipeline.pipeline` and later submitted to DLSPS 2.0
   `POST /pipelines`; it still references ViPPET-side model/video paths
-- Used by `manager.pipeline_runtime.sync_vippet_pipelines()` (Pipelines page **Sync with ViPPET**,
-  `PipelineSyncView`, superuser + POST only): one `Pipeline` row per variant, named
+- Used by `manager.pipeline_runtime.sync_vippet_pipelines()` (Pipelines page **Sync with ViPPET** via
+  `POST /api/v1/pipelines/sync`, superuser + MLOps Flow only): one `Pipeline` row per variant, named
   `"<pipeline name> (<variant name>)"`, matched on `vippet_pipeline_id = "<pipeline id>/<variant id>"`.
   Rows gone from ViPPET are kept; name clashes with other rows are skipped and reported
 - Optional tag filter: `sync_vippet_pipelines(tag_filter)` takes a `TagFilter` built by
   `parse_tag_filter(text, match_all)` (comma-separated, case-insensitive whole-tag match, Any/All,
   max 20 tags of 100 chars). Non-matching ViPPET pipelines are skipped without fetching their
   strings, but variants already imported are still updated. `PipelineSyncForm` validates the input;
-  `PipelineSyncView` stores the last filter in the session (`pipeline_sync_filter`) and the list
-  view pre-fills it
+  `PipelineSync` stores the last filter in the session (`pipeline_sync_filter`) and
+  `GET /api/v1/pipelines` returns it as `syncFilter` for the React page
 
 ### DL Streamer Pipeline Server 2.0
 
@@ -390,10 +390,10 @@ docker compose exec manager python manage.py showmigrations
 
 - `settings.ENABLE_MLOPS_FLOW` (from `ENABLE_MLOPS_FLOW`, or `--enable-mlops-flow` exported to
   Apache by `config/webserver-init`) gates the whole Pipelines feature; default off
-- Off: `MlopsFlowSuperUserCheck` makes pipeline create/update/delete/sync views return 403 (the list
-  stays readable to superusers only); `CameraPipelineForm` marks `pipeline` as a disabled field, so
-  posted values are ignored; `pipeline_runtime` entry points and the `Cam` `pre_delete` signal
-  never call ViPPET or DLSPS
+- Off: pipeline REST writes (`POST/PUT/DELETE /api/v1/pipelines*`, sync) return 403 while the
+  React Pipelines page stays readable to superusers only; `CameraPipelineForm` marks `pipeline` as
+  a disabled field, so posted values are ignored; `pipeline_runtime` entry points and the `Cam`
+  `pre_delete` signal never call ViPPET or DLSPS
 - Templates read `ENABLE_MLOPS_FLOW` and `MLOPS_FLOW_DISABLED_HINT` from the context processor and
   render greyed controls inside a `.mlops-flow-disabled` wrapper that carries the hint as `title`
 - Tests that exercise the enabled feature use `@override_settings(ENABLE_MLOPS_FLOW=True)`

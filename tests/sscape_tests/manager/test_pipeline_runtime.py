@@ -310,57 +310,66 @@ class PipelineSyncViewTests(MockedClientsMixin, TestCase):
   def setUp(self):
     super().setUp()
     self.client.force_login(self.admin)
-    self.url = reverse('pipeline_sync')
+    self.api = APIClient()
+    self.api.force_authenticate(user=self.admin)
+    self.url = '/api/v1/pipelines/sync'
 
   def test_sync_button_only_for_superuser(self):
     page = self.client.get(reverse('pipelines'))
     self.assertContains(page, 'id="ss-pipelines-root"')
-    api = APIClient()
-    api.force_authenticate(user=self.admin)
-    self.assertEqual(api.get('/api/v1/pipelines').status_code, 200)
+    self.assertEqual(self.api.get('/api/v1/pipelines').status_code, 200)
     self.client.force_login(self.reader)
     self.assertEqual(self.client.get(reverse('pipelines')).status_code, 403)
+    reader_api = APIClient()
+    reader_api.force_authenticate(user=self.reader)
+    self.assertEqual(reader_api.post(self.url, {}, format='json').status_code, 403)
 
   def test_sync_reports_summary_on_pipeline_list(self):
     Pipeline.objects.create(name='Clash (CPU)', pipeline='manual')
     self.set_vippet([summary('people', 'People', 'cpu'), summary('clash', 'Clash', 'cpu')],
                     {('people', 'cpu'): 'cpu', ('clash', 'cpu'): 'cpu'})
-    response = self.client.post(self.url, follow=True)
-    self.assertRedirects(response, reverse('pipelines'))
-    self.assertContains(response, 'Synced with ViPPET: 1 created, 0 updated, 0 unchanged.')
-    self.assertContains(response, 'Clash (CPU): another pipeline already uses this name')
-    self.assertContains(response, 'people/cpu')
+    response = self.api.post(self.url, {}, format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    self.assertEqual(response.data['summary'],
+                     'Synced with ViPPET: 1 created, 0 updated, 0 unchanged.')
+    self.assertTrue(any('Clash (CPU): another pipeline already uses this name' in s
+                        for s in response.data['skipped']))
+    self.assertTrue(Pipeline.objects.filter(vippet_pipeline_id='people/cpu').exists())
 
   def test_sync_error_is_shown(self):
     self.vippet_cls.side_effect = ValueError('no url')
-    response = self.client.post(self.url, follow=True)
-    self.assertContains(response, 'ViPPET is not configured')
-    self.assertContains(response, 'alert-danger')
+    response = self.api.post(self.url, {}, format='json')
+    self.assertEqual(response.status_code, 502)
+    self.assertIn('ViPPET is not configured', response.data['error'])
 
   def test_message_content_is_escaped(self):
     self.set_vippet([summary('x', '<script>alert(1)</script>', 'cpu')], {('x', 'cpu'): 'cpu'})
     Pipeline.objects.create(name='<script>alert(1)</script> (CPU)', pipeline='manual')
-    response = self.client.post(self.url, follow=True)
-    self.assertNotContains(response, '<script>alert(1)</script>')
+    response = self.api.post(self.url, {}, format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    # JSON carries the raw name; React text-renders it. Skipped text must round-trip.
+    self.assertTrue(any('<script>alert(1)</script>' in s for s in response.data['skipped']))
 
   def test_get_is_not_allowed(self):
-    self.assertEqual(self.client.get(self.url).status_code, 405)
+    self.assertEqual(self.api.get(self.url).status_code, 405)
     self.vippet_cls.assert_not_called()
 
   def test_reader_is_forbidden(self):
-    self.client.force_login(self.reader)
-    self.assertEqual(self.client.post(self.url).status_code, 403)
+    reader_api = APIClient()
+    reader_api.force_authenticate(user=self.reader)
+    self.assertEqual(reader_api.post(self.url, {}, format='json').status_code, 403)
     self.vippet_cls.assert_not_called()
 
-  def test_anonymous_is_redirected(self):
-    self.client.logout()
-    self.assertEqual(self.client.post(self.url).status_code, 302)
+  def test_anonymous_is_forbidden(self):
+    anon = APIClient()
+    self.assertEqual(anon.post(self.url, {}, format='json').status_code, 403)
     self.vippet_cls.assert_not_called()
 
   def test_csrf_is_required(self):
     client = Client(enforce_csrf_checks=True)
     client.force_login(self.admin)
-    self.assertEqual(client.post(self.url).status_code, 403)
+    self.assertEqual(client.post(self.url, data='{}',
+                                 content_type='application/json').status_code, 403)
     self.vippet_cls.assert_not_called()
 
 
@@ -1038,8 +1047,8 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
     other = self.make_camera(pipeline=self.second, instance_id=NEW_ID,
                              sensor_id='other-cam', name='Other')
     with transaction.atomic():
-      response = self.client.post(reverse('pipeline_delete', args=[self.first.pk]))
-      self.assertEqual(response.status_code, 302)
+      response = self.rest.delete(f'/api/v1/pipelines/{self.first.pk}')
+      self.assertEqual(response.status_code, 200, response.content)
       self.dlsps.delete_pipeline.assert_not_called()
     camera.refresh_from_db()
     self.assertIsNone(camera.pipeline_id)
@@ -1050,18 +1059,17 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
 
   def test_pipeline_deletion_keeps_unconfirmed_instance_and_warns(self):
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID, state=QUEUED)
-    response = self.client.post(reverse('pipeline_delete', args=[self.first.pk]))
+    response = self.rest.delete(f'/api/v1/pipelines/{self.first.pk}')
     camera.refresh_from_db()
     self.assertIsNone(camera.pipeline_id)
     self.assertEqual(camera.dlsps_instance_id, OLD_ID)
-    self.assertIn('has not stopped yet',
-                  ' '.join(str(message) for message in get_messages(response.wsgi_request)))
+    self.assertIn('has not stopped yet', ' '.join(response.data.get('warnings') or []))
 
   def test_rolled_back_pipeline_deletion_does_not_stop_instance(self):
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID)
     with self.assertRaisesRegex(RuntimeError, 'rollback'):
       with transaction.atomic():
-        self.client.post(reverse('pipeline_delete', args=[self.first.pk]))
+        self.rest.delete(f'/api/v1/pipelines/{self.first.pk}')
         raise RuntimeError('rollback')
     camera.refresh_from_db()
     self.assertEqual(camera.pipeline_id, self.first.pk)
@@ -1071,7 +1079,7 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
   def test_pipeline_deletion_reconciles_latest_camera_selection(self):
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID)
     with transaction.atomic():
-      self.client.post(reverse('pipeline_delete', args=[self.first.pk]))
+      self.rest.delete(f'/api/v1/pipelines/{self.first.pk}')
       Cam.objects.filter(pk=camera.pk).update(pipeline=self.second)
     camera.refresh_from_db()
     self.assertEqual((camera.pipeline_id, camera.dlsps_instance_id), (self.second.pk, NEW_ID))
@@ -1081,9 +1089,10 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
   def test_editing_assigned_pipeline_string_restarts_camera(self):
     pipeline = Pipeline.objects.create(name='Edited', pipeline='old ! fakesink')
     camera = self.make_camera(pipeline=pipeline, instance_id=OLD_ID)
-    response = self.client.post(reverse('pipeline_update', args=[pipeline.pk]),
-                                {'name': 'Edited', 'pipeline': 'new ! fakesink'})
-    self.assertRedirects(response, reverse('pipelines'))
+    response = self.rest.put(f'/api/v1/pipelines/{pipeline.pk}',
+                             {'name': 'Edited', 'pipeline': 'new ! fakesink'},
+                             format='json')
+    self.assertEqual(response.status_code, 200, response.content)
     self.dlsps.delete_pipeline.assert_called_once_with(OLD_ID)
     self.assertEqual(self.started_pipelines(), ['new ! fakesink'])
     self.assertEqual(self.instance_id_of(camera), NEW_ID)
@@ -1091,8 +1100,8 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
   def test_renaming_assigned_pipeline_does_not_restart(self):
     pipeline = Pipeline.objects.create(name='Named', pipeline='same ! fakesink')
     self.make_camera(pipeline=pipeline, instance_id=OLD_ID)
-    self.client.post(reverse('pipeline_update', args=[pipeline.pk]),
-                     {'name': 'Renamed', 'pipeline': 'same ! fakesink'})
+    self.rest.put(f'/api/v1/pipelines/{pipeline.pk}',
+                  {'name': 'Renamed', 'pipeline': 'same ! fakesink'}, format='json')
     self.dlsps_cls.assert_not_called()
 
   def test_deleting_camera_stops_instance_after_commit(self):
@@ -1362,9 +1371,11 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
     self.set_vippet([summary('people', 'People', 'cpu')], {('people', 'cpu'): 'new'})
     self.dlsps.create_pipeline.side_effect = DLSPSBadRequestError('invalid pipeline')
     with patch.dict(connection.settings_dict, {'ATOMIC_REQUESTS': True}):
-      response = self.client.post(reverse('pipeline_sync'), follow=True)
-    self.assertContains(response, 'Synced with ViPPET: 0 created, 1 updated, 0 unchanged.')
-    self.assertContains(response, 'failed to start pipeline')
+      response = self.rest.post('/api/v1/pipelines/sync', {}, format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    self.assertEqual(response.data['summary'],
+                     'Synced with ViPPET: 0 created, 1 updated, 0 unchanged.')
+    self.assertTrue(any('failed to start pipeline' in w for w in response.data['warnings']))
     self.dlsps.delete_pipeline.assert_called_once_with(OLD_ID)
 
   def test_rest_camera_id_change_rebinds_pipeline(self):
@@ -1554,25 +1565,35 @@ class PipelineSyncViewTagTests(MockedClientsMixin, TestCase):
   def setUp(self):
     super().setUp()
     self.client.force_login(self.admin)
-    self.url = reverse('pipeline_sync')
+    self.api = APIClient()
+    self.api.force_authenticate(user=self.admin)
+    self.url = '/api/v1/pipelines/sync'
     self.set_vippet(
       [summary('queuing', 'Queuing', 'cpu', tags=['Scenescape', 'Retail']),
        summary('parking', 'Parking', 'cpu', tags=['Smart Cities'])],
       {('queuing', 'cpu'): 'q-cpu', ('parking', 'cpu'): 'p-cpu'})
 
   def test_filter_is_applied_and_reported(self):
-    response = self.client.post(self.url, {'tags': 'scenescape, Retail', 'tag_match': 'all'},
-                                follow=True)
-    self.assertContains(response, 'Synced with ViPPET (tags all of: scenescape, Retail): '
-                                  '1 of 2 pipelines matched; 1 created, 0 updated, 0 unchanged.')
+    response = self.api.post(self.url, {'tags': 'scenescape, Retail', 'tag_match': 'all'},
+                             format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    self.assertEqual(
+      response.data['summary'],
+      'Synced with ViPPET (tags all of: scenescape, Retail): '
+      '1 of 2 pipelines matched; 1 created, 0 updated, 0 unchanged.')
     self.assertEqual(list(Pipeline.objects.values_list('name', flat=True)), ['Queuing (CPU)'])
 
   def test_last_filter_is_remembered_in_session_for_api(self):
     from rest_framework.authtoken.models import Token
-    self.client.post(self.url, {'tags': 'Scenescape', 'tag_match': 'all'})
+    # Session-authenticated client (how the React page stores the last filter).
+    session_api = APIClient()
+    session_api.force_login(self.admin)
+    self.assertEqual(
+      session_api.post(self.url, {'tags': 'Scenescape', 'tag_match': 'all'},
+                       format='json').status_code, 200)
     token, _ = Token.objects.get_or_create(user=self.admin)
     # Same browser session + Token header (how the React page calls the API).
-    data = self.client.get(
+    data = session_api.get(
       '/api/v1/pipelines', HTTP_AUTHORIZATION=f'Token {token.key}')
     self.assertEqual(data.status_code, 200)
     self.assertEqual(data.json()['syncFilter'], {'tags': 'Scenescape', 'tagMatch': 'all'})
@@ -1582,27 +1603,26 @@ class PipelineSyncViewTagTests(MockedClientsMixin, TestCase):
     self.assertEqual(other_data.data['syncFilter'], {'tags': '', 'tagMatch': 'any'})
 
   def test_default_api_sync_filter_is_empty_any(self):
-    api = APIClient()
-    api.force_authenticate(user=self.admin)
-    data = api.get('/api/v1/pipelines')
+    data = self.api.get('/api/v1/pipelines')
     self.assertEqual(data.status_code, 200)
     self.assertEqual(data.data['syncFilter'], {'tags': '', 'tagMatch': 'any'})
 
   def test_missing_fields_sync_everything(self):
-    response = self.client.post(self.url, follow=True)
-    self.assertContains(response, 'Synced with ViPPET: 2 created, 0 updated, 0 unchanged.')
+    response = self.api.post(self.url, {}, format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    self.assertEqual(response.data['summary'],
+                     'Synced with ViPPET: 2 created, 0 updated, 0 unchanged.')
 
   def test_invalid_filter_is_rejected_without_contacting_vippet(self):
     for data in ({'tags': 'x' * (MAX_FILTER_TAG_LENGTH + 1)}, {'tags': 'a', 'tag_match': 'some'},
                  {'tags': 'x' * 2001}):
       with self.subTest(data={k: v[:20] for k, v in data.items()}):
-        response = self.client.post(self.url, data, follow=True)
-        self.assertContains(response, 'alert-danger')
-        self.assertContains(response, 'Sync with ViPPET:')
+        response = self.api.post(self.url, data, format='json')
+        self.assertEqual(response.status_code, 400)
     self.vippet_cls.assert_not_called()
     self.assertFalse(Pipeline.objects.exists())
 
-  def test_filter_text_is_escaped(self):
-    response = self.client.post(self.url, {'tags': '<script>alert(1)</script>'}, follow=True)
-    self.assertContains(response, '&lt;script&gt;alert(1)&lt;/script&gt;')
-    self.assertNotContains(response, '<script>alert(1)</script>')
+  def test_filter_text_round_trips_in_json(self):
+    response = self.api.post(self.url, {'tags': '<script>alert(1)</script>'}, format='json')
+    self.assertEqual(response.status_code, 200, response.data)
+    self.assertIn('<script>alert(1)</script>', response.data['summary'])
