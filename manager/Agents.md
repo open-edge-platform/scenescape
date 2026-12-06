@@ -296,7 +296,7 @@ docker compose exec manager python manage.py showmigrations
 
 ### ViPPET (Visual Pipeline and Platform Evaluation Tool)
 
-- `manager.vippet.ViPPETClient` (`src/manager/vippet/`) pulls pipeline definitions authored in ViPPET:
+- `manager.vippet.ViPPETClient` (`backend/manager/vippet/`) pulls pipeline definitions authored in ViPPET:
   - `get_pipelines()` returns `PipelineSummary` objects (id, name, description, tags, variants with
     id and name) from `GET /pipelines`, without graphs or GStreamer strings
   - `get_pipeline_string(pipeline_id, variant_id)` returns the variant's GStreamer launch string
@@ -319,7 +319,7 @@ docker compose exec manager python manage.py showmigrations
 
 ### DL Streamer Pipeline Server 2.0
 
-- `manager.dlsps.DLSPSClient` (`src/manager/dlsps/`) wraps the DLSPS 2.0 REST API: `create_pipeline`
+- `manager.dlsps.DLSPSClient` (`backend/manager/dlsps/`) wraps the DLSPS 2.0 REST API: `create_pipeline`
   (`POST /pipelines` with a raw gst-launch string), `get_pipeline`, `get_pipeline_status`,
   `list_pipeline_statuses`, and `delete_pipeline`
 - Responses are typed dataclasses (`PipelineStatus`, `PipelineSummary`); HTTP failures raise
