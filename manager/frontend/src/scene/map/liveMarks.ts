@@ -233,8 +233,22 @@ function addNewMark(
       path.setAttribute("d", quadrantPath(coreRadius, i * 90, (i + 1) * 90));
       path.setAttribute("class", "mark-core");
       path.setAttribute("fill", colors[i]);
+      // Visible outline so source dash/solid styling is not inert.
+      path.setAttribute("stroke", trackColor);
+      path.setAttribute("stroke-width", "2");
       g.appendChild(path);
     }
+  }
+
+  if (source === "lidar" || source === "camera") {
+    const label = document.createElementNS(SVG_NS, "text");
+    label.setAttribute("class", "mark-source-label");
+    label.setAttribute("x", "0");
+    label.setAttribute("y", String(-(Math.max(7, Math.round(r * 0.4)) + 10)));
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("dominant-baseline", "auto");
+    label.textContent = source === "lidar" ? "L" : "C";
+    g.appendChild(label);
   }
 
   const title = document.createElementNS(SVG_NS, "title");

@@ -103,3 +103,19 @@ class CameraPipelineApiTests(TestCase):
     self.assertEqual(response.status_code, 403)
     self.camera.refresh_from_db()
     self.assertIsNone(self.camera.pipeline)
+
+  @override_settings(ENABLE_MLOPS_FLOW=True)
+  def test_get_includes_live_dlsps_status_when_available(self):
+    live = {'state': 'RUNNING', 'message': 'Pipeline is healthy'}
+    with patch('manager.views.describe_camera_instance', return_value=live):
+      response = self.client.get(URL.format(self.camera.sensor_id))
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data['status'], 'RUNNING')
+    self.assertEqual(response.data['message'], 'Pipeline is healthy')
+
+  def test_get_omits_status_when_describe_returns_none(self):
+    with patch('manager.views.describe_camera_instance', return_value=None):
+      response = self.client.get(URL.format(self.camera.sensor_id))
+    self.assertEqual(response.status_code, 200)
+    self.assertNotIn('status', response.data)
+    self.assertNotIn('message', response.data)

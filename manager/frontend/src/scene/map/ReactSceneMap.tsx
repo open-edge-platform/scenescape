@@ -13,6 +13,7 @@ import {
 import {
   getRoiList,
   getTripwireList,
+  removeRoi,
   replaceRoiPoints,
   replaceTripPoints,
   subscribeGeometry,
@@ -37,9 +38,12 @@ import {
   subscribeRoiGroups,
 } from "../editors/roiGroups";
 import {
+  clearSelectionArea,
   commitSelection,
   getAreaSelectSnapshot,
+  getSelectionBoundsMeters,
   subscribeAreaSelect,
+  type SelectionBounds,
 } from "./areaSelect";
 import {
   EDGE_INSERT_THRESHOLD_PX,
@@ -66,6 +70,62 @@ type Props = {
   sensors?: SceneSensorBootstrap[];
   assetMarkColors?: Record<string, string>;
 };
+
+function newTempId(): string {
+  return `tmp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function rectFromBounds(bounds: SelectionBounds): GeometryPoint[] {
+  return [
+    [bounds.minX, bounds.minY],
+    [bounds.maxX, bounds.minY],
+    [bounds.maxX, bounds.maxY],
+    [bounds.minX, bounds.maxY],
+  ];
+}
+
+function centroidInBounds(
+  points: GeometryPoint[],
+  bounds: SelectionBounds,
+): boolean {
+  if (!points.length) {
+    return false;
+  }
+  const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
+  const cy = points.reduce((sum, p) => sum + p[1], 0) / points.length;
+  return (
+    cx >= bounds.minX &&
+    cx <= bounds.maxX &&
+    cy >= bounds.minY &&
+    cy <= bounds.maxY
+  );
+}
+
+function createRoiFromPoints(points: GeometryPoint[]): void {
+  const uuid = newTempId();
+  upsertRoiMeta(uuid, {
+    title: "",
+    points,
+    volumetric: false,
+    height: 1,
+    buffer_size: 0,
+    range_max: 10,
+    sectors: [
+      { color: "green", color_min: 0 },
+      { color: "yellow", color_min: 2 },
+      { color: "red", color_min: 5 },
+    ],
+  });
+  window.dispatchEvent(
+    new CustomEvent("ss-roi-form-add", {
+      detail: {
+        svgId: `roi_${uuid}`,
+        uuid,
+        title: "",
+      },
+    }),
+  );
+}
 
 /** Extra viewBox room so marker labels above/beside edge sensors aren't clipped. */
 const MAP_LABEL_PAD = {
@@ -101,10 +161,6 @@ const MapBitmap = memo(function MapBitmap({
     />
   );
 });
-
-function newTempId(): string {
-  return `tmp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-}
 
 /** Match sscape.js updateArrow: perpendicular flag points toward +1 flow. */
 function tripDirectionDecor(
@@ -201,6 +257,16 @@ export const ReactSceneMap = memo(function ReactSceneMap({
 
   useEffect(() => {
     const startRoi = () => {
+      // Match main: a finished Select Area box becomes a rectangular ROI
+      // instead of starting click-by-click polygon drawing.
+      const bounds = getSelectionBoundsMeters();
+      if (bounds) {
+        createRoiFromPoints(rectFromBounds(bounds));
+        clearSelectionArea();
+        setMode("idle");
+        setDraft([]);
+        return;
+      }
       setMode("add-roi");
       setDraft([]);
     };
@@ -226,9 +292,50 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         startRoi();
       }
     };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== "Backspace") {
+        return;
+      }
+      const bounds = getSelectionBoundsMeters();
+      if (!bounds) {
+        return;
+      }
+      const tag = (document.activeElement?.tagName || "").toUpperCase();
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        (document.activeElement as HTMLElement | null)?.isContentEditable
+      ) {
+        return;
+      }
+      ev.preventDefault();
+      const matched = getRoiList().filter((roi) =>
+        centroidInBounds(roi.points, bounds),
+      );
+      if (!matched.length) {
+        clearSelectionArea();
+        return;
+      }
+      if (
+        !window.confirm(
+          `Delete ${matched.length} ROI(s) in the selected area?`,
+        )
+      ) {
+        return;
+      }
+      matched.forEach((roi) => {
+        removeRoi(roi.uuid);
+        window.dispatchEvent(
+          new CustomEvent("ss-roi-row-drop", { detail: { uuid: roi.uuid } }),
+        );
+      });
+      clearSelectionArea();
+    };
     document.addEventListener("click", onClick, true);
+    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("click", onClick, true);
+      document.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 
@@ -259,29 +366,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         const dx = loc.x - first[0];
         const dy = loc.y - first[1];
         if (Math.hypot(dx, dy) < 12) {
-          const uuid = newTempId();
-          upsertRoiMeta(uuid, {
-            title: "",
-            points: draft,
-            volumetric: false,
-            height: 1,
-            buffer_size: 0,
-            range_max: 10,
-            sectors: [
-              { color: "green", color_min: 0 },
-              { color: "yellow", color_min: 2 },
-              { color: "red", color_min: 5 },
-            ],
-          });
-          window.dispatchEvent(
-            new CustomEvent("ss-roi-form-add", {
-              detail: {
-                svgId: `roi_${uuid}`,
-                uuid,
-                title: "",
-              },
-            }),
-          );
+          createRoiFromPoints(draft);
           setDraft([]);
           setMode("idle");
           return;
@@ -492,7 +577,16 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         return;
       }
       const loc = pt.matrixTransform(ctm.inverse());
-      const meters = pixelsToMeters(loc.x, loc.y, scale, sceneYMax);
+      // Keep vertices on the map bitmap (same clamp as edge-insert).
+      const clampedX = Math.min(
+        Math.max(loc.x, 0),
+        mapWidth > 0 ? mapWidth : loc.x,
+      );
+      const clampedY = Math.min(
+        Math.max(loc.y, 0),
+        mapHeight > 0 ? mapHeight : loc.y,
+      );
+      const meters = pixelsToMeters(clampedX, clampedY, scale, sceneYMax);
       if (kind === "roi") {
         const roi = getRoiList().find((r) => r.uuid === uuid);
         if (!roi) {

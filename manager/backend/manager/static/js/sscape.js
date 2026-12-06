@@ -735,21 +735,7 @@ window.ssAttachSceneMqttClient = function (client) {
       "Subscribed to " + APP_NAME + "/event/" + "+/" + scene_id + "/+/+",
     );
 
-    if (document.getElementById("scene_children")?.value !== "0") {
-      client.subscribe(APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
-      console.log("Subscribed to " + APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
-      // Reconcile once the broker confirms, so changes made before then are not missed.
-      client.subscribe(APP_NAME + CMD_DATABASE, scheduleChildOverlayRefresh);
-      var remote_childs = $("[id^='mqtt_status_remote']")
-        .map((_, el) => el.id.split("_").slice(3).join("_"))
-        .get();
-      remote_childs.forEach((e) => {
-        client.publish(
-          APP_NAME + SYS_CHILDSCENE_STATUS + "/" + e,
-          "isConnected",
-        );
-      });
-    }
+    window.ssEnsureChildMqttSubscriptions?.();
 
     $("#mqtt_status").addClass("connected");
     window.dispatchEvent(
@@ -1183,6 +1169,40 @@ function removeMissingChildOverlays(prefix, items, key) {
     numberTripwires();
   }
 }
+
+/**
+ * Subscribe to child status / database topics when the scene has children.
+ * Safe to call after the first in-place child add (initial connect skipped
+ * these when #scene_children was still 0). Also accepts live MQTT status
+ * nodes so a React state update that has not yet flushed #scene_children
+ * still arms subscriptions.
+ */
+window.ssEnsureChildMqttSubscriptions = function (force) {
+  var client = window.ssMqttClient;
+  if (!client || !client.connected) {
+    return false;
+  }
+  var remote_childs = $("[id^='mqtt_status_remote']")
+    .map((_, el) => el.id.split("_").slice(3).join("_"))
+    .get();
+  var countEl = document.getElementById("scene_children");
+  var count = countEl ? String(countEl.value || "0") : "0";
+  // `force` covers the first in-place child add before React flushes the count.
+  if (!force && count === "0" && remote_childs.length === 0) {
+    return false;
+  }
+  if (!client.__ssChildTopicsSubscribed) {
+    client.subscribe(APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
+    console.log("Subscribed to " + APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
+    // Reconcile once the broker confirms, so changes made before then are not missed.
+    client.subscribe(APP_NAME + CMD_DATABASE, scheduleChildOverlayRefresh);
+    client.__ssChildTopicsSubscribed = true;
+  }
+  remote_childs.forEach((e) => {
+    client.publish(APP_NAME + SYS_CHILDSCENE_STATUS + "/" + e, "isConnected");
+  });
+  return true;
+};
 
 function scheduleChildOverlayRefresh() {
   clearTimeout(childOverlayRefreshTimer);

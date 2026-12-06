@@ -277,6 +277,11 @@ body.ss-use-react-map
   stroke: #888888;
 }
 
+/* Ordinary marks need a stroke so source dash/solid outlines are visible. */
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .mark .mark-core {
+  stroke-width: 2px;
+}
+
 /* Debug aid: un-fused lidar detections get a dashed outline, camera ones a solid one. */
 body.ss-use-react-map
   #ss-map-host
@@ -292,6 +297,34 @@ body.ss-use-react-map
   .source-camera
   .mark-core {
   stroke-dasharray: none;
+}
+
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .mark-source-label {
+  font: bold 11px var(--ss-font-sans, sans-serif);
+  fill: #fff;
+  paint-order: stroke fill;
+  stroke: #111;
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .source-lidar
+  .mark-source-label {
+  fill: #7dd3fc;
+}
+
+body.ss-use-react-map
+  #ss-map-host
+  .ss-react-marks-layer
+  .source-camera
+  .mark-source-label {
+  fill: #fde68a;
 }
 
 .ss-react-scene-map .roi-selection-box {

@@ -224,6 +224,7 @@ export function SceneWorkspaceSheets({
       const prevRestUid =
         sheet.action === "child-edit" && sheet.id ? String(sheet.id) : null;
       onChildrenChange((prev) => {
+        const wasEmpty = prev.length === 0;
         const existing = prev.find(
           (c) =>
             c.id === String(payload.uid || payload.id || "") ||
@@ -241,7 +242,16 @@ export function SceneWorkspaceSheets({
               c.restUid !== prevRestUid,
           );
         }
-        return upsertChildCard(prev, card, prevRestUid);
+        const next = upsertChildCard(prev, card, prevRestUid);
+        // First in-place child: #scene_children was 0 at MQTT connect, so child
+        // status/database topics were never subscribed — poke the legacy helper
+        // after React commits the new card / hidden count.
+        if (wasEmpty && next.length > 0) {
+          window.setTimeout(() => {
+            window.ssEnsureChildMqttSubscriptions?.(true);
+          }, 0);
+        }
+        return next;
       });
     },
     [onChildrenChange, sceneId, scenes, sheet.action, sheet.id],

@@ -45,6 +45,62 @@ type Props = {
 };
 
 type Vec3 = [string, string, string];
+type Matrix16 = [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+
+const IDENTITY_MATRIX: Matrix16 = [
+  "1",
+  "0",
+  "0",
+  "0",
+  "0",
+  "1",
+  "0",
+  "0",
+  "0",
+  "0",
+  "1",
+  "0",
+  "0",
+  "0",
+  "0",
+  "1",
+];
+
+const MATRIX_LABELS = [
+  "Matrix (1,1)",
+  "Matrix (1,2)",
+  "Matrix (1,3)",
+  "Matrix (1,4)",
+  "Matrix (2,1)",
+  "Matrix (2,2)",
+  "Matrix (2,3)",
+  "Matrix (2,4)",
+  "Matrix (3,1)",
+  "Matrix (3,2)",
+  "Matrix (3,3)",
+  "Matrix (3,4)",
+  "Matrix (4,1)",
+  "Matrix (4,2)",
+  "Matrix (4,3)",
+  "Matrix (4,4)",
+] as const;
 
 function str(v: unknown, fallback = "0"): string {
   if (v == null || v === "") {
@@ -67,6 +123,13 @@ function vec3(arr: unknown, fallback: Vec3): Vec3 {
 function num(s: string, fallback = 0): number {
   const n = Number(s);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function matrixFromChild(c: Record<string, unknown>): Matrix16 {
+  const cells = IDENTITY_MATRIX.map((fallback, i) =>
+    str(c[`transform${i + 1}`], fallback),
+  );
+  return cells as Matrix16;
 }
 
 function fmt(n: number, digits = 2): string {
@@ -121,6 +184,7 @@ export function ChildSheet({
   const [translation, setTranslation] = useState<Vec3>(["0", "0", "0"]);
   const [rotation, setRotation] = useState<Vec3>(["0", "0", "0"]);
   const [scale, setScale] = useState<Vec3>(["1", "1", "1"]);
+  const [matrix, setMatrix] = useState<Matrix16>(IDENTITY_MATRIX);
   const [preview, setPreview] = useState<{
     translation: number[];
     rotation: number[];
@@ -151,6 +215,7 @@ export function ChildSheet({
       setTranslation(["0", "0", "0"]);
       setRotation(["0", "0", "0"]);
       setScale(["1", "1", "1"]);
+      setMatrix(IDENTITY_MATRIX);
       setPreview(null);
       setPreviewError(null);
       setManualOverride(false);
@@ -175,36 +240,49 @@ export function ChildSheet({
         setRemoteChildId(String(c.remote_child_id || ""));
         setHostName(String(c.host_name || ""));
         setMqttUsername(String(c.mqtt_username || ""));
+        setMqttPassword("");
         setRetrack(c.retrack !== false && c.retrack !== "false");
         const tt = String(c.transform_type || "euler");
-        setTransformType(tt === "quaternion" || tt === "matrix" ? tt : "euler");
+        const isMatrix = tt === "matrix";
+        setTransformType(
+          isMatrix || tt === "quaternion" ? tt : "euler",
+        );
         const source = parseSource(c.transform_source);
         setTransformSource(source);
         setManualOverride(source === "manual");
-        const pose =
-          c.transform && typeof c.transform === "object"
-            ? (c.transform as Record<string, unknown>)
-            : null;
-        if (pose) {
-          setTranslation(vec3(pose.translation, ["0", "0", "0"]));
-          setRotation(vec3(pose.rotation, ["0", "0", "0"]));
-          setScale(vec3(pose.scale, ["1", "1", "1"]));
+        if (isMatrix) {
+          // Preserve all 16 raw matrix slots; do not load derived TRS.
+          setMatrix(matrixFromChild(c));
+          setTranslation(["0", "0", "0"]);
+          setRotation(["0", "0", "0"]);
+          setScale(["1", "1", "1"]);
         } else {
-          setTranslation([
-            str(c.transform1, "0"),
-            str(c.transform2, "0"),
-            str(c.transform3, "0"),
-          ]);
-          setRotation([
-            str(c.transform4, "0"),
-            str(c.transform5, "0"),
-            str(c.transform6, "0"),
-          ]);
-          setScale([
-            str(c.transform7, "1"),
-            str(c.transform8, "1"),
-            str(c.transform9, "1"),
-          ]);
+          setMatrix(IDENTITY_MATRIX);
+          const pose =
+            c.transform && typeof c.transform === "object"
+              ? (c.transform as Record<string, unknown>)
+              : null;
+          if (pose) {
+            setTranslation(vec3(pose.translation, ["0", "0", "0"]));
+            setRotation(vec3(pose.rotation, ["0", "0", "0"]));
+            setScale(vec3(pose.scale, ["1", "1", "1"]));
+          } else {
+            setTranslation([
+              str(c.transform1, "0"),
+              str(c.transform2, "0"),
+              str(c.transform3, "0"),
+            ]);
+            setRotation([
+              str(c.transform4, "0"),
+              str(c.transform5, "0"),
+              str(c.transform6, "0"),
+            ]);
+            setScale([
+              str(c.transform7, "1"),
+              str(c.transform8, "1"),
+              str(c.transform9, "1"),
+            ]);
+          }
         }
       })
       .catch((e: RestError) => {
@@ -293,30 +371,42 @@ export function ChildSheet({
       setBusy(false);
       return;
     }
+    const isMatrix = transformType === "matrix";
     const payload: Record<string, unknown> = {
       parent,
       child_type: childType,
       retrack,
-      transform_type: transformType === "matrix" ? "matrix" : "euler",
+      transform_type: isMatrix ? "matrix" : "euler",
       transform_source: transformSource,
     };
     if (transformSource === "manual" || transformSource === "visual") {
-      payload.transform1 = num(translation[0]);
-      payload.transform2 = num(translation[1]);
-      payload.transform3 = num(translation[2]);
-      payload.transform4 = num(rotation[0]);
-      payload.transform5 = num(rotation[1]);
-      payload.transform6 = num(rotation[2]);
-      payload.transform7 = num(scale[0], 1);
-      payload.transform8 = num(scale[1], 1);
-      payload.transform9 = num(scale[2], 1);
-      payload.transform10 = 0;
-      payload.transform11 = 1;
-      payload.transform12 = 0;
-      payload.transform13 = 0;
-      payload.transform14 = 0;
-      payload.transform15 = 0;
-      payload.transform16 = 1;
+      if (isMatrix) {
+        // Write all 16 raw matrix values; never overwrite with TRS decomposition.
+        // Bottom row is fixed like the main Django form (0,0,0,1).
+        const cells: Matrix16 = [
+          ...matrix.slice(0, 12),
+          "0",
+          "0",
+          "0",
+          "1",
+        ] as Matrix16;
+        cells.forEach((cell, i) => {
+          payload[`transform${i + 1}`] = num(
+            cell,
+            Number(IDENTITY_MATRIX[i]) || 0,
+          );
+        });
+      } else {
+        payload.transform1 = num(translation[0]);
+        payload.transform2 = num(translation[1]);
+        payload.transform3 = num(translation[2]);
+        payload.transform4 = num(rotation[0]);
+        payload.transform5 = num(rotation[1]);
+        payload.transform6 = num(rotation[2]);
+        payload.transform7 = num(scale[0], 1);
+        payload.transform8 = num(scale[1], 1);
+        payload.transform9 = num(scale[2], 1);
+      }
     }
     if (childType === "local") {
       payload.child = childSceneId;
@@ -325,8 +415,13 @@ export function ChildSheet({
       payload.remote_child_id = remoteChildId.trim();
       payload.host_name = hostName.trim();
       payload.mqtt_username = mqttUsername.trim();
-      if (mqttPassword) {
+      // Omit blank password on update so the stored secret is kept; require on create.
+      if (mqttPassword.trim()) {
         payload.mqtt_password = mqttPassword;
+      } else if (mode === "create") {
+        setError("MQTT password is required for remote children");
+        setBusy(false);
+        return;
       }
     }
     try {
@@ -591,115 +686,158 @@ export function ChildSheet({
               ) : null}
               <FormSection
                 title="Advanced"
-                description="Child pose relative to the parent scene (Euler)."
+                description={
+                  transformType === "matrix"
+                    ? "Child pose as a 4×4 matrix relative to the parent scene."
+                    : "Child pose relative to the parent scene (Euler)."
+                }
                 collapsible
                 defaultOpen={
                   !visualEligible && (mode === "edit" || manualOverride)
                 }
                 className="ss-form-section--columns"
               >
-                <TextField
-                  id="ss-child-tx"
-                  label="Translation X (m)"
-                  value={translation[0]}
-                  onChange={(ev) => {
-                    markManual();
-                    setTranslation([
-                      ev.target.value,
-                      translation[1],
-                      translation[2],
-                    ]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-ty"
-                  label="Translation Y (m)"
-                  value={translation[1]}
-                  onChange={(ev) => {
-                    markManual();
-                    setTranslation([
-                      translation[0],
-                      ev.target.value,
-                      translation[2],
-                    ]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-tz"
-                  label="Translation Z (m)"
-                  value={translation[2]}
-                  onChange={(ev) => {
-                    markManual();
-                    setTranslation([
-                      translation[0],
-                      translation[1],
-                      ev.target.value,
-                    ]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-rx"
-                  label="Rotation X (°)"
-                  value={rotation[0]}
-                  onChange={(ev) => {
-                    markManual();
-                    setRotation([ev.target.value, rotation[1], rotation[2]]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-ry"
-                  label="Rotation Y (°)"
-                  value={rotation[1]}
-                  onChange={(ev) => {
-                    markManual();
-                    setRotation([rotation[0], ev.target.value, rotation[2]]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-rz"
-                  label="Rotation Z (°)"
-                  value={rotation[2]}
-                  onChange={(ev) => {
-                    markManual();
-                    setRotation([rotation[0], rotation[1], ev.target.value]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-sx"
-                  label="Scale X"
-                  value={scale[0]}
-                  onChange={(ev) => {
-                    markManual();
-                    setScale([ev.target.value, scale[1], scale[2]]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-sy"
-                  label="Scale Y"
-                  value={scale[1]}
-                  onChange={(ev) => {
-                    markManual();
-                    setScale([scale[0], ev.target.value, scale[2]]);
-                  }}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-child-sz"
-                  label="Scale Z"
-                  value={scale[2]}
-                  onChange={(ev) => {
-                    markManual();
-                    setScale([scale[0], scale[1], ev.target.value]);
-                  }}
-                  disabled={busy}
-                />
+                {transformType === "matrix"
+                  ? MATRIX_LABELS.map((label, index) => {
+                      const locked = index >= 12;
+                      return (
+                        <TextField
+                          key={`ss-child-m${index + 1}`}
+                          id={`ss-child-m${index + 1}`}
+                          label={label}
+                          value={matrix[index]}
+                          onChange={(ev) => {
+                            if (locked) {
+                              return;
+                            }
+                            markManual();
+                            const next = [...matrix] as Matrix16;
+                            next[index] = ev.target.value;
+                            setMatrix(next);
+                          }}
+                          disabled={busy || locked}
+                          readOnly={locked}
+                        />
+                      );
+                    })
+                  : (
+                    <>
+                      <TextField
+                        id="ss-child-tx"
+                        label="Translation X (m)"
+                        value={translation[0]}
+                        onChange={(ev) => {
+                          markManual();
+                          setTranslation([
+                            ev.target.value,
+                            translation[1],
+                            translation[2],
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-ty"
+                        label="Translation Y (m)"
+                        value={translation[1]}
+                        onChange={(ev) => {
+                          markManual();
+                          setTranslation([
+                            translation[0],
+                            ev.target.value,
+                            translation[2],
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-tz"
+                        label="Translation Z (m)"
+                        value={translation[2]}
+                        onChange={(ev) => {
+                          markManual();
+                          setTranslation([
+                            translation[0],
+                            translation[1],
+                            ev.target.value,
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-rx"
+                        label="Rotation X (°)"
+                        value={rotation[0]}
+                        onChange={(ev) => {
+                          markManual();
+                          setRotation([
+                            ev.target.value,
+                            rotation[1],
+                            rotation[2],
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-ry"
+                        label="Rotation Y (°)"
+                        value={rotation[1]}
+                        onChange={(ev) => {
+                          markManual();
+                          setRotation([
+                            rotation[0],
+                            ev.target.value,
+                            rotation[2],
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-rz"
+                        label="Rotation Z (°)"
+                        value={rotation[2]}
+                        onChange={(ev) => {
+                          markManual();
+                          setRotation([
+                            rotation[0],
+                            rotation[1],
+                            ev.target.value,
+                          ]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-sx"
+                        label="Scale X"
+                        value={scale[0]}
+                        onChange={(ev) => {
+                          markManual();
+                          setScale([ev.target.value, scale[1], scale[2]]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-sy"
+                        label="Scale Y"
+                        value={scale[1]}
+                        onChange={(ev) => {
+                          markManual();
+                          setScale([scale[0], ev.target.value, scale[2]]);
+                        }}
+                        disabled={busy}
+                      />
+                      <TextField
+                        id="ss-child-sz"
+                        label="Scale Z"
+                        value={scale[2]}
+                        onChange={(ev) => {
+                          markManual();
+                          setScale([scale[0], scale[1], ev.target.value]);
+                        }}
+                        disabled={busy}
+                      />
+                    </>
+                  )}
               </FormSection>
             </>
           )}

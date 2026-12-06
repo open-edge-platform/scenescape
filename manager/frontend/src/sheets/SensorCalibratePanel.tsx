@@ -70,13 +70,14 @@ function parseNum(s: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** True only when center is missing/null — (0,0) is a valid origin. */
 function isUnsetCenter(x: unknown, y: unknown): boolean {
-  const cx = Number(x);
-  const cy = Number(y);
-  if (!Number.isFinite(cx) || !Number.isFinite(cy)) {
+  if (x == null || y == null || x === "" || y === "") {
     return true;
   }
-  return Math.abs(cx) < 1e-9 && Math.abs(cy) < 1e-9;
+  const cx = Number(x);
+  const cy = Number(y);
+  return !Number.isFinite(cx) || !Number.isFinite(cy);
 }
 
 /** Scene-map center in meters (matches sscape.js Y flip). */
@@ -191,7 +192,8 @@ export function SensorCalibratePanel({
     storageKey: CAL_PANEL_SIZE_KEY,
     enableFocus: false,
   });
-  const restUid = sensorIdEdit.trim() || sensorId;
+  /** Original REST uid for the URL; edited id goes in the payload for rename. */
+  const restUid = sensorId.trim() || sensorPk;
 
   const setPanelLayoutMode = useCallback((mode: PanelLayoutMode) => {
     setLayoutMode(mode);
@@ -333,9 +335,10 @@ export function SensorCalibratePanel({
     }
     setBusy(true);
     setError(null);
+    const nextId = sensorIdEdit.trim() || sensorId;
     const payload: Record<string, unknown> = {
       name: name.trim(),
-      sensor_id: restUid,
+      sensor_id: nextId,
       scene: sceneId,
       singleton_type: singletonType,
       area,

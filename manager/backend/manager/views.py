@@ -45,8 +45,8 @@ from rest_framework.authentication import SessionAuthentication, TokenAuthentica
 from manager.api import IsAdminOrReadOnly, IsSuperUser
 from manager import osm_query, osm_roi
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
-from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
-  reconcile_pipeline_cameras, sync_vippet_pipelines
+from manager.pipeline_runtime import PipelineSyncError, describe_camera_instance, \
+  reconcile_camera_pipeline, reconcile_pipeline_cameras, sync_vippet_pipelines
 from manager.models import Scene, ChildScene, \
   Cam, Asset3D, Pipeline, \
   SingletonSensor, \
@@ -180,7 +180,10 @@ def superuser_required(view_func=None, redirect_field_name=REDIRECT_FIELD_NAME,
 
 @login_required(login_url="sign_in")
 def index(request):
-  return render(request, 'sscape/index.html', {})
+  return render(request, 'sscape/index.html', {
+    'google_maps_api_key': getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
+    'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
+  })
 
 def _media_request_authenticated(request):
   """!True for a logged-in browser session or a valid API token.
@@ -402,6 +405,150 @@ def saveRegionData(scene, form):
   regions_to_delete.delete()
 
   return changed
+
+
+def _sector_ns_list(sectors_raw, range_max_fallback=10):
+  """Normalize sectors from flat, nested, or REST color_ranges shapes."""
+  range_max = range_max_fallback
+  rows = None
+  if isinstance(sectors_raw, list):
+    rows = sectors_raw
+  elif isinstance(sectors_raw, dict):
+    if isinstance(sectors_raw.get('thresholds'), list):
+      rows = sectors_raw['thresholds']
+      if isinstance(sectors_raw.get('range_max'), (int, float)):
+        range_max = sectors_raw['range_max']
+    elif isinstance(sectors_raw.get('sectors'), list):
+      rows = sectors_raw['sectors']
+      if isinstance(sectors_raw.get('range_max'), (int, float)):
+        range_max = sectors_raw['range_max']
+  if not rows:
+    return None, range_max
+  Sector = namedtuple('Sector', 'color color_min')
+  sectors = []
+  for row in rows:
+    if not isinstance(row, dict):
+      continue
+    sectors.append(Sector(row.get('color'), row.get('color_min')))
+  return sectors or None, range_max
+
+
+def _roi_from_dict(roi_dict):
+  """Attribute-access ROI for _save_one_region from a JSON object."""
+  if not isinstance(roi_dict, dict):
+    raise ValueError('Each roi must be an object')
+  sectors_raw = roi_dict.get('sectors')
+  if sectors_raw is None:
+    sectors_raw = roi_dict.get('color_ranges')
+  range_fallback = roi_dict.get('range_max', 10)
+  sectors, range_max = _sector_ns_list(sectors_raw, range_fallback)
+  fields = {
+    'uuid': roi_dict.get('uuid') or '',
+    'title': roi_dict.get('title') or roi_dict.get('name') or '',
+    'points': roi_dict.get('points') or [],
+    'volumetric': bool(roi_dict.get('volumetric', False)),
+    'height': roi_dict.get('height', 1),
+    'buffer_size': roi_dict.get('buffer_size', 0),
+    'type': roi_dict.get('type') or roi_dict.get('roi_type') or '',
+    'range_max': range_max,
+  }
+  if sectors is not None:
+    fields['sectors'] = sectors
+  return namedtuple('RoiIn', fields.keys())(*fields.values())
+
+
+def _trip_from_dict(trip_dict):
+  """Attribute-access tripwire for batch save from a JSON object."""
+  if not isinstance(trip_dict, dict):
+    raise ValueError('Each tripwire must be an object')
+  fields = {
+    'uuid': trip_dict.get('uuid') or '',
+    'title': trip_dict.get('title') or trip_dict.get('name') or '',
+    'points': trip_dict.get('points') or [],
+  }
+  if isinstance(trip_dict.get('height'), (int, float)):
+    fields['height'] = trip_dict['height']
+  return namedtuple('TripIn', fields.keys())(*fields.values())
+
+
+def _save_one_tripwire(scene, trip, seen_names):
+  """Create/update one Tripwire (with points) from a parsed trip. Returns the Tripwire."""
+  query_uuid = trip.uuid
+  if not validate_uuid(trip.uuid):
+    query_uuid = uuid.uuid4()
+  query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
+
+  trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
+  trip_title = _dedupe_name(trip_title, seen_names)
+
+  defaults = {'scene': scene, 'name': trip_title}
+  if hasattr(trip, 'height'):
+    defaults['height'] = trip.height
+  tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults=defaults)
+
+  current_tripwire_point_ids = set()
+  for point in trip.points:
+    point, _ = TripwirePoint.objects.update_or_create(
+      tripwire=tripwire, x=point[0], y=point[1])
+    current_tripwire_point_ids.add(point.id)
+  TripwirePoint.objects.filter(tripwire=tripwire).exclude(
+    id__in=current_tripwire_point_ids).delete()
+  return tripwire
+
+
+def _batch_save_geometry(scene, rois, tripwires):
+  """Replace a scene's regions+tripwires atomically. Returns (roi_ids, trip_ids) maps.
+
+  Client temp ids (non-UUID) map to the server UUIDs that were created. Both
+  collections are written in one transaction so a mid-failure leaves neither.
+  """
+  if not isinstance(rois, list) or not isinstance(tripwires, list):
+    raise ValueError('rois and tripwires must be lists')
+
+  roi_objs = [_roi_from_dict(r) for r in rois]
+  trip_objs = [_trip_from_dict(t) for t in tripwires]
+
+  if not all(_valid_points(roi.points, MIN_REGION_POINTS) for roi in roi_objs):
+    raise ValueError(
+      f'Each roi needs at least {MIN_REGION_POINTS} numeric, finite [x, y] points')
+  if not all(_valid_points(trip.points, MIN_TRIPWIRE_POINTS) for trip in trip_objs):
+    raise ValueError(
+      f'Each tripwire needs at least {MIN_TRIPWIRE_POINTS} numeric, finite [x, y] points')
+
+  roi_ids = {}
+  trip_ids = {}
+  with transaction.atomic():
+    current_region_ids = set()
+    seen_names = {}
+    for raw, roi in zip(rois, roi_objs):
+      client_uuid = str(raw.get('uuid') or '')
+      region = _save_one_region(scene, roi, seen_names)
+      current_region_ids.add(region.uuid)
+      if client_uuid:
+        roi_ids[client_uuid] = str(region.uuid)
+
+    regions_to_delete = Region.objects.filter(scene=scene).exclude(
+      uuid__in=current_region_ids)
+    RegionPoint.objects.filter(region__in=regions_to_delete).delete()
+    RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
+    regions_to_delete.delete()
+
+    current_trip_ids = set()
+    seen_trip_names = {}
+    for raw, trip in zip(tripwires, trip_objs):
+      client_uuid = str(raw.get('uuid') or '')
+      tripwire = _save_one_tripwire(scene, trip, seen_trip_names)
+      current_trip_ids.add(tripwire.uuid)
+      if client_uuid:
+        trip_ids[client_uuid] = str(tripwire.uuid)
+
+    trips_to_delete = Tripwire.objects.filter(scene=scene).exclude(
+      uuid__in=current_trip_ids)
+    TripwirePoint.objects.filter(tripwire__in=trips_to_delete).delete()
+    trips_to_delete.delete()
+
+  transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
+  return roi_ids, trip_ids
 
 #Cam CRUD
 class CamCreateView(SuperUserCheck, View):
@@ -829,7 +976,7 @@ class CameraPipeline(APIView):
     if cam is not None:
       taken = taken.exclude(pk=cam.pk)
     options = Pipeline.objects.exclude(pk__in=taken.values('pipeline_id'))
-    return {
+    state = {
       'enabled': bool(settings.ENABLE_MLOPS_FLOW),
       'disabledHint': settings.MLOPS_FLOW_DISABLED_HINT,
       'pipeline': cam.pipeline_id if cam is not None else None,
@@ -838,6 +985,12 @@ class CameraPipeline(APIView):
       'options': [{'id': p.pk, 'name': p.name} for p in options],
       'warnings': warnings if warnings is not None else [],
     }
+    if cam is not None:
+      live = describe_camera_instance(cam)
+      if live:
+        state['status'] = live.get('state')
+        state['message'] = live.get('message')
+    return state
 
   def get(self, request, sensor_id=None):
     cam = get_object_or_404(Cam, sensor_id=sensor_id) if sensor_id is not None else None
@@ -1371,6 +1524,41 @@ class OsmRois(APIView):
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
 
     return JsonResponse({'created': created})
+
+
+class SceneGeometryBatch(APIView):
+  """Atomically upsert/delete a scene's regions and tripwires in one request.
+
+  Mirrors the form ``saveROI`` transaction boundary for the React persist path,
+  which previously issued sequential REST create/update/delete calls and could
+  leave partial geometry on mid-failure.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    rois = request.data.get('rois')
+    tripwires = request.data.get('tripwires')
+    if rois is None:
+      rois = []
+    if tripwires is None:
+      tripwires = []
+
+    try:
+      scene = Scene.objects.get(pk=scene_uid)
+    except (Scene.DoesNotExist, ValueError):
+      return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+    try:
+      roi_ids, trip_ids = _batch_save_geometry(scene, rois, tripwires)
+    except ValueError as e:
+      return JsonResponse({'error': str(e)}, status=400)
+    except Exception as e:
+      log.error(f"Error saving scene geometry: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+    return JsonResponse({'roi_ids': roi_ids, 'trip_ids': trip_ids})
 
 
 @superuser_required

@@ -11,6 +11,61 @@ export type RestError = {
 
 const API_BASE = "/api/v1";
 
+/** Flatten DRF / import-summary error trees (incl. tuple-shaped resource rows). */
+export function flattenRestErrorValue(
+  val: unknown,
+  key?: string,
+): string[] {
+  if (val == null || val === false) {
+    return [];
+  }
+  if (typeof val === "string") {
+    const text = val.trim();
+    if (!text) {
+      return [];
+    }
+    return [key ? `${key}: ${text}` : text];
+  }
+  if (typeof val === "number" || typeof val === "boolean") {
+    return [];
+  }
+  if (Array.isArray(val)) {
+    // Import bulk_create rows are [errors, item] tuples; prefer the errors side.
+    if (
+      val.length === 2 &&
+      val[0] &&
+      typeof val[0] === "object" &&
+      !Array.isArray(val[0])
+    ) {
+      const item = val[1];
+      const itemName =
+        item && typeof item === "object"
+          ? String(
+              (item as { name?: unknown; sensor_id?: unknown; title?: unknown })
+                .name ??
+                (item as { sensor_id?: unknown }).sensor_id ??
+                (item as { title?: unknown }).title ??
+                "",
+            ).trim()
+          : "";
+      const nested = flattenRestErrorValue(val[0], key);
+      if (itemName) {
+        return nested.map((line) =>
+          line.includes(itemName) ? line : `${itemName}: ${line}`,
+        );
+      }
+      return nested;
+    }
+    return val.flatMap((entry) => flattenRestErrorValue(entry, key));
+  }
+  if (typeof val === "object") {
+    return Object.entries(val as Record<string, unknown>).flatMap(([k, v]) =>
+      flattenRestErrorValue(v, k),
+    );
+  }
+  return [];
+}
+
 async function parseError(resp: Response): Promise<RestError> {
   let body: unknown;
   let message = resp.statusText || `HTTP ${resp.status}`;
@@ -20,30 +75,18 @@ async function parseError(resp: Response): Promise<RestError> {
       const obj = body as Record<string, unknown>;
       if (typeof obj.detail === "string") {
         message = obj.detail;
+      } else if (typeof obj.error === "string") {
+        message = obj.error;
       } else if (
         Array.isArray(obj.non_field_errors) &&
         obj.non_field_errors[0]
       ) {
         message = String(obj.non_field_errors[0]);
       } else {
-        const parts: string[] = [];
-        for (const [key, val] of Object.entries(obj)) {
-          if (Array.isArray(val) && val.length && typeof val[0] === "string") {
-            parts.push(`${key}: ${val[0]}`);
-          } else if (val && typeof val === "object") {
-            // Nested DRF errors e.g. {geometric_center: {0: ["..."]}}
-            const nested = Object.values(val as Record<string, unknown>)
-              .flatMap((v) => (Array.isArray(v) ? v : [v]))
-              .find((v) => typeof v === "string");
-            if (typeof nested === "string") {
-              parts.push(`${key}: ${nested}`);
-            }
-          } else if (typeof val === "string") {
-            parts.push(`${key}: ${val}`);
-          }
-        }
+        const parts = flattenRestErrorValue(obj);
         if (parts.length) {
-          message = parts.join("; ");
+          // Prefer unique actionable lines; keep order stable for UI tests.
+          message = Array.from(new Set(parts)).join("; ");
         }
       }
     }
@@ -107,6 +150,10 @@ export type CameraPipelineState = {
   disabledHint: string;
   pipeline: number | null;
   dlspsInstanceId: string | null;
+  /** Live DLSPS instance state when the API includes it. */
+  status?: string | null;
+  /** Live DLSPS status/error message when the API includes it. */
+  message?: string | null;
   options: { id: number; name: string }[];
   warnings: string[];
 };
@@ -252,4 +299,19 @@ export const api = {
     ),
   deleteTripwire: (token: string, uid: string) =>
     restJson("DELETE", `/tripwire/${encodeURIComponent(uid)}`, token),
+  /** Atomic region+tripwire replace for scene detail Save. */
+  saveSceneGeometry: (
+    token: string,
+    sceneId: string,
+    data: { rois: unknown[]; tripwires: unknown[] },
+  ) =>
+    restJson<{
+      roi_ids?: Record<string, string>;
+      trip_ids?: Record<string, string>;
+    }>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneId)}/geometry`,
+      token,
+      data,
+    ),
 };

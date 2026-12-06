@@ -18,6 +18,7 @@ type RoiDraft = {
   buffer_size?: number;
   roi_type?: string;
   type?: string;
+  osm_derived?: boolean;
   range_max?: number;
   sectors?:
     | { color: string; color_min: number }[]
@@ -33,39 +34,6 @@ type TripDraft = {
   points?: number[][];
   height?: number;
 };
-
-function isUuid(value: unknown): value is string {
-  if (typeof value !== "string" || !value) {
-    return false;
-  }
-  try {
-    // Match Django validate_uuid (uuid.UUID(value)).
-    const check = value.match(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    );
-    return Boolean(check);
-  } catch {
-    return false;
-  }
-}
-
-function listResults(payload: { results?: unknown[] } | unknown[]): unknown[] {
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-  if (payload && Array.isArray(payload.results)) {
-    return payload.results;
-  }
-  return [];
-}
-
-function uidOf(row: unknown): string | null {
-  if (!row || typeof row !== "object") {
-    return null;
-  }
-  const uid = (row as { uid?: unknown }).uid;
-  return typeof uid === "string" && uid ? uid : null;
-}
 
 function parseHiddenJson<T>(id: string): T[] {
   const el = document.getElementById(id) as HTMLInputElement | null;
@@ -103,38 +71,28 @@ function occupancyFromDraft(roi: RoiDraft): {
   return null;
 }
 
-function regionPayload(
-  sceneId: string,
-  roi: RoiDraft,
-): Record<string, unknown> {
-  const name = (roi.title || "").trim() || `roi_${roi.uuid || "new"}`;
+function regionBatchPayload(roi: RoiDraft): Record<string, unknown> {
   const payload: Record<string, unknown> = {
-    name,
-    scene: sceneId,
+    uuid: roi.uuid || "",
+    title: (roi.title || "").trim() || `roi_${roi.uuid || "new"}`,
     points: roi.points || [],
     volumetric: Boolean(roi.volumetric),
     height: typeof roi.height === "number" ? roi.height : 1,
     buffer_size: typeof roi.buffer_size === "number" ? roi.buffer_size : 0,
-    roi_type: roi.roi_type ?? roi.type ?? "",
+    type: roi.roi_type ?? roi.type ?? "",
   };
   const occ = occupancyFromDraft(roi);
   if (occ) {
-    payload.color_ranges = {
-      sectors: occ.sectors,
-      range_max: occ.range_max,
-    };
+    payload.sectors = occ.sectors;
+    payload.range_max = occ.range_max;
   }
   return payload;
 }
 
-function tripPayload(
-  sceneId: string,
-  trip: TripDraft,
-): Record<string, unknown> {
-  const name = (trip.title || "").trim() || `tripwire_${trip.uuid || "new"}`;
+function tripBatchPayload(trip: TripDraft): Record<string, unknown> {
   return {
-    name,
-    scene: sceneId,
+    uuid: trip.uuid || "",
+    title: (trip.title || "").trim() || `tripwire_${trip.uuid || "new"}`,
     points: trip.points || [],
     ...(typeof trip.height === "number" ? { height: trip.height } : {}),
   };
@@ -153,7 +111,7 @@ export type PersistGeometryResult = {
 };
 
 /**
- * Bulk-sync ROI / tripwire geometry via REST from the typed model.
+ * Atomically sync ROI / tripwire geometry via the scene geometry batch endpoint.
  * Callers harvest Snap → model when needed; this path does not scrape the form.
  */
 export async function persistSceneGeometry(
@@ -182,6 +140,7 @@ export async function persistSceneGeometry(
             height: r.height,
             buffer_size: r.buffer_size,
             roi_type: r.roi_type,
+            osm_derived: r.osm_derived,
             range_max: r.range_max,
             sectors: r.sectors,
           }))
@@ -195,68 +154,13 @@ export async function persistSceneGeometry(
       : parseHiddenJson<TripDraft>("tripwires");
   }
 
-  const [existingRegions, existingTrips] = await Promise.all([
-    api.getRegions(authToken, sceneId).then(listResults),
-    api.getTripwires(authToken, sceneId).then(listResults),
-  ]);
+  const result = await api.saveSceneGeometry(authToken, sceneId, {
+    rois: rois.map(regionBatchPayload),
+    tripwires: trips.map(tripBatchPayload),
+  });
 
-  const existingRegionIds = new Set(
-    existingRegions.map(uidOf).filter((u): u is string => Boolean(u)),
-  );
-  const keepRegion = new Set<string>();
-  const roiIds: PersistIdMap = {};
-  for (const roi of rois) {
-    const payload = regionPayload(sceneId, roi);
-    if (isUuid(roi.uuid) && existingRegionIds.has(roi.uuid)) {
-      await api.updateRegion(authToken, roi.uuid, payload);
-      keepRegion.add(roi.uuid);
-      roiIds[roi.uuid] = roi.uuid;
-    } else {
-      const created = await api.createRegion(authToken, payload);
-      const uid = uidOf(created);
-      if (uid) {
-        keepRegion.add(uid);
-        if (roi.uuid) {
-          roiIds[roi.uuid] = uid;
-        }
-      }
-    }
-  }
-
-  for (const uid of existingRegionIds) {
-    if (!keepRegion.has(uid)) {
-      await api.deleteRegion(authToken, uid);
-    }
-  }
-
-  const existingTripIds = new Set(
-    existingTrips.map(uidOf).filter((u): u is string => Boolean(u)),
-  );
-  const keepTrip = new Set<string>();
-  const tripIds: PersistIdMap = {};
-  for (const trip of trips) {
-    const payload = tripPayload(sceneId, trip);
-    if (isUuid(trip.uuid) && existingTripIds.has(trip.uuid)) {
-      await api.updateTripwire(authToken, trip.uuid, payload);
-      keepTrip.add(trip.uuid);
-      tripIds[trip.uuid] = trip.uuid;
-    } else {
-      const created = await api.createTripwire(authToken, payload);
-      const uid = uidOf(created);
-      if (uid) {
-        keepTrip.add(uid);
-        if (trip.uuid) {
-          tripIds[trip.uuid] = uid;
-        }
-      }
-    }
-  }
-
-  for (const uid of existingTripIds) {
-    if (!keepTrip.has(uid)) {
-      await api.deleteTripwire(authToken, uid);
-    }
-  }
+  const roiIds: PersistIdMap = { ...(result.roi_ids || {}) };
+  const tripIds: PersistIdMap = { ...(result.trip_ids || {}) };
 
   let remapped = false;
   for (const [oldId, newId] of Object.entries(roiIds)) {

@@ -398,9 +398,11 @@ class CamSerializer(NonNullSerializer):
     return camera_id_topic_error(value)
 
   def validate_sensor_id(self, value):
-    error = self.camera_id_topic_error(value)
-    if error:
-      raise serializers.ValidationError(error)
+    # Match CamUpdateForm: MQTT topic-segment rules only apply under MLOps Flow.
+    if settings.ENABLE_MLOPS_FLOW:
+      error = self.camera_id_topic_error(value)
+      if error:
+        raise serializers.ValidationError(error)
     return value
 
   def validate_ptz_calibration(self, value):
@@ -1045,13 +1047,22 @@ class SceneSerializer(NonNullSerializer):
     return SingletonSerializer(queryset, many=True).data
 
   def get_rotation(self, obj):
-    return [obj.rotation_x, obj.rotation_y, obj.rotation_z] if obj.rotation_x else [0, 0, 0]
+    values = (obj.rotation_x, obj.rotation_y, obj.rotation_z)
+    if any(value is not None for value in values):
+      return list(values)
+    return [0, 0, 0]
 
   def get_translation(self, obj):
-    return [obj.translation_x, obj.translation_y, obj.translation_z] if obj.translation_x else [0, 0, 0]
+    values = (obj.translation_x, obj.translation_y, obj.translation_z)
+    if any(value is not None for value in values):
+      return list(values)
+    return [0, 0, 0]
 
   def get_scale(self, obj):
-    return [obj.scale_x, obj.scale_y, obj.scale_z] if obj.scale_x else [1, 1, 1]
+    values = (obj.scale_x, obj.scale_y, obj.scale_z)
+    if any(value is not None for value in values):
+      return list(values)
+    return [1, 1, 1]
 
   def get_children(self, obj):
     children = []
@@ -1068,8 +1079,10 @@ class SceneSerializer(NonNullSerializer):
         child_links.append(link)
 
     # Serialize scenes and their links
-    serialized_scenes = SceneSerializer(need_to_serialize, many=True).data
-    serialized_links = ChildSceneSerializer(child_links, many=True).data
+    serialized_scenes = SceneSerializer(
+        need_to_serialize, many=True, context=self.context).data
+    serialized_links = ChildSceneSerializer(
+        child_links, many=True, context=self.context).data
 
     # Build a mapping from child UID to its link dict
     link_map = {
@@ -1568,23 +1581,44 @@ class ChildSceneSerializer(NonNullSerializer):
     if self._should_compute_geospatial(resolved_parent, resolved_child, transform_source):
       self._apply_geospatial_to_validated(data, resolved_parent, resolved_child)
 
-  def validate(self, data):
-    child_type = data.get('child_type')
-    parent = data.get('parent')
-    child = data.get('child', None)
-    remote_child_id = data.get('remote_child_id', None)
+  def _can_omit_remote_mqtt_password(self, child_type, data):
+    """Allow keeping the stored password on partial updates of an existing remote child."""
+    if child_type != 'remote' or 'mqtt_password' in data:
+      return False
+    if self.instance is None or self.instance.child_type != 'remote':
+      return False
+    return True
 
-    required = self.REQUIRED_FIELDS.get(child_type, [])
+  def _resolved_child_type(self, data):
+    child_type = data.get('child_type')
+    if child_type is None and self.instance is not None:
+      return self.instance.child_type
+    return child_type
+
+  def _required_fields_for(self, child_type, data):
+    required = list(self.REQUIRED_FIELDS.get(child_type, []))
+    if self._can_omit_remote_mqtt_password(child_type, data):
+      return [field for field in required if field != 'mqtt_password']
+    return required
+
+  def _reject_type_duplicates(self, child_type, data):
+    parent = data.get('parent')
+    if not parent:
+      return
+    if child_type == 'remote' and data.get('remote_child_id'):
+      self._reject_self_or_duplicate('remote_child_id', data['remote_child_id'], parent)
+    if child_type == 'local' and data.get('child'):
+      self._reject_self_or_duplicate('child', data['child'], parent)
+
+  def validate(self, data):
+    child_type = self._resolved_child_type(data)
+    required = self._required_fields_for(child_type, data)
     missing = [field for field in required if not data.get(field)]
     if missing:
       raise serializers.ValidationError({field: "required" for field in missing})
 
-    if child_type == 'remote' and remote_child_id and parent:
-      self._reject_self_or_duplicate('remote_child_id', remote_child_id, parent)
-    if child_type == 'local' and child and parent:
-      self._reject_self_or_duplicate('child', child, parent)
-
-    self._apply_geospatial_if_needed(data, parent, child)
+    self._reject_type_duplicates(child_type, data)
+    self._apply_geospatial_if_needed(data, data.get('parent'), data.get('child'))
     return data
 
   def create_update(self, validated_data, instance=None):

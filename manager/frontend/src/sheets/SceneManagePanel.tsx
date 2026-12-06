@@ -81,7 +81,12 @@ function vec3From(
 }
 
 function parseVec3(v: Vec3): [number, number, number] {
-  return [Number(v[0]) || 0, Number(v[1]) || 0, Number(v[2]) || 0];
+  // Preserve zeros (Number(x) || 0 would also keep 0, but be explicit).
+  return [
+    Number.isFinite(Number(v[0])) ? Number(v[0]) : 0,
+    Number.isFinite(Number(v[1])) ? Number(v[1]) : 0,
+    Number.isFinite(Number(v[2])) ? Number(v[2]) : 0,
+  ];
 }
 
 function cornersToText(v: unknown): string {
@@ -420,17 +425,13 @@ export function SceneManagePanel({
         ? Number(minimumNumberOfMatches)
         : null,
       inlier_threshold: inlierThreshold.trim() ? Number(inlierThreshold) : null,
+      // Explicit null clears geospatial fields on partial update (omit keeps old values).
+      map_center_lat: mapCenterLat.trim() ? Number(mapCenterLat) : null,
+      map_center_lng: mapCenterLng.trim() ? Number(mapCenterLng) : null,
+      map_corners_lla: mapCornersLla.trim()
+        ? parseCorners(mapCornersLla)
+        : null,
     };
-    if (mapCenterLat.trim()) {
-      body.map_center_lat = Number(mapCenterLat);
-    }
-    if (mapCenterLng.trim()) {
-      body.map_center_lng = Number(mapCenterLng);
-    }
-    const corners = mapCornersLla.trim() ? parseCorners(mapCornersLla) : null;
-    if (corners != null) {
-      body.map_corners_lla = corners;
-    }
     return body;
   };
 
@@ -449,19 +450,14 @@ export function SceneManagePanel({
       form.append("external_update_rate", externalUpdateRate.trim());
     }
     form.append("output_lla", formChoiceBool(outputLla));
-    if (mapCornersLla.trim()) {
-      form.append("map_corners_lla", mapCornersLla.trim());
-    }
+    // Empty string clears corners/center on multipart partial updates.
+    form.append("map_corners_lla", mapCornersLla.trim());
     form.append("geospatial_provider", geospatialProvider);
     if (mapZoom.trim()) {
       form.append("map_zoom", mapZoom.trim());
     }
-    if (mapCenterLat.trim()) {
-      form.append("map_center_lat", mapCenterLat.trim());
-    }
-    if (mapCenterLng.trim()) {
-      form.append("map_center_lng", mapCenterLng.trim());
-    }
+    form.append("map_center_lat", mapCenterLat.trim());
+    form.append("map_center_lng", mapCenterLng.trim());
     if (mapBearing.trim()) {
       form.append("map_bearing", mapBearing.trim());
     }

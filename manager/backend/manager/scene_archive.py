@@ -24,7 +24,7 @@ class SceneArchiveSerializer(SceneSerializer):
     children = []
     for link in obj.children.select_related("child"):
       if link.child is not None:
-        child = dict(SceneArchiveSerializer(link.child).data)
+        child = dict(SceneArchiveSerializer(link.child, context=self.context).data)
         child["link"] = {key: getattr(link, key) for key in LINK_FIELDS}
         children.append(child)
     return children

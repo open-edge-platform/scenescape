@@ -20,6 +20,7 @@ import { RegionEditorCard } from "./RegionEditorCard";
 import { RoiGroupBox } from "./RoiGroupBox";
 import {
   getRoiGroupsVersion,
+  isDroppedOnSave,
   isRoiGroupDeselected,
   renameRoiGroup,
   resolveRoiGroupColors,
@@ -93,6 +94,8 @@ function pushRoiToModel(roi: RoiEntity, points?: number[][]): void {
     height: roi.height,
     buffer_size: roi.buffer_size,
     roi_type: roi.roiType,
+    // Keep suggestion identity so deselected OSM previews stay skippable on save.
+    osm_derived: Boolean(roi.osmDerived),
     range_max: roi.rangeMax,
     sectors,
     ...(points
@@ -193,11 +196,25 @@ export function RoiTripwireEditors({
       }
       try {
         const result = await persistSceneGeometry(authToken, sceneId, opts);
-        setRois((prev) =>
-          remapEntityIds(prev, result.roiIds, "roi").map((r) =>
-            r.osmDerived ? { ...r, osmDerived: false } : r,
-          ),
-        );
+        // Deselected unsaved OSM suggestions were skipped by persist; drop them
+        // instead of clearing osmDerived (which would recreate them on next save).
+        setRois((prev) => {
+          const next: typeof prev = [];
+          for (const r of remapEntityIds(prev, result.roiIds, "roi")) {
+            if (
+              r.osmDerived &&
+              isDroppedOnSave({
+                roi_type: r.roiType,
+                osm_derived: true,
+              })
+            ) {
+              modelRemoveRoi(r.uuid);
+              continue;
+            }
+            next.push(r.osmDerived ? { ...r, osmDerived: false } : r);
+          }
+          return next;
+        });
         clearOsmDerivedFlags();
         setTripwires((prev) =>
           remapEntityIds(prev, result.tripIds, "tripwire"),

@@ -95,7 +95,8 @@ class GoogleMapsPlugin extends MapInterface {
       }
     });
 
-    document.body.className = "google-maps-active";
+    document.body.classList.remove("mapbox-active");
+    document.body.classList.add("google-maps-active");
   }
 
   async loadGoogleMapsAPI() {

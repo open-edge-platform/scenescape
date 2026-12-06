@@ -122,6 +122,8 @@ declare global {
     ssAttachSceneMqttClient?: (
       client: NonNullable<Window["ssMqttClient"]>,
     ) => void;
+    /** Subscribe child status/database topics after the first in-place child add. */
+    ssEnsureChildMqttSubscriptions?: (force?: boolean) => boolean;
     ssRefreshSceneId?: () => string;
     ssReactOwnsMqtt?: boolean;
     ssReactOwnsCameraStrip?: boolean;

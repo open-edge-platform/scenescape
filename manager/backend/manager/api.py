@@ -526,7 +526,7 @@ class ManageThing(APIView):
     if thing is None:
       return Response(status=status.HTTP_404_NOT_FOUND)
 
-    serializer = thing_serializer(thing)
+    serializer = thing_serializer(thing, context={"request": request})
     return Response(serializer.data)
 
   def post(self, request, thing_type, uid=None):
@@ -547,11 +547,13 @@ class ManageThing(APIView):
       if thing is None:
         return Response(status=status.HTTP_404_NOT_FOUND)
 
+    context = {"request": request}
     serializer = thing_serializer(
         thing,
         data=request.data,
-        partial=True
-    ) if thing else thing_serializer(data=request.data)
+        partial=True,
+        context=context,
+    ) if thing else thing_serializer(data=request.data, context=context)
 
     if not serializer.is_valid():
       raise ValidationError(serializer.errors)

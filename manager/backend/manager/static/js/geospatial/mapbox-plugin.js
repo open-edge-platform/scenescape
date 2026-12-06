@@ -96,7 +96,8 @@ class MapboxPlugin extends MapInterface {
       }
     });
 
-    document.body.className = "mapbox-active";
+    document.body.classList.remove("google-maps-active");
+    document.body.classList.add("mapbox-active");
   }
 
   async loadMapboxAPI() {

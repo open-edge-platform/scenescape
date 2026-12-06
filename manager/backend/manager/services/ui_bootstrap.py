@@ -140,6 +140,9 @@ def build_scenes_home_bootstrap(request) -> dict:
     "authToken": user_auth_token(request.user),
     "isSuperuser": request.user.is_superuser,
     "scenes": scenes_payload,
+    # Same keys as scene-detail bootstrap so New Scene → Geospatial can use them.
+    "googleMapsApiKey": getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
+    "mapboxApiKey": getattr(settings, "MAPBOX_API_KEY", "") or "",
   }
 
 

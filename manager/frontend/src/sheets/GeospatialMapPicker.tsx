@@ -322,10 +322,12 @@ export function GeospatialMapPicker({
       if (!window.mapManager) {
         return;
       }
-      const lat = Number(mapCenterLat);
-      const lng = Number(mapCenterLng);
-      const zoom = Number(mapZoom);
-      const bearing = Number(mapBearing);
+      // Capture live pan/zoom before recreating the provider (main did this).
+      const live = readLiveMap();
+      const lat = Number(live.lat || mapCenterLat);
+      const lng = Number(live.lng || mapCenterLng);
+      const zoom = Number(live.zoom || mapZoom);
+      const bearing = Number(live.bearing || mapBearing);
       await window.mapManager.setMapProvider(next, {
         containerId: GEO_MAP_ID,
         lat: Number.isFinite(lat) ? lat : 37.7749,

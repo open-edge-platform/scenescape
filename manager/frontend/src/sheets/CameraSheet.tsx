@@ -41,6 +41,7 @@ export function CameraSheet({
   const [sensorId, setSensorId] = useState("");
   const [name, setName] = useState("");
   const [scene, setScene] = useState(sceneId);
+  const [poseLocked, setPoseLocked] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(mode === "create");
@@ -90,6 +91,7 @@ export function CameraSheet({
     if (mode === "create") {
       setSensorId("");
       setName("");
+      setPoseLocked(true);
       setLoaded(true);
       return;
     }
@@ -110,6 +112,11 @@ export function CameraSheet({
         if (cam.scene) {
           setScene(String(cam.scene));
         }
+        setPoseLocked(
+          Array.isArray(cam.transforms) && cam.transforms.length > 0
+            ? true
+            : Boolean(cam.pose_locked),
+        );
         setLoaded(true);
         resetDirty();
       })
@@ -148,6 +155,7 @@ export function CameraSheet({
           sensor_id: sensorId.trim(),
           name: name.trim(),
           scene: scene.trim(),
+          pose_locked: poseLocked,
         });
         toast.show("Camera created", "ok");
       } else if (sensorUid) {
@@ -155,6 +163,7 @@ export function CameraSheet({
           sensor_id: sensorId.trim(),
           name: name.trim(),
           scene: scene.trim(),
+          pose_locked: poseLocked,
         });
         toast.show("Camera updated", "ok");
       }
@@ -275,8 +284,23 @@ export function CameraSheet({
             required
             disabled={busy}
           />
+          <label className="ss-check-row">
+            <input
+              type="checkbox"
+              id="ss-cam-pose-locked"
+              checked={poseLocked}
+              disabled={busy}
+              onChange={(ev) => {
+                setPoseLocked(ev.target.checked);
+                markDirty();
+              }}
+            />
+            Pose locked
+          </label>
           <p className="ss-drawer-hint">
-            Calibrate after creating so detections land correctly on the map.
+            When locked, live MQTT extrinsics and optics are ignored and stored
+            calibration is used. Calibrate after creating so detections land
+            correctly on the map.
           </p>
         </FormSection>
         {pipelineState ? (
@@ -313,6 +337,16 @@ export function CameraSheet({
             {pipelineState.dlspsInstanceId ? (
               <p className="ss-drawer-hint" id="ss-cam-dlsps-instance">
                 DLSPS instance: {pipelineState.dlspsInstanceId}
+              </p>
+            ) : null}
+            {pipelineState.status ? (
+              <p className="ss-drawer-hint" id="ss-cam-dlsps-status">
+                DLSPS state: {pipelineState.status}
+              </p>
+            ) : null}
+            {pipelineState.message ? (
+              <p className="ss-drawer-hint" id="ss-cam-dlsps-message">
+                {pipelineState.message}
               </p>
             ) : null}
           </FormSection>

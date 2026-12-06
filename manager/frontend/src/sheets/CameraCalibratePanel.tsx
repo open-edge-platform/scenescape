@@ -22,7 +22,7 @@ import {
   type PanelLayout,
   type PanelLayoutMode,
 } from "../components/PanelLayoutToggle";
-import { api, type RestError } from "../lib/rest";
+import { api, type CameraPipelineState, type RestError } from "../lib/rest";
 import { useAppToast } from "../components/ToastProvider";
 import { WorkspaceSplitter } from "../scene/WorkspaceSplitter";
 import {
@@ -171,6 +171,17 @@ export function CameraCalibratePanel({
   const [modelconfig, setModelconfig] = useState("model_config.json");
   const [useCameraPipeline, setUseCameraPipeline] = useState(false);
   const [cameraPipeline, setCameraPipeline] = useState("");
+  const [command, setCommand] = useState("");
+  const [camerachain, setCamerachain] = useState("");
+  const [detectionLabels, setDetectionLabels] = useState("");
+  /** True when GET included redacted-sensitive pipeline fields (superuser). */
+  const [k8sPipelineKnown, setK8sPipelineKnown] = useState(false);
+  /** True after the operator edits K8s pipeline / source fields this session. */
+  const [k8sPipelineDirty, setK8sPipelineDirty] = useState(false);
+  const [pipelineState, setPipelineState] =
+    useState<CameraPipelineState | null>(null);
+  const [pipeline, setPipeline] = useState("");
+  const [initialPipeline, setInitialPipeline] = useState("");
   const [poseLocked, setPoseLocked] = useState(true);
   const [poseOrigin, setPoseOrigin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -184,6 +195,13 @@ export function CameraCalibratePanel({
   const distortionEditable = isKubernetes;
 
   const markDirty = useCallback(() => {
+    if (loaded) {
+      setDirty(true);
+    }
+  }, [loaded]);
+
+  const markK8sPipelineDirty = useCallback(() => {
+    setK8sPipelineDirty(true);
     if (loaded) {
       setDirty(true);
     }
@@ -219,6 +237,12 @@ export function CameraCalibratePanel({
     setLoaded(false);
     setLockFocal({ fx: true, fy: true });
     setIframeReady(false);
+    setK8sPipelineKnown(false);
+    setK8sPipelineDirty(false);
+    setCommand("");
+    setCamerachain("");
+    setCameraPipeline("");
+    setDetectionLabels("");
     if (cameraName) {
       setName(cameraName);
     }
@@ -272,7 +296,30 @@ export function CameraCalibratePanel({
           setUndistort(Boolean(cam.undistort));
           setModelconfig(String(cam.modelconfig || "model_config.json"));
           setUseCameraPipeline(Boolean(cam.use_camera_pipeline));
-          setCameraPipeline(String(cam.camera_pipeline || ""));
+          setDetectionLabels(String(cam.detection_labels || ""));
+          // Sensitive fields may be redacted for non-superusers — track presence.
+          const hasPipeline = Object.prototype.hasOwnProperty.call(
+            cam,
+            "camera_pipeline",
+          );
+          const hasCommand = Object.prototype.hasOwnProperty.call(
+            cam,
+            "command",
+          );
+          const hasChain = Object.prototype.hasOwnProperty.call(
+            cam,
+            "camerachain",
+          );
+          setK8sPipelineKnown(hasPipeline || hasCommand || hasChain);
+          if (hasPipeline) {
+            setCameraPipeline(String(cam.camera_pipeline || ""));
+          }
+          if (hasCommand) {
+            setCommand(String(cam.command || ""));
+          }
+          if (hasChain) {
+            setCamerachain(String(cam.camerachain || ""));
+          }
         }
         setLoaded(true);
       })
@@ -290,6 +337,32 @@ export function CameraCalibratePanel({
       cancelled = true;
     };
   }, [open, sensorId, cameraName, authToken, hasAdvanced]);
+
+  useEffect(() => {
+    if (!open || !sensorId) {
+      return;
+    }
+    let cancelled = false;
+    api
+      .getCameraPipeline(authToken, sensorId)
+      .then((state) => {
+        if (cancelled) {
+          return;
+        }
+        const current = state.pipeline == null ? "" : String(state.pipeline);
+        setPipelineState(state);
+        setPipeline(current);
+        setInitialPipeline(current);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPipelineState(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, sensorId, authToken]);
 
   useEffect(() => {
     if (!open) {
@@ -447,10 +520,13 @@ export function CameraCalibratePanel({
       payload.cv_subsystem = cvSubsystem;
       payload.undistort = undistort;
       payload.modelconfig = modelconfig.trim() || null;
-      payload.use_camera_pipeline = useCameraPipeline;
-      // Serializer rejects use_camera_pipeline=true without a pipeline string;
-      // preserve the stored custom pipeline on calibrate saves.
-      if (useCameraPipeline) {
+      payload.detection_labels = detectionLabels;
+      // Only submit redacted-sensitive pipeline fields when loaded or user-edited.
+      // Omitting them preserves stored values when GET redacted camera_pipeline.
+      if (k8sPipelineDirty || k8sPipelineKnown) {
+        payload.use_camera_pipeline = useCameraPipeline;
+        payload.command = command;
+        payload.camerachain = camerachain;
         payload.camera_pipeline = cameraPipeline;
       }
     }
@@ -473,6 +549,23 @@ export function CameraCalibratePanel({
         }
       }
       await api.updateCamera(authToken, sensorId, payload);
+      if (pipelineState?.enabled && pipeline !== initialPipeline) {
+        try {
+          const result = await api.setCameraPipeline(
+            authToken,
+            sensorIdEdit.trim() || sensorId,
+            pipeline === "" ? null : Number(pipeline),
+          );
+          result.warnings.forEach((w) => toast.show(w, "info"));
+          setPipelineState(result);
+          setInitialPipeline(pipeline);
+        } catch (err) {
+          toast.show(
+            `Camera saved, but the pipeline was not applied: ${(err as RestError).message}`,
+            "bad",
+          );
+        }
+      }
       toast.show("Camera saved", "ok");
       setDirty(false);
       onSaved();
@@ -666,14 +759,90 @@ export function CameraCalibratePanel({
         />
       </FormSection>
 
+      {pipelineState ? (
+        <FormSection
+          id="ss-cam-cal-dlsps"
+          title="DLSPS pipeline"
+          description="Selecting a library pipeline starts it on DL Streamer Pipeline Server for this camera."
+          collapsible
+          defaultOpen={Boolean(pipeline || pipelineState.dlspsInstanceId)}
+        >
+          <SelectField
+            id="ss-cam-cal-pipeline-select"
+            label="Pipeline"
+            value={pipeline}
+            onChange={(ev) => {
+              setPipeline(ev.target.value);
+              markDirty();
+            }}
+            disabled={busy || !pipelineState.enabled}
+            title={
+              pipelineState.enabled ? undefined : pipelineState.disabledHint
+            }
+          >
+            <option value="">None</option>
+            {pipelineState.options.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+          {!pipelineState.enabled ? (
+            <p className="ss-workspace-panel-hint" id="pipeline-mlops-flow-disabled">
+              {pipelineState.disabledHint}
+            </p>
+          ) : null}
+          {pipelineState.dlspsInstanceId ? (
+            <p className="ss-workspace-panel-hint" id="ss-cam-cal-dlsps-instance">
+              DLSPS instance: {pipelineState.dlspsInstanceId}
+            </p>
+          ) : null}
+          {pipelineState.status ? (
+            <p className="ss-workspace-panel-hint" id="ss-cam-cal-dlsps-status">
+              DLSPS state: {pipelineState.status}
+            </p>
+          ) : null}
+          {pipelineState.message ? (
+            <p className="ss-workspace-panel-hint" id="ss-cam-cal-dlsps-message">
+              {pipelineState.message}
+            </p>
+          ) : null}
+        </FormSection>
+      ) : null}
+
       {hasAdvanced ? (
         <FormSection
           id="ss-cam-cal-advanced"
           title="Advanced"
-          description="Pipeline and decode options (Kubernetes only)."
+          description="Kubernetes camera source, model chain, and custom pipeline (superuser-visible fields)."
           collapsible
-          defaultOpen={false}
+          defaultOpen={useCameraPipeline || Boolean(command || camerachain)}
         >
+          <TextField
+            id="ss-cam-cal-command"
+            label="Camera (video source)"
+            value={command}
+            onChange={(ev) => {
+              setCommand(ev.target.value);
+              markK8sPipelineDirty();
+            }}
+            disabled={busy || !k8sPipelineKnown}
+            title={
+              !k8sPipelineKnown
+                ? "Source command is only available to superusers"
+                : undefined
+            }
+          />
+          <TextField
+            id="ss-cam-cal-camerachain"
+            label="Camera chain"
+            value={camerachain}
+            onChange={(ev) => {
+              setCamerachain(ev.target.value);
+              markK8sPipelineDirty();
+            }}
+            disabled={busy || !k8sPipelineKnown}
+          />
           <SelectField
             id="ss-cam-cal-cv"
             label="Decode device"
@@ -712,19 +881,72 @@ export function CameraCalibratePanel({
             }}
             disabled={busy}
           />
+          <div className="ss-text-field">
+            <label
+              className="ss-text-field-label"
+              htmlFor="ss-cam-cal-detection-labels"
+            >
+              Detection labels
+            </label>
+            <div className="ss-text-field-control">
+              <textarea
+                id="ss-cam-cal-detection-labels"
+                rows={4}
+                value={detectionLabels}
+                disabled={busy}
+                placeholder={"car\npedestrian\ntrolley"}
+                onChange={(ev) => {
+                  setDetectionLabels(ev.target.value);
+                  markDirty();
+                }}
+              />
+            </div>
+          </div>
           <SelectField
-            id="ss-cam-cal-pipeline"
+            id="ss-cam-cal-use-pipeline"
             label="Use camera pipeline"
             value={useCameraPipeline ? "true" : "false"}
             onChange={(ev) => {
               setUseCameraPipeline(ev.target.value === "true");
-              markDirty();
+              markK8sPipelineDirty();
             }}
-            disabled={busy}
+            disabled={busy || !k8sPipelineKnown}
+            title={
+              !k8sPipelineKnown
+                ? "Leave unchanged to keep the stored custom pipeline"
+                : undefined
+            }
           >
             <option value="false">No</option>
             <option value="true">Yes</option>
           </SelectField>
+          <div className="ss-text-field">
+            <label
+              className="ss-text-field-label"
+              htmlFor="ss-cam-cal-camera-pipeline"
+            >
+              Camera pipeline
+            </label>
+            <div className="ss-text-field-control">
+              <textarea
+                id="ss-cam-cal-camera-pipeline"
+                rows={6}
+                value={cameraPipeline}
+                disabled={busy || !useCameraPipeline || !k8sPipelineKnown}
+                placeholder="Custom GStreamer / DLSPS pipeline string"
+                onChange={(ev) => {
+                  setCameraPipeline(ev.target.value);
+                  markK8sPipelineDirty();
+                }}
+              />
+            </div>
+            {!k8sPipelineKnown ? (
+              <p className="ss-workspace-panel-hint">
+                Custom pipeline text is redacted for this session; leave
+                unchanged to keep the stored value.
+              </p>
+            ) : null}
+          </div>
         </FormSection>
       ) : null}
     </form>

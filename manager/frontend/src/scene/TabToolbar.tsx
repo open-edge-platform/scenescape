@@ -220,8 +220,8 @@ export function TabToolbar({
                 id="select-roi-area"
                 title={
                   area.bounds
-                    ? "Selection active; click to draw a new one"
-                    : "Drag a rectangle on the map to limit OSM suggestions to that area"
+                    ? "Selection active; + New Region makes a rectangular ROI, Backspace deletes ROIs inside, OSM suggestions are scoped here"
+                    : "Drag a rectangle to scope OSM suggestions, create a rectangular ROI via + New Region, or Backspace-delete ROIs inside"
                 }
                 aria-pressed={Boolean(area.bounds || area.armed)}
                 onClick={beginSelectArea}
