@@ -15,10 +15,12 @@ const DELETE_PATH =
 
 /**
  * Map a Django DeleteView path to ManageThing DELETE `/api/v1/{kind}/{uid}`.
- * Camera/sensor uids may be pk (resolved server-side) or sensor_id.
+ * Prefer `restUid` (sensor_id) when the href still carries a numeric pk so a
+ * camera whose sensor_id equals another row's pk is not deleted by mistake.
  */
 export function parseDeleteTarget(
   hrefOrPath: string,
+  restUid?: string | null,
 ): ParsedDeleteTarget | null {
   let path = hrefOrPath;
   try {
@@ -43,6 +45,10 @@ export function parseDeleteTarget(
   const kind = kindMap[slug];
   if (!kind || !uid) {
     return null;
+  }
+  const override = (restUid || "").trim();
+  if (override && (kind === "camera" || kind === "sensor")) {
+    return { kind, uid: override };
   }
   return { kind, uid: decodeURIComponent(uid) };
 }
@@ -115,13 +121,14 @@ export async function deleteViaRest(
   deleteUrl: string,
   token: string,
   fallbackHref = "/",
+  restUid?: string | null,
 ): Promise<void> {
   if (!token) {
     throw new Error(
       "Authentication token required to delete. Sign out and sign in again, then retry.",
     );
   }
-  const target = parseDeleteTarget(deleteUrl);
+  const target = parseDeleteTarget(deleteUrl, restUid);
   if (!target) {
     throw new Error("Unrecognized delete URL");
   }

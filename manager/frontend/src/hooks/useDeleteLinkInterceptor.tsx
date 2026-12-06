@@ -8,6 +8,7 @@ import { deleteViaRest, inferDeleteLabel } from "../lib/restDelete";
 
 type PendingDelete = {
   url: string;
+  restUid?: string;
   title: string;
   body: ReactNode;
   fallbackHref: string;
@@ -62,6 +63,7 @@ export function useDeleteLinkInterceptor(options: Options = {}) {
       setError(null);
       setPending({
         url: link.href,
+        restUid: link.dataset.restUid || undefined,
         title: `Delete ${kind}?`,
         body: (
           <>
@@ -86,7 +88,12 @@ export function useDeleteLinkInterceptor(options: Options = {}) {
     setError(null);
     try {
       const token = options.authToken ?? readAuthToken();
-      await deleteViaRest(pending.url, token, pending.fallbackHref);
+      await deleteViaRest(
+        pending.url,
+        token,
+        pending.fallbackHref,
+        pending.restUid,
+      );
     } catch (e) {
       setBusy(false);
       setError(e instanceof Error ? e.message : "Delete failed");

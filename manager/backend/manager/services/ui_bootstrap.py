@@ -356,7 +356,11 @@ def _device_actions(is_super, scene, spec, device) -> list[dict]:
     }
   delete = {
     "label": "Delete",
+    # Django DeleteView still keys by pk; REST deletes must use sensor_id so a
+    # numeric sensor_id cannot steal another row's pk (ManageThing looks up
+    # sensor_id before falling back to pk).
     "href": reverse(spec["delete"], args=[device.id]),
+    "restUid": device.sensor_id,
     "tone": "danger",
   }
   return [first, delete]

@@ -8,6 +8,8 @@ import "./AdminListApp.css";
 export type AdminListAction = {
   label: string;
   href: string;
+  /** Canonical REST uid when href still uses a Django pk path (cameras/sensors). */
+  restUid?: string;
   tone?: "default" | "danger";
   id?: string;
 };
@@ -121,6 +123,9 @@ export function AdminListApp({ bootstrap }: Props) {
                               id={action.id}
                               title={action.label}
                               aria-label={action.label}
+                              {...(action.restUid
+                                ? { "data-rest-uid": action.restUid }
+                                : {})}
                             >
                               {icon ? (
                                 <i
