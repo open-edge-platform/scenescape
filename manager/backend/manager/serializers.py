@@ -750,10 +750,14 @@ class CamSerializer(NonNullSerializer):
     if not is_metadata_only and 'name' not in data:
       raise serializers.ValidationError({'name': ['This field is required.']})
     _validate_scene_exists(data)
-    if data.get('use_camera_pipeline') and not data.get('camera_pipeline'):
-      raise serializers.ValidationError({
-        'camera_pipeline': 'camera_pipeline cannot be empty when use_camera_pipeline is true.'
-      })
+    if data.get('use_camera_pipeline'):
+      pipeline = data.get('camera_pipeline')
+      if pipeline in (None, '') and self.instance is not None:
+        pipeline = getattr(self.instance, 'camera_pipeline', None)
+      if not pipeline:
+        raise serializers.ValidationError({
+          'camera_pipeline': 'camera_pipeline cannot be empty when use_camera_pipeline is true.'
+        })
     return data
 
   class Meta:

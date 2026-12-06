@@ -170,6 +170,7 @@ export function CameraCalibratePanel({
   const [undistort, setUndistort] = useState(false);
   const [modelconfig, setModelconfig] = useState("model_config.json");
   const [useCameraPipeline, setUseCameraPipeline] = useState(false);
+  const [cameraPipeline, setCameraPipeline] = useState("");
   const [poseLocked, setPoseLocked] = useState(true);
   const [poseOrigin, setPoseOrigin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -271,6 +272,7 @@ export function CameraCalibratePanel({
           setUndistort(Boolean(cam.undistort));
           setModelconfig(String(cam.modelconfig || "model_config.json"));
           setUseCameraPipeline(Boolean(cam.use_camera_pipeline));
+          setCameraPipeline(String(cam.camera_pipeline || ""));
         }
         setLoaded(true);
       })
@@ -446,6 +448,11 @@ export function CameraCalibratePanel({
       payload.undistort = undistort;
       payload.modelconfig = modelconfig.trim() || null;
       payload.use_camera_pipeline = useCameraPipeline;
+      // Serializer rejects use_camera_pipeline=true without a pipeline string;
+      // preserve the stored custom pipeline on calibrate saves.
+      if (useCameraPipeline) {
+        payload.camera_pipeline = cameraPipeline;
+      }
     }
     try {
       const frame = iframeRef.current;
