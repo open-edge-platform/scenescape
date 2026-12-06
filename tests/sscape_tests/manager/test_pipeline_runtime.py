@@ -314,16 +314,20 @@ class PipelineSyncViewTests(MockedClientsMixin, TestCase):
     self.url = reverse('pipeline_sync')
 
   def test_sync_button_only_for_superuser(self):
-    self.assertContains(self.client.get(reverse('pipeline_list')), 'id="pipeline-sync-form"')
+    page = self.client.get(reverse('pipelines'))
+    self.assertContains(page, 'id="ss-pipelines-root"')
+    api = APIClient()
+    api.force_authenticate(user=self.admin)
+    self.assertEqual(api.get('/api/v1/pipelines').status_code, 200)
     self.client.force_login(self.reader)
-    self.assertEqual(self.client.get(reverse('pipeline_list')).status_code, 403)
+    self.assertEqual(self.client.get(reverse('pipelines')).status_code, 403)
 
   def test_sync_reports_summary_on_pipeline_list(self):
     Pipeline.objects.create(name='Clash (CPU)', pipeline='manual')
     self.set_vippet([summary('people', 'People', 'cpu'), summary('clash', 'Clash', 'cpu')],
                     {('people', 'cpu'): 'cpu', ('clash', 'cpu'): 'cpu'})
     response = self.client.post(self.url, follow=True)
-    self.assertRedirects(response, reverse('pipeline_list'))
+    self.assertRedirects(response, reverse('pipelines'))
     self.assertContains(response, 'Synced with ViPPET: 1 created, 0 updated, 0 unchanged.')
     self.assertContains(response, 'Clash (CPU): another pipeline already uses this name')
     self.assertContains(response, 'people/cpu')
@@ -1084,7 +1088,7 @@ class PipelineLifecycleTests(CameraFixturesMixin, TransactionTestCase):
     camera = self.make_camera(pipeline=pipeline, instance_id=OLD_ID)
     response = self.client.post(reverse('pipeline_update', args=[pipeline.pk]),
                                 {'name': 'Edited', 'pipeline': 'new ! fakesink'})
-    self.assertRedirects(response, reverse('pipeline_list'))
+    self.assertRedirects(response, reverse('pipelines'))
     self.dlsps.delete_pipeline.assert_called_once_with(OLD_ID)
     self.assertEqual(self.started_pipelines(), ['new ! fakesink'])
     self.assertEqual(self.instance_id_of(camera), NEW_ID)
@@ -1568,20 +1572,26 @@ class PipelineSyncViewTagTests(MockedClientsMixin, TestCase):
                                   '1 of 2 pipelines matched; 1 created, 0 updated, 0 unchanged.')
     self.assertEqual(list(Pipeline.objects.values_list('name', flat=True)), ['Queuing (CPU)'])
 
-  def test_last_filter_is_prefilled(self):
+  def test_last_filter_is_remembered_in_session_for_api(self):
+    from rest_framework.authtoken.models import Token
     self.client.post(self.url, {'tags': 'Scenescape', 'tag_match': 'all'})
-    page = self.client.get(reverse('pipeline_list'))
-    self.assertContains(page, 'value="Scenescape"')
-    self.assertRegex(page.content.decode(), r'<input[^>]*value="all"[^>]*checked')
-    other_client = Client()
-    other_client.force_login(self.admin)
-    self.assertNotContains(other_client.get(reverse('pipeline_list')), 'value="Scenescape"')
+    token, _ = Token.objects.get_or_create(user=self.admin)
+    # Same browser session + Token header (how the React page calls the API).
+    data = self.client.get(
+      '/api/v1/pipelines', HTTP_AUTHORIZATION=f'Token {token.key}')
+    self.assertEqual(data.status_code, 200)
+    self.assertEqual(data.json()['syncFilter'], {'tags': 'Scenescape', 'tagMatch': 'all'})
+    other = APIClient()
+    other.force_authenticate(user=self.admin)
+    other_data = other.get('/api/v1/pipelines')
+    self.assertEqual(other_data.data['syncFilter'], {'tags': '', 'tagMatch': 'any'})
 
-  def test_default_form_has_empty_filter_and_any(self):
-    page = self.client.get(reverse('pipeline_list')).content.decode()
-    self.assertRegex(page, r'<input type="text" name="tags"(?![^>]*value=)[^>]*>')
-    self.assertRegex(page, r'<input[^>]*value="any"[^>]*checked')
-    self.assertIn('id="pipeline-sync-form"', page)
+  def test_default_api_sync_filter_is_empty_any(self):
+    api = APIClient()
+    api.force_authenticate(user=self.admin)
+    data = api.get('/api/v1/pipelines')
+    self.assertEqual(data.status_code, 200)
+    self.assertEqual(data.data['syncFilter'], {'tags': '', 'tagMatch': 'any'})
 
   def test_missing_fields_sync_everything(self):
     response = self.client.post(self.url, follow=True)

@@ -26,6 +26,14 @@ def render_pipeline_field(camera):
                           request=RequestFactory().get('/'))
 
 
+
+def pipelines_api(user):
+  """Authenticated API client for the React Pipelines REST surface."""
+  client = APIClient()
+  client.force_authenticate(user=user)
+  return client
+
+
 class PipelineFormTests(TestCase):
 
   def test_pipeline_preserves_whitespace(self):
@@ -134,31 +142,35 @@ class PipelineTests(TestCase):
     pipeline.save(update_fields=['vippet_pipeline_id'])
     pipeline.refresh_from_db()
     self.assertEqual(pipeline.vippet_pipeline_id, 'pipeline-a3f5d9e1')
-    self.assertContains(self.client.get(reverse('pipeline_list')), 'pipeline-a3f5d9e1')
+    response = pipelines_api(self.admin).get('/api/v1/pipelines')
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data['pipelines'][0]['vippetPipelineId'], 'pipeline-a3f5d9e1')
 
   def test_user_cannot_set_or_overwrite_vippet_pipeline_id(self):
     data = {'name': 'Vippet', 'pipeline': 'fakesrc ! fakesink',
             'vippet_pipeline_id': 'pipeline-forged'}
     self.assertRedirects(self.client.post(reverse('pipeline_create'), data),
-                         reverse('pipeline_list'))
+                         reverse('pipelines'))
     pipeline = Pipeline.objects.get(name='Vippet')
     self.assertIsNone(pipeline.vippet_pipeline_id)
     pipeline.vippet_pipeline_id = 'pipeline-a3f5d9e1'
     pipeline.save(update_fields=['vippet_pipeline_id'])
     self.assertRedirects(
       self.client.post(reverse('pipeline_update', args=[pipeline.pk]), data),
-      reverse('pipeline_list'))
+      reverse('pipelines'))
     pipeline.refresh_from_db()
     self.assertEqual(pipeline.vippet_pipeline_id, 'pipeline-a3f5d9e1')
     for url in (reverse('pipeline_create'), reverse('pipeline_update', args=[pipeline.pk])):
       self.assertNotContains(self.client.get(url), 'name="vippet_pipeline_id"')
 
-  def test_vippet_pipeline_id_is_escaped_in_list(self):
+  def test_vippet_pipeline_id_is_returned_as_text_in_api(self):
     Pipeline.objects.create(name='Vippet', pipeline='fakesrc ! fakesink',
                             vippet_pipeline_id='<script>alert(1)</script>')
-    response = self.client.get(reverse('pipeline_list'))
-    self.assertContains(response, '&lt;script&gt;alert(1)&lt;/script&gt;')
-    self.assertNotContains(response, '<script>alert(1)</script>')
+    response = pipelines_api(self.admin).get('/api/v1/pipelines')
+    self.assertEqual(response.status_code, 200)
+    # React renders via text nodes; API must not HTML-escape, but must round-trip the raw id.
+    self.assertEqual(
+      response.data['pipelines'][0]['vippetPipelineId'], '<script>alert(1)</script>')
 
   def test_pipeline_is_exclusive_and_delete_clears_reference(self):
     pipeline = Pipeline.objects.create(name='Shared', pipeline='fakesrc ! fakesink')
@@ -199,7 +211,9 @@ class PipelineTests(TestCase):
     fragment = render_pipeline_field(camera)
     self.assertIn(str(instance_id), fragment)
     self.assertLess(fragment.index('id_pipeline'), fragment.index('camera-dlsps-instance-id'))
-    self.assertNotContains(self.client.get(reverse('pipeline_list')), 'DLSPS instance UUID')
+    page = self.client.get(reverse('pipelines'))
+    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertNotContains(page, 'DLSPS instance UUID')
 
   def test_pipeline_does_not_change_camera_runtime_data(self):
     pipeline = Pipeline.objects.create(name='Shared', pipeline='fakesrc ! fakesink')
@@ -210,17 +224,22 @@ class PipelineTests(TestCase):
 
   def test_list_requires_login(self):
     self.client.logout()
-    self.assertEqual(self.client.get(reverse('pipeline_list')).status_code, 302)
+    self.assertEqual(self.client.get(reverse('pipelines')).status_code, 302)
 
   def test_empty_list(self):
-    response = self.client.get(reverse('pipeline_list'))
-    self.assertContains(response, 'No pipelines have been created.')
+    response = pipelines_api(self.admin).get('/api/v1/pipelines')
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data.get('pipelines'), [])
+    page = self.client.get(reverse('pipelines'))
+    self.assertContains(page, 'id="ss-pipelines-root"')
 
-  def test_list_escapes_pipeline(self):
+  def test_list_returns_pipeline_string_via_api(self):
     Pipeline.objects.create(name='<b>Name</b>', pipeline='<script>alert(1)</script>')
-    response = self.client.get(reverse('pipeline_list'))
-    self.assertContains(response, '&lt;script&gt;alert(1)&lt;/script&gt;')
-    self.assertNotContains(response, '<script>alert(1)</script>')
+    response = pipelines_api(self.admin).get('/api/v1/pipelines')
+    self.assertEqual(response.status_code, 200)
+    row = response.data['pipelines'][0]
+    self.assertEqual(row['name'], '<b>Name</b>')
+    self.assertEqual(row['pipeline'], '<script>alert(1)</script>')
 
   def test_non_superusers_cannot_list_or_mutate(self):
     pipeline = Pipeline.objects.create(name='Shared', pipeline='secret ! fakesink')
@@ -228,9 +247,11 @@ class PipelineTests(TestCase):
     for user in (self.reader, staff):
       with self.subTest(user=user):
         self.client.force_login(user)
-        response = self.client.get(reverse('pipeline_list'))
+        response = self.client.get(reverse('pipelines'))
         self.assertEqual(response.status_code, 403)
         self.assertNotIn(b'secret ! fakesink', response.content)
+        api = pipelines_api(user).get('/api/v1/pipelines')
+        self.assertNotIn('secret ! fakesink', str(api.data))
         for url in (reverse('pipeline_create'),
                     reverse('pipeline_update', args=[pipeline.pk]),
                     reverse('pipeline_delete', args=[pipeline.pk])):
@@ -241,14 +262,14 @@ class PipelineTests(TestCase):
   def test_create_update_delete(self):
     response = self.client.post(reverse('pipeline_create'),
                                 {'name': 'Shared', 'pipeline': 'fakesrc ! fakesink'})
-    self.assertRedirects(response, reverse('pipeline_list'))
+    self.assertRedirects(response, reverse('pipelines'))
     pipeline = Pipeline.objects.get(name='Shared')
     self.assertEqual(str(pipeline), 'Shared')
     self.assertContains(self.client.get(reverse('pipeline_update', args=[pipeline.pk])),
                         'Save Pipeline')
     response = self.client.post(reverse('pipeline_update', args=[pipeline.pk]),
                                 {'name': 'Updated', 'pipeline': 'videotestsrc ! fakesink'})
-    self.assertRedirects(response, reverse('pipeline_list'))
+    self.assertRedirects(response, reverse('pipelines'))
     pipeline.refresh_from_db()
     self.assertEqual(pipeline.name, 'Updated')
     response = self.client.get(reverse('pipeline_delete', args=[pipeline.pk]))
@@ -256,7 +277,7 @@ class PipelineTests(TestCase):
                         html=True)
     self.assertTrue(Pipeline.objects.filter(pk=pipeline.pk).exists())
     response = self.client.post(reverse('pipeline_delete', args=[pipeline.pk]))
-    self.assertRedirects(response, reverse('pipeline_list'))
+    self.assertRedirects(response, reverse('pipelines'))
     self.assertFalse(Pipeline.objects.filter(pk=pipeline.pk).exists())
 
   def test_mutations_require_csrf(self):

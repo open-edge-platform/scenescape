@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
       <li class="breadcrumb-item">
-        <a href="{% url 'pipeline_list' %}">Pipelines</a>
+        <a href="{% url 'pipelines' %}">Pipelines</a>
       </li>
       <li class="breadcrumb-item active" aria-current="page">
         {% if object %}Update{% else %}Create{% endif %}
@@ -48,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0
               type="submit"
               value="Save Pipeline"
             />
-            <a class="btn btn-secondary" href="{% url 'pipeline_list' %}"
+            <a class="btn btn-secondary" href="{% url 'pipelines' %}"
               >Cancel</a
             >
           </div>

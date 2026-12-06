@@ -122,38 +122,29 @@ class MlopsFlowDisabledTests(TestCase):
       Cam.objects.filter(pk=camera.pk).update(dlsps_instance_id=instance_id)
     return Cam.objects.get(pk=camera.pk)
 
-  def test_pipeline_list_shows_disabled_controls_with_hint(self):
-    response = self.client.get(reverse('pipeline_list'))
-    self.assertContains(response, 'id="pipeline-actions-disabled"')
-    self.assertContains(response, f'title="{HINT}"')
-    self.assertContains(response, 'id="mlops-flow-disabled-note"')
-    self.assertContains(response, 'aria-label="Update First (disabled)"')
-    self.assertContains(response, 'aria-label="Delete First (disabled)"')
-    for absent in ('id="pipeline-sync-form"', reverse('pipeline_sync'), reverse('pipeline_create'),
+  def test_pipeline_page_is_react_shell_while_api_reports_disabled(self):
+    response = self.client.get(reverse('pipelines'))
+    self.assertContains(response, 'id="ss-pipelines-root"')
+    self.assertContains(response, 'ui/pipelines.js')
+    for absent in (reverse('pipeline_sync'), reverse('pipeline_create'),
                    reverse('pipeline_update', args=[self.first.pk]),
                    reverse('pipeline_delete', args=[self.first.pk])):
       with self.subTest(absent=absent):
         self.assertNotContains(response, absent)
-    self.assertContains(response, 'first ! fakesink')
-
-  def test_disabled_buttons_cannot_submit(self):
-    page = self.client.get(reverse('pipeline_list')).content.decode()
-    actions = page[page.index('id="pipeline-actions-disabled"'):page.index('</div>', page.index(
-      'id="pipeline-actions-disabled"'))]
-    self.assertEqual(actions.count('<button'), 2)
-    self.assertEqual(actions.count('type="button"'), 2)
-    self.assertEqual(actions.count('aria-disabled="true"'), 2)
-    self.assertNotIn('<form', actions)
-    self.assertNotIn('csrfmiddlewaretoken', actions)
-    inputs = re.findall(r'<input[^>]*>', actions)
-    self.assertEqual(len(inputs), 3)
-    for tag in inputs:
-      with self.subTest(input=tag):
-        self.assertIn('disabled', tag)
+    api = APIClient()
+    api.force_authenticate(user=self.admin)
+    data = api.get('/api/v1/pipelines')
+    self.assertEqual(data.status_code, 200)
+    self.assertFalse(data.data['enabled'])
+    self.assertIn(HINT, data.data['disabledHint'])
+    self.assertEqual(data.data['pipelines'][0]['pipeline'], 'first ! fakesink')
+    # Mutations stay forbidden while the flow is off.
+    self.assertEqual(api.post('/api/v1/pipelines', {'name': 'X', 'pipeline': 'a ! b'},
+                              format='json').status_code, 403)
 
   def test_reader_cannot_access_pipeline_list(self):
     self.client.force_login(self.reader)
-    response = self.client.get(reverse('pipeline_list'))
+    response = self.client.get(reverse('pipelines'))
     self.assertEqual(response.status_code, 403)
     self.assertNotIn(b'first ! fakesink', response.content)
 
@@ -314,10 +305,15 @@ class MlopsFlowEnabledRenderingTests(TestCase):
   def setUp(self):
     self.client.force_login(self.admin)
 
-  def test_enabled_flow_renders_active_controls_without_hint(self):
-    pipeline_list = self.client.get(reverse('pipeline_list'))
-    self.assertContains(pipeline_list, 'id="pipeline-sync-form"')
-    self.assertNotContains(pipeline_list, 'mlops-flow-disabled')
+  def test_enabled_flow_react_shell_and_api_without_disabled_hint(self):
+    page = self.client.get(reverse('pipelines'))
+    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertNotContains(page, 'mlops-flow-disabled')
+    api = APIClient()
+    api.force_authenticate(user=self.admin)
+    data = api.get('/api/v1/pipelines')
+    self.assertEqual(data.status_code, 200)
+    self.assertTrue(data.data['enabled'])
     camera = Cam.objects.create(sensor_id='flag-on-cam', name='Flag on cam')
     self.assertNotIn('pipeline-mlops-flow-disabled', render_pipeline_field(camera))
     for form_class in (CamUpdateForm, CamCalibrateForm):

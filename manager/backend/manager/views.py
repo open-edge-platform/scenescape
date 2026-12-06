@@ -34,7 +34,7 @@ from django.urls import reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views import View
-from django.views.generic import DetailView, ListView, RedirectView, TemplateView
+from django.views.generic import DetailView, RedirectView, TemplateView
 from django.views.generic.edit import CreateView, DeleteView, UpdateView
 from django.core.files.storage import default_storage
 from django.urls import reverse
@@ -611,31 +611,26 @@ class AssetUpdateView(SuperUserCheck, View):
 PIPELINE_SYNC_SESSION_KEY = 'pipeline_sync_filter'
 
 
-class PipelineListView(SuperUserCheck, ListView):
-  model = Pipeline
-  template_name = "pipeline/pipeline_list.html"
+class PipelineListView(SuperUserCheck, RedirectView):
+  """Legacy /pipeline/list/ bookmarks → React Pipelines page."""
+  permanent = False
 
-  def get_context_data(self, **kwargs):
-    context = super().get_context_data(**kwargs)
-    last_filter = self.request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
-    context['sync_form'] = PipelineSyncForm(
-      initial={key: last_filter[key] for key in ('tags', 'tag_match') if key in last_filter},
-      disabled=not settings.ENABLE_MLOPS_FLOW)
-    return context
+  def get_redirect_url(self, *args, **kwargs):
+    return reverse('pipelines')
 
 
 class PipelineCreateView(MlopsFlowSuperUserCheck, CreateView):
   model = Pipeline
   form_class = PipelineForm
   template_name = "pipeline/pipeline_form.html"
-  success_url = reverse_lazy('pipeline_list')
+  success_url = reverse_lazy('pipelines')
 
 
 class PipelineUpdateView(MlopsFlowSuperUserCheck, UpdateView):
   model = Pipeline
   form_class = PipelineForm
   template_name = "pipeline/pipeline_form.html"
-  success_url = reverse_lazy('pipeline_list')
+  success_url = reverse_lazy('pipelines')
 
   def form_valid(self, form):
     response = super().form_valid(form)
@@ -648,7 +643,7 @@ class PipelineUpdateView(MlopsFlowSuperUserCheck, UpdateView):
 class PipelineDeleteView(MlopsFlowSuperUserCheck, DeleteView):
   model = Pipeline
   template_name = "pipeline/pipeline_delete.html"
-  success_url = reverse_lazy('pipeline_list')
+  success_url = reverse_lazy('pipelines')
 
   def get_queryset(self):
     queryset = super().get_queryset()
@@ -671,7 +666,7 @@ class PipelineSyncView(MlopsFlowSuperUserCheck, View):
       for errors in form.errors.values():
         for error in errors:
           messages.error(request, f"Sync with ViPPET: {error}")
-      return redirect('pipeline_list')
+      return redirect('pipelines')
     request.session[PIPELINE_SYNC_SESSION_KEY] = {
       'tags': form.cleaned_data['tags'],
       'tag_match': form.cleaned_data['tag_match'] or PipelineSyncForm.MATCH_ANY,
@@ -681,11 +676,11 @@ class PipelineSyncView(MlopsFlowSuperUserCheck, View):
       result = sync_vippet_pipelines(tag_filter, on_warnings=partial(_add_warnings, request))
     except PipelineSyncError as e:
       messages.error(request, str(e))
-      return redirect('pipeline_list')
+      return redirect('pipelines')
     messages.success(request, _sync_summary(result, tag_filter))
     if result.skipped:
       messages.warning(request, "Skipped: " + "; ".join(result.skipped))
-    return redirect('pipeline_list')
+    return redirect('pipelines')
 
 
 def _sync_summary(result, tag_filter):
