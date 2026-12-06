@@ -155,11 +155,13 @@ class ListThings(generics.ListAPIView):
 
 class SceneExportAPIView(APIView):
   authentication_classes = [authentication.TokenAuthentication]
-  permission_classes = [permissions.IsAuthenticated]
+  permission_classes = [permissions.IsAdminUser]
 
   def get(self, request, uid):
     scene = get_object_or_404(Scene, pk=uid)
-    return Response(SceneArchiveSerializer(scene).data)
+    return Response(
+      SceneArchiveSerializer(scene, context={"request": request}).data
+    )
 
 
 class SceneImportAPIView(APIView):

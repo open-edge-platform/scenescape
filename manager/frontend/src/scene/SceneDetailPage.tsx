@@ -248,14 +248,16 @@ function SceneDetailInner({ bootstrap }: Props) {
       <h2 className="ss-page-title" id="scene_name">
         {scene.name}
       </h2>
-      <a
-        className="btn btn-secondary btn-sm"
-        id="export-scene"
-        href="#"
-        title={`Export ${scene.name}`}
-      >
-        <i className="bi bi-box-arrow-up" aria-hidden="true" />
-      </a>
+      {isSuperuser ? (
+        <a
+          className="btn btn-secondary btn-sm"
+          id="export-scene"
+          href="#"
+          title={`Export ${scene.name}`}
+        >
+          <i className="bi bi-box-arrow-up" aria-hidden="true" />
+        </a>
+      ) : null}
       <a
         className="btn btn-secondary btn-sm"
         id="3d-view"

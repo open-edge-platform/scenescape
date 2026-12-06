@@ -73,6 +73,12 @@ class CustomAuthTokenSerializer(serializers.Serializer):
         raise serializers.ValidationError("Incorrect Username/Password. ")
     return
 
+def _request_is_superuser(serializer) -> bool:
+  request = serializer.context.get("request") if serializer.context else None
+  user = getattr(request, "user", None) if request is not None else None
+  return bool(user and getattr(user, "is_superuser", False))
+
+
 class NonNullSerializer(serializers.ModelSerializer):
   def to_representation(self, instance):
     result = super().to_representation(instance)
@@ -359,6 +365,9 @@ class SingletonSerializer(NonNullSerializer):
               'center', 'translation', 'singleton_type', 'color_ranges', 'visible']
 
 class CamSerializer(NonNullSerializer):
+  # Source / pipeline strings often embed credentials; hide from non-admins.
+  _SENSITIVE_READ_FIELDS = ("command", "camerachain", "camera_pipeline")
+
   name = serializers.CharField(max_length=150)
   id = serializers.IntegerField(source="pk", read_only=True)
   sensor_id = serializers.CharField(write_only=True, required=False, max_length=20)
@@ -376,6 +385,13 @@ class CamSerializer(NonNullSerializer):
   scene = serializers.CharField(source="scene.pk", allow_null=True, required=False)
   transform_type = serializers.SerializerMethodField('get_transform_type')
   ptz_calibration = serializers.JSONField(required=False, allow_null=True)
+
+  def to_representation(self, instance):
+    data = super().to_representation(instance)
+    if not _request_is_superuser(self):
+      for key in self._SENSITIVE_READ_FIELDS:
+        data.pop(key, None)
+    return data
 
   @staticmethod
   def camera_id_topic_error(value):
@@ -1490,6 +1506,9 @@ class ChildSceneSerializer(NonNullSerializer):
   name = serializers.SerializerMethodField('getChildName')
   uid = serializers.CharField(source='pk', read_only=True)
   transform = TransformSerializerField(source="cameraPose", required=False, allow_null=True)
+  # Never echo remote MQTT secrets back to API clients.
+  mqtt_password = serializers.CharField(
+    write_only=True, required=False, allow_null=True, allow_blank=True)
 
   def getChildName(self, obj):
     return obj.child.name if obj.child else obj.child_name
