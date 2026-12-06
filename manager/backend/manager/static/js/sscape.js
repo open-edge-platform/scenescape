@@ -21,6 +21,7 @@ import {
   pixelsToMeters,
   setMapOrigin,
   checkMqttConnection,
+  readAuthToken,
 } from "/static/js/utils.js";
 import { plot, clearAllTrails } from "/static/js/marks.js";
 import { addSceneMaps } from "/static/js/scene-archive.js";
@@ -2411,15 +2412,15 @@ function setSensorColor(sensor_id, value, area) {
 
 $(document).ready(function () {
   refreshSceneId();
-  const tokenElement = document.getElementById("auth-token");
 
   $(document).on("click", "#export-scene", async function (e) {
     e.preventDefault();
-    if (!tokenElement) {
+    const token = readAuthToken();
+    if (!token) {
+      window.alert("Scene export failed: not signed in.");
       return;
     }
-    const authToken = `Token ${tokenElement.value}`;
-    const restclient = new RESTClient(REST_URL, authToken);
+    const restclient = new RESTClient(REST_URL, `Token ${token}`);
     try {
       const response = await restclient.exportScene(scene_id);
       if (response.statusCode !== 200)
@@ -2498,11 +2499,11 @@ $(document).ready(function () {
     if (!ensureSvgCanvas()) {
       return;
     }
-    var assetTokenElement = document.getElementById("auth-token");
-    if (assetTokenElement) {
+    var assetToken = readAuthToken();
+    if (assetToken) {
       var assetRestClient = new RESTClient(
         REST_URL,
-        `Token ${assetTokenElement.value}`,
+        `Token ${assetToken}`,
       );
       assetRestClient.getAssets({}).then(function (response) {
         if (response.statusCode === SUCCESS && response.content?.results) {

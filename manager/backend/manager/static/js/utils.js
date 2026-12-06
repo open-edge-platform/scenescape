@@ -182,6 +182,37 @@ function updateElements(elements, action, condition) {
   });
 }
 
+/**
+ * DRF Token key for Manager REST calls.
+ * Prefers page-wide `ss-auth-bootstrap` (React/thin templates), then legacy `#auth-token`.
+ */
+function readAuthToken() {
+  const boot = document.getElementById("ss-auth-bootstrap");
+  if (boot && boot.textContent) {
+    try {
+      const parsed = JSON.parse(boot.textContent);
+      if (typeof parsed === "string" && parsed.trim()) {
+        return parsed.trim();
+      }
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        typeof parsed.authToken === "string" &&
+        parsed.authToken.trim()
+      ) {
+        return parsed.authToken.trim();
+      }
+    } catch (err) {
+      /* fall through */
+    }
+  }
+  const legacy = document.getElementById("auth-token");
+  if (legacy && "value" in legacy && legacy.value) {
+    return String(legacy.value).trim();
+  }
+  return "";
+}
+
 export {
   setMapOrigin,
   pixelsToMeters,
@@ -193,4 +224,5 @@ export {
   resizeRendererToDisplaySize,
   checkMqttConnection,
   updateElements,
+  readAuthToken,
 };
