@@ -310,3 +310,9 @@ body.ss-use-react-map
 .ss-react-scene-map .roi-hidden {
   display: none;
 }
+
+/* Vertex picked for a Ctrl/Cmd+click region merge. */
+.ss-react-vertex.merge-vertex {
+  fill: #f0b400;
+  stroke: #7a5500;
+}

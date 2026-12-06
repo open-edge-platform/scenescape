@@ -370,12 +370,32 @@ export function RoiTripwireEditors({
         addTripwire(detail);
       }
     };
+    // Map gestures: ask to delete a region (confirmed), or drop one that a merge absorbed.
+    const onRoiRemoveRequest = (ev: Event) => {
+      const uuid = (ev as CustomEvent<{ uuid?: string }>).detail?.uuid;
+      if (uuid) {
+        setPendingRemove({ kind: "roi", svgId: `roi_${uuid}` });
+      }
+    };
+    const onRoiRowDrop = (ev: Event) => {
+      const uuid = (ev as CustomEvent<{ uuid?: string }>).detail?.uuid;
+      if (!uuid) {
+        return;
+      }
+      modelRemoveRoi(uuid);
+      setRois((prev) => prev.filter((r) => r.svgId !== `roi_${uuid}`));
+      setRoiDirty(true);
+    };
     window.addEventListener("ss-roi-form-add", onRoiAdd);
     window.addEventListener("ss-tripwire-form-add", onTripAdd);
+    window.addEventListener("ss-roi-remove-request", onRoiRemoveRequest);
+    window.addEventListener("ss-roi-row-drop", onRoiRowDrop);
 
     return () => {
       window.removeEventListener("ss-roi-form-add", onRoiAdd);
       window.removeEventListener("ss-tripwire-form-add", onTripAdd);
+      window.removeEventListener("ss-roi-remove-request", onRoiRemoveRequest);
+      window.removeEventListener("ss-roi-row-drop", onRoiRowDrop);
       delete window.ssRoiEditors;
     };
   }, [sceneId]);
