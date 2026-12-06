@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
+import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
 import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { SceneDetailApp } from "./scene/SceneDetailApp";
 import type { SceneDetailBootstrap } from "./scene/types";
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
   if (!bootstrap || !rootEl) {
     return;
   }
+  ensureGeospatialApiKeyScripts(bootstrap);
   /* Prefer React map before sscape.js document.ready reads the flag. */
   window.ssUseReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
   window.ssReactOwnsMqtt = Boolean(window.ssUseReactMap);

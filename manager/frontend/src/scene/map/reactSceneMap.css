@@ -78,6 +78,10 @@ body.ss-use-react-map #ss-map-host #svgout.ss-react-scene-map {
   cursor: grab;
 }
 
+.ss-react-scene-map .roi.is-editing .ss-react-roi-poly {
+  stroke-width: calc(var(--ss-map-geom-stroke, 3) + 1px);
+}
+
 /* Draft uses the same stroke weight as finished ROI / tripwire. */
 .ss-react-draft-poly {
   fill: color-mix(in srgb, #0054ae 55%, transparent);

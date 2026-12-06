@@ -54,8 +54,6 @@ from manager.models import Scene, ChildScene, \
   RegionOccupancyThreshold, SceneImport, sendUpdateCommand
 from manager.forms import CamCalibrateForm, PipelineForm, PipelineSyncForm
 from manager.validators import add_form_error, validate_uuid
-from manager.services.ui_bootstrap import osm_roi_disabled_reason
-
 
 def _is_number(v):
   """True for real, finite numbers; rejects bool (an int subclass) and NaN/Infinity."""
@@ -178,10 +176,8 @@ def superuser_required(view_func=None, redirect_field_name=REDIRECT_FIELD_NAME,
 
 @login_required(login_url="sign_in")
 def index(request):
-  return render(request, 'sscape/index.html', {
-    'google_maps_api_key': getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
-    'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
-  })
+  """Scenes home — same SPA shell as browse lists; islands boot via spa.js."""
+  return render(request, SpaShellView.template_name)
 
 def _media_request_authenticated(request):
   """!True for a logged-in browser session or a valid API token.
@@ -231,14 +227,9 @@ def list_resources(request, folder_name):
 
 @login_required(login_url="sign_in")
 def sceneDetail(request, scene_id):
-  # Ensure scene exists (404) without embedding full island bootstrap.
-  scene = get_object_or_404(Scene, pk=scene_id)
-  return render(request, 'sscape/sceneDetail.html', {
-    'scene_id': str(scene_id),
-    'osm_roi_disabled_reason': osm_roi_disabled_reason(scene),
-    'google_maps_api_key': getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "",
-    'mapbox_api_key': getattr(settings, "MAPBOX_API_KEY", "") or "",
-  })
+  """Scene workspace — SPA shell; map/DOM contracts built from ui-bootstrap."""
+  get_object_or_404(Scene, pk=scene_id)
+  return render(request, SpaShellView.template_name)
 
 @login_required(login_url="sign_in")
 def child_scene_metadata(request, scene_id):

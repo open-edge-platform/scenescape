@@ -61,18 +61,17 @@ build outputs and are not tracked in Git.
 
 ## Django load path
 
-Browse/list routes (`/cam/list/`, `/singleton_sensor/list/`, `/asset/list/`,
-`/model/list/`, `/pipelines/`) are served by `sscape/spa_shell.html` — the same
-document as static `shell.html` (`#ss-spa-root` + `ui/spa.js`). Django is only
-the auth/session host; `spa.js` mounts chrome and the page island from
-`GET /api/v1/ui-bootstrap/?page=…`.
+Manager routes (`/`, `/<scene-uuid>/`, `/cam/list/`, `/singleton_sensor/list/`,
+`/asset/list/`, `/model/list/`, `/pipelines/`) are served by
+`sscape/spa_shell.html` — the same document as static `shell.html`
+(`#ss-spa-root` + `ui/spa.js`). Django is only the auth/session host; `spa.js`
+mounts chrome and the page island from `GET /api/v1/ui-bootstrap/?page=…`.
 
-Scene detail (`sceneDetail.html`) and scenes home (`index.html`) still use
-per-page island mounts (`scene-detail.js`, `scenes-home.js`, `chrome.js`).
-Scene detail also adopts `#ss-map-host`; control tab panels are React-owned
-inside `SceneSidePanel` (hard-contract pane ids `#cameras`, `#trips`, …).
-ROI/tripwire editor cards portal into `#roi-fields` / `#tripwire-fields`.
-Sheets open from `?ss=<action>&id=<optional>` (see `src/lib/sheetQuery.ts`).
+Scene detail builds `#ss-map-host` via `ensureSceneDetailDom`; control tab
+panels are React-owned inside `SceneSidePanel` (hard-contract pane ids
+`#cameras`, `#trips`, …). ROI/tripwire editor cards portal into `#roi-fields` /
+`#tripwire-fields`. Sheets open from `?ss=<action>&id=<optional>` (see
+`src/lib/sheetQuery.ts`).
 
 ## Static host (plan item F)
 
@@ -86,8 +85,8 @@ Build emits `static/ui/shell.html` + `spa.js`. Point a reverse proxy so that:
 - `/api/`, `/media/`, `/sign_in/` (POST), `/sign_out/`, `/mqtt` → API / session host
 
 Chrome, scenes, scene detail, list pages, and pipelines bootstraps come from
-`GET /api/v1/ui-bootstrap/?page=…` (session cookie or Token). Django list
-routes already use `spa_shell.html` (same document as `shell.html`).
+`GET /api/v1/ui-bootstrap/?page=…` (session cookie or Token). Django Manager
+routes use `spa_shell.html` (same document as `shell.html`).
 
 ## Lint
 

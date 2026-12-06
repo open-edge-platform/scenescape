@@ -236,6 +236,8 @@ export const ReactSceneMap = memo(function ReactSceneMap({
     b: [number, number];
   } | null>(null);
   const [mergePicks, setMergePicks] = useState<MergePick[]>([]);
+  /** Match Snap: vertices are editable only after double-clicking one ROI. */
+  const [editingRoiUuid, setEditingRoiUuid] = useState<string | null>(null);
   const lastRightClick = useRef<Record<string, number>>({});
   const vertexDragged = useRef(false);
   const scale = readMapScale();
@@ -265,14 +267,20 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         clearSelectionArea();
         setMode("idle");
         setDraft([]);
+        setEditingRoiUuid(null);
+        setMergePicks([]);
         return;
       }
       setMode("add-roi");
       setDraft([]);
+      setEditingRoiUuid(null);
+      setMergePicks([]);
     };
     const startTrip = () => {
       setMode("add-trip");
       setDraft([]);
+      setEditingRoiUuid(null);
+      setMergePicks([]);
     };
     const onClick = (ev: Event) => {
       const t = ev.target as HTMLElement | null;
@@ -329,6 +337,8 @@ export const ReactSceneMap = memo(function ReactSceneMap({
           new CustomEvent("ss-roi-row-drop", { detail: { uuid: roi.uuid } }),
         );
       });
+      setEditingRoiUuid(null);
+      setMergePicks([]);
       clearSelectionArea();
     };
     document.addEventListener("click", onClick, true);
@@ -449,7 +459,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
 
   /** Right-click a vertex removes it; a region can't keep fewer than three. */
   const deleteRoiVertex = (roi: RoiGeometry, index: number) => {
-    if (vertexDragged.current) {
+    if (vertexDragged.current || editingRoiUuid !== roi.uuid) {
       return;
     }
     const next = removeVertex(roi.points, index);
@@ -468,18 +478,42 @@ export const ReactSceneMap = memo(function ReactSceneMap({
     const now = Date.now();
     if (now - (lastRightClick.current[uuid] ?? 0) <= RIGHT_DOUBLE_CLICK_MS) {
       lastRightClick.current[uuid] = 0;
+      if (editingRoiUuid === uuid) {
+        setEditingRoiUuid(null);
+        setMergePicks([]);
+      }
       requestRoiRemove(uuid);
       return;
     }
     lastRightClick.current[uuid] = now;
   };
 
-  /** Click near a region's edge to add a vertex there. */
+  /** Double-click toggles vertex handles for one ROI (Snap editPolygon parity). */
+  const onRoiDoubleClick = (
+    ev: React.MouseEvent<SVGPolygonElement>,
+    uuid: string,
+  ) => {
+    if (mode !== "idle" || area.armed) {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    setMergePicks([]);
+    setEditingRoiUuid((cur) => (cur === uuid ? null : uuid));
+  };
+
+  /** Click near a region's edge to add a vertex there (edit mode only). */
   const onRoiClick = (
     ev: React.MouseEvent<SVGPolygonElement>,
     roi: RoiGeometry,
   ) => {
-    if (mode !== "idle" || area.armed || ev.ctrlKey || ev.metaKey) {
+    if (
+      mode !== "idle" ||
+      area.armed ||
+      ev.ctrlKey ||
+      ev.metaKey ||
+      editingRoiUuid !== roi.uuid
+    ) {
       return;
     }
     const svg = ev.currentTarget.ownerSVGElement;
@@ -508,7 +542,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
 
   /** Ctrl/Cmd+click picks vertices to merge: two on one region, then two on another. */
   const pickMergeVertex = (uuid: string, index: number) => {
-    if (vertexDragged.current) {
+    if (vertexDragged.current || editingRoiUuid !== uuid) {
       return;
     }
     const { picks, ready } = nextMergePicks(mergePicks, { uuid, index });
@@ -554,6 +588,9 @@ export const ReactSceneMap = memo(function ReactSceneMap({
   ) => {
     // Right-click deletes and Ctrl/Cmd+click picks for merging; neither drags.
     if (ev.button !== 0 || ev.ctrlKey || ev.metaKey) {
+      return;
+    }
+    if (kind === "roi" && editingRoiUuid !== uuid) {
       return;
     }
     ev.stopPropagation();
@@ -661,15 +698,19 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         const pts = roi.points.map(toPx);
         const pointsAttr = pts.map((p) => p.join(",")).join(" ");
         const labelAt = polyLabelPoint(pts);
+        const editing = editingRoiUuid === roi.uuid;
         return (
           <g
             key={roi.uuid}
             id={`roi_${roi.uuid}`}
-            className={`roi${isRoiGroupDeselected(roiGroupKey(roi.roi_type)) ? " roi-hidden" : ""}`}
+            className={`roi${
+              isRoiGroupDeselected(roiGroupKey(roi.roi_type)) ? " roi-hidden" : ""
+            }${editing ? " is-editing" : ""}`}
           >
             <polygon
               points={pointsAttr}
               onClick={(ev) => onRoiClick(ev, roi)}
+              onDoubleClick={(ev) => onRoiDoubleClick(ev, roi.uuid)}
               onContextMenu={(ev) => onRoiContextMenu(ev, roi.uuid)}
               className="ss-react-roi-poly is-group-fill"
               style={{
@@ -689,31 +730,35 @@ export const ReactSceneMap = memo(function ReactSceneMap({
                 {roi.title}
               </text>
             ) : null}
-            {pts.map((p, i) => (
-              <circle
-                key={i}
-                className={`ss-react-vertex${
-                  mergePicks.some((m) => m.uuid === roi.uuid && m.index === i)
-                    ? " merge-vertex"
-                    : ""
-                }`}
-                cx={p[0]}
-                cy={p[1]}
-                r={6}
-                onMouseDown={(ev) => dragVertex("roi", roi.uuid, i, ev)}
-                onClick={(ev) => {
-                  if (ev.ctrlKey || ev.metaKey) {
-                    ev.stopPropagation();
-                    pickMergeVertex(roi.uuid, i);
-                  }
-                }}
-                onContextMenu={(ev) => {
-                  ev.preventDefault();
-                  ev.stopPropagation();
-                  deleteRoiVertex(roi, i);
-                }}
-              />
-            ))}
+            {editing
+              ? pts.map((p, i) => (
+                  <circle
+                    key={i}
+                    className={`ss-react-vertex is-handle${
+                      mergePicks.some(
+                        (m) => m.uuid === roi.uuid && m.index === i,
+                      )
+                        ? " merge-vertex"
+                        : ""
+                    }`}
+                    cx={p[0]}
+                    cy={p[1]}
+                    r={6}
+                    onMouseDown={(ev) => dragVertex("roi", roi.uuid, i, ev)}
+                    onClick={(ev) => {
+                      if (ev.ctrlKey || ev.metaKey) {
+                        ev.stopPropagation();
+                        pickMergeVertex(roi.uuid, i);
+                      }
+                    }}
+                    onContextMenu={(ev) => {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      deleteRoiVertex(roi, i);
+                    }}
+                  />
+                ))
+              : null}
           </g>
         );
       })}

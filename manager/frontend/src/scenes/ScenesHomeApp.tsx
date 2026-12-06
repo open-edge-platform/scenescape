@@ -36,6 +36,8 @@ export type ScenesHomeBootstrap = {
   authToken: string;
   isSuperuser: boolean;
   scenes: SceneHomeCard[];
+  googleMapsApiKey?: string;
+  mapboxApiKey?: string;
 };
 
 type Props = {

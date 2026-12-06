@@ -10,7 +10,7 @@ import { FormSection } from "../components/FormSection";
 import { FormShell } from "../components/FormShell";
 import { useFormDirty } from "../components/useFormDirty";
 import { api, type CameraPipelineState, type RestError } from "../lib/rest";
-import { CAMERA_ID_HINT, cameraIdError } from "../lib/validators";
+import { cameraIdError, cameraIdHint } from "../lib/validators";
 import { useAppToast } from "../components/ToastProvider";
 
 export type SceneOption = { id: string; name: string };
@@ -135,13 +135,15 @@ export function CameraSheet({
     };
   }, [open, mode, sensorUid, authToken, sceneId, resetDirty]);
 
+  const mlopsFlow = Boolean(pipelineState?.enabled);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!scene.trim()) {
       setError("Scene is required");
       return;
     }
-    const idError = cameraIdError(sensorId);
+    const idError = cameraIdError(sensorId, { mlopsFlow });
     if (idError) {
       setError(idError);
       return;
@@ -268,8 +270,12 @@ export function CameraSheet({
               setSensorId(ev.target.value);
               markDirty();
             }}
-            error={sensorId.trim() ? cameraIdError(sensorId) : null}
-            title={CAMERA_ID_HINT}
+            error={
+              sensorId.trim()
+                ? cameraIdError(sensorId, { mlopsFlow })
+                : null
+            }
+            title={cameraIdHint(mlopsFlow)}
             required
             disabled={busy}
           />

@@ -23,9 +23,16 @@ describe("cameraIdError", () => {
     expect(cameraIdError("cam-1")).toBeNull();
   });
 
-  it("rejects ids that are not one MQTT topic level or are too long", () => {
+  it("rejects ids that are not one MQTT topic level or are too long when MLOps is on", () => {
     for (const id of ["", "a/b", "a+b", "a#b", "x".repeat(21)]) {
-      expect(cameraIdError(id)).not.toBeNull();
+      expect(cameraIdError(id, { mlopsFlow: true })).not.toBeNull();
     }
+  });
+
+  it("allows legacy MQTT wildcard characters when MLOps is off", () => {
+    for (const id of ["a/b", "a+b", "a#b"]) {
+      expect(cameraIdError(id, { mlopsFlow: false })).toBeNull();
+    }
+    expect(cameraIdError("x".repeat(21), { mlopsFlow: false })).not.toBeNull();
   });
 });

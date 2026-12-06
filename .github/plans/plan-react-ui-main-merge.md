@@ -24,8 +24,9 @@ Bring `main` (tip at merge time `d33d5795f`) into `feature/react-ui` so that:
 - Migrations: shared `0001–0004` → main `0005–0013` → react-ui renumbered
   `0014–0016`.
 - Host model (ADR 19): React islands + `GET /api/v1/ui-bootstrap/?page=…`;
-  optional Django mounts vs static `shell.html` + `spa.js`. Not a
-  Django-UI ↔ React-UI feature flag.
+  Django `spa_shell.html` (and static `shell.html` + `spa.js`) for scenes
+  home, scene detail, and browse lists. Not a Django-UI ↔ React-UI feature
+  flag.
 
 ## Strategy (completed)
 
@@ -46,7 +47,7 @@ Status: `todo` / `wip` / `done` / `n/a` / `partial`.
 | 4 | Per-method scene maps | **done** | API + SceneManagePanel / bootstrap |
 | 5 | Map origin + GLB thumbnails | **done** | coords / map layers |
 | 6 | Scene name validator | **done** | |
-| 7 | OSM ROI + Select Area | **done** | React area-select, rect ROI from selection, Backspace bulk delete |
+| 7 | OSM ROI + Select Area | **done** | React area-select, rect ROI from selection, Backspace bulk delete; dblclick single-ROI vertex edit |
 | 8 | ROI grouping | **done** | Group boxes by `roi_type` |
 | 9 | Scene archive / QR / import | **done** | Export auth fixed; nested export context; import error flattening |
 | 10 | Point cloud (3D) | **n/a** | Stays legacy 3D |
@@ -67,7 +68,7 @@ Status: `todo` / `wip` / `done` / `n/a` / `partial`.
 | P1 mechanical merge | **done** (`91c4285a4`) |
 | P2 migrations 0014–0016 | **done** |
 | P3 legacy JS/templates merge | **done** |
-| P4 React ports | **done** (remaining debt below) |
+| P4 React ports | **done** (calibrate iframe + Snap debt only) |
 | P5 tests | **mostly done** — host unit suites green for touched areas; Selenium / source_maps host GLib / full container migrate not re-verified in every session |
 | P6 docs / stale `manager/src` | **done** for tracked build paths; Agents.md updated |
 | P7 adopt onto `feature/react-ui` | **done** |
@@ -80,13 +81,16 @@ Not blockers for the main→react-ui functional port; track separately:
    `/cam/calibrate/<pk>?embed=1` for live preview / 3D / correspondence.
 2. **Snap / `sscape.js`** — child overlays and non-React-map helpers; many
    paths no-op when `ssUseReactMap`.
-3. **ROI edit UX** — always-draggable handles vs main’s double-click
-   single-region edit mode.
-4. **Legacy camera IDs when MLOps off** — backend allows `/+/#`; React
-   `cameraIdError` still rejects them client-side.
-5. **Scenes home / scene detail Django mounts** — still thin templates
-   (`index.html`, `sceneDetail.html`); browse lists already use shared
-   `spa_shell.html`.
+
+Closed in follow-up:
+
+3. **ROI edit UX** — double-click toggles vertex handles for one ROI
+   (Snap `editPolygon` parity).
+4. **Legacy camera IDs when MLOps off** — `cameraIdError` / hints follow
+   `pipelineState.enabled` (same gate as CamSerializer).
+5. **Scenes home / scene detail Django mounts** — `/` and `/<uuid>/` use
+   shared `spa_shell.html` + `spa.js` (thin `index.html` /
+   `sceneDetail.html` removed).
 
 ## Recent cleanup on `feature/react-ui` (append)
 
@@ -101,6 +105,8 @@ Not blockers for the main→react-ui functional port; track separately:
 - Dropped form `saveROI` and HTML pipeline CRUD; tests on REST (`08498bbb7`).
 - Browse lists → `sscape/spa_shell.html` + `spa.js` pipelines mount
   (`37ca94f16`).
+- ROI dblclick edit mode; MLOps-gated camera ID validation; scenes home +
+  scene detail on `spa_shell.html`.
 
 ## Decision log (historical)
 
@@ -108,8 +114,9 @@ Not blockers for the main→react-ui functional port; track separately:
   mesh_scale / `_explicit_mesh_transform`.
 - SceneSerializer map upload: main’s `_save_map_upload` flow.
 - Pipelines gated by `ENABLE_MLOPS_FLOW`; React bootstrap carries flag/hint.
-- Swappable host ≠ zero Django HTML; calibrate/3D/Snap remain intentional
-  legacy until dedicated epics.
+- Swappable host ≠ zero Django HTML; calibrate iframe / 3D / Snap remain
+  intentional legacy until dedicated epics. Manager page mounts are the
+  shared SPA shell.
 
 ## Progress log (newest last)
 
@@ -119,3 +126,5 @@ Not blockers for the main→react-ui functional port; track separately:
 - Post-review hardening and dual-path cleanup through `37ca94f16`.
 - Plan moved from repo-root `plan.md` (local-exclude only) to
   `.github/plans/plan-react-ui-main-merge.md` for tracking.
+- Closed ROI dblclick edit UX, MLOps-gated camera ID client validation, and
+  scenes home / scene detail SPA shell cutover (thin templates removed).

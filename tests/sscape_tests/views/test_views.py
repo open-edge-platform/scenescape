@@ -57,7 +57,7 @@ class TestIndex(TestCase):
   def test_index(self):
     response = self.client.get('')
     self.assertEqual(response.status_code, 200)
-    self.assertTemplateUsed(response, 'sscape/index.html')
+    self.assertTemplateUsed(response, 'sscape/spa_shell.html')
     return
 
 class TestSignInViews(TestCase):

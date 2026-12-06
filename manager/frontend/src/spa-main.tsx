@@ -9,6 +9,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
+import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
 import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { AppChrome } from "./chrome/AppChrome";
 import type { ChromeBootstrap } from "./chrome/types";
@@ -150,6 +151,7 @@ async function mountPage(): Promise<void> {
     if (!bootstrap) {
       return;
     }
+    ensureGeospatialApiKeyScripts(bootstrap);
     const detailRoot = document.createElement("div");
     detailRoot.id = "ss-scene-detail-root";
     detailRoot.className = "ss-scene-detail-root";
@@ -191,6 +193,7 @@ async function mountPage(): Promise<void> {
   if (!bootstrap) {
     return;
   }
+  ensureGeospatialApiKeyScripts(bootstrap);
   const homeRoot = document.createElement("div");
   homeRoot.id = "ss-scenes-home-app";
   spaRoot.appendChild(homeRoot);

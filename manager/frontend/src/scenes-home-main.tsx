@@ -4,6 +4,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
+import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
 import {
   ScenesHomeApp,
   type ScenesHomeBootstrap,
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
   if (!bootstrap) {
     return;
   }
+  ensureGeospatialApiKeyScripts(bootstrap);
   createRoot(host).render(
     <StrictMode>
       <ScenesHomeApp bootstrap={bootstrap} />
