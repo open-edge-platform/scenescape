@@ -1001,5 +1001,8 @@ class UiBootstrap(APIView):
     # Ensure CSRF cookie for static sign-in shells that never hit Django HTML.
     if page in ("sign-in", "signin", "login"):
       get_token(request)
-    return Response(payload)
+    response = Response(payload)
+    # Bootstrap payloads may include a DRF token; keep them out of shared caches.
+    response["Cache-Control"] = "private, no-store"
+    return response
 

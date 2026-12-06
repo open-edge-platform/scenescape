@@ -1002,7 +1002,12 @@ def sign_in(request):
   return render(request, 'sscape/sign_in.html', {'form': form})
 
 def sign_out(request):
+  # Capture before logout clears request.user; drop the browser DRF token so a
+  # stolen Authorization header cannot outlive the session.
+  user = request.user if getattr(request.user, "is_authenticated", False) else None
   logout(request)
+  if user is not None:
+    Token.objects.filter(user=user).delete()
   return HttpResponseRedirect("/")
 
 def account_locked(request):
