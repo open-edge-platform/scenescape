@@ -17,7 +17,9 @@ export function sceneNameError(name: string): string | null {
   if (!value) {
     return "Scene name is required";
   }
-  return SCENE_NAME_RE.test(value) ? null : `Invalid scene name. ${SCENE_NAME_HINT}`;
+  return SCENE_NAME_RE.test(value)
+    ? null
+    : `Invalid scene name. ${SCENE_NAME_HINT}`;
 }
 
 export function cameraIdError(id: string): string | null {

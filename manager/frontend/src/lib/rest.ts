@@ -182,11 +182,7 @@ export const api = {
       `/child/${encodeURIComponent(uid)}`,
       token,
     ),
-  previewGeospatialTransform: (
-    token: string,
-    parent: string,
-    child: string,
-  ) =>
+  previewGeospatialTransform: (token: string, parent: string, child: string) =>
     restJson<{
       translation: number[];
       rotation: number[];

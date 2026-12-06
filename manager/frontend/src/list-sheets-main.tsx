@@ -56,10 +56,7 @@ function sheetsKindFromPath(): "cam" | "sensor" | "asset" | null {
   if (path.includes("/cam/list") || path.startsWith("/cameras")) {
     return "cam";
   }
-  if (
-    path.includes("/singleton_sensor/list") ||
-    path.startsWith("/sensors")
-  ) {
+  if (path.includes("/singleton_sensor/list") || path.startsWith("/sensors")) {
     return "sensor";
   }
   if (path.includes("/asset/list") || path.startsWith("/assets")) {

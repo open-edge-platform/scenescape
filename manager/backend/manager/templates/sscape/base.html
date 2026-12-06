@@ -58,17 +58,17 @@ SPDX-License-Identifier: Apache-2.0
     />
     <!-- Custom styles for this template -->
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=css-split-2" />
-    <link
-      rel="stylesheet"
-      href="{% static 'ui/manager-ui.css' %}?v=chrome-1"
-    />
+    <link rel="stylesheet" href="{% static 'ui/manager-ui.css' %}?v=chrome-1" />
   </head>
 
   <body class="{% if embed %}ss-embed{% endif %}">
     {% if not embed %}
       {# Chrome via GET /api/v1/ui-bootstrap/?page=chrome — skip on calibrate embeds. #}
       <div id="ss-chrome-root"></div>
-      <script type="module" src="{% static 'ui/chrome.js' %}?v=chrome-1"></script>
+      <script
+        type="module"
+        src="{% static 'ui/chrome.js' %}?v=chrome-1"
+      ></script>
     {% endif %}
 
     <div class="container-fluid wrapper">

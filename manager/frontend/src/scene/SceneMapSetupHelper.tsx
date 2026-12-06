@@ -72,8 +72,7 @@ export function SceneMapSetupHelper({
       toast.show("Mesh generated — map and cameras updated", "ok");
       onMeshComplete?.();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Mesh generation failed";
+      const msg = err instanceof Error ? err.message : "Mesh generation failed";
       setError(msg);
       toast.show(msg, "bad");
     } finally {
@@ -99,7 +98,10 @@ export function SceneMapSetupHelper({
       "Cameras are connected, but this scene has no map and the mapping service is not available. Tracking needs a map and calibrated cameras. Upload or position a geospatial map (then calibrate manually), or start the mapping service and generate a mesh to create the map and calibrate automatically.";
     primary = (
       <>
-        <a className="ss-btn ss-btn--primary" href="?ss=scene-manage&map=map_upload">
+        <a
+          className="ss-btn ss-btn--primary"
+          href="?ss=scene-manage&map=map_upload"
+        >
           Upload a map
         </a>
         <a
@@ -111,7 +113,9 @@ export function SceneMapSetupHelper({
       </>
     );
   } else if (hasCameras && mappingOk) {
-    title = finishSetup ? "Finish setup — generate mesh" : "Ready to generate map";
+    title = finishSetup
+      ? "Finish setup — generate mesh"
+      : "Ready to generate map";
     body =
       "Cameras are connected and the mapping service is available. Generate a mesh to create the scene map and auto-calibrate cameras. Tracking cannot run until this completes (or you upload a map and calibrate manually).";
     primary = (
@@ -125,13 +129,18 @@ export function SceneMapSetupHelper({
         >
           {meshBusy ? "Generating…" : "Generate Mesh"}
         </Button>
-        <a className="ss-btn ss-btn--secondary" href="?ss=scene-manage&map=map_upload">
+        <a
+          className="ss-btn ss-btn--secondary"
+          href="?ss=scene-manage&map=map_upload"
+        >
           Upload a map instead
         </a>
       </>
     );
   } else if (!hasCameras && mappingOk) {
-    title = finishSetup ? "Finish setup — add cameras" : "Add cameras to reconstruct";
+    title = finishSetup
+      ? "Finish setup — add cameras"
+      : "Add cameras to reconstruct";
     body =
       "This scene has no map. Add cameras that cover the space, then generate a mesh to create the map and calibrate. You can also upload a floor plan or use a geospatial basemap.";
     primary = (
@@ -139,7 +148,10 @@ export function SceneMapSetupHelper({
         <a className="ss-btn ss-btn--primary" href="?ss=cam-create">
           + New Camera
         </a>
-        <a className="ss-btn ss-btn--secondary" href="?ss=scene-manage&map=map_upload">
+        <a
+          className="ss-btn ss-btn--secondary"
+          href="?ss=scene-manage&map=map_upload"
+        >
           Upload a map
         </a>
         <a
@@ -156,7 +168,10 @@ export function SceneMapSetupHelper({
       "This scene has no map, and the mapping service is not running. Upload a floor plan or geospatial basemap to enable calibration and tracking, or start mapping if you plan to reconstruct from cameras.";
     primary = (
       <>
-        <a className="ss-btn ss-btn--primary" href="?ss=scene-manage&map=map_upload">
+        <a
+          className="ss-btn ss-btn--primary"
+          href="?ss=scene-manage&map=map_upload"
+        >
           Upload a map
         </a>
         <a

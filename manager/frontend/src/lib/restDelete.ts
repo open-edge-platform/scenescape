@@ -3,12 +3,7 @@
 
 import { api } from "./rest";
 
-export type RestDeleteKind =
-  | "camera"
-  | "sensor"
-  | "child"
-  | "scene"
-  | "asset";
+export type RestDeleteKind = "camera" | "sensor" | "child" | "scene" | "asset";
 
 export type ParsedDeleteTarget = {
   kind: RestDeleteKind;

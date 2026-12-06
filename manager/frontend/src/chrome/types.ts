@@ -2,13 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export type ChromeActiveNav =
-  | "scenes"
-  | "cameras"
-  | "sensors"
-  | "models"
-  | "assets"
-  | "pipelines"
-  | null;
+  "scenes" | "cameras" | "sensors" | "models" | "assets" | "pipelines" | null;
 
 export type ChromeBootstrap = {
   authenticated: boolean;

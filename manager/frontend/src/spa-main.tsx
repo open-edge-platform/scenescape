@@ -31,15 +31,13 @@ function sceneIdFromPath(): string | null {
   return m?.[1] ?? null;
 }
 
-function listKindFromPath(): "cameras" | "sensors" | "assets" | "models" | null {
+function listKindFromPath():
+  "cameras" | "sensors" | "assets" | "models" | null {
   const path = window.location.pathname;
   if (path.includes("/cam/list") || path.startsWith("/cameras")) {
     return "cameras";
   }
-  if (
-    path.includes("/singleton_sensor/list") ||
-    path.startsWith("/sensors")
-  ) {
+  if (path.includes("/singleton_sensor/list") || path.startsWith("/sensors")) {
     return "sensors";
   }
   if (path.includes("/asset/list") || path.startsWith("/assets")) {

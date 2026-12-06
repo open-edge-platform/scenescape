@@ -32,9 +32,7 @@ export function AppChrome({ bootstrap }: Props) {
     const about = document.getElementById("nav-about");
     const modal = document.getElementById("ss-about-modal");
     const w = window as unknown as {
-      jQuery?: (
-        el: Element,
-      ) => {
+      jQuery?: (el: Element) => {
         on: (ev: string, fn: (e: Event) => void) => void;
         off?: (ev: string, fn: (e: Event) => void) => void;
         modal: (action: string) => void;

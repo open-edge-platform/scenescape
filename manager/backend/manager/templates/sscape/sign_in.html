@@ -9,7 +9,9 @@ SPDX-License-Identifier: Apache-2.0
 {% block content %}
   {# React island via GET /api/v1/ui-bootstrap/?page=sign-in (JSON POST /sign_in/). #}
   <div id="ss-sign-in-root"></div>
-  <form class="d-none" aria-hidden="true" id="ss-csrf-form">{% csrf_token %}</form>
+  <form class="d-none" aria-hidden="true" id="ss-csrf-form">
+    {% csrf_token %}
+  </form>
 {% endblock %}
 {% block scripts %}
   <script

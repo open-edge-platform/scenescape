@@ -11,10 +11,7 @@ import {
   loadGeospatialScripts,
   type GeospatialApplyResult,
 } from "../lib/geospatialLoader";
-import {
-  scaleFromView,
-  snapshotCornersJson,
-} from "../lib/geospatialSnapshot";
+import { scaleFromView, snapshotCornersJson } from "../lib/geospatialSnapshot";
 import "./GeospatialMapPicker.css";
 
 const GEO_MAP_ID = "ss-geo-map";
@@ -97,7 +94,12 @@ function readLiveMap(): {
     Number.isFinite(latN) && Number.isFinite(lngN) && Number.isFinite(zoomN);
   return {
     corners: ready
-      ? snapshotCornersJson(latN, lngN, zoomN, Number.isFinite(bearingN) ? bearingN : 0)
+      ? snapshotCornersJson(
+          latN,
+          lngN,
+          zoomN,
+          Number.isFinite(bearingN) ? bearingN : 0,
+        )
       : null,
     lat: parts.lat,
     lng: parts.lng,

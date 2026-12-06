@@ -15,9 +15,7 @@ import {
   appendGeospatialSceneFields,
   fetchGeospatialMapFile,
 } from "../lib/geospatialSceneForm";
-import {
-  GeospatialMapPicker,
-} from "./GeospatialMapPicker";
+import { GeospatialMapPicker } from "./GeospatialMapPicker";
 import type { GeospatialApplyResult } from "../lib/geospatialLoader";
 
 type Props = {
@@ -280,7 +278,9 @@ export function SceneSheet({
               description="Choose how this scene gets its floor plan. Tracking needs a map and calibrated cameras."
             >
               <fieldset className="ss-map-source-fieldset">
-                <legend className="ss-text-field-label">How will you provide the map?</legend>
+                <legend className="ss-text-field-label">
+                  How will you provide the map?
+                </legend>
                 <label className="ss-map-source-option">
                   <input
                     type="radio"
@@ -353,9 +353,7 @@ export function SceneSheet({
                     type="file"
                     accept="image/*,.pdf,.svg,.glb,.gltf"
                     disabled={busy}
-                    onChange={(ev) =>
-                      setMapFile(ev.target.files?.[0] || null)
-                    }
+                    onChange={(ev) => setMapFile(ev.target.files?.[0] || null)}
                     required={mode === "create" && mapSource === "upload"}
                   />
                 </div>
@@ -403,7 +401,10 @@ export function SceneSheet({
                     >
                       Position map
                     </Button>
-                    <span className="ss-workspace-panel-hint" style={{ margin: 0 }}>
+                    <span
+                      className="ss-workspace-panel-hint"
+                      style={{ margin: 0 }}
+                    >
                       {mapSnapshotName
                         ? `Positioned: ${mapSnapshotName}`
                         : "Open a floating map view to frame the scene"}

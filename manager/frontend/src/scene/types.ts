@@ -119,7 +119,9 @@ declare global {
       end?: (force?: boolean) => void;
       connected?: boolean;
     };
-    ssAttachSceneMqttClient?: (client: NonNullable<Window["ssMqttClient"]>) => void;
+    ssAttachSceneMqttClient?: (
+      client: NonNullable<Window["ssMqttClient"]>,
+    ) => void;
     ssRefreshSceneId?: () => string;
     ssReactOwnsMqtt?: boolean;
     ssReactOwnsCameraStrip?: boolean;

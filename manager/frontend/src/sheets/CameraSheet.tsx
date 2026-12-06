@@ -159,12 +159,10 @@ export function CameraSheet({
         toast.show("Camera updated", "ok");
       }
       resetDirty();
-      const savedUid = String(saved?.uid ?? saved?.sensor_id ?? sensorId.trim());
-      if (
-        pipelineState?.enabled &&
-        pipeline !== initialPipeline &&
-        savedUid
-      ) {
+      const savedUid = String(
+        saved?.uid ?? saved?.sensor_id ?? sensorId.trim(),
+      );
+      if (pipelineState?.enabled && pipeline !== initialPipeline && savedUid) {
         try {
           const result = await api.setCameraPipeline(
             authToken,
@@ -296,7 +294,9 @@ export function CameraSheet({
                 markDirty();
               }}
               disabled={busy || !pipelineState.enabled}
-              title={pipelineState.enabled ? undefined : pipelineState.disabledHint}
+              title={
+                pipelineState.enabled ? undefined : pipelineState.disabledHint
+              }
             >
               <option value="">None</option>
               {pipelineState.options.map((p) => (

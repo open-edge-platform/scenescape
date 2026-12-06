@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef } from "react";
-import {
-  mqttPayloadToJson,
-  type MqttClientLike,
-} from "./client";
+import { mqttPayloadToJson, type MqttClientLike } from "./client";
 import { APP_NAME, CMD_CAMERA, IMAGE_CAMERA, cameraImageTopic } from "./topics";
 
 function isLiveViewEnabled(): boolean {

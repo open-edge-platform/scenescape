@@ -24,7 +24,8 @@ export type SyncOutcome = {
 };
 
 export const pipelineApi = {
-  list: (token: string) => restJson<PipelineLibrary>("GET", "/pipelines", token),
+  list: (token: string) =>
+    restJson<PipelineLibrary>("GET", "/pipelines", token),
   create: (token: string, data: { name: string; pipeline: string }) =>
     restJson<PipelineRow>("POST", "/pipelines", token, data),
   update: (

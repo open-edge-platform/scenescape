@@ -71,9 +71,7 @@ export function SignInApp({ bootstrap }: Props) {
         return;
       }
       setErrors(
-        data?.errors?.length
-          ? data.errors
-          : ["Invalid username or password."],
+        data?.errors?.length ? data.errors : ["Invalid username or password."],
       );
     } catch {
       setErrors(["Could not reach the sign-in service."]);
@@ -87,7 +85,9 @@ export function SignInApp({ bootstrap }: Props) {
       <div className="sign-in-shell">
         <div className="sign-in-card">
           <div className="sign-in-brand">
-            <span className="ss-wordmark ss-wordmark-lg">{bootstrap.appName}</span>
+            <span className="ss-wordmark ss-wordmark-lg">
+              {bootstrap.appName}
+            </span>
             <p className="sign-in-version">Version {bootstrap.appVersion}</p>
           </div>
           <div className="sign-in-card-body">

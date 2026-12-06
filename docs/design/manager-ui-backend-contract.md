@@ -48,16 +48,16 @@ entity CRUD; it does not define island bootstrap or MQTT UI topics.
 
 ### 5.1 Islands and bootstrap scripts
 
-| Island | Mount | Bootstrap `id` |
-| --- | --- | --- |
-| Chrome (nav/about/theme) | `#ss-chrome-root` | `GET …/ui-bootstrap/?page=chrome` |
-| Scenes home | `#ss-scenes-home-app` | `GET …/ui-bootstrap/?page=scenes` (optional `ss-scenes-home-bootstrap`) |
-| Scene detail | `#ss-scene-detail-root` | `GET …/ui-bootstrap/?page=scene&id=` (optional `ss-scene-detail-bootstrap`) |
-| Admin lists | `#ss-admin-list-root` | `GET …/ui-bootstrap/?page=cameras\|sensors\|assets` |
-| List sheets | (query-driven; no dedicated root) | `GET …/ui-bootstrap/?page=list-sheets&id=cam\|sensor\|asset` |
-| Models directory | `#ss-models-directory-root` | `GET …/ui-bootstrap/?page=models` |
-| Sign-in | `#ss-sign-in-root` | `GET …/ui-bootstrap/?page=sign-in` |
-| Destructive actions | creates `#ss-destructive-actions-root` | none |
+| Island                   | Mount                                  | Bootstrap `id`                                                              |
+| ------------------------ | -------------------------------------- | --------------------------------------------------------------------------- |
+| Chrome (nav/about/theme) | `#ss-chrome-root`                      | `GET …/ui-bootstrap/?page=chrome`                                           |
+| Scenes home              | `#ss-scenes-home-app`                  | `GET …/ui-bootstrap/?page=scenes` (optional `ss-scenes-home-bootstrap`)     |
+| Scene detail             | `#ss-scene-detail-root`                | `GET …/ui-bootstrap/?page=scene&id=` (optional `ss-scene-detail-bootstrap`) |
+| Admin lists              | `#ss-admin-list-root`                  | `GET …/ui-bootstrap/?page=cameras\|sensors\|assets`                         |
+| List sheets              | (query-driven; no dedicated root)      | `GET …/ui-bootstrap/?page=list-sheets&id=cam\|sensor\|asset`                |
+| Models directory         | `#ss-models-directory-root`            | `GET …/ui-bootstrap/?page=models`                                           |
+| Sign-in                  | `#ss-sign-in-root`                     | `GET …/ui-bootstrap/?page=sign-in`                                          |
+| Destructive actions      | creates `#ss-destructive-actions-root` | none                                                                        |
 
 #### Chrome (`page=chrome`)
 
@@ -66,7 +66,7 @@ Manager pages load chrome via the bootstrap API (no embedded `json_script`).
 - `authenticated`, `username`, `isStaff`, `isKubernetes`
 - `appName`, `appVersion`, `appGitCommit`, `docsVersion`
 - `urls` `{ home, scenes, cameras, sensors, models, assets, admin,
-  signOut, docs, support, intel, intelLogo }`
+signOut, docs, support, intel, intelLogo }`
 - `activeNav?` — `scenes` \| `cameras` \| `sensors` \| `models` \| `assets`
 
 #### Host-independent bootstrap API
@@ -114,7 +114,7 @@ geospatial plugins / `sscape.js` until those move behind React.
 - `assetMarkColors` — map of asset name → mark color
 - `counts` `{ sensors, regions, tripwires, children }`
 - `urls` `{ scenesHome, camList?, sensorList?, scene3d, sceneEdit,
-  sceneDelete, camCreate }`
+sceneDelete, camCreate }`
 - `authToken`, `isSuperuser`, `isKubernetes`
 - `appVersion`, `appGitCommit?`
 - `googleMapsApiKey?`, `mapboxApiKey?`
@@ -159,11 +159,11 @@ calibrate-cam|calibrate-sensor`.
 
 ### 5.2 Auth (portable vs transitional)
 
-| Mode | How | Used for | Portable? |
-| --- | --- | --- | --- |
-| Token | `Authorization: Token <authToken>` from bootstrap / `ss-auth-bootstrap` | `/api/v1` CRUD, deletes, model-directory, mesh via `lib/rest.ts` / `lib/restDelete.ts` / `modelDirectoryApi.ts` / `meshGeneration.ts` | **Yes** — long-term |
-| Session + CSRF | cookie + `X-CSRFToken` via `lib/session.ts` | Rare session-only legacy forms | **No** — transitional |
-| Session cookie | `credentials: "same-origin"` | Page shell, media, static | Host concern |
+| Mode           | How                                                                     | Used for                                                                                                                              | Portable?             |
+| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Token          | `Authorization: Token <authToken>` from bootstrap / `ss-auth-bootstrap` | `/api/v1` CRUD, deletes, model-directory, mesh via `lib/rest.ts` / `lib/restDelete.ts` / `modelDirectoryApi.ts` / `meshGeneration.ts` | **Yes** — long-term   |
+| Session + CSRF | cookie + `X-CSRFToken` via `lib/session.ts`                             | Rare session-only legacy forms                                                                                                        | **No** — transitional |
+| Session cookie | `credentials: "same-origin"`                                            | Page shell, media, static                                                                                                             | Host concern          |
 
 Login today is Django session (`sign_in/`); Token is issued for the signed-in
 user and injected as `ss-auth-bootstrap` (all authenticated pages) plus
@@ -180,25 +180,25 @@ Token REST and never POSTs the DeleteView.
 
 Base: `/api/v1`. Client: `manager/frontend/src/lib/rest.ts`.
 
-| Area | Methods / paths |
-| --- | --- |
-| Camera | `POST /camera`, `GET|PUT /camera/{uid}` |
-| Sensor | `POST /sensor`, `GET|PUT|DELETE /sensor/{uid}` |
-| Child | `POST /child`, `GET|PUT /child/{uid}`, `POST /childscene/preview-geospatial-transform/` |
-| Scene | `POST /scene`, `GET|PUT /scene/{uid}`, `GET /scenes`, `POST /import-scene/` |
-| Region | `GET /regions?scene=`, `POST /region`, `PUT|DELETE /region/{uid}` |
-| Tripwire | `GET /tripwires?scene=`, `POST /tripwire`, `PUT|DELETE /tripwire/{uid}` |
-| Asset | `POST /asset`, `GET|PUT /asset/{uid}` |
+| Area     | Methods / paths                                 |
+| -------- | ----------------------------------------------- |
+| Camera   | `POST /camera`, `GET                            | PUT /camera/{uid}`                                                  |
+| Sensor   | `POST /sensor`, `GET                            | PUT                                                                 | DELETE /sensor/{uid}` |
+| Child    | `POST /child`, `GET                             | PUT /child/{uid}`, `POST /childscene/preview-geospatial-transform/` |
+| Scene    | `POST /scene`, `GET                             | PUT /scene/{uid}`, `GET /scenes`, `POST /import-scene/`             |
+| Region   | `GET /regions?scene=`, `POST /region`, `PUT     | DELETE /region/{uid}`                                               |
+| Tripwire | `GET /tripwires?scene=`, `POST /tripwire`, `PUT | DELETE /tripwire/{uid}`                                             |
+| Asset    | `POST /asset`, `GET                             | PUT /asset/{uid}`                                                   |
 
 **Transitional (not Token CRUD yet):**
 
-| Call | Path | Auth |
-| --- | --- | --- |
-| Model directory | `/api/v1/model-directory/` | Token |
-| Mesh generate / status | `/api/v1/scene/{uuid}/generate-mesh/`, `…/generate-mesh-status/` | Token |
-| Mapping status | `/mapping-service/status/` | Token |
-| Deletes | bootstrap `deleteUrl` / DeleteView href → Token `DELETE /api/v1/...` | Token |
-| Media | `thumbnailUrl` / `mapUrl` / `/media/…` | Session |
+| Call                   | Path                                                                 | Auth    |
+| ---------------------- | -------------------------------------------------------------------- | ------- |
+| Model directory        | `/api/v1/model-directory/`                                           | Token   |
+| Mesh generate / status | `/api/v1/scene/{uuid}/generate-mesh/`, `…/generate-mesh-status/`     | Token   |
+| Mapping status         | `/mapping-service/status/`                                           | Token   |
+| Deletes                | bootstrap `deleteUrl` / DeleteView href → Token `DELETE /api/v1/...` | Token   |
+| Media                  | `thumbnailUrl` / `mapUrl` / `/media/…`                               | Session |
 
 OpenAPI details: [`api.yaml`](../user-guide/api-docs/api.yaml). Breaking path
 or payload changes require island + OpenAPI + this doc updates in the same
@@ -212,15 +212,15 @@ assigns `window.ssMqttClient`; Snap mark/event handlers attach via
 `ssAttachSceneMqttClient`. Calibrate / Snap-map pages still wire MQTT in
 `sscape.js` (not a React island contract).
 
-| Direction | Pattern | Role |
-| --- | --- | --- |
-| Sub | `scenescape/regulated/scene/{sceneId}` | Scene telemetry |
-| Sub | `scenescape/event/+/` + `{sceneId}` + `/+/+` | Region / tripwire events |
-| Sub | `scenescape/sys/child/status/+` | Remote child connectivity |
-| Sub | `scenescape/image/camera/+` | Live camera strip |
-| Sub | `scenescape/image/calibration/camera/{sensorId}` | Calibrate |
-| Pub | `scenescape/cmd/camera/{sensorId}` | `getimage` / calibration cmds |
-| Pub | `scenescape/sys/child/status/{remoteId}` | `isConnected` probe |
+| Direction | Pattern                                          | Role                          |
+| --------- | ------------------------------------------------ | ----------------------------- |
+| Sub       | `scenescape/regulated/scene/{sceneId}`           | Scene telemetry               |
+| Sub       | `scenescape/event/+/` + `{sceneId}` + `/+/+`     | Region / tripwire events      |
+| Sub       | `scenescape/sys/child/status/+`                  | Remote child connectivity     |
+| Sub       | `scenescape/image/camera/+`                      | Live camera strip             |
+| Sub       | `scenescape/image/calibration/camera/{sensorId}` | Calibrate                     |
+| Pub       | `scenescape/cmd/camera/{sensorId}`               | `getimage` / calibration cmds |
+| Pub       | `scenescape/sys/child/status/{remoteId}`         | `isConnected` probe           |
 
 New ROI / tripwire topics created in UI:
 

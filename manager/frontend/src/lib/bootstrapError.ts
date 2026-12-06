@@ -52,7 +52,8 @@ export function mountBootstrapError(
   body.textContent = detail;
   const hint = document.createElement("p");
   hint.style.margin = "0.5rem 0 0";
-  hint.textContent = "Refresh the page, or sign in again if the session expired.";
+  hint.textContent =
+    "Refresh the page, or sign in again if the session expired.";
   banner.append(title, body, hint);
   el.prepend(banner);
 }

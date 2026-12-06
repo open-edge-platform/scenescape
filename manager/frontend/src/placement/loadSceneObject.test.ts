@@ -4,16 +4,11 @@
 import { describe, expect, it } from "vitest";
 import { Group, Object3D, Vector3 } from "three";
 import { attachSceneMeshPose } from "./loadSceneObject";
-import {
-  applyScenePoseToObject,
-  scenePoseFromObject,
-} from "./poseThree";
+import { applyScenePoseToObject, scenePoseFromObject } from "./poseThree";
 import type { SceneGeometrySpec } from "./sceneGeometry";
 import { IDENTITY_POSE } from "./placementTypes";
 
-function glbSpec(
-  meshPose: SceneGeometrySpec["meshPose"],
-): SceneGeometrySpec {
+function glbSpec(meshPose: SceneGeometrySpec["meshPose"]): SceneGeometrySpec {
   return {
     id: "child",
     name: "Child",

@@ -372,8 +372,9 @@ export function ChildrenPanelContent({
   onChildrenChange?: Dispatch<SetStateAction<SceneChildBootstrap[]>>;
 }) {
   const toast = useAppToast();
-  const [pendingChild, setPendingChild] =
-    useState<SceneChildBootstrap | null>(null);
+  const [pendingChild, setPendingChild] = useState<SceneChildBootstrap | null>(
+    null,
+  );
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const canDelete = Boolean(authToken && onChildrenChange);
@@ -386,9 +387,7 @@ export function ChildrenPanelContent({
     setDeleteError(null);
     try {
       await api.deleteChild(authToken, pendingChild.id);
-      onChildrenChange((prev) =>
-        prev.filter((c) => c.id !== pendingChild.id),
-      );
+      onChildrenChange((prev) => prev.filter((c) => c.id !== pendingChild.id));
       toast.show("Child link deleted", "ok");
       setPendingChild(null);
     } catch (err) {

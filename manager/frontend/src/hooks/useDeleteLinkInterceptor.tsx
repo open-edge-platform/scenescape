@@ -86,11 +86,7 @@ export function useDeleteLinkInterceptor(options: Options = {}) {
     setError(null);
     try {
       const token = options.authToken ?? readAuthToken();
-      await deleteViaRest(
-        pending.url,
-        token,
-        pending.fallbackHref,
-      );
+      await deleteViaRest(pending.url, token, pending.fallbackHref);
     } catch (e) {
       setBusy(false);
       setError(e instanceof Error ? e.message : "Delete failed");

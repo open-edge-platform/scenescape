@@ -9,8 +9,7 @@ export type LlaCorner = [number, number, number];
 export function scaleFromView(lat: number, zoom: number): number {
   const earth = 40075016.686;
   const pixelsPerDegree = (256 * Math.pow(2, zoom)) / 360;
-  const metersPerDegreeLng =
-    (earth / 360) * Math.cos((lat * Math.PI) / 180);
+  const metersPerDegreeLng = (earth / 360) * Math.cos((lat * Math.PI) / 180);
   return pixelsPerDegree / metersPerDegreeLng;
 }
 

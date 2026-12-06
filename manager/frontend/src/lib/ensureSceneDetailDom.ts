@@ -152,10 +152,7 @@ export function ensureSceneDetailDom(bootstrap: SceneDetailBootstrap): void {
       "title",
     );
     title.textContent = `${scene.name || "Scene"} View`;
-    const desc = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "desc",
-    );
+    const desc = document.createElementNS("http://www.w3.org/2000/svg", "desc");
     desc.textContent =
       "Graphical view of the scene map and objects moving within the scene.";
     svg.append(title, desc);
@@ -176,12 +173,7 @@ export function ensureSceneDetailDom(bootstrap: SceneDetailBootstrap): void {
   }
 
   const anchor = parking.parentNode || document.body;
-  setHidden(
-    "id_rois",
-    "rois",
-    JSON.stringify(bootstrap.regions ?? []),
-    anchor,
-  );
+  setHidden("id_rois", "rois", JSON.stringify(bootstrap.regions ?? []), anchor);
   setHidden(
     "tripwires",
     "tripwires",

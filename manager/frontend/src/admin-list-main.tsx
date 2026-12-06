@@ -12,10 +12,7 @@ function listPageFromPath(): UiBootstrapPage | null {
   if (path.includes("/cam/list") || path.startsWith("/cameras")) {
     return "cameras";
   }
-  if (
-    path.includes("/singleton_sensor/list") ||
-    path.startsWith("/sensors")
-  ) {
+  if (path.includes("/singleton_sensor/list") || path.startsWith("/sensors")) {
     return "sensors";
   }
   if (path.includes("/asset/list") || path.startsWith("/assets")) {

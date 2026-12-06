@@ -32,17 +32,17 @@ make -C manager ui-build
 
 Outputs under `manager/backend/manager/static/ui/`:
 
-| Entry                 | Files                    | Used by                           |
-| --------------------- | ------------------------ | --------------------------------- |
-| shared CSS            | `manager-ui.css`         | All islands                       |
-| `chrome`              | `chrome.js`              | Navbar / about / theme (all pages)|
-| `spa`                 | `spa.js` + `shell.html`  | Static host (scenes + scene detail)|
-| `scene-detail`        | `scene-detail.js`        | Scene detail                      |
-| `scenes-home`         | `scenes-home.js`         | Scenes gallery                    |
-| `list-sheets`         | `list-sheets.js`         | Cam / sensor / asset lists        |
-| `admin-list`          | `admin-list.js`          | Camera / sensor list chrome       |
-| `destructive-actions` | `destructive-actions.js` | In-page delete confirms           |
-| `models-directory`    | `models-directory.js`    | K8s Models page (browse / upload) |
+| Entry                 | Files                    | Used by                             |
+| --------------------- | ------------------------ | ----------------------------------- |
+| shared CSS            | `manager-ui.css`         | All islands                         |
+| `chrome`              | `chrome.js`              | Navbar / about / theme (all pages)  |
+| `spa`                 | `spa.js` + `shell.html`  | Static host (scenes + scene detail) |
+| `scene-detail`        | `scene-detail.js`        | Scene detail                        |
+| `scenes-home`         | `scenes-home.js`         | Scenes gallery                      |
+| `list-sheets`         | `list-sheets.js`         | Cam / sensor / asset lists          |
+| `admin-list`          | `admin-list.js`          | Camera / sensor list chrome         |
+| `destructive-actions` | `destructive-actions.js` | In-page delete confirms             |
+| `models-directory`    | `models-directory.js`    | K8s Models page (browse / upload)   |
 
 `ui-build` also copies `src/tokens/ss-tokens.css` →
 `backend/manager/static/css/tokens.css` (even with `SKIP_UI=1`). Edit

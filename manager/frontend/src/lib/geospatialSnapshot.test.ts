@@ -25,8 +25,7 @@ describe("geospatialSnapshot", () => {
     const [sw, se, ne] = snapshotCornersLla(lat, -121.96, zoom, 0);
     const ppm = scaleFromView(lat, zoom);
     const widthM =
-      ((se[1] - sw[1]) * 40075016.686) /
-      360 *
+      (((se[1] - sw[1]) * 40075016.686) / 360) *
       Math.cos((lat * Math.PI) / 180);
     const heightPx = SNAPSHOT_SIZE_PX;
     expect(widthM * ppm).toBeCloseTo(heightPx, 0);
