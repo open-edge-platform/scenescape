@@ -6,6 +6,7 @@
 import {
   APP_NAME,
   CMD_CAMERA,
+  CMD_DATABASE,
   DATA_CAMERA,
   DATA_REGULATED,
   IMAGE_CALIBRATE,
@@ -143,6 +144,8 @@ function ssAskConfirm(message, options) {
 })();
 
 var points, maps, rois, tripwires, child_rois, child_tripwires, child_sensors;
+var childOverlayRefreshTimer;
+var childOverlaySnapshot;
 var dragging, drawing, adding, editing, fullscreen;
 var g;
 var radius = 5;
@@ -721,7 +724,9 @@ window.ssAttachSceneMqttClient = function (client) {
     }
 
     if (!scene_id) {
-      console.warn("MQTT scene handlers: scene_id empty; skipping event subscribe");
+      console.warn(
+        "MQTT scene handlers: scene_id empty; skipping event subscribe",
+      );
       return;
     }
     client.subscribe(APP_NAME + "/event/" + "+/" + scene_id + "/+/+");
@@ -732,6 +737,8 @@ window.ssAttachSceneMqttClient = function (client) {
     if (document.getElementById("scene_children")?.value !== "0") {
       client.subscribe(APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
       console.log("Subscribed to " + APP_NAME + SYS_CHILDSCENE_STATUS + "/+");
+      // Reconcile once the broker confirms, so changes made before then are not missed.
+      client.subscribe(APP_NAME + CMD_DATABASE, scheduleChildOverlayRefresh);
       var remote_childs = $("[id^='mqtt_status_remote']")
         .map((_, el) => el.id.split("_").slice(3).join("_"))
         .get();
@@ -820,7 +827,9 @@ window.ssAttachSceneMqttClient = function (client) {
   client.on("message", function (topic, data) {
     var msg = mqttPayloadToJson(data);
 
-    if (topic.includes(DATA_REGULATED)) {
+    if (topic === APP_NAME + CMD_DATABASE) {
+      scheduleChildOverlayRefresh();
+    } else if (topic.includes(DATA_REGULATED)) {
       if (show_telemetry) {
         if (msg.rate && typeof msg.rate === "object") {
           for (const [key, value] of Object.entries(msg.rate)) {
@@ -857,11 +866,7 @@ window.ssAttachSceneMqttClient = function (client) {
       var etype = topic.split("/")[2];
       if (etype == "region") {
         if (msg["metadata"]?.fromSensor == true) {
-          drawSensor(
-            msg["metadata"],
-            msg["metadata"]["title"],
-            "child_sensor",
-          );
+          drawSensor(msg["metadata"], msg["metadata"]["title"], "child_sensor");
         } else {
           drawRoi(msg["metadata"], msg["metadata"]["uuid"], "child_roi");
         }
@@ -976,6 +981,11 @@ window.ssAttachSceneMqttClient = function (client) {
   });
 };
 
+// React may create the MQTT client before this module loads; bind it now.
+if (window.ssMqttClient) {
+  window.ssAttachSceneMqttClient(window.ssMqttClient);
+}
+
 async function checkBrokerConnections() {
   // React scene-detail owns connect when ssReactOwnsMqtt / ssUseReactMap is set.
   if (window.ssReactOwnsMqtt || window.ssUseReactMap) {
@@ -1086,6 +1096,97 @@ $("#auto-autocalibration").on("click", async function () {
     console.log("Calibration started:", data);
   }
 });
+
+// The React shell builds #scale and #map-origin-* after this module may have
+// loaded, so read them again whenever geometry is about to be used.
+function readMapGeometryFromDom() {
+  var nextScale = parseFloat($("#scale").val());
+  if (Number.isFinite(nextScale) && nextScale > 0) {
+    scale = nextScale;
+  }
+  if ($("#map-origin-x").length) {
+    setMapOrigin([
+      parseFloat($("#map-origin-x").val()),
+      parseFloat($("#map-origin-y").val()),
+    ]);
+  }
+}
+
+async function refreshChildSceneOverlays() {
+  const metadataUrl = document.getElementById("child_metadata_url")?.value;
+  if (!metadataUrl || !ensureSvgCanvas()) return;
+  readMapGeometryFromDom();
+
+  try {
+    const response = await fetch(metadataUrl, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) {
+      throw new Error(`Child metadata request failed: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const nextRois = Array.isArray(data.rois) ? data.rois : [];
+    const nextTripwires = Array.isArray(data.tripwires) ? data.tripwires : [];
+    const nextSensors = Array.isArray(data.sensors) ? data.sensors : [];
+    const snapshot = JSON.stringify({
+      rois: nextRois,
+      tripwires: nextTripwires,
+      sensors: nextSensors,
+    });
+    if (snapshot === childOverlaySnapshot) return;
+
+    // A later map re-init redraws from these inputs, so keep them current.
+    $("#id_child_rois").val(JSON.stringify(nextRois));
+    $("#child_tripwires").val(JSON.stringify(nextTripwires));
+    $("#child_sensors").val(JSON.stringify(nextSensors));
+
+    removeMissingChildOverlays("child_roi", nextRois, "uuid");
+    removeMissingChildOverlays("child_tripwire", nextTripwires, "uuid");
+    removeMissingChildOverlays("child_sensor", nextSensors, "title");
+
+    nextRois.forEach((region) => drawRoi(region, region.uuid, "child_roi"));
+    nextTripwires.forEach((tripwire) => {
+      const points = tripwire.points.map((point) =>
+        metersToPixels(point, scale, scene_y_max),
+      );
+      newTripwire({ ...tripwire, points }, tripwire.uuid, "child_tripwire");
+    });
+    nextSensors.forEach((sensor) =>
+      drawSensor(
+        { ...sensor, points: sensor.points?.map((point) => [...point]) },
+        sensor.title,
+        "child_sensor",
+      ),
+    );
+
+    child_rois = nextRois;
+    child_tripwires = nextTripwires;
+    child_sensors = nextSensors;
+    childOverlaySnapshot = snapshot;
+  } catch (error) {
+    console.error("Failed to refresh child-scene overlays", error);
+  }
+}
+
+function removeMissingChildOverlays(prefix, items, key) {
+  const currentIds = new Set(items.map((item) => `${prefix}_${item[key]}`));
+  ensureSvgCanvas()
+    .node.querySelectorAll(`g[id^="${prefix}_"]`)
+    .forEach((group) => {
+      if (!currentIds.has(group.id)) group.remove();
+    });
+  if (!window.ssUseReactMap) {
+    numberRois();
+    numberTripwires();
+  }
+}
+
+function scheduleChildOverlayRefresh() {
+  clearTimeout(childOverlayRefreshTimer);
+  childOverlayRefreshTimer = setTimeout(refreshChildSceneOverlays, 250);
+}
 
 function plotSingleton(m) {
   window.dispatchEvent(
@@ -2114,7 +2215,7 @@ function drawSensor(sensor, index, type) {
   if (type === "child_sensor" && existing) {
     var name_text = existing.querySelector("#name");
     var hierarchy_text = existing.querySelector("#hierarchy");
-    if (sensor.x && sensor.y) {
+    if (Number.isFinite(sensor.x) && Number.isFinite(sensor.y)) {
       var p = metersToPixels([sensor.x, sensor.y], scale, scene_y_max);
       sensor.x = p[0];
       sensor.y = p[1];
@@ -2125,11 +2226,35 @@ function drawSensor(sensor, index, type) {
       hierarchy_text.setAttribute("x", sensor?.x);
       hierarchy_text.setAttribute("y", sensor?.y + 15);
     }
+
+    const areaTag =
+      sensor.area === "circle"
+        ? "circle"
+        : sensor.area === "poly"
+          ? "polygon"
+          : null;
+    let areaElement = document.querySelector("#" + i + " > .area");
+    if (areaTag && areaElement?.tagName.toLowerCase() !== areaTag) {
+      const replacement = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        areaTag,
+      );
+      replacement.classList.add("area");
+      if (areaElement) {
+        areaElement.replaceWith(replacement);
+      } else {
+        existing.appendChild(replacement);
+      }
+      areaElement = replacement;
+    } else if (sensor.area === "scene") {
+      areaElement?.remove();
+      areaElement = null;
+    }
+
     if (sensor.area === "circle") {
-      var outer_circle = document.querySelector("#" + i + " > .area");
-      outer_circle.setAttribute("cx", sensor.x);
-      outer_circle.setAttribute("cy", sensor.y);
-      outer_circle.setAttribute("r", sensor.radius * scale);
+      areaElement.setAttribute("cx", sensor.x);
+      areaElement.setAttribute("cy", sensor.y);
+      areaElement.setAttribute("r", sensor.radius * scale);
     } else if (sensor.area === "poly") {
       let area_points = [];
       (sensor.points || []).forEach(function (m) {
@@ -2137,9 +2262,8 @@ function drawSensor(sensor, index, type) {
         area_points.push(p[0], p[1]);
       });
       var points_string = area_points.join(",");
-      var polygon = document.querySelector("#" + i + " > .area");
-      if (polygon && polygon.getAttribute("points") != points_string) {
-        polygon.setAttribute("points", points_string);
+      if (areaElement.getAttribute("points") != points_string) {
+        areaElement.setAttribute("points", points_string);
       }
     }
   } else if (document.getElementById("sensor_" + index) === null && svgCanvas) {
@@ -2298,7 +2422,8 @@ $(document).ready(function () {
     const restclient = new RESTClient(REST_URL, authToken);
     try {
       const response = await restclient.exportScene(scene_id);
-      if (response.statusCode !== 200) throw new Error("Failed to fetch scenes");
+      if (response.statusCode !== 200)
+        throw new Error("Failed to fetch scenes");
 
       const scene = response.content;
       const zip = new JSZip();
@@ -2319,15 +2444,7 @@ $(document).ready(function () {
     }
   });
 
-  if ($("#scale").val() !== "") {
-    scale = $("#scale").val();
-  }
-  if ($("#map-origin-x").length) {
-    setMapOrigin([
-      parseFloat($("#map-origin-x").val()),
-      parseFloat($("#map-origin-y").val()),
-    ]);
-  }
+  readMapGeometryFromDom();
 
   is_coloring_enabled = localStorage.getItem("visualize_rois") === "true";
   setRoiNameVisibility(is_coloring_enabled);
@@ -2373,6 +2490,7 @@ $(document).ready(function () {
   window.ssInitSceneMap = ssInitSceneMap;
 
   function ssRunSceneSvgInit() {
+    readMapGeometryFromDom();
     syncColoringToggle();
     // Camera calibration interface is triggered from imagesLoaded wrapper.
 
@@ -2380,284 +2498,282 @@ $(document).ready(function () {
     if (!ensureSvgCanvas()) {
       return;
     }
-      var assetTokenElement = document.getElementById("auth-token");
-      if (assetTokenElement) {
-        var assetRestClient = new RESTClient(
-          REST_URL,
-          `Token ${assetTokenElement.value}`,
-        );
-        assetRestClient.getAssets({}).then(function (response) {
-          if (response.statusCode === SUCCESS && response.content?.results) {
-            response.content.results.forEach(function (asset) {
-              assetMarkColors[asset.name] = asset.mark_color || "black";
-            });
-          }
-        });
-      }
-
-      var $image = $("#map img");
-      var imgEl = $image[0];
-      var image_w;
-      var $rois = $("#id_rois");
-      var $tripwires = $("#tripwires");
-      var $child_rois = $("#id_child_rois");
-      var $child_tripwires = $("#child_tripwires");
-      var $child_sensors = $("#child_sensors");
-
-      var image_src = $image.attr("src");
-
-      // Scene detail: keep SVG user units in native map pixels so metersToPixels
-      // (scene.scale) stays correct. Display size is handled by fitSceneMapDisplay().
-      if (
-        $image.closest(".scene-map-stage").length &&
-        !$("#map").hasClass("singletonCal") &&
-        imgEl &&
-        imgEl.naturalWidth > 0 &&
-        imgEl.naturalHeight > 0
-      ) {
-        image_w = imgEl.naturalWidth;
-        scene_y_max = imgEl.naturalHeight;
-      } else {
-        image_w = $image.width();
-        scene_y_max = $image.height();
-      }
-
-      scene_map_width = image_w;
-      $image.remove();
-
-      // React map claims hard-contract #svgout; Snap canvas is #svgout-snap.
-      var useReactMap =
-        Boolean(window.ssUseReactMap) ||
-        document.body.classList.contains("ss-use-react-map");
-      var snapSvg =
-        document.getElementById("svgout-snap") ||
-        document.querySelector("svg.ss-snap-legacy") ||
-        (!useReactMap ? document.getElementById("svgout") : null);
-      if (snapSvg) {
-        $(snapSvg).width(image_w).height(scene_y_max);
-        if (isSceneDetailMap()) {
-          snapSvg.setAttribute(
-            "viewBox",
-            sceneMapViewBox(image_w, scene_y_max),
-          );
-          snapSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    var assetTokenElement = document.getElementById("auth-token");
+    if (assetTokenElement) {
+      var assetRestClient = new RESTClient(
+        REST_URL,
+        `Token ${assetTokenElement.value}`,
+      );
+      assetRestClient.getAssets({}).then(function (response) {
+        if (response.statusCode === SUCCESS && response.content?.results) {
+          response.content.results.forEach(function (asset) {
+            assetMarkColors[asset.name] = asset.mark_color || "black";
+          });
         }
-        $(snapSvg).show();
-        ensureSvgCanvas();
+      });
+    }
+
+    var $image = $("#map img");
+    var imgEl = $image[0];
+    var image_w;
+    var $rois = $("#id_rois");
+    var $tripwires = $("#tripwires");
+    var $child_rois = $("#id_child_rois");
+    var $child_tripwires = $("#child_tripwires");
+    var $child_sensors = $("#child_sensors");
+
+    var image_src = $image.attr("src");
+
+    // Scene detail: keep SVG user units in native map pixels so metersToPixels
+    // (scene.scale) stays correct. Display size is handled by fitSceneMapDisplay().
+    if (
+      $image.closest(".scene-map-stage").length &&
+      !$("#map").hasClass("singletonCal") &&
+      imgEl &&
+      imgEl.naturalWidth > 0 &&
+      imgEl.naturalHeight > 0
+    ) {
+      image_w = imgEl.naturalWidth;
+      scene_y_max = imgEl.naturalHeight;
+    } else {
+      image_w = $image.width();
+      scene_y_max = $image.height();
+    }
+
+    scene_map_width = image_w;
+    $image.remove();
+
+    // React map claims hard-contract #svgout; Snap canvas is #svgout-snap.
+    var useReactMap =
+      Boolean(window.ssUseReactMap) ||
+      document.body.classList.contains("ss-use-react-map");
+    var snapSvg =
+      document.getElementById("svgout-snap") ||
+      document.querySelector("svg.ss-snap-legacy") ||
+      (!useReactMap ? document.getElementById("svgout") : null);
+    if (snapSvg) {
+      $(snapSvg).width(image_w).height(scene_y_max);
+      if (isSceneDetailMap()) {
+        snapSvg.setAttribute("viewBox", sceneMapViewBox(image_w, scene_y_max));
+        snapSvg.setAttribute("preserveAspectRatio", "xMidYMid meet");
       }
-      if (!image_src || !svgCanvas) {
-        setColorForAllROIs();
-        return;
-      }
-      var image = svgCanvas.image(image_src, 0, 0, image_w, scene_y_max);
+      $(snapSvg).show();
+      ensureSvgCanvas();
+    }
+    if (!image_src || !svgCanvas) {
+      setColorForAllROIs();
+      return;
+    }
+    var image = svgCanvas.image(image_src, 0, 0, image_w, scene_y_max);
 
-      fitSceneMapDisplay();
+    fitSceneMapDisplay();
 
-      // Add circle for singleton sensors
-      if ($("#map").hasClass("singletonCal")) {
-        var sensor_x = parseFloat($("#id_sensor_x").val());
-        var sensor_y = parseFloat($("#id_sensor_y").val());
-        // Bug in slider -- .val() doesn't work right and seems to max at 100
-        var sensor_r = $("#id_sensor_r").attr("value");
+    // Add circle for singleton sensors
+    if ($("#map").hasClass("singletonCal")) {
+      var sensor_x = parseFloat($("#id_sensor_x").val());
+      var sensor_y = parseFloat($("#id_sensor_y").val());
+      // Bug in slider -- .val() doesn't work right and seems to max at 100
+      var sensor_r = $("#id_sensor_r").attr("value");
 
-        // Form fields store meters. Default to scene center if values missing.
-        if (isNaN(sensor_x) || isNaN(sensor_y)) {
-          var center_m = pixelsToMeters(
-            [parseInt(image_w / 2), parseInt(scene_y_max / 2)],
-            scale,
-            scene_y_max,
-          );
-          sensor_x = center_m[0];
-          sensor_y = center_m[1];
-          $("#id_sensor_x").val(sensor_x);
-          $("#id_sensor_y").val(sensor_y);
-        }
-        if (!sensor_r || sensor_r == "None") {
-          sensor_r = parseInt(scene_y_max / 2);
-        }
-
-        var sensor_px = metersToPixels(
-          [sensor_x, sensor_y],
+      // Form fields store meters. Default to scene center if values missing.
+      if (isNaN(sensor_x) || isNaN(sensor_y)) {
+        var center_m = pixelsToMeters(
+          [parseInt(image_w / 2), parseInt(scene_y_max / 2)],
           scale,
           scene_y_max,
         );
-        sensor_x = sensor_px[0];
-        sensor_y = sensor_px[1];
-
-        // Set max on sensor_r slider to half of the image width
-        $("#id_sensor_r").attr({
-          min: 0,
-          max: parseInt(image_w / 2),
-          value: sensor_r,
-        });
-
-        // Add the point
-        var sensor_circle = svgCanvas.circle(sensor_x, sensor_y, sensor_r);
-        var sensor_icon = $("#icon").val();
-
-        if (!sensor_icon) {
-          var sensor = svgCanvas.circle(sensor_x, sensor_y, 7);
-        } else {
-          var sensor = svgCanvas.image(
-            sensor_icon,
-            sensor_x - icon_size / 2,
-            sensor_y - icon_size / 2,
-            icon_size,
-            icon_size,
-          );
-        }
-
-        sensor.addClass("is-handle sensor");
-        sensor.drag(move1, start, stop1);
-
-        sensor_circle.addClass("sensor_r");
-
-        initArea($("input:checked"));
+        sensor_x = center_m[0];
+        sensor_y = center_m[1];
+        $("#id_sensor_x").val(sensor_x);
+        $("#id_sensor_y").val(sensor_y);
+      }
+      if (!sensor_r || sensor_r == "None") {
+        sensor_r = parseInt(scene_y_max / 2);
       }
 
-      /* React may finish mounting cards after this; allow a late pass. */
-      window.ssDrawSingletonSensors();
+      var sensor_px = metersToPixels([sensor_x, sensor_y], scale, scene_y_max);
+      sensor_x = sensor_px[0];
+      sensor_y = sensor_px[1];
 
-      // ROI Management //
-      if ($rois.val()) {
-        rois = [];
-        tripwires = [];
+      // Set max on sensor_r slider to half of the image width
+      $("#id_sensor_r").attr({
+        min: 0,
+        max: parseInt(image_w / 2),
+        value: sensor_r,
+      });
 
-        rois = JSON.parse($rois.val());
-        rois.forEach(function (e, index) {
-          // Under React map, skip Snap local ROI draw (CSS-hidden anyway);
-          // still seed occupancy sectors for Visualize ROIs.
-          if (!useReactMap) {
-            drawRoi(e, e.uuid, "roi");
-          }
+      // Add the point
+      var sensor_circle = svgCanvas.circle(sensor_x, sensor_y, sensor_r);
+      var sensor_icon = $("#icon").val();
 
-          var sectors = normalizeOccupancySectors(e);
-          if (sectors && sectors.thresholds.length > 0) {
-            roi_color_sectors[e.uuid] = sectors;
-          }
+      if (!sensor_icon) {
+        var sensor = svgCanvas.circle(sensor_x, sensor_y, 7);
+      } else {
+        var sensor = svgCanvas.image(
+          sensor_icon,
+          sensor_x - icon_size / 2,
+          sensor_y - icon_size / 2,
+          icon_size,
+          icon_size,
+        );
+      }
+
+      sensor.addClass("is-handle sensor");
+      sensor.drag(move1, start, stop1);
+
+      sensor_circle.addClass("sensor_r");
+
+      initArea($("input:checked"));
+    }
+
+    /* React may finish mounting cards after this; allow a late pass. */
+    window.ssDrawSingletonSensors();
+
+    // ROI Management //
+    if ($rois.val()) {
+      rois = [];
+      tripwires = [];
+
+      rois = JSON.parse($rois.val());
+      rois.forEach(function (e, index) {
+        // Under React map, skip Snap local ROI draw (CSS-hidden anyway);
+        // still seed occupancy sectors for Visualize ROIs.
+        if (!useReactMap) {
+          drawRoi(e, e.uuid, "roi");
+        }
+
+        var sectors = normalizeOccupancySectors(e);
+        if (sectors && sectors.thresholds.length > 0) {
+          roi_color_sectors[e.uuid] = sectors;
+        }
+      });
+
+      if ($tripwires.length) {
+        tripwires = JSON.parse($tripwires.val());
+
+        // Convert meters to pixels for displaying the tripwire
+        tripwires.forEach((t) => {
+          t.points[0] = metersToPixels(t.points[0], scale, scene_y_max);
+          t.points[1] = metersToPixels(t.points[1], scale, scene_y_max);
         });
 
-        if ($tripwires.length) {
-          tripwires = JSON.parse($tripwires.val());
-
-          // Convert meters to pixels for displaying the tripwire
-          tripwires.forEach((t) => {
-            t.points[0] = metersToPixels(t.points[0], scale, scene_y_max);
-            t.points[1] = metersToPixels(t.points[1], scale, scene_y_max);
+        if (!useReactMap) {
+          tripwires.forEach(function (e, index) {
+            newTripwire(e, e.uuid, "tripwire");
           });
-
-          if (!useReactMap) {
-            tripwires.forEach(function (e, index) {
-              newTripwire(e, e.uuid, "tripwire");
-            });
-            numberTripwires();
-          }
-        }
-
-        // Initial Child ROI's //
-        if ($child_rois.val()) {
-          child_rois = JSON.parse($child_rois.val());
-          child_tripwires = JSON.parse($child_tripwires.val());
-          child_sensors = JSON.parse($child_sensors.val());
-
-          child_rois.forEach(function (e, index) {
-            drawRoi(e, e.uuid, "child_roi");
-          });
-
-          child_tripwires.forEach((t) => {
-            t.points[0] = metersToPixels(t.points[0], scale, scene_y_max);
-            t.points[1] = metersToPixels(t.points[1], scale, scene_y_max);
-          });
-
-          child_tripwires.forEach(function (e, index) {
-            newTripwire(e, e.uuid, "child_tripwire");
-          });
-
-          child_sensors.forEach(function (e, index) {
-            drawSensor(e, e.title, "child_sensor");
-          });
-        }
-
-        if (!useReactMap && !$("#map").hasClass("singletonCal")) {
-          numberRois();
           numberTripwires();
         }
-
-        // Save ROI / tripwire — delegated so React toolbar remounts keep working
-        $(document)
-          .off("click.ssRoiSave", "#save-rois, #save-trips")
-          .on("click.ssRoiSave", "#save-rois, #save-trips", function (event) {
-            var values;
-            if (event.target.id === "save-trips") {
-              values = getRoiValues("form-control tripwire-title", "tripwire");
-            } else {
-              values = getRoiValues("form-control roi-title", "roi");
-            }
-            saveRois(values);
-          });
       }
 
-      if (!useReactMap) {
-        $(document)
-          .off("click.ssNewRoi", "#new-roi, #empty-new-roi")
-          .on("click.ssNewRoi", "#new-roi, #empty-new-roi", function () {
-            addPoly();
-          });
+      // Initial Child ROI's //
+      if ($child_rois.val()) {
+        child_rois = JSON.parse($child_rois.val());
+        child_tripwires = JSON.parse($child_tripwires.val());
+        child_sensors = JSON.parse($child_sensors.val());
+        childOverlaySnapshot = JSON.stringify({
+          rois: child_rois,
+          tripwires: child_tripwires,
+          sensors: child_sensors,
+        });
 
-        $(document)
-          .off("click.ssNewTrip", "#new-tripwire, #empty-new-tripwire")
-          .on(
-            "click.ssNewTrip",
-            "#new-tripwire, #empty-new-tripwire",
-            function () {
-              addTripwire();
+        child_rois.forEach(function (e, index) {
+          drawRoi(e, e.uuid, "child_roi");
+        });
+
+        child_tripwires.forEach((t) => {
+          t.points[0] = metersToPixels(t.points[0], scale, scene_y_max);
+          t.points[1] = metersToPixels(t.points[1], scale, scene_y_max);
+        });
+
+        child_tripwires.forEach(function (e, index) {
+          newTripwire(e, e.uuid, "child_tripwire");
+        });
+
+        child_sensors.forEach(function (e, index) {
+          drawSensor(e, e.title, "child_sensor");
+        });
+      }
+
+      if (!useReactMap && !$("#map").hasClass("singletonCal")) {
+        numberRois();
+        numberTripwires();
+      }
+
+      // Save ROI / tripwire — delegated so React toolbar remounts keep working
+      $(document)
+        .off("click.ssRoiSave", "#save-rois, #save-trips")
+        .on("click.ssRoiSave", "#save-rois, #save-trips", function (event) {
+          var values;
+          if (event.target.id === "save-trips") {
+            values = getRoiValues("form-control tripwire-title", "tripwire");
+          } else {
+            values = getRoiValues("form-control roi-title", "roi");
+          }
+          saveRois(values);
+        });
+    }
+
+    if (!useReactMap) {
+      $(document)
+        .off("click.ssNewRoi", "#new-roi, #empty-new-roi")
+        .on("click.ssNewRoi", "#new-roi, #empty-new-roi", function () {
+          addPoly();
+        });
+
+      $(document)
+        .off("click.ssNewTrip", "#new-tripwire, #empty-new-tripwire")
+        .on(
+          "click.ssNewTrip",
+          "#new-tripwire, #empty-new-tripwire",
+          function () {
+            addTripwire();
+          },
+        );
+
+      $(document)
+        .off("click.ssRoiRemove", ".roi-remove")
+        .on("click.ssRoiRemove", ".roi-remove", async function (event) {
+          event.preventDefault();
+          var $group = $(this).closest(".form-roi");
+          var r = await ssAskConfirm(
+            "Are you sure you wish to remove this ROI?",
+            {
+              title: "Remove region?",
+              confirmLabel: "Remove",
+              danger: true,
             },
           );
 
-        $(document)
-          .off("click.ssRoiRemove", ".roi-remove")
-          .on("click.ssRoiRemove", ".roi-remove", async function (event) {
-            event.preventDefault();
-            var $group = $(this).closest(".form-roi");
-            var r = await ssAskConfirm(
-              "Are you sure you wish to remove this ROI?",
-              {
-                title: "Remove region?",
-                confirmLabel: "Remove",
-                danger: true,
-              },
-            );
+          if (r == true) {
+            $("#" + $group.attr("for")).remove();
+            $group.remove();
+            numberRois();
+            saveRois(getRoiValues("form-control roi-title", "roi"));
+          }
+        });
 
-            if (r == true) {
-              $("#" + $group.attr("for")).remove();
-              $group.remove();
-              numberRois();
-              saveRois(getRoiValues("form-control roi-title", "roi"));
-            }
-          });
+      $(document)
+        .off("click.ssTripRemove", ".tripwire-remove")
+        .on("click.ssTripRemove", ".tripwire-remove", async function (event) {
+          event.preventDefault();
+          var $group = $(this).closest(".form-tripwire");
+          var r = await ssAskConfirm(
+            "Are you sure you wish to remove this tripwire?",
+            {
+              title: "Remove tripwire?",
+              confirmLabel: "Remove",
+              danger: true,
+            },
+          );
 
-        $(document)
-          .off("click.ssTripRemove", ".tripwire-remove")
-          .on("click.ssTripRemove", ".tripwire-remove", async function (event) {
-            event.preventDefault();
-            var $group = $(this).closest(".form-tripwire");
-            var r = await ssAskConfirm(
-              "Are you sure you wish to remove this tripwire?",
-              {
-                title: "Remove tripwire?",
-                confirmLabel: "Remove",
-                danger: true,
-              },
-            );
-
-            if (r == true) {
-              $("#" + $group.attr("for")).remove();
-              $group.remove();
-              numberTripwires();
-              saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
-            }
-          });
-      }
+          if (r == true) {
+            $("#" + $group.attr("for")).remove();
+            $group.remove();
+            numberTripwires();
+            saveRois(getRoiValues("form-control tripwire-title", "tripwire"));
+          }
+        });
+    }
 
     setColorForAllROIs();
   }

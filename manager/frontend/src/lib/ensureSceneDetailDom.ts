@@ -206,4 +206,10 @@ export function ensureSceneDetailDom(bootstrap: SceneDetailBootstrap): void {
     bootstrap.childSensorJson ?? "[]",
     anchor,
   );
+  setHidden(
+    "child_metadata_url",
+    "",
+    `/${bootstrap.scene.id}/children/metadata/`,
+    anchor,
+  );
 }
