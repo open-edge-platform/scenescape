@@ -1182,25 +1182,26 @@ class SceneSerializer(NonNullSerializer):
     instance.notifyDbUpdate()
 
   @staticmethod
-  def _sync_runtime_scene(instance, output_lla, map_corners_lla, use_tracker):
-    if not (output_lla or map_corners_lla or use_tracker):
+  def _sync_runtime_scene(instance, validated_data):
+    # Apply only fields present in this request so False/None updates reach the
+    # cached SceneLoader and omitted fields do not reset runtime defaults.
+    updates = {
+      key: validated_data[key]
+      for key in ('output_lla', 'map_corners_lla', 'use_tracker')
+      if key in validated_data
+    }
+    if not updates:
       return
     runtime = instance.scenescapeScene
-    if output_lla:
-      runtime.output_lla = output_lla
-    if map_corners_lla:
-      runtime.map_corners_lla = map_corners_lla
-    if use_tracker:
-      runtime.use_tracker = use_tracker
+    for key, value in updates.items():
+      setattr(runtime, key, value)
 
   def create_update(self, validated_data, instance=None):
     is_update = instance is not None
     map_source = validated_data.pop('source', None)
     self._validate_map_source(map_source)
 
-    output_lla = validated_data.get('output_lla', None)
     map_path = validated_data.get('map', None)
-    use_tracker = validated_data.get('use_tracker', True)
     trs_matrix =  self.initial_data.get('trs_matrix', None)
     request_keys = set(self.initial_data.keys())
     send_update_command = not (is_update and request_keys == {"trs_matrix"})
@@ -1213,8 +1214,6 @@ class SceneSerializer(NonNullSerializer):
       with transaction.atomic():
         Scene.objects.bulk_create([instance])
         instance.refresh_from_db()
-
-    map_corners_lla = validated_data.get('map_corners_lla', None)
 
     if trs_matrix is not None:
       Scene.objects.filter(pk=instance.pk).update(trs_matrix=trs_matrix)
@@ -1230,7 +1229,7 @@ class SceneSerializer(NonNullSerializer):
     if glb_map_handled:
       instance._original_map = instance.map.name
     self._persist_scene(instance, validated_data, is_update, map_path, send_update_command)
-    self._sync_runtime_scene(instance, output_lla, map_corners_lla, use_tracker)
+    self._sync_runtime_scene(instance, validated_data)
     self._record_source_map(instance, map_path, map_source)
     return instance
 
