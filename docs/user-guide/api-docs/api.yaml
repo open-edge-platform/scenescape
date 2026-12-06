@@ -759,10 +759,12 @@ paths:
       tags:
         - camera
       operationId: pipeline_options_list
-      summary: List pipelines that can still be assigned to a camera
+      summary: List the pipeline library and assignable options (superuser)
       description: >-
-        Superusers additionally receive the full pipeline library (`pipelines`,
-        including pipeline strings) and the last ViPPET sync filter (`syncFilter`).
+        Superuser-only. Returns assignable camera options plus the full pipeline
+        library (`pipelines`, including pipeline strings) and the last ViPPET
+        sync filter (`syncFilter`). Non-superusers use
+        `GET /camera/{sensor_id}/pipeline` for per-camera options.
       security:
         - tokenAuth: []
         - cookieAuth: []
@@ -771,6 +773,8 @@ paths:
           description: Pipeline options and MLOps Flow state
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (not a superuser)
     post:
       tags:
         - camera

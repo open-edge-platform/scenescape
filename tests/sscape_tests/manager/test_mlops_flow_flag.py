@@ -147,6 +147,9 @@ class MlopsFlowDisabledTests(TestCase):
     response = self.client.get(reverse('pipelines'))
     self.assertEqual(response.status_code, 403)
     self.assertNotIn(b'first ! fakesink', response.content)
+    api = APIClient()
+    api.force_authenticate(user=self.reader)
+    self.assertEqual(api.get('/api/v1/pipelines').status_code, 403)
 
   def test_rest_camera_update_does_not_lock_or_reload_when_disabled(self):
     camera = self.make_camera(pipeline=self.first, instance_id=INSTANCE_ID)

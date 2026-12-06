@@ -50,6 +50,14 @@ class IsAdminOrReadOnly(permissions.BasePermission):
       return request.user.is_authenticated
     return request.user.is_superuser
 
+
+class IsSuperUser(permissions.BasePermission):
+  """Match Django SuperUserCheck for REST endpoints that must stay admin-only."""
+
+  def has_permission(self, request, view):
+    return bool(
+      request.user and request.user.is_authenticated and request.user.is_superuser)
+
 def is_loopback_request(request):
   """Check if the request is coming from a loopback address (localhost)"""
   remote_addr = request.META.get("REMOTE_ADDR")

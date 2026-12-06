@@ -251,7 +251,8 @@ class PipelineTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertNotIn(b'secret ! fakesink', response.content)
         api = pipelines_api(user).get('/api/v1/pipelines')
-        self.assertNotIn('secret ! fakesink', str(api.data))
+        self.assertEqual(api.status_code, 403)
+        self.assertNotIn(b'secret ! fakesink', api.content)
         for url in (reverse('pipeline_create'),
                     reverse('pipeline_update', args=[pipeline.pk]),
                     reverse('pipeline_delete', args=[pipeline.pk])):

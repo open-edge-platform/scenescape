@@ -42,7 +42,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 
-from manager.api import IsAdminOrReadOnly
+from manager.api import IsAdminOrReadOnly, IsSuperUser
 from manager import osm_query, osm_roi
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
@@ -732,17 +732,16 @@ class PipelinesPage(SuperUserCheck, TemplateView):
 class PipelineLibrary(APIView):
   """List the pipeline library (superusers) and create pipelines (MLOps Flow)."""
   authentication_classes = [SessionAuthentication, TokenAuthentication]
-  permission_classes = [IsAdminOrReadOnly]
+  permission_classes = [IsSuperUser]
 
   def get(self, request):
     state = CameraPipeline._state(None)
-    if request.user.is_superuser:
-      last = request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
-      state['pipelines'] = [_pipeline_row(p) for p in Pipeline.objects.all()]
-      state['syncFilter'] = {
-        'tags': last.get('tags', ''),
-        'tagMatch': last.get('tag_match') or PipelineSyncForm.MATCH_ANY,
-      }
+    last = request.session.get(PIPELINE_SYNC_SESSION_KEY) or {}
+    state['pipelines'] = [_pipeline_row(p) for p in Pipeline.objects.all()]
+    state['syncFilter'] = {
+      'tags': last.get('tags', ''),
+      'tagMatch': last.get('tag_match') or PipelineSyncForm.MATCH_ANY,
+    }
     return Response(state)
 
   def post(self, request):
@@ -757,7 +756,7 @@ class PipelineLibrary(APIView):
 class PipelineDetail(APIView):
   """Update or delete one pipeline; cameras using it are reconciled with DLSPS."""
   authentication_classes = [SessionAuthentication, TokenAuthentication]
-  permission_classes = [IsAdminOrReadOnly]
+  permission_classes = [IsSuperUser]
 
   def put(self, request, pk):
     if not settings.ENABLE_MLOPS_FLOW:
@@ -790,7 +789,7 @@ class PipelineDetail(APIView):
 class PipelineSync(APIView):
   """Import ViPPET pipeline variants, optionally limited by tags."""
   authentication_classes = [SessionAuthentication, TokenAuthentication]
-  permission_classes = [IsAdminOrReadOnly]
+  permission_classes = [IsSuperUser]
 
   def post(self, request):
     if not settings.ENABLE_MLOPS_FLOW:

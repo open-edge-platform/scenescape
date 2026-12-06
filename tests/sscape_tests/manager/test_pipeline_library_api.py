@@ -35,11 +35,11 @@ class PipelineLibraryApiTests(TestCase):
     self.assertEqual(response.data['pipelines'][0]['pipeline'], 'first ! fakesink')
     self.assertEqual(response.data['syncFilter'], {'tags': '', 'tagMatch': 'any'})
 
-  def test_reader_does_not_get_pipeline_strings(self):
+  def test_reader_cannot_list_pipelines(self):
     self.client.force_authenticate(user=self.viewer)
     response = self.client.get(BASE)
-    self.assertEqual(response.status_code, 200)
-    self.assertNotIn('pipelines', response.data)
+    self.assertEqual(response.status_code, 403)
+    self.assertNotIn(b'first ! fakesink', response.content)
 
   def test_writes_are_forbidden_while_flow_disabled(self):
     self.assertEqual(self.client.post(BASE, {'name': 'N', 'pipeline': 'a ! b'},
