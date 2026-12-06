@@ -383,8 +383,8 @@ docker compose exec manager python manage.py showmigrations
   Deleting a `Pipeline` clears camera selections and reconciles affected cameras after commit,
   retaining unconfirmed instance handles and reporting warnings. Instances are not recreated after
   a DLSPS restart until the camera is saved
-- Camera pages show the live instance state via the `dlsps_instance_status` template tag
-  (`templatetags/pipeline_tags.py`, 2 s timeout, `UNKNOWN` when DLSPS is unreachable)
+- Camera pages show the live instance state via `GET /api/v1/camera/<id>/pipeline`
+  (`describe_camera_instance`, 2 s timeout, `UNKNOWN` when DLSPS is unreachable)
 
 ### MLOps Flow feature flag
 

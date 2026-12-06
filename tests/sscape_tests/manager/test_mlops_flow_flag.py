@@ -7,7 +7,6 @@ from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -28,13 +27,6 @@ from manager.settings import _dlsps_stop_timeout, _env_flag
 
 INSTANCE_ID = UUID('11111111-1111-4111-8111-111111111111')
 HINT = settings.MLOPS_FLOW_DISABLED_HINT
-
-
-def render_pipeline_field(camera):
-  """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
-  form = CamCalibrateForm(instance=Cam.objects.get(pk=camera.pk))
-  return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
-                          request=RequestFactory().get('/'))
 
 
 def calibrate_data(camera, **overrides):
@@ -204,13 +196,8 @@ class MlopsFlowDisabledTests(TestCase):
 
   def test_camera_forms_render_greyed_selector_with_hint(self):
     camera = self.make_camera(pipeline=self.first, instance_id=INSTANCE_ID)
-    fragment = render_pipeline_field(camera)
-    self.assertIn('id="pipeline-mlops-flow-disabled"', fragment)
-    self.assertIn(f'title="{HINT}"', fragment)
-    self.assertIn(str(INSTANCE_ID), fragment)
-    select = fragment[fragment.index('<select name="pipeline"'):fragment.index(
-      '>', fragment.index('<select name="pipeline"'))]
-    self.assertIn('disabled', select)
+    # React owns the MLOps pipeline chrome; calibrate HTML still renders the
+    # disabled FK select for the embedded form.
     page = self.client.get(reverse('cam_calibrate', args=[camera.pk]), {'embed': '1'})
     self.assertEqual(page.status_code, 200)
     self.assertContains(page, '<select name="pipeline"')
@@ -219,6 +206,12 @@ class MlopsFlowDisabledTests(TestCase):
       '>', content.index('<select name="pipeline"'))]
     self.assertIn('disabled', select)
     self.assertIn(f'title="{HINT}"', select)
+    api = APIClient()
+    api.force_authenticate(user=self.admin)
+    state = api.get(f'/api/v1/camera/{camera.sensor_id}/pipeline')
+    self.assertEqual(state.status_code, 200)
+    self.assertFalse(state.data['enabled'])
+    self.assertEqual(state.data['dlspsInstanceId'], str(INSTANCE_ID))
 
   def test_posted_pipeline_is_ignored_on_create(self):
     data = {'sensor_id': 'new-cam', 'name': 'New', 'scene': str(self.scene.pk),
@@ -318,7 +311,11 @@ class MlopsFlowEnabledRenderingTests(TestCase):
     self.assertEqual(data.status_code, 200)
     self.assertTrue(data.data['enabled'])
     camera = Cam.objects.create(sensor_id='flag-on-cam', name='Flag on cam')
-    self.assertNotIn('pipeline-mlops-flow-disabled', render_pipeline_field(camera))
+    cam_api = APIClient()
+    cam_api.force_authenticate(user=self.admin)
+    cam_state = cam_api.get(f'/api/v1/camera/{camera.sensor_id}/pipeline')
+    self.assertEqual(cam_state.status_code, 200)
+    self.assertTrue(cam_state.data['enabled'])
     for form_class in (CamUpdateForm, CamCalibrateForm):
       with self.subTest(form=form_class.__name__):
         self.assertFalse(form_class().fields['pipeline'].disabled)

@@ -8,8 +8,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.template.loader import render_to_string
-from django.test import Client, RequestFactory, TestCase, TransactionTestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
@@ -17,14 +16,6 @@ from manager.api import ManageThing
 from manager.forms import CamCalibrateForm, CamUpdateForm, PipelineForm
 from manager.models import Cam, PendingDLSPSStop, Pipeline, PubSubACL, Scene
 from manager.serializers import CamSerializer
-
-
-def render_pipeline_field(camera):
-  """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
-  form = CamCalibrateForm(instance=camera)
-  return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
-                          request=RequestFactory().get('/'))
-
 
 
 def pipelines_api(user):
@@ -208,9 +199,10 @@ class PipelineTests(TestCase):
     with patch('manager.models.sendUpdateCommand'):
       camera = Cam.objects.create(sensor_id='visible-camera', name='Visible',
                                   dlsps_instance_id=instance_id)
-    fragment = render_pipeline_field(camera)
-    self.assertIn(str(instance_id), fragment)
-    self.assertLess(fragment.index('id_pipeline'), fragment.index('camera-dlsps-instance-id'))
+    # React camera sheet reads instance id from the dedicated pipeline API.
+    state = pipelines_api(self.admin).get(f'/api/v1/camera/{camera.sensor_id}/pipeline')
+    self.assertEqual(state.status_code, 200)
+    self.assertEqual(state.data['dlspsInstanceId'], str(instance_id))
     page = self.client.get(reverse('pipelines'))
     self.assertContains(page, 'id="ss-pipelines-root"')
     self.assertNotContains(page, 'DLSPS instance UUID')

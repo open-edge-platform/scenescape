@@ -12,8 +12,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
 from django.db import DatabaseError, connection, connections, transaction
-from django.template.loader import render_to_string
-from django.test import Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase, \
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, \
   override_settings, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
@@ -392,13 +391,6 @@ class CameraFixturesMixin(MockedClientsMixin):
     """POST the embedded calibrate form, the only path that selects a camera's pipeline."""
     url = reverse('cam_calibrate', args=[camera.pk]) + '?embed=1'
     return self.client.post(url, self.calibrate_data(camera, **overrides))
-
-  @staticmethod
-  def render_pipeline_field(camera):
-    """Render the camera pipeline selector fragment (cam/pipeline_field.html) for ``camera``."""
-    form = CamCalibrateForm(instance=Cam.objects.get(pk=camera.pk))
-    return render_to_string('cam/pipeline_field.html', {'field': form['pipeline'], 'form': form},
-                            request=RequestFactory().get('/'))
 
   def update_camera(self, camera, pipeline):
     response = self.post_calibrate(camera, pipeline=pipeline.pk if pipeline else '')
@@ -787,16 +779,19 @@ class CameraPipelineRuntimeTests(CameraFixturesMixin, TransactionTestCase):
     self.assertIn('DLSPS is not configured', warnings[0])
     self.assertEqual(Cam.objects.get(pk=camera.pk).pipeline, self.first)
 
-  def test_camera_form_shows_live_instance_state(self):
+  def test_camera_pipeline_api_shows_live_instance_state(self):
     camera = self.make_camera(pipeline=self.first, instance_id=OLD_ID, scene=self.scene,
                               state=PipelineState.ERROR, message='<b>bad model</b>')
-    response = self.render_pipeline_field(camera)
-    self.assertIn(str(OLD_ID), response)
-    self.assertInHTML('<span id="camera-dlsps-instance-state">ERROR</span>', response)
-    self.assertIn('&lt;b&gt;bad model&lt;/b&gt;', response)
+    # React camera sheet reads live state from GET /api/v1/camera/<id>/pipeline.
+    response = self.rest.get(f'/api/v1/camera/{camera.sensor_id}/pipeline')
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data['dlspsInstanceId'], str(OLD_ID))
+    self.assertEqual(response.data['status'], 'ERROR')
+    self.assertEqual(response.data['message'], '<b>bad model</b>')
     self.dlsps.get_pipeline_status.side_effect = DLSPSUnavailableError('down')
-    response = self.render_pipeline_field(camera)
-    self.assertInHTML('<span id="camera-dlsps-instance-state">UNKNOWN</span>', response)
+    response = self.rest.get(f'/api/v1/camera/{camera.sensor_id}/pipeline')
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.data['status'], 'UNKNOWN')
 
   def test_queued_instance_is_replaced_when_dlsps_can_stop_it(self):
     self.stoppable_states.add(QUEUED)
