@@ -204,7 +204,8 @@ class PipelineTests(TestCase):
     self.assertEqual(state.status_code, 200)
     self.assertEqual(state.data['dlspsInstanceId'], str(instance_id))
     page = self.client.get(reverse('pipelines'))
-    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertContains(page, 'id="ss-spa-root"')
+    self.assertContains(page, 'ui/spa.js')
     self.assertNotContains(page, 'DLSPS instance UUID')
 
   def test_pipeline_does_not_change_camera_runtime_data(self):
@@ -223,7 +224,8 @@ class PipelineTests(TestCase):
     self.assertEqual(response.status_code, 200)
     self.assertEqual(response.data.get('pipelines'), [])
     page = self.client.get(reverse('pipelines'))
-    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertContains(page, 'id="ss-spa-root"')
+    self.assertContains(page, 'ui/spa.js')
 
   def test_list_returns_pipeline_string_via_api(self):
     Pipeline.objects.create(name='<b>Name</b>', pipeline='<script>alert(1)</script>')
@@ -262,7 +264,8 @@ class PipelineTests(TestCase):
     pipeline = Pipeline.objects.get(name='Shared')
     self.assertEqual(str(pipeline), 'Shared')
     page = self.client.get(reverse('pipelines'))
-    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertContains(page, 'id="ss-spa-root"')
+    self.assertContains(page, 'ui/spa.js')
     response = api.put(f'/api/v1/pipelines/{pipeline.pk}',
                        {'name': 'Updated', 'pipeline': 'videotestsrc ! fakesink'},
                        format='json')

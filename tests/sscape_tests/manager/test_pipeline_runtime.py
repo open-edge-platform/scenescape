@@ -316,7 +316,8 @@ class PipelineSyncViewTests(MockedClientsMixin, TestCase):
 
   def test_sync_button_only_for_superuser(self):
     page = self.client.get(reverse('pipelines'))
-    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertContains(page, 'id="ss-spa-root"')
+    self.assertContains(page, 'ui/spa.js')
     self.assertEqual(self.api.get('/api/v1/pipelines').status_code, 200)
     self.client.force_login(self.reader)
     self.assertEqual(self.client.get(reverse('pipelines')).status_code, 403)

@@ -136,6 +136,12 @@ class SuperUserCheck(UserPassesTestMixin):
   def test_func(self):
     return self.request.user.is_superuser
 
+
+class SpaShellView(LoginRequiredMixin, TemplateView):
+  """Auth host document for browse/list routes; islands boot via spa.js."""
+  template_name = "sscape/spa_shell.html"
+
+
 def sheet_redirect(path, action, entity_id=None):
   """Redirect into a host page that opens a React sheet via ?ss=&id=."""
   sep = '&' if '?' in path else '?'
@@ -474,8 +480,8 @@ class CamDetailView(SuperUserCheck, View):
       return sheet_redirect(reverse('cam_list'), 'calibrate-cam', cam.pk)
     return redirect(reverse('cam_list'))
 
-class CamListView(LoginRequiredMixin, TemplateView):
-  template_name = "cam/cam_list.html"
+class CamListView(SpaShellView):
+  pass
 
 
 class CamUpdateView(SuperUserCheck, View):
@@ -588,8 +594,8 @@ class SingletonSensorDetailView(SuperUserCheck, View):
       )
     return redirect(reverse('singleton_sensor_list'))
 
-class SingletonSensorListView(LoginRequiredMixin, TemplateView):
-  template_name = "singleton_sensor/singleton_sensor_list.html"
+class SingletonSensorListView(SpaShellView):
+  pass
 
 
 class SingletonSensorUpdateView(SuperUserCheck, View):
@@ -622,8 +628,8 @@ class AssetDeleteView(SuperUserCheck, DeleteView):
   def get(self, request, *args, **kwargs):
     return redirect(reverse('asset_list'))
 
-class AssetListView(LoginRequiredMixin, TemplateView):
-  template_name = "asset/asset_list.html"
+class AssetListView(SpaShellView):
+  pass
 
 
 class AssetUpdateView(SuperUserCheck, View):
@@ -691,7 +697,7 @@ def _pipeline_row(pipeline):
 
 
 class PipelinesPage(SuperUserCheck, TemplateView):
-  template_name = "pipeline/pipelines.html"
+  template_name = SpaShellView.template_name
 
 
 class PipelineLibrary(APIView):
@@ -889,8 +895,8 @@ class ChildUpdateView(SuperUserCheck, View):
   def post(self, request, *args, **kwargs):
     return self.get(request, *args, **kwargs)
 
-class ModelListView(LoginRequiredMixin, TemplateView):
-  template_name = "model/model_list.html"
+class ModelListView(SpaShellView):
+  pass
 
 def get_login_delay(request):
   log.info(request.META.get('REMOTE_ADDR'))

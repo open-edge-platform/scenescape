@@ -116,8 +116,8 @@ class MlopsFlowDisabledTests(TestCase):
 
   def test_pipeline_page_is_react_shell_while_api_reports_disabled(self):
     response = self.client.get(reverse('pipelines'))
-    self.assertContains(response, 'id="ss-pipelines-root"')
-    self.assertContains(response, 'ui/pipelines.js')
+    self.assertContains(response, 'id="ss-spa-root"')
+    self.assertContains(response, 'ui/spa.js')
     api = APIClient()
     api.force_authenticate(user=self.admin)
     data = api.get('/api/v1/pipelines')
@@ -304,7 +304,8 @@ class MlopsFlowEnabledRenderingTests(TestCase):
 
   def test_enabled_flow_react_shell_and_api_without_disabled_hint(self):
     page = self.client.get(reverse('pipelines'))
-    self.assertContains(page, 'id="ss-pipelines-root"')
+    self.assertContains(page, 'id="ss-spa-root"')
+    self.assertContains(page, 'ui/spa.js')
     self.assertNotContains(page, 'mlops-flow-disabled')
     api = APIClient()
     api.force_authenticate(user=self.admin)

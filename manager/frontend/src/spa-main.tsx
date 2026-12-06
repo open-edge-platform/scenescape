@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Static-shell entry: chrome + page islands from ui-bootstrap API.
- * Mounted by /static/ui/shell.html (no Django page template).
+ * SPA shell entry: chrome + page islands from ui-bootstrap API.
+ * Mounted by /static/ui/shell.html and Django sscape/spa_shell.html.
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,6 +21,7 @@ import type { SceneDetailBootstrap } from "./scene/types";
 import { AdminListApp, type AdminListBootstrap } from "./admin/AdminListApp";
 import { ToastProvider } from "./components/ToastProvider";
 import { ModelsDirectoryApp } from "./models/ModelsDirectoryApp";
+import { PipelinesApp } from "./pipelines/PipelinesApp";
 import "./tokens/tokens.css";
 import "./scene-detail.css";
 
@@ -32,7 +33,7 @@ function sceneIdFromPath(): string | null {
 }
 
 function listKindFromPath():
-  "cameras" | "sensors" | "assets" | "models" | null {
+  "cameras" | "sensors" | "assets" | "models" | "pipelines" | null {
   const path = window.location.pathname;
   if (path.includes("/cam/list") || path.startsWith("/cameras")) {
     return "cameras";
@@ -45,6 +46,9 @@ function listKindFromPath():
   }
   if (path.includes("/model/list") || path.startsWith("/models")) {
     return "models";
+  }
+  if (path.includes("/pipelines")) {
+    return "pipelines";
   }
   return null;
 }
@@ -108,6 +112,29 @@ async function mountModels(spaRoot: HTMLElement): Promise<void> {
   );
 }
 
+async function mountPipelines(spaRoot: HTMLElement): Promise<void> {
+  const bootstrap = await loadUiBootstrap<{
+    authToken: string;
+    isSuperuser?: boolean;
+  }>("ss-pipelines-bootstrap", "pipelines");
+  if (!bootstrap) {
+    return;
+  }
+  const root = document.createElement("div");
+  root.id = "ss-pipelines-root";
+  spaRoot.appendChild(root);
+  createRoot(root).render(
+    <StrictMode>
+      <ToastProvider>
+        <PipelinesApp
+          authToken={bootstrap.authToken}
+          isSuperuser={Boolean(bootstrap.isSuperuser)}
+        />
+      </ToastProvider>
+    </StrictMode>,
+  );
+}
+
 async function mountPage(): Promise<void> {
   const spaRoot = document.getElementById("ss-spa-root");
   if (!spaRoot) {
@@ -146,6 +173,10 @@ async function mountPage(): Promise<void> {
   const listKind = listKindFromPath();
   if (listKind === "models") {
     await mountModels(spaRoot);
+    return;
+  }
+  if (listKind === "pipelines") {
+    await mountPipelines(spaRoot);
     return;
   }
   if (listKind) {
