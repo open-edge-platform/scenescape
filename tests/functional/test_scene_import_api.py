@@ -49,7 +49,7 @@ class SceneImportAPITest(FunctionalTest):
 
     self.expected = expected
     self.zipFile = os.path.join(repo_root, "tests/ui/test_media", zipFile)
-    self.sceneData = None
+    self.sceneData: dict = {}
 
     if expected == EMPTY_ZIP:
       self.create_empty_zip()
