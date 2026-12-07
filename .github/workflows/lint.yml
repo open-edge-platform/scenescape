@@ -44,7 +44,7 @@ jobs:
       - name: "Check python indent"
         if: always()
         run: |
-          python3 -m pip install pytest
+          python3 -m pip install pytest==9.1.1
           make indent-check
   optional-linters:
     name: "Run optional linters"
