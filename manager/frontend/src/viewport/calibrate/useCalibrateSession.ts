@@ -114,6 +114,8 @@ export function useCalibrateSession(
   const cameraName = useCalibrateStore((s) => s.cameraName);
   const mapPoints = useCalibrateStore((s) => s.mapPoints);
   const camPoints = useCalibrateStore((s) => s.camPoints);
+  const lockFx = useCalibrateStore((s) => s.lockFocal.fx);
+  const lockFy = useCalibrateStore((s) => s.lockFocal.fy);
   /** Bumped on each solve-effect schedule; in-flight work checks this. */
   const solveEpochRef = useRef(0);
 
@@ -163,6 +165,20 @@ export function useCalibrateSession(
         }
         const store = useCalibrateStore.getState();
         store.setOptics(parseCameraOptics(row, cameraName));
+        store.setPoseLocked(
+          row.pose_locked === undefined || row.pose_locked === null
+            ? true
+            : Boolean(row.pose_locked),
+        );
+        const provenance =
+          row.pose_provenance && typeof row.pose_provenance === "object"
+            ? (row.pose_provenance as Record<string, unknown>)
+            : {};
+        store.setPoseOrigin(
+          String(row.calibration_origin || provenance.origin || ""),
+        );
+        // Default locks: known focals stay fixed until the user unlocks.
+        store.setLockFocal({ fx: true, fy: true });
         // Hydrate saved correspondences (legacy addInitialCalibrationPoints).
         const stored = transformsToPairs(
           row.transforms,
@@ -486,10 +502,12 @@ export function useCalibrateSession(
           }
           if (pairs.length >= 6) {
             try {
+              const { lockFocal } = useCalibrateStore.getState();
               const refined = await refineIntrinsics(
                 authToken,
                 pairs,
                 working,
+                lockFocal,
               );
               if (epoch !== solveEpochRef.current) {
                 return;
@@ -562,7 +580,16 @@ export function useCalibrateSession(
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pairsKey stands in for points
-  }, [active, cameraId, authToken, pairsKey, equalCount, opticsReady]);
+  }, [
+    active,
+    cameraId,
+    authToken,
+    pairsKey,
+    equalCount,
+    opticsReady,
+    lockFx,
+    lockFy,
+  ]);
 
   // Pose on rAF; JPEG debounced — avoid stacking project() + decode on enter.
   useEffect(() => {

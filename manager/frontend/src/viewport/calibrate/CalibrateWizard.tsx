@@ -15,7 +15,10 @@ import { api, type RestError } from "../../lib/rest";
 import { restPoseToRigEuler } from "../entities";
 import { ProjectionOpacitySlider } from "../ProjectionOpacitySlider";
 import { getViewportState } from "../store";
-import { getCalibrateState, useCalibrateStore } from "./calibrateStore";
+import {
+  getCalibrateState,
+  useCalibrateStore,
+} from "./calibrateStore";
 import {
   pairsToTransforms,
   TRANSFORM_TYPE_POINT,
@@ -46,11 +49,16 @@ export function CalibrateWizard({
   const mapPoints = useCalibrateStore((s) => s.mapPoints);
   const dirty = useCalibrateStore((s) => s.dirty);
   const optics = useCalibrateStore((s) => s.optics);
+  const lockFocal = useCalibrateStore((s) => s.lockFocal);
+  const poseLocked = useCalibrateStore((s) => s.poseLocked);
+  const poseOrigin = useCalibrateStore((s) => s.poseOrigin);
   const priorPose = useCalibrateStore((s) => s.priorPose);
   const exit = useCalibrateStore((s) => s.exit);
   const undoPoint = useCalibrateStore((s) => s.undoPoint);
   const resetPoints = useCalibrateStore((s) => s.resetPoints);
   const markClean = useCalibrateStore((s) => s.markClean);
+  const setLockFocal = useCalibrateStore((s) => s.setLockFocal);
+  const setPoseLocked = useCalibrateStore((s) => s.setPoseLocked);
   const enter = useCalibrateStore((s) => s.enter);
   const pairCount =
     camPoints.length === mapPoints.length ? camPoints.length : 0;
@@ -163,6 +171,7 @@ export function CalibrateWizard({
         name: optics.name || cameraName,
         sensor_id: sensorId,
         scene: sceneId,
+        pose_locked: poseLocked,
         intrinsics: {
           fx: optics.fx,
           fy: optics.fy,
@@ -278,6 +287,55 @@ export function CalibrateWizard({
         {stepLabel}
       </span>
       <ProjectionOpacitySlider cameraId={cameraId || undefined} />
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
+      <label
+        className="ss-cal-wizard-check"
+        title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
+      >
+        <input
+          type="checkbox"
+          checked={poseLocked}
+          disabled={busy}
+          onChange={(ev) => {
+            setPoseLocked(ev.target.checked);
+            useCalibrateStore.setState({ dirty: true });
+          }}
+        />
+        <span>Pose locked</span>
+      </label>
+      {poseOrigin ? (
+        <span
+          className="ss-cal-wizard-origin"
+          title={`Calibration origin: ${poseOrigin}`}
+        >
+          Origin: {poseOrigin}
+        </span>
+      ) : null}
+      {(["fx", "fy"] as const).map((axis) => (
+        <label
+          key={axis}
+          className="ss-cal-wizard-check"
+          title={
+            lockFocal[axis]
+              ? `Unlock ${axis} to estimate focal length (needs 6+ pairs)`
+              : `Lock ${axis} when the focal length is known`
+          }
+        >
+          <input
+            type="checkbox"
+            checked={lockFocal[axis]}
+            disabled={busy}
+            onChange={(ev) => {
+              setLockFocal((prev) => ({
+                ...prev,
+                [axis]: ev.target.checked,
+              }));
+              useCalibrateStore.setState({ dirty: true });
+            }}
+          />
+          <span>Lock {axis}</span>
+        </label>
+      ))}
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <button
         type="button"

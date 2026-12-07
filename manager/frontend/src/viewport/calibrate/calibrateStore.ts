@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from "zustand";
+import type { FocalLock } from "./refineIntrinsics";
 import type { CalibrateStep, CameraOptics } from "./types";
 import { zipCalibratePairs } from "./types";
 
@@ -18,6 +19,12 @@ export type CalibrateState = {
   mapPoints: [number, number, number][];
   dirty: boolean;
   optics: CameraOptics | null;
+  /** Independent fx/fy locks (true = known focal; refine treats as fixed). */
+  lockFocal: FocalLock;
+  /** When true, live MQTT extrinsics/optics are ignored on the server. */
+  poseLocked: boolean;
+  /** Calibration origin / provenance label from the camera row. */
+  poseOrigin: string;
   /** Latest calibration JPEG object URL (for map coverage projection). */
   feedImageUrl: string | null;
   /** Last live-solved REST-style pose (for projection camera). */
@@ -42,6 +49,9 @@ export type CalibrateState = {
   exit: () => void;
   setStep: (step: CalibrateStep) => void;
   setOptics: (optics: CameraOptics) => void;
+  setLockFocal: (lock: FocalLock | ((prev: FocalLock) => FocalLock)) => void;
+  setPoseLocked: (locked: boolean) => void;
+  setPoseOrigin: (origin: string) => void;
   setFeedImageUrl: (url: string | null) => void;
   setPreviewPose: (
     pose: {
@@ -105,6 +115,9 @@ const idle = {
   mapPoints: [] as [number, number, number][],
   dirty: false,
   optics: null as CameraOptics | null,
+  lockFocal: { fx: true, fy: true } as FocalLock,
+  poseLocked: true,
+  poseOrigin: "",
   feedImageUrl: null as string | null,
   previewPose: null as CalibrateState["previewPose"],
   priorPose: null as CalibrateState["priorPose"],
@@ -133,6 +146,12 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
   exit: () => set({ ...idle }),
   setStep: (step) => set({ step }),
   setOptics: (optics) => set({ optics }),
+  setLockFocal: (lock) =>
+    set((s) => ({
+      lockFocal: typeof lock === "function" ? lock(s.lockFocal) : lock,
+    })),
+  setPoseLocked: (poseLocked) => set({ poseLocked }),
+  setPoseOrigin: (poseOrigin) => set({ poseOrigin }),
   setFeedImageUrl: (feedImageUrl) => set({ feedImageUrl }),
   setPreviewPose: (previewPose) => set({ previewPose }),
   setPriorPose: (priorPose) => set({ priorPose }),

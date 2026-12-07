@@ -121,6 +121,7 @@ export async function persistCameraEntity(
     width: number;
     height: number;
   },
+  extras?: { poseLocked?: boolean },
 ): Promise<void> {
   // Rig euler → REST euler (same Rx(π) involution as restPoseToRigEuler).
   const restRotation = restPoseToRigEuler(e.rotation);
@@ -133,6 +134,9 @@ export async function persistCameraEntity(
     rotation: restRotation,
     scale: [1, 1, 1],
   };
+  if (extras?.poseLocked !== undefined) {
+    payload.pose_locked = extras.poseLocked;
+  }
   if (optics) {
     payload.intrinsics = {
       fx: optics.fx,

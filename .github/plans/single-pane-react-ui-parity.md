@@ -63,7 +63,7 @@ Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
 | 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed | deferred |
 | 3 | Live marks association / source styling | **Later** | deferred |
 | 4 | PTZ in Calibrate wizard | **Later** | deferred |
-| 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | todo |
+| 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
 | 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | todo |
 | 7 | ROI occupancy live coloring | **Later** | deferred |
 
@@ -110,7 +110,7 @@ until a later cleanup.
 
 ## Follow-up checklist
 
-- [ ] **#5** Wizard fx/fy locks + pose lock/provenance + persist
+- [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
 - [ ] **#6** Point-cloud layer + opacity/size controls
 - [ ] **#1C** Properties: `roi_type`, OSM badge, occupancy range
 - [ ] Orphan cleanup after deferred items resolve (see below)
@@ -133,3 +133,4 @@ After deferred work resolves, delete or rewire unused react-ui leftovers:
 | --- | --- |
 | 2026-12-07 | Inventory after merge; clean cutovers C1–C6; opens 1–7 documented |
 | 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
+| 2026-12-07 | **#5 done**: wizard Lock fx/fy, Pose locked + origin; Properties pose lock; refine respects locks |

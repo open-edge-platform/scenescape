@@ -598,18 +598,28 @@ function CameraProps({
   const poseDirty = useEntityDirty(e);
   const [optics, setOptics] = useState<CameraOptics | null>(null);
   const [opticsBaseline, setOpticsBaseline] = useState<string | null>(null);
+  const [poseLocked, setPoseLocked] = useState(true);
+  const [poseLockedBaseline, setPoseLockedBaseline] = useState(true);
+  const [poseOrigin, setPoseOrigin] = useState("");
   const opticsDirty =
     optics != null &&
     opticsBaseline != null &&
     opticsPersistKey(optics) !== opticsBaseline;
-  const dirty = poseDirty || opticsDirty;
+  const poseLockDirty = poseLocked !== poseLockedBaseline;
+  const dirty = poseDirty || opticsDirty || poseLockDirty;
   const [saveBusy, setSaveBusy] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
+  const calPoseLocked = useCalibrateStore((s) =>
+    s.active && s.cameraId === e.id ? s.poseLocked : null,
+  );
 
   useEffect(() => {
     if (!authToken) {
       setOptics(null);
       setOpticsBaseline(null);
+      setPoseLocked(true);
+      setPoseLockedBaseline(true);
+      setPoseOrigin("");
       return;
     }
     // Draft cameras have no server row yet — seed default optics locally.
@@ -617,6 +627,9 @@ function CameraProps({
       const o = parseCameraOptics({}, e.name);
       setOptics(o);
       setOpticsBaseline(opticsPersistKey(o));
+      setPoseLocked(true);
+      setPoseLockedBaseline(true);
+      setPoseOrigin("");
       return;
     }
     let cancelled = false;
@@ -629,11 +642,27 @@ function CameraProps({
         const o = parseCameraOptics(row, e.name);
         setOptics(o);
         setOpticsBaseline(opticsPersistKey(o));
+        const locked =
+          row.pose_locked === undefined || row.pose_locked === null
+            ? true
+            : Boolean(row.pose_locked);
+        setPoseLocked(locked);
+        setPoseLockedBaseline(locked);
+        const provenance =
+          row.pose_provenance && typeof row.pose_provenance === "object"
+            ? (row.pose_provenance as Record<string, unknown>)
+            : {};
+        setPoseOrigin(
+          String(row.calibration_origin || provenance.origin || ""),
+        );
       } catch {
         if (!cancelled) {
           const o = parseCameraOptics({}, e.name);
           setOptics(o);
           setOpticsBaseline(opticsPersistKey(o));
+          setPoseLocked(true);
+          setPoseLockedBaseline(true);
+          setPoseOrigin("");
         }
       }
     })();
@@ -641,6 +670,13 @@ function CameraProps({
       cancelled = true;
     };
   }, [sensorId, authToken, e.name, e.id, isDraft]);
+
+  useEffect(() => {
+    if (calPoseLocked == null) {
+      return;
+    }
+    setPoseLocked(calPoseLocked);
+  }, [calPoseLocked]);
 
   // Live fx/fy (and friends) from in-viewport calibrate (≥6 pairs).
   useEffect(() => {
@@ -727,6 +763,7 @@ function CameraProps({
           translation: cur.position,
           rotation: restRotation,
           scale: [1, 1, 1],
+          pose_locked: poseLocked,
         };
         if (optics) {
           payload.intrinsics = {
@@ -763,6 +800,7 @@ function CameraProps({
           persistSensorId,
           cur,
           optics ?? undefined,
+          { poseLocked },
         );
       }
 
@@ -774,6 +812,7 @@ function CameraProps({
       if (optics) {
         setOpticsBaseline(opticsPersistKey(optics));
       }
+      setPoseLockedBaseline(poseLocked);
       setSavedFlash(true);
       window.setTimeout(() => setSavedFlash(false), 1500);
       toast.show("Camera saved", "ok");
@@ -914,6 +953,37 @@ function CameraProps({
         </>
       ) : null}
       <ReadField label="Pose" value={e.posed ? "Calibrated" : "Unset"} />
+      <label
+        className="ss-prop-switch"
+        title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
+      >
+        <span className="ss-prop-label">Pose locked</span>
+        <span
+          className={`ss-prop-switch-control${poseLocked ? " is-on" : ""}`}
+        >
+          <input
+            type="checkbox"
+            className="ss-prop-switch-input"
+            role="switch"
+            checked={poseLocked}
+            aria-checked={poseLocked}
+            onChange={(ev) => {
+              const next = ev.target.checked;
+              setPoseLocked(next);
+              if (calibrating) {
+                useCalibrateStore.getState().setPoseLocked(next);
+                useCalibrateStore.setState({ dirty: true });
+              }
+            }}
+          />
+          <span className="ss-prop-switch-track" aria-hidden="true">
+            <span className="ss-prop-switch-thumb" />
+          </span>
+        </span>
+      </label>
+      {poseOrigin ? (
+        <ReadField label="Calibration origin" value={poseOrigin} />
+      ) : null}
       <label
         className={`ss-prop-switch${projectDisabled ? " is-disabled" : ""}`}
         title={
