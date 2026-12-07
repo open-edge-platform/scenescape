@@ -28,10 +28,7 @@ import {
   type ChildSensorOverlay,
   type ChildTripwireOverlay,
 } from "../scene/map/childOverlays";
-import {
-  setRoiOccupancy,
-  setSensorAreaColor,
-} from "../scene/map/roiOccupancy";
+import { setRoiOccupancy, setSensorAreaColor } from "../scene/map/roiOccupancy";
 
 export const CMD_DATABASE = `${APP_NAME}/cmd/database`;
 
@@ -355,8 +352,7 @@ function handleMessage(topic: string, data: unknown): void {
   if (topic.includes("/child/status")) {
     const child = topic.slice(topic.lastIndexOf("/") + 1);
     const text = mqttPayloadToString(data);
-    const status =
-      typeof msg === "string" ? msg : text || String(msg ?? "");
+    const status = typeof msg === "string" ? msg : text || String(msg ?? "");
     const el = document.getElementById(`mqtt_status_remote_${child}`);
     if (status === "connected") {
       el?.classList.add("connected");

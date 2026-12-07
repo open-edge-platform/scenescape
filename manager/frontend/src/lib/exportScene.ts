@@ -21,10 +21,7 @@ function jszipCtor(): (new () => JSZipLike) | null {
   return g.JSZip || null;
 }
 
-async function addSceneMaps(
-  zip: JSZipLike,
-  scene: SceneExport,
-): Promise<void> {
+async function addSceneMaps(zip: JSZipLike, scene: SceneExport): Promise<void> {
   if (!scene.map) {
     throw new Error(`Missing map for scene ${scene.name}`);
   }

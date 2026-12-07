@@ -65,7 +65,6 @@ manager/backend/manager/serializers.py	SingletonSerializer::validate	17
 manager/backend/manager/serializers.py	UserSerializer::validate	19
 manager/backend/manager/validators.py	is_polycam_dataset	17
 manager/backend/manager/validators.py	validate_map_corners_lla	13
-manager/backend/manager/views.py	getAllChildrenMetaData	38
 mapping/src/api_service_base.py	reconstruct3D	56
 mapping/src/api_service_base.py	validate_reconstruction_request	29
 mapping/src/mapping_client.py	MappingClient::_build_multipart_files	20

@@ -11,7 +11,9 @@ const SCENE_PATH_RE =
 
 let loading: Promise<void> | null = null;
 
-export function isSceneDetailPath(pathname = window.location.pathname): boolean {
+export function isSceneDetailPath(
+  pathname = window.location.pathname,
+): boolean {
   return SCENE_PATH_RE.test(pathname);
 }
 

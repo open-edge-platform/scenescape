@@ -245,10 +245,7 @@ body.ss-use-react-map
   stroke-dasharray: none;
 }
 
-body.ss-use-react-map
-  #ss-map-host
-  .ss-react-marks-layer
-  .mark-source-label {
+body.ss-use-react-map #ss-map-host .ss-react-marks-layer .mark-source-label {
   font: bold 11px var(--ss-font-sans, sans-serif);
   fill: #fff;
   paint-order: stroke fill;

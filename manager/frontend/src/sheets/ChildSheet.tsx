@@ -244,9 +244,7 @@ export function ChildSheet({
         setRetrack(c.retrack !== false && c.retrack !== "false");
         const tt = String(c.transform_type || "euler");
         const isMatrix = tt === "matrix";
-        setTransformType(
-          isMatrix || tt === "quaternion" ? tt : "euler",
-        );
+        setTransformType(isMatrix || tt === "quaternion" ? tt : "euler");
         const source = parseSource(c.transform_source);
         setTransformSource(source);
         setManualOverride(source === "manual");
@@ -697,147 +695,147 @@ export function ChildSheet({
                 }
                 className="ss-form-section--columns"
               >
-                {transformType === "matrix"
-                  ? MATRIX_LABELS.map((label, index) => {
-                      const locked = index >= 12;
-                      return (
-                        <TextField
-                          key={`ss-child-m${index + 1}`}
-                          id={`ss-child-m${index + 1}`}
-                          label={label}
-                          value={matrix[index]}
-                          onChange={(ev) => {
-                            if (locked) {
-                              return;
-                            }
-                            markManual();
-                            const next = [...matrix] as Matrix16;
-                            next[index] = ev.target.value;
-                            setMatrix(next);
-                          }}
-                          disabled={busy || locked}
-                          readOnly={locked}
-                        />
-                      );
-                    })
-                  : (
-                    <>
+                {transformType === "matrix" ? (
+                  MATRIX_LABELS.map((label, index) => {
+                    const locked = index >= 12;
+                    return (
                       <TextField
-                        id="ss-child-tx"
-                        label="Translation X (m)"
-                        value={translation[0]}
+                        key={`ss-child-m${index + 1}`}
+                        id={`ss-child-m${index + 1}`}
+                        label={label}
+                        value={matrix[index]}
                         onChange={(ev) => {
+                          if (locked) {
+                            return;
+                          }
                           markManual();
-                          setTranslation([
-                            ev.target.value,
-                            translation[1],
-                            translation[2],
-                          ]);
+                          const next = [...matrix] as Matrix16;
+                          next[index] = ev.target.value;
+                          setMatrix(next);
                         }}
-                        disabled={busy}
+                        disabled={busy || locked}
+                        readOnly={locked}
                       />
-                      <TextField
-                        id="ss-child-ty"
-                        label="Translation Y (m)"
-                        value={translation[1]}
-                        onChange={(ev) => {
-                          markManual();
-                          setTranslation([
-                            translation[0],
-                            ev.target.value,
-                            translation[2],
-                          ]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-tz"
-                        label="Translation Z (m)"
-                        value={translation[2]}
-                        onChange={(ev) => {
-                          markManual();
-                          setTranslation([
-                            translation[0],
-                            translation[1],
-                            ev.target.value,
-                          ]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-rx"
-                        label="Rotation X (°)"
-                        value={rotation[0]}
-                        onChange={(ev) => {
-                          markManual();
-                          setRotation([
-                            ev.target.value,
-                            rotation[1],
-                            rotation[2],
-                          ]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-ry"
-                        label="Rotation Y (°)"
-                        value={rotation[1]}
-                        onChange={(ev) => {
-                          markManual();
-                          setRotation([
-                            rotation[0],
-                            ev.target.value,
-                            rotation[2],
-                          ]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-rz"
-                        label="Rotation Z (°)"
-                        value={rotation[2]}
-                        onChange={(ev) => {
-                          markManual();
-                          setRotation([
-                            rotation[0],
-                            rotation[1],
-                            ev.target.value,
-                          ]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-sx"
-                        label="Scale X"
-                        value={scale[0]}
-                        onChange={(ev) => {
-                          markManual();
-                          setScale([ev.target.value, scale[1], scale[2]]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-sy"
-                        label="Scale Y"
-                        value={scale[1]}
-                        onChange={(ev) => {
-                          markManual();
-                          setScale([scale[0], ev.target.value, scale[2]]);
-                        }}
-                        disabled={busy}
-                      />
-                      <TextField
-                        id="ss-child-sz"
-                        label="Scale Z"
-                        value={scale[2]}
-                        onChange={(ev) => {
-                          markManual();
-                          setScale([scale[0], scale[1], ev.target.value]);
-                        }}
-                        disabled={busy}
-                      />
-                    </>
-                  )}
+                    );
+                  })
+                ) : (
+                  <>
+                    <TextField
+                      id="ss-child-tx"
+                      label="Translation X (m)"
+                      value={translation[0]}
+                      onChange={(ev) => {
+                        markManual();
+                        setTranslation([
+                          ev.target.value,
+                          translation[1],
+                          translation[2],
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-ty"
+                      label="Translation Y (m)"
+                      value={translation[1]}
+                      onChange={(ev) => {
+                        markManual();
+                        setTranslation([
+                          translation[0],
+                          ev.target.value,
+                          translation[2],
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-tz"
+                      label="Translation Z (m)"
+                      value={translation[2]}
+                      onChange={(ev) => {
+                        markManual();
+                        setTranslation([
+                          translation[0],
+                          translation[1],
+                          ev.target.value,
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-rx"
+                      label="Rotation X (°)"
+                      value={rotation[0]}
+                      onChange={(ev) => {
+                        markManual();
+                        setRotation([
+                          ev.target.value,
+                          rotation[1],
+                          rotation[2],
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-ry"
+                      label="Rotation Y (°)"
+                      value={rotation[1]}
+                      onChange={(ev) => {
+                        markManual();
+                        setRotation([
+                          rotation[0],
+                          ev.target.value,
+                          rotation[2],
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-rz"
+                      label="Rotation Z (°)"
+                      value={rotation[2]}
+                      onChange={(ev) => {
+                        markManual();
+                        setRotation([
+                          rotation[0],
+                          rotation[1],
+                          ev.target.value,
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-sx"
+                      label="Scale X"
+                      value={scale[0]}
+                      onChange={(ev) => {
+                        markManual();
+                        setScale([ev.target.value, scale[1], scale[2]]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-sy"
+                      label="Scale Y"
+                      value={scale[1]}
+                      onChange={(ev) => {
+                        markManual();
+                        setScale([scale[0], ev.target.value, scale[2]]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-child-sz"
+                      label="Scale Z"
+                      value={scale[2]}
+                      onChange={(ev) => {
+                        markManual();
+                        setScale([scale[0], scale[1], ev.target.value]);
+                      }}
+                      disabled={busy}
+                    />
+                  </>
+                )}
               </FormSection>
             </>
           )}

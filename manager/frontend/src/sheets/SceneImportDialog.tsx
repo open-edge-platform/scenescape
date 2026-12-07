@@ -104,10 +104,7 @@ export function SceneImportDialog({
       form.append("remote_credentials", credentials);
     }
     try {
-      const summary = (await api.importScene(
-        authToken,
-        form,
-      )) as ImportSummary;
+      const summary = (await api.importScene(authToken, form)) as ImportSummary;
       const importNotes = formatImportNotes(summary);
       if (importNotes.length) {
         setNotes(importNotes);

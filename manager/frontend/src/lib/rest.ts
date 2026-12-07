@@ -12,10 +12,7 @@ export type RestError = {
 const API_BASE = "/api/v1";
 
 /** Flatten DRF / import-summary error trees (incl. tuple-shaped resource rows). */
-export function flattenRestErrorValue(
-  val: unknown,
-  key?: string,
-): string[] {
+export function flattenRestErrorValue(val: unknown, key?: string): string[] {
   if (val == null || val === false) {
     return [];
   }
@@ -308,10 +305,5 @@ export const api = {
     restJson<{
       roi_ids?: Record<string, string>;
       trip_ids?: Record<string, string>;
-    }>(
-      "POST",
-      `/scene/${encodeURIComponent(sceneId)}/geometry`,
-      token,
-      data,
-    ),
+    }>("POST", `/scene/${encodeURIComponent(sceneId)}/geometry`, token, data),
 };

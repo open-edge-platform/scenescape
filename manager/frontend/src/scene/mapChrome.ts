@@ -18,9 +18,7 @@ import {
 function onTrailsChange(): void {
   const el = document.getElementById("show-trails") as HTMLInputElement | null;
   const show = Boolean(el?.checked);
-  window.dispatchEvent(
-    new CustomEvent("ss-show-trails", { detail: { show } }),
-  );
+  window.dispatchEvent(new CustomEvent("ss-show-trails", { detail: { show } }));
 }
 
 function onTelemetryChange(): void {
@@ -96,9 +94,7 @@ export function bindReactMapChrome(): () => void {
       c.checked = isRoiColoringEnabled();
       c.addEventListener("change", onColoringChange);
     }
-    const t = document.getElementById(
-      "show-trails",
-    ) as HTMLInputElement | null;
+    const t = document.getElementById("show-trails") as HTMLInputElement | null;
     if (t && !t.dataset.ssBound) {
       t.dataset.ssBound = "1";
       t.addEventListener("change", onTrailsChange);

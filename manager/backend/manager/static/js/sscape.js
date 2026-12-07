@@ -2605,10 +2605,7 @@ $(document).ready(function () {
     var useReactMap = isReactMap();
     var assetToken = readAuthToken();
     if (assetToken) {
-      var assetRestClient = new RESTClient(
-        REST_URL,
-        `Token ${assetToken}`,
-      );
+      var assetRestClient = new RESTClient(REST_URL, `Token ${assetToken}`);
       assetRestClient.getAssets({}).then(function (response) {
         if (response.statusCode === SUCCESS && response.content?.results) {
           response.content.results.forEach(function (asset) {

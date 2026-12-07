@@ -271,9 +271,7 @@ export function CameraSheet({
               markDirty();
             }}
             error={
-              sensorId.trim()
-                ? cameraIdError(sensorId, { mlopsFlow })
-                : null
+              sensorId.trim() ? cameraIdError(sensorId, { mlopsFlow }) : null
             }
             title={cameraIdHint(mlopsFlow)}
             required

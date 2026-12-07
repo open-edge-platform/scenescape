@@ -286,29 +286,33 @@ def _save_one_region(scene, roi, seen_names):
   return region
 
 
+def _rows_and_range_max(sectors_raw, range_max_fallback):
+  """Extract sector rows and optional range_max from flat or nested shapes."""
+  if isinstance(sectors_raw, list):
+    return sectors_raw, range_max_fallback
+  if not isinstance(sectors_raw, dict):
+    return None, range_max_fallback
+  for key in ('thresholds', 'sectors'):
+    rows = sectors_raw.get(key)
+    if not isinstance(rows, list):
+      continue
+    range_max = sectors_raw.get('range_max')
+    if isinstance(range_max, (int, float)):
+      return rows, range_max
+    return rows, range_max_fallback
+  return None, range_max_fallback
+
+
 def _sector_ns_list(sectors_raw, range_max_fallback=10):
   """Normalize sectors from flat, nested, or REST color_ranges shapes."""
-  range_max = range_max_fallback
-  rows = None
-  if isinstance(sectors_raw, list):
-    rows = sectors_raw
-  elif isinstance(sectors_raw, dict):
-    if isinstance(sectors_raw.get('thresholds'), list):
-      rows = sectors_raw['thresholds']
-      if isinstance(sectors_raw.get('range_max'), (int, float)):
-        range_max = sectors_raw['range_max']
-    elif isinstance(sectors_raw.get('sectors'), list):
-      rows = sectors_raw['sectors']
-      if isinstance(sectors_raw.get('range_max'), (int, float)):
-        range_max = sectors_raw['range_max']
+  rows, range_max = _rows_and_range_max(sectors_raw, range_max_fallback)
   if not rows:
     return None, range_max
   Sector = namedtuple('Sector', 'color color_min')
-  sectors = []
-  for row in rows:
-    if not isinstance(row, dict):
-      continue
-    sectors.append(Sector(row.get('color'), row.get('color_min')))
+  sectors = [
+    Sector(row.get('color'), row.get('color_min'))
+    for row in rows if isinstance(row, dict)
+  ]
   return sectors or None, range_max
 
 
@@ -375,6 +379,45 @@ def _save_one_tripwire(scene, trip, seen_names):
   return tripwire
 
 
+def _persist_rois(scene, rois, roi_objs):
+  """Create/update rois and delete orphans. Returns client-uuid → server-uuid map."""
+  roi_ids = {}
+  current_region_ids = set()
+  seen_names = {}
+  for raw, roi in zip(rois, roi_objs):
+    client_uuid = str(raw.get('uuid') or '')
+    region = _save_one_region(scene, roi, seen_names)
+    current_region_ids.add(region.uuid)
+    if client_uuid:
+      roi_ids[client_uuid] = str(region.uuid)
+
+  regions_to_delete = Region.objects.filter(scene=scene).exclude(
+    uuid__in=current_region_ids)
+  RegionPoint.objects.filter(region__in=regions_to_delete).delete()
+  RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
+  regions_to_delete.delete()
+  return roi_ids
+
+
+def _persist_tripwires(scene, tripwires, trip_objs):
+  """Create/update tripwires and delete orphans. Returns client→server uuid map."""
+  trip_ids = {}
+  current_trip_ids = set()
+  seen_trip_names = {}
+  for raw, trip in zip(tripwires, trip_objs):
+    client_uuid = str(raw.get('uuid') or '')
+    tripwire = _save_one_tripwire(scene, trip, seen_trip_names)
+    current_trip_ids.add(tripwire.uuid)
+    if client_uuid:
+      trip_ids[client_uuid] = str(tripwire.uuid)
+
+  trips_to_delete = Tripwire.objects.filter(scene=scene).exclude(
+    uuid__in=current_trip_ids)
+  TripwirePoint.objects.filter(tripwire__in=trips_to_delete).delete()
+  trips_to_delete.delete()
+  return trip_ids
+
+
 def _batch_save_geometry(scene, rois, tripwires):
   """Replace a scene's regions+tripwires atomically. Returns (roi_ids, trip_ids) maps.
 
@@ -394,37 +437,9 @@ def _batch_save_geometry(scene, rois, tripwires):
     raise ValueError(
       f'Each tripwire needs at least {MIN_TRIPWIRE_POINTS} numeric, finite [x, y] points')
 
-  roi_ids = {}
-  trip_ids = {}
   with transaction.atomic():
-    current_region_ids = set()
-    seen_names = {}
-    for raw, roi in zip(rois, roi_objs):
-      client_uuid = str(raw.get('uuid') or '')
-      region = _save_one_region(scene, roi, seen_names)
-      current_region_ids.add(region.uuid)
-      if client_uuid:
-        roi_ids[client_uuid] = str(region.uuid)
-
-    regions_to_delete = Region.objects.filter(scene=scene).exclude(
-      uuid__in=current_region_ids)
-    RegionPoint.objects.filter(region__in=regions_to_delete).delete()
-    RegionOccupancyThreshold.objects.filter(region__in=regions_to_delete).delete()
-    regions_to_delete.delete()
-
-    current_trip_ids = set()
-    seen_trip_names = {}
-    for raw, trip in zip(tripwires, trip_objs):
-      client_uuid = str(raw.get('uuid') or '')
-      tripwire = _save_one_tripwire(scene, trip, seen_trip_names)
-      current_trip_ids.add(tripwire.uuid)
-      if client_uuid:
-        trip_ids[client_uuid] = str(tripwire.uuid)
-
-    trips_to_delete = Tripwire.objects.filter(scene=scene).exclude(
-      uuid__in=current_trip_ids)
-    TripwirePoint.objects.filter(tripwire__in=trips_to_delete).delete()
-    trips_to_delete.delete()
+    roi_ids = _persist_rois(scene, rois, roi_objs)
+    trip_ids = _persist_tripwires(scene, tripwires, trip_objs)
 
   transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
   return roi_ids, trip_ids
@@ -1045,52 +1060,65 @@ def cameraCalibrate(request, sensor_id):
   _reconcile_camera_pipeline(request, instance)
   return render(request, 'cam/cam_calibrate_done.html', {'reload': True})
 
+def _child_transformed(items, child_name, pose):
+  """Copy each geometry item, tag the child scene, and apply the child pose."""
+  result = []
+  for item in items:
+    tagged = dict(item)
+    tagged['from_child_scene'] = child_name
+    result.append(applyChildTransform(tagged, pose))
+  return result
+
+
+def _child_sensors_transformed(sensors, child_name, pose):
+  """Tag sensors and transform circle/poly areas into parent coordinates."""
+  result = []
+  for sensor in sensors:
+    tagged = dict(sensor)
+    tagged['from_child_scene'] = child_name
+    if tagged.get('area') in [CIRCLE, POLY]:
+      result.append(applyChildTransform(tagged, pose))
+    else:
+      result.append(tagged)
+  return result
+
+
+def _local_child_overlays(child):
+  """Collect transformed rois, tripwires, and sensors for a local child scene."""
+  child_scene = get_object_or_404(Scene, pk=child.child.id)
+  name = child.child.name
+  pose = child.cameraPose
+  rois = _child_transformed(json.loads(child_scene.roiJSON()), name, pose)
+  trips = _child_transformed(json.loads(child_scene.tripwireJSON()), name, pose)
+  sensors_raw = [
+    json.loads(sensor.areaJSON()) | {'title': sensor.name}
+    for sensor in child_scene.sensor_set.all() if sensor.type == 'generic'
+  ]
+  return rois, trips, _child_sensors_transformed(sensors_raw, name, pose)
+
+
+def _remote_child_overlays(child):
+  """Collect transformed rois, tripwires, and sensors for a remote child scene."""
+  name = child.child_name
+  pose = child.cameraPose
+  rois = _child_transformed(child.cached_rois or [], name, pose)
+  trips = _child_transformed(child.cached_tripwires or [], name, pose)
+  sensors = _child_sensors_transformed(child.cached_sensors or [], name, pose)
+  return rois, trips, sensors
+
+
 def getAllChildrenMetaData(scene_id):
-  children = ChildScene.objects.filter(parent=scene_id)
-  child_rois = []
-  child_trips = []
-  child_sensors = []
-  for c in children:
-    if c.child_type == "local":
-      child_scene = get_object_or_404(Scene, pk=c.child.id)
-      current_child_name = c.child.name
-
-      for region in json.loads(child_scene.roiJSON()):
-        region['from_child_scene'] = current_child_name
-        child_rois.append(applyChildTransform(region, c.cameraPose))
-
-      for tripwire in json.loads(child_scene.tripwireJSON()):
-        tripwire['from_child_scene'] = current_child_name
-        child_trips.append(applyChildTransform(tripwire, c.cameraPose))
-
-      child_scene_sensors = list(filter(lambda x: x.type=='generic', child_scene.sensor_set.all()))
-      current_child_sensors = [json.loads(s.areaJSON())|{'title': s.name} for s in child_scene_sensors]
-
-      for cs in current_child_sensors:
-        cs['from_child_scene'] = current_child_name
-        if cs['area'] in [CIRCLE, POLY]:
-          child_sensors.append(applyChildTransform(cs, c.cameraPose))
-        else:
-          child_sensors.append(cs)
-
-    elif c.child_type == "remote":
-      current_child_name = c.child_name
-      for region in (c.cached_rois or []):
-        region = dict(region)
-        region['from_child_scene'] = current_child_name
-        child_rois.append(applyChildTransform(region, c.cameraPose))
-      for tripwire in (c.cached_tripwires or []):
-        tripwire = dict(tripwire)
-        tripwire['from_child_scene'] = current_child_name
-        child_trips.append(applyChildTransform(tripwire, c.cameraPose))
-      for sensor in (c.cached_sensors or []):
-        sensor = dict(sensor)
-        sensor['from_child_scene'] = current_child_name
-        if sensor.get('area') in [CIRCLE, POLY]:
-          child_sensors.append(applyChildTransform(sensor, c.cameraPose))
-        else:
-          child_sensors.append(sensor)
-
+  child_rois, child_trips, child_sensors = [], [], []
+  for child in ChildScene.objects.filter(parent=scene_id):
+    if child.child_type == "local":
+      rois, trips, sensors = _local_child_overlays(child)
+    elif child.child_type == "remote":
+      rois, trips, sensors = _remote_child_overlays(child)
+    else:
+      continue
+    child_rois.extend(rois)
+    child_trips.extend(trips)
+    child_sensors.extend(sensors)
   return json.dumps(child_rois), json.dumps(child_trips), json.dumps(child_sensors)
 
 class SaveGeospatialSnapshot(APIView):

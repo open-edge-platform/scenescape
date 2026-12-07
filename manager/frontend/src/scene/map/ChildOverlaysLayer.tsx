@@ -69,7 +69,12 @@ function sensorGeometry(
   if (area === "poly") {
     const flat: number[] = [];
     (sensor.points || []).forEach((m) => {
-      const [px, py] = metersToPixels(Number(m[0]), Number(m[1]), scale, sceneYMax);
+      const [px, py] = metersToPixels(
+        Number(m[0]),
+        Number(m[1]),
+        scale,
+        sceneYMax,
+      );
       flat.push(px, py);
     });
     if (flat.length < 6) {
@@ -127,11 +132,7 @@ export const ChildOverlaysLayer = memo(function ChildOverlaysLayer({
         const [cx, cy] = polyCenter(flat);
         const pointsAttr = pts.map((p) => p.join(",")).join(" ");
         return (
-          <g
-            key={roi.uuid}
-            id={`child_roi_${roi.uuid}`}
-            className="child_roi"
-          >
+          <g key={roi.uuid} id={`child_roi_${roi.uuid}`} className="child_roi">
             <polygon className="poly" points={pointsAttr} />
             <text id="name" x={cx} y={cy}>
               {roi.title || ""}

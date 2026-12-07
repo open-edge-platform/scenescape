@@ -75,7 +75,8 @@ export const SceneMapPane = memo(function SceneMapPane({
     if (useReactMap) {
       document.body.classList.add("ss-use-react-map");
       // Hide ensureSceneDetailDom stub; ReactSceneMap owns hard-contract #svgout.
-      host.querySelectorAll("svg#svgout, svg.ss-snap-legacy, svg#svgout-snap")
+      host
+        .querySelectorAll("svg#svgout, svg.ss-snap-legacy, svg#svgout-snap")
         .forEach((svg) => {
           if (svg.classList.contains("ss-react-scene-map")) {
             return;

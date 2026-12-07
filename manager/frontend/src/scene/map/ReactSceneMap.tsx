@@ -326,9 +326,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         return;
       }
       if (
-        !window.confirm(
-          `Delete ${matched.length} ROI(s) in the selected area?`,
-        )
+        !window.confirm(`Delete ${matched.length} ROI(s) in the selected area?`)
       ) {
         return;
       }
@@ -705,7 +703,9 @@ export const ReactSceneMap = memo(function ReactSceneMap({
             key={roi.uuid}
             id={`roi_${roi.uuid}`}
             className={`roi${
-              isRoiGroupDeselected(roiGroupKey(roi.roi_type)) ? " roi-hidden" : ""
+              isRoiGroupDeselected(roiGroupKey(roi.roi_type))
+                ? " roi-hidden"
+                : ""
             }${editing ? " is-editing" : ""}`}
           >
             <polygon

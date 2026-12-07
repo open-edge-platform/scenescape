@@ -788,12 +788,18 @@ export function CameraCalibratePanel({
             ))}
           </SelectField>
           {!pipelineState.enabled ? (
-            <p className="ss-workspace-panel-hint" id="pipeline-mlops-flow-disabled">
+            <p
+              className="ss-workspace-panel-hint"
+              id="pipeline-mlops-flow-disabled"
+            >
               {pipelineState.disabledHint}
             </p>
           ) : null}
           {pipelineState.dlspsInstanceId ? (
-            <p className="ss-workspace-panel-hint" id="ss-cam-cal-dlsps-instance">
+            <p
+              className="ss-workspace-panel-hint"
+              id="ss-cam-cal-dlsps-instance"
+            >
               DLSPS instance: {pipelineState.dlspsInstanceId}
             </p>
           ) : null}
@@ -803,7 +809,10 @@ export function CameraCalibratePanel({
             </p>
           ) : null}
           {pipelineState.message ? (
-            <p className="ss-workspace-panel-hint" id="ss-cam-cal-dlsps-message">
+            <p
+              className="ss-workspace-panel-hint"
+              id="ss-cam-cal-dlsps-message"
+            >
               {pipelineState.message}
             </p>
           ) : null}
