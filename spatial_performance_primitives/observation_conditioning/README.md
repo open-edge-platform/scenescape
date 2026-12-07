@@ -15,19 +15,31 @@ here.
 
 ## 1. Install / dependencies
 
-Requires Python ≥ 3.11 (the Observation Processor image runs 3.11), `numpy`, `open3d` (> 0.19), `scipy`, and `pytest` (tests). With the repo's
-virtualenv:
+Requires Python ≥ 3.11 (the Observation Processor image runs 3.11) and `numpy`. Two backends
+provide the same API:
+
+- **native** — the C++ library (`cpp/`) through the `_observation_conditioning_cpp` extension.
+  Needs no Open3D or SciPy.
+- **python** — the reference implementation; needs `open3d` (> 0.19) and `scipy`.
+
+Install the package with the native extension into an environment (builds the pinned Embree once;
+CMake ≥ 3.24, GCC ≥ 12 and oneTBB, `libtbb-dev`, are needed):
 
 ```bash
-pip install numpy "open3d>0.19.0" scipy pytest
+make build-python PYTHON=/path/to/venv/bin/python      # pip install . (scikit-build-core)
 ```
 
-Put `spatial_performance_primitives/observation_conditioning/python/` on `PYTHONPATH` (the Observation Processor image and unit
-suite do this), then import the package:
+For development, `make build-cpp PYTHON=...` puts the extension next to the sources instead; then
+put `spatial_performance_primitives/observation_conditioning/python/` on `PYTHONPATH` (the
+Observation Processor image and unit suite do this) and import the package:
 
 ```python
 from observation_conditioning import AmodalReasoner
 ```
+
+`OBSERVATION_CONDITIONING_BACKEND` selects the backend: `auto` (default: native when the extension
+is built, else python with a warning), `native` (a missing extension is an error) or `python`.
+`observation_conditioning.backend()` reports the active one.
 
 ---
 
@@ -177,8 +189,11 @@ print(updated_depth, updated_var)
 
 ## 6. Debugging
 
-Set `reasoner.debug = True` **before** `generate()` to record intermediates into `reasoner.trace`
-(probe rays, occlusion flags, Gaussian ellipsoids, total-occlusion fractions, etc.). Standalone
+Set `reasoner.debug = True` **before** `generate()` to record intermediates into `reasoner.trace`.
+Both backends record the per-object decisions in `trace["decisions"]` (flags as in
+`DECISION_FLAGS`, signed wall angle, total-occlusion fraction, occlusion and wall bounds); the
+reference also records geometry (probe rays, Gaussian ellipsoids, …), the native backend the
+truncation bound `trace["beta"]`. Standalone
 visual demo scripts from the upstream package are not vendored in this tree; use the unit tests
 under `tests/` and the Observation Processor loopback tests for regression coverage.
 
@@ -190,7 +205,8 @@ under `tests/` and the Observation Processor loopback tests for regression cover
 - `python/observation_conditioning/amodal_reasoner.py` — `AmodalReasoner` (the pipeline).
 - `python/observation_conditioning/intersection_map.py` — `DepthMap` (`populate`, `query`, `cast_np`).
 - `python/observation_conditioning/constants.py` — every tuning value in effect (the C++ `constants.hpp` mirrors it).
+- `python/observation_conditioning/_native.py` — the native backend's drop-in classes.
 - `cpp/` — the C++20 library (`oc::AmodalReasoner`, `oc::DepthMap`) that reproduces this package for
   C++ services and, via bindings, for the Observation Processor; design in
   [`docs/design/observation-conditioning-cpp.md`](../../docs/design/observation-conditioning-cpp.md).
-  Build and test with `make test-cpp`.
+  `make test` builds it with the extension and runs the Python suites once per backend and gtest.

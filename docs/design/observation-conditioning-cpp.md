@@ -75,7 +75,8 @@ spatial_performance_primitives/observation_conditioning/
 │   │                               #   stages (one function per MVP stage), truncnorm
 │   ├── third_party/xsf/            # SciPy's erfcx, erfc, ndtr, log_ndtr (MIT, BSD-3-Clause; README)
 │   ├── tests/                      # gtest: unit, stages, corpus regression, concurrency; support/
-│   ├── python/bindings.cpp         # _observation_conditioning_cpp (WP 4.6)
+│   ├── python/                     # bindings.cpp: _observation_conditioning_cpp (pybind11);
+│   │                               #   extension.map: exports PyInit only
 │   └── benchmarks/                 # Google Benchmark (WP 4.8)
 ├── python/observation_conditioning/
 │   ├── __init__.py                 # lazy exports, backend selection (§5.6)
@@ -83,7 +84,8 @@ spatial_performance_primitives/observation_conditioning/
 │   ├── amodal_reasoner.py          # MVP reference backend (cleaned)
 │   ├── intersection_map.py         # MVP reference DepthMap
 │   └── _native.py                  # drop-in wrappers around the extension
-├── tests/                          # pytest: unit, parity, regression, baseline tools
+├── tests/                          # pytest: unit, parity (test_native*), backend selection,
+│                                   #   regression, baseline tools
 │   └── data/                       # mvp-original.ocb (baseline), truncnorm-grid.ocb (SciPy grid, §5.9)
 ├── conanfile.txt  pyproject.toml  Makefile  Dockerfile.test  tests/requirements.txt
 └── README.md  AGENTS.md  implementation.md  amodal_reasoner_algorithm.md
@@ -103,7 +105,7 @@ flowchart LR
     PY[observation_conditioning<br/>Python package]
     REF[MVP reference<br/>numpy · open3d · scipy]
     NAT[_native.py wrappers]
-    EXT[_observation_conditioning_cpp<br/>pybind11]
+    EXT[_observation_conditioning_cpp<br/>pybind11, embeds the core]
     CORE[observation_conditioning_core<br/>C++20 shared lib]
   end
   EMB[Embree 4.3.3<br/>static, hidden]
@@ -127,7 +129,7 @@ flowchart LR
 
 `Device` and `SceneGeometry` are shared through `shared_ptr` and are neither copyable nor movable; `DepthMap` and `AmodalReasoner` are move-only. All four use the pimpl idiom: public headers include no Embree or TBB header, and consumers need only `fg/types.hpp` and the standard library. Each `Impl` is defined in an internal header (`src/detail/`), so the library's own sources share it without exposing it.
 
-The build compiles the sources once into an object library, then produces the shared `observation_conditioning_core` (the product, hidden visibility, `OC_API` exports, Embree excluded) and a static archive that the tests link for access to the `detail::` functions.
+The build compiles the sources once into an object library, then produces the shared `observation_conditioning_core` (the C++ product, hidden visibility, `OC_API` exports, Embree excluded) and a static archive. The tests link the archive for access to the `detail::` functions, and the Python extension embeds it (§5.7), so the wheel holds one self-contained module.
 
 ### 5.3 C++ API (namespace `oc`)
 
@@ -142,10 +144,11 @@ struct MeshView {                        // world frame, static (AGENTS invarian
 
 struct CameraModel {
     std::array<double, 9>  K;            // 3×3 row-major pinhole (a 3×4 K is trimmed by the caller)
-    std::array<double, 16> pose;         // 4×4 row-major camera→world (same layout as fg pose_mat)
+    std::array<double, 16> pose;         // 4×4 row-major camera→world (fg pose_mat layout); affine:
+                                         // [A | t; 0 0 0 1], A may include the OP's camera scale
     uint32_t width = 0, height = 0;
     // Optional exact inverses (row-major). The bindings fill them from numpy
-    // (np.linalg.inv); otherwise C++ computes them (adjugate K⁻¹, rigid [Rᵀ | −Rᵀt]).
+    // (np.linalg.inv); otherwise C++ computes them (adjugate K⁻¹ and [A⁻¹ | −A⁻¹t]).
     std::optional<std::array<double, 9>>  K_inv;
     std::optional<std::array<double, 16>> pose_inv;
 
@@ -199,6 +202,9 @@ class SceneGeometry {
 public:
     static std::shared_ptr<const SceneGeometry> create(
         const MeshView&, std::shared_ptr<Device> = Device::default_instance());  // throws std::invalid_argument / std::runtime_error
+    // origins: n·3, or 3 values when broadcast_origin; t_hit: n (inf = miss); normals: n·3 (0 = miss, as Open3D)
+    void cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n,
+              float* t_hit, float* normals) const noexcept;
 };
 
 class DepthMap {
@@ -207,9 +213,8 @@ public:
              const DepthMapOptions& = {}, const ExecutionOptions& = {});        // bakes; throws on invalid input
     // t_hit: n·L (inf = miss/out-of-frame); normals: n·L·3 (NaN = miss)
     void query(const double* world_xyz, size_t n, double* t_hit, double* normals) const noexcept;
-    // origins: n·3, or 3 values when broadcast_origin; t_hit: n (inf = miss); normals: n·3 (0 = miss, as Open3D)
     void cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n,
-              float* t_hit, float* normals) const noexcept;
+              float* t_hit, float* normals) const noexcept;  // = geometry().cast(...)
     std::span<const float> t_hit_map()  const noexcept;  // H·W·L, C-order (y, x, layer)
     std::span<const float> normal_map() const noexcept;  // H·W·L·3
     uint32_t width() const noexcept; uint32_t height() const noexcept; uint32_t layers() const noexcept;
@@ -237,7 +242,7 @@ public:
 
 **Design notes**
 
-- **Error model.** Construction can fail (empty or out-of-range mesh, singular K, non-rigid pose, zero W×H, map over budget, Embree errors) and throws `std::invalid_argument` or `std::runtime_error`, as the Tracker code already does. The hot path is `noexcept` and returns `Status`:
+- **Error model.** Construction can fail (empty or out-of-range mesh, singular K, a singular pose or one whose bottom row is not `[0, 0, 0, 1]`, zero W×H, map over budget, Embree errors) and throws `std::invalid_argument` or `std::runtime_error`, as the Tracker code already does. The hot path is `noexcept` and returns `Status`:
   - Null pointers with n > 0 → `InvalidArgument`.
   - A non-finite or zero-length ray, a non-finite `depth_est`, `Sigma` or origin, or a NaN `depth_hi` → `NonFiniteInput`. The whole batch is validated first, so no output is written.
   - The MVP returned NaN in these cases, and the OP turned it into `ValueError`, so the service behavior does not change.
@@ -300,16 +305,19 @@ The constants come from `constants.hpp`, which mirrors `constants.py` one-to-one
   - The env var `OBSERVATION_CONDITIONING_BACKEND` takes `auto` (default: native if importable, else reference with a single warning), `native` (an import error is fatal) or `python`.
   - `observation_conditioning.backend()` reports the active backend.
   - Open3D is still not imported at package import (AGENTS invariant 8).
-- **Wrappers in `_native.py`.** They are plain Python classes holding the native object, so `patch.object` works (C3). They keep the MVP constructor signatures, attributes and dtypes:
+- **Wrappers in `_native.py`.** They are plain Python classes holding the native object, so `patch.object` works (C3). They keep the MVP constructor signatures, attributes, shapes and dtypes, and import neither Open3D nor SciPy:
   - `AmodalReasoner(mesh, rwc_z_up, camera_intrinsics, camera_extrinsics, width, height, num_layers=1)`.
-    - `mesh` is duck-typed: an Open3D tensor mesh (`vertex.positions`, `triangle.indices`), a `SceneGeometry`, or a `(vertices, indices)` pair.
-    - `generate(gaus_rays)` returns `(depth, var)` as float64 arrays of shape `(N,)`, with the GIL released.
-    - `depth_map`, `rwc_z_up`, `mesh`, `debug`/`trace` are kept. The native `trace` holds the per-call `DecisionTrace` as arrays, not the MVP's geometry dumps.
-  - `DepthMap(camera_intrinsics, camera_extrinsics, mesh, width, height, num_layers=1)` keeps the explicit `populate()`.
-    - `query()` returns float64 arrays.
-    - `cast_np(dir_vecs, origin=None)` returns `(normals, t_hit)` as float32, with 0 normals on a miss.
+    - `mesh` is duck-typed: an Open3D tensor mesh (`vertex.positions`, `triangle.indices`), a `SceneGeometry`, or a `(vertices, indices)` pair (`_native.scene_geometry`).
+    - It builds one C++ reasoner, so the map is baked once; `depth_map` is a `DepthMap` wrapper over the reasoner's own map.
+    - `generate(gaus_rays)` returns `(depth, var)` as float64 arrays of shape `(N,)`, with the GIL released. It reads `ray`, `Sigma`, `depth_est`, `depth_hi` (converted to float32, as `fg` produces them) and `mu` (float64, broadcast to `(N, 3)`) as the per-row ray origins.
+    - `depth_map`, `rwc_z_up`, `mesh`, `debug`/`trace` are kept. With `debug = True`, `trace["decisions"]` holds the per-call `DecisionTrace` as arrays with the reference's keys, and `trace["beta"]` the truncation bound, not the MVP's geometry dumps.
+  - `DepthMap(camera_intrinsics, camera_extrinsics, mesh, width, height, num_layers=1)` builds the BVH at construction and bakes in the explicit `populate()` (once; the camera and mesh are fixed).
+    - `query()` returns float64 arrays; before `populate()` it returns misses, as the MVP.
+    - `cast_np(dir_vecs, origin=None)` takes `(..., 3)` directions and returns `(normals, t_hit)` as float32, with 0 normals on a miss. It needs no bake (`SceneGeometry::cast`).
     - `t_hit_map` and `normal_map` are zero-copy, read-only NumPy views that keep the native object alive. Their shapes are `(H, W)` and `(H, W, 3)` when L = 1, otherwise `(H, W, L)` and `(H, W, L, 3)`.
-- **Exceptions.** `std::invalid_argument` and `Status::{InvalidArgument, NonFiniteInput}` become `ValueError`; `std::runtime_error` becomes `RuntimeError`.
+  - The camera goes in as K (a 3×4 K must have a zero last column), the pose and NumPy's inverses of both (§5.5).
+- **Affine camera poses.** The OP's `pose_mat` is `[R | t] · diag(scale, 1)` for a camera `scale`, which the MVP handles consistently (the bake uses the pose, `query` its NumPy inverse). The C++ therefore accepts any invertible affine pose, not only rigid ones; the fuzz parity test covers scaled poses.
+- **Exceptions.** `std::invalid_argument` and `Status::{InvalidArgument, NonFiniteInput}` become `ValueError` (the MVP returned NaN there, which the OP already turns into `ValueError`); `std::runtime_error` becomes `RuntimeError`. Wrong argument dtypes on the extension itself raise `TypeError`; the wrappers convert first.
 - **Service changes.** The Dockerfile builds and installs the wheel, the import root path changes, and `DEFAULT_NUM_LAYERS = 1` (D4). There are no logic changes. Rollback is `OBSERVATION_CONDITIONING_BACKEND=python`.
 
 ### 5.7 Parallelism, HW scaling, build and packaging
@@ -333,12 +341,13 @@ The constants come from `constants.hpp`, which mirrors `constants.py` one-to-one
   - `OC_EMBREE_SOURCE=SYSTEM` (for example Ubuntu 24.04's `libembree-dev` 4.3.0) is allowed for local development only, and parity is not guaranteed with it.
 - **Other dependencies.**
   - TBB: system oneTBB, the same as `fg` (`libtbb12` is already in the OP runtime image).
-  - No Eigen: the only linear algebra is a 3×3 inverse and a rigid 4×4 inverse (`src/camera.cpp`).
+  - No Eigen: the only linear algebra is the adjugate inverse of K and of the pose's 3×3 block (`src/camera.cpp`).
   - SciPy's normal-distribution primitives, vendored from xsf (`third_party/xsf/`: Faddeeva `erfcx` under MIT, Cephes `erfc`/`ndtr` and xsf `log_ndtr` under BSD-3-Clause), so the truncated-normal moments match SciPy (§5.5).
   - pybind11 3.0.4 and scikit-build-core 1.1.2 (pinned as in `fg`).
   - gtest and Google Benchmark, for tests only: Debian packages in the test container, conan elsewhere.
 - **C++ standard.** C++20, set by the `OC_CXX_STANDARD` cache variable (default 20), the same as `fg`, the Tracker and robot_vision. C++23 (`std::expected`, `std::mdspan`) is revisited when common-base moves to GCC 14. The OP runtime ships GCC 12's `libstdc++`, so a GCC 14 build would not load there.
 - **Toolchain.** GCC ≥ 12.2 (common-base) and GCC 13/14. The wheel is built for the image interpreter (Python 3.11).
+- **Python packaging.** `pyproject.toml` builds the wheel with scikit-build-core (`make build-python`). The extension links the static archive, so the wheel holds one module and no separate core library; a linker version script exports only `PyInit__observation_conditioning_cpp`, which keeps the bundled Embree hidden next to Open3D's. It depends on `libtbb12` and the C++ runtime only, and is about 29 MB stripped (mostly Embree's four ISA kernel sets). Development builds (`make build-cpp`, `OC_BUILD_PYTHON=ON`) put the module next to the package sources, as `fg` does; the ABI tag in its name keeps the local and container builds apart.
 - **CMake install** (WP 4.8). It will export `observation_conditioningConfig.cmake` with the target `oc::observation_conditioning` (already the alias in the build tree), for the Tracker.
 
 ### 5.8 Threading model
@@ -402,8 +411,8 @@ The bindings convert inputs to contiguous arrays and allocate outputs **while ho
 | **Frozen baselines** | A generator builds the scenario corpus. Synthetic meshes as code: floor, occluder, wall, occluder-face wall, full column, slope, degenerate up-ray, 3×4 K, behind and out of frame, peeled, mixed winding. Plus the rolling-terrain GLB, converted to arrays. Seeded random and threshold-edge observations. It stores mesh, camera, inputs, outputs, decisions and map samples in a small `.ocb` container: named typed arrays, written in Python, read by a test-only C++ reader. | `mvp-original.ocb` comes from commit `5cc7f08a8`. The cleaned MVP reproduces it bit-exactly (the baseline also stores the decisions), so it is the single baseline. |
 | **C++ unit (gtest)** | Camera math and rounding; bake, peel, query, cast and miss conventions; each pipeline stage; `truncnorm_mv` against a SciPy grid fixture; errors (empty, invalid indices, singular K, zero size, budget, null pointers, non-finite input); concurrency (many threads compared to serial); determinism (bit-identical output for 1 and P threads); the TBB path (N ≥ threshold); `max_threads` arena; constants. | Line ≥ 90%, branch ≥ 50% (gcovr, as in `fg`; `make coverage-cpp`, with `-fprofile-update=atomic` because TBB threads update the counters) |
 | **C++ regression** | Every corpus scenario read directly from `mvp-original.ocb` (scenario parameters are stored as `info/*` arrays, so the reader needs no JSON): depth maps, `query` and `cast` against Open3D on an `avx2`-capped device; `condition()` against `generate` (decisions, outputs, trace). A test checks that the shared library exports no Embree symbol. | §5.5 tolerances |
-| **Python unit** | Wrapper API, dtypes and shapes, `t_hit_map` view lifetime, `patch.object`, backend selection, error mapping, GIL release (threaded smoke test), constants parity | ≥ 90% (pytest-cov) |
-| **Python parity** | Reference vs native on the corpus, plus seeded fuzzing, with decision-aware comparison. The existing library and OP unit suites run once per backend. | §5.5 tolerances |
+| **Python unit** | `test_native.py`: wrapper API, dtypes and shapes, `t_hit_map` view lifetime, `patch.object`, error mapping, GIL release and concurrent calls, the compiled constants and flags. `test_backend.py`: backend selection, and that the package import loads neither backend and the native one neither Open3D nor SciPy. | ≥ 90% over both backends (pytest-cov, `make coverage-python`) |
+| **Python parity** | `test_native_parity.py`: native vs `mvp-original.ocb` on the corpus, and native vs the reference on seeded fuzz scenes (random cameras, scaled poses, 3×4 K, two layers), in one process with Open3D's Embree; decision-exact, then the §5.5 tolerances (`oc_corpus/parity.py`). The existing library and OP unit suites run once per backend (`make test-python`, `make test-service`). | §5.5 tolerances |
 | **Service harness (D3)** | In-process gRPC: `create_server(ObservationProcessorServicer(provider))` on an ephemeral port. Real `fg` projection and a real mesh (terrain); FULL, AUTO and FRUSTUM_ONLY with `project_to_map`. The same requests run per backend and the responses are compared field by field. | Statuses and depth sources identical; numbers within §5.5 |
 | **Performance** | Google Benchmark: bake {720p, 1080p, 4K} × L {1, 4} × {toy, terrain} × traversal; `condition` N ∈ {1, 16, 64, 256, 1024} × threads. A Python script compares the backends through the public API, plus the harness's per-request latency. | Reported in Plan → Evaluation |
 
@@ -411,9 +420,9 @@ The bindings convert inputs to contiguous arrays and allocate outputs **while ho
 
 | Environment | Used for | Definition |
 | --- | --- | --- |
-| **Python venv, pinned** | Library Python unit, parity and regression tests; baseline and fixture generation; the Python backend benchmark | `tests/requirements.txt` in the package. Pinned to the OP runtime versions: `numpy==2.2.6`, `scipy==1.17.1`, `open3d-cpu==0.19.0`, plus `pytest` and `pytest-cov`. Created by `make venv` (gitignored `.venv`). The native wheel is installed into it by `make build-python`. Baseline metadata records the interpreter and package versions and the numerics settings. |
+| **Python venv, pinned** | Library Python unit, parity and regression tests; baseline and fixture generation; the Python backend benchmark | `tests/requirements.txt` in the package. Pinned to the OP runtime versions: `numpy==2.2.6`, `scipy==1.17.1`, `open3d-cpu==0.19.0`, plus `pytest` and `pytest-cov`. Created by `make venv` (gitignored `.venv`), with the pinned extension build tools. The test targets use the development build of the extension; `make build-python` installs the wheel. Baseline metadata records the interpreter and package versions and the numerics settings. |
 | **Repo test venv** (`tests/.venv`) | The OP unit suites per backend, and the service harness (`make run_sscape_unit_suite`) | Existing `tests/requirements.txt` (already pins open3d 0.19.0 and scipy 1.17.1). The native wheel is built and installed with a stamp file, following the existing robot_vision `RV_BUILD_STAMP` pattern. |
-| **Dedicated test container** | Everything that needs system dependencies: the C++ build with the pinned Embree source build, gtest, gcovr coverage, Google Benchmark, and the authoritative Python 3.11 parity and harness runs | `Dockerfile.test` in the package. It is based on `intel/scenescape-common-base` (Debian 12, GCC 12.2, Python 3.11, the same as the OP builder), adds the system TBB, gtest and Google Benchmark (Debian packages) and the Open3D runtime libraries, plus pinned `scikit-build-core`, `pybind11` and `gcovr` in `/opt/venv`, and is built through the package `Makefile` (`make test-container`, `make test-in-container`). The CI workflow (D6) uses the same image. The local machine has no Python 3.11, so the container is the reference environment. The local venv is for fast iteration only. |
+| **Dedicated test container** | Everything that needs system dependencies: the C++ build with the pinned Embree source build, gtest, gcovr coverage, Google Benchmark, and the authoritative Python 3.11 parity and harness runs | `Dockerfile.test` in the package. It is based on `intel/scenescape-common-base` (Debian 12, GCC 12.2, Python 3.11, the same as the OP builder), adds the system TBB, gtest and Google Benchmark (Debian packages) and the Open3D runtime libraries, plus the package's pinned Python requirements (including `scikit-build-core` and `pybind11`) and `gcovr` in `/opt/venv`, and is built through the package `Makefile` (`make test-container`, `make test-in-container`). The CI workflow (D6) uses the same image. The local machine has no Python 3.11, so the container is the reference environment. The local venv is for fast iteration only. |
 
 **Reference numerics.** NumPy's float64 `@` uses an OpenBLAS kernel chosen per CPU, and NumPy dispatches some float64 math to AVX-512, so the MVP's last bits depend on the host. The package `Makefile` runs the bit-exact baseline checks (`OC_BASELINE_STRICT=1`, as in `make test-in-container`) and the baseline generator with `OPENBLAS_CORETYPE=Haswell`, `OPENBLAS_NUM_THREADS=1` and NumPy's AVX-512 paths disabled; both refuse to run without them. That makes the reference identical on every x86-64-v3 host (CI runners, Xeon). Tolerant mode (rtol 1e-9 on float64) covers unpinned local runs. Benchmarks never use these settings, so the MVP is measured at its real speed.
 
