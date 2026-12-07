@@ -10,8 +10,33 @@ import {
 import { getPersistState } from "./persistStore";
 import type { ToolId, ViewportEntity, ViewPreset } from "./types";
 
+/** Selection slice shared by pruning helpers. */
+type SelectionSlice = Pick<ViewportUiState, "selectedId" | "selectedIds">;
+
+/** Drop removed ids from the selection; the primary falls back to the first survivor. */
+function pruneSelection(s: SelectionSlice, removed: Set<string>): SelectionSlice {
+  const selectedIds = s.selectedIds.filter((id) => !removed.has(id));
+  const selectedId =
+    s.selectedId && !removed.has(s.selectedId)
+      ? s.selectedId
+      : (selectedIds[0] ?? null);
+  return { selectedId, selectedIds };
+}
+
+/** Keep only selected ids that still exist in `entities` (undo/redo). */
+function keepExistingSelection(
+  s: SelectionSlice,
+  entities: Record<string, unknown>,
+): SelectionSlice {
+  const gone = new Set(s.selectedIds.filter((id) => !(id in entities)));
+  return pruneSelection(s, gone);
+}
+
 export interface ViewportUiState {
+  /** Primary selection (Properties panel target); always a member of `selectedIds`. */
   selectedId: string | null;
+  /** Every selected entity id (box-select can add several). */
+  selectedIds: string[];
   viewPreset: ViewPreset;
   ortho: boolean;
   showGrid: boolean;
@@ -220,6 +245,8 @@ interface ViewportStore extends ViewportUiState {
   removeEntitiesByType: (type: ViewportEntity["type"]) => void;
   clearEntities: () => void;
   select: (id: string | null) => void;
+  /** Replace the selection with `ids`; the first id becomes the primary. */
+  selectMany: (ids: string[]) => void;
   setTool: (tool: ToolId) => void;
   /**
    * Bumped when a finished camera, region, or tripwire should open in the
@@ -266,6 +293,7 @@ interface ViewportStore extends ViewportUiState {
 
 const initialUi: ViewportUiState = {
   selectedId: null,
+  selectedIds: [],
   viewPreset: "persp",
   ortho: false,
   showGrid: true,
@@ -321,7 +349,10 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
         return s;
       }
       const next = { ...s.entities };
-      let selectedId = s.selectedId;
+      let selection: SelectionSlice = {
+        selectedId: s.selectedId,
+        selectedIds: s.selectedIds,
+      };
       let liveIds: ReturnType<typeof pruneLiveIds> = {
         projectCameraIds: s.projectCameraIds,
         pointCloudIds: s.pointCloudIds,
@@ -338,9 +369,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           getPersistState().dropBaseline(id);
         }
         if (removed.size > 0) {
-          if (selectedId && removed.has(selectedId)) {
-            selectedId = null;
-          }
+          selection = pruneSelection(s, removed);
           liveIds = pruneLiveIds(s, removed);
         }
       }
@@ -349,7 +378,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId,
+        ...selection,
         ...liveIds,
         structVersion: opts?.fromMarks ? s.structVersion : s.structVersion + 1,
       };
@@ -392,8 +421,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId:
-          s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
+        ...pruneSelection(s, removed),
         ...pruneLiveIds(s, removed),
         structVersion: opts?.fromMarks
           ? s.structVersion
@@ -403,13 +431,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   removeEntitiesByType: (type) =>
     set((s) => {
       const next: Record<string, ViewportEntity> = {};
-      let removedSelected = false;
       const removedIds = new Set<string>();
       for (const [id, e] of Object.entries(s.entities)) {
         if (e.type === type) {
-          if (s.selectedId === id) {
-            removedSelected = true;
-          }
           removedIds.add(id);
           getPersistState().dropBaseline(id);
           continue;
@@ -421,7 +445,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId: removedSelected ? null : s.selectedId,
+        ...pruneSelection(s, removedIds),
         ...pruneLiveIds(s, removedIds),
         // Live marks are not structural scene graph — avoid mesh rebuilds.
         structVersion:
@@ -433,6 +457,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
     return set((s) => ({
       entities: {},
       selectedId: null,
+      selectedIds: [],
       projectCameraIds: [],
       pointCloudIds: [],
       pointCloudPausedIds: [],
@@ -443,17 +468,24 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   },
   select: (id) =>
     set((s) => {
+      const selectedIds = id ? [id] : [];
       // Changing selection (including deselect) returns to Live. Same-id
       // reselect keeps the current transform tool so gizmo mode persists.
       if (id === s.selectedId) {
-        return { selectedId: id };
+        return { selectedId: id, selectedIds };
       }
-      return { selectedId: id, activeTool: "live" };
+      return { selectedId: id, selectedIds, activeTool: "live" };
+    }),
+  selectMany: (ids) =>
+    set({
+      selectedId: ids[0] ?? null,
+      selectedIds: ids,
     }),
   setTool: (activeTool) => set({ activeTool }),
   beginEditing: (id) =>
     set((s) => ({
       selectedId: id,
+      selectedIds: [id],
       activeTool: "live",
       editFocus: s.editFocus + 1,
     })),
@@ -595,11 +627,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           marks[id] = e;
         }
       }
-      const selectedGone =
-        state.selectedId != null && !(state.selectedId in prev.entities);
       return {
         entities: { ...prev.entities, ...marks },
-        selectedId: selectedGone ? null : state.selectedId,
+        ...keepExistingSelection(state, prev.entities),
         past: state.past.slice(0, -1),
         future: [...state.future, structuralSnapshot(state.entities)],
         structVersion: state.structVersion + 1,
@@ -620,11 +650,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           marks[id] = e;
         }
       }
-      const selectedGone =
-        state.selectedId != null && !(state.selectedId in nextSnap.entities);
       return {
         entities: { ...nextSnap.entities, ...marks },
-        selectedId: selectedGone ? null : state.selectedId,
+        ...keepExistingSelection(state, nextSnap.entities),
         past: [...state.past, structuralSnapshot(state.entities)],
         future: state.future.slice(0, -1),
         structVersion: state.structVersion + 1,

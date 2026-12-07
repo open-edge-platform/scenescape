@@ -107,6 +107,9 @@ describe("writeRegionToModel", () => {
       color: "#30d158",
       volumetric: false,
       bufferSize: 0,
+      roiType: "",
+      osmDerived: false,
+      occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
     };
     writeRegionToModel(entity);
     const snap = snapshotGeometry();
@@ -119,5 +122,64 @@ describe("writeRegionToModel", () => {
     expect(dispatchSpy).toHaveBeenCalledWith(
       expect.objectContaining({ type: "ss-roi-dirty" }),
     );
+  });
+});
+
+describe("region roi_type, OSM flag, and occupancy round trip", () => {
+  it("seeds the fields from the geometry model and writes them back", () => {
+    upsertRoiMeta("uuid-2", {
+      title: "Queue",
+      points: [
+        [0, 0],
+        [4, 0],
+        [4, 3],
+      ],
+      roi_type: "Checkout",
+      osm_derived: true,
+      range_max: 20,
+      sectors: [
+        { color: "green", color_min: 0 },
+        { color: "yellow", color_min: 4 },
+        { color: "red", color_min: 8 },
+      ],
+    });
+    const [region] = seedEntitiesFromGeometry().regions;
+    expect(region).toMatchObject({
+      roiType: "Checkout",
+      osmDerived: true,
+      color: "#30d158",
+      occupancy: { greenMin: 0, yellowMin: 4, redMin: 8, rangeMax: 20 },
+    });
+
+    writeRegionToModel(region);
+    const [roi] = snapshotGeometry().rois;
+    expect(roi.roi_type).toBe("Checkout");
+    expect(roi.osm_derived).toBe(true);
+    expect(roi.range_max).toBe(20);
+    expect(roi.sectors).toEqual([
+      { color: "green", color_min: 0 },
+      { color: "yellow", color_min: 4 },
+      { color: "red", color_min: 8 },
+    ]);
+  });
+
+  it("falls back to defaults when a region has no sectors yet", () => {
+    upsertRoiMeta("uuid-3", {
+      title: "Bare",
+      points: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    });
+    const [region] = seedEntitiesFromGeometry().regions;
+    expect(region.roiType).toBe("");
+    expect(region.osmDerived).toBe(false);
+    expect(region.occupancy).toEqual({
+      greenMin: 0,
+      yellowMin: 2,
+      redMin: 5,
+      rangeMax: 10,
+    });
   });
 });

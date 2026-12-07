@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: vi.fn() });
 
-import { remapGeometryEntityIds } from "./entityPersist";
+import { entityPersistKey, remapGeometryEntityIds } from "./entityPersist";
 import { getPersistState, usePersistStore } from "../viewport/persistStore";
 import { getViewportState, useViewportStore } from "../viewport/store";
-import type { RegionEntity } from "../viewport/types";
+import type { RegionEntity, TripwireEntity } from "../viewport/types";
 
 function region(id: string, name = "Region"): RegionEntity {
   return {
@@ -28,6 +28,9 @@ function region(id: string, name = "Region"): RegionEntity {
     color: "#30d158",
     volumetric: false,
     bufferSize: 0,
+    roiType: "",
+    osmDerived: false,
+    occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
   };
 }
 
@@ -40,6 +43,46 @@ beforeEach(() => {
     structVersion: 0,
   });
   usePersistStore.setState({ baselines: {} });
+});
+
+describe("entityPersistKey", () => {
+  it("ignores region color, which is derived from the saved sectors", () => {
+    const a = region("r1", "Dock");
+    expect(entityPersistKey({ ...a, color: "#ff453a" })).toBe(
+      entityPersistKey(a),
+    );
+  });
+
+  it("tracks region roi type and occupancy edits", () => {
+    const a = region("r1", "Dock");
+    const base = entityPersistKey(a);
+    expect(entityPersistKey({ ...a, roiType: "Queue" })).not.toBe(base);
+    expect(
+      entityPersistKey({
+        ...a,
+        occupancy: { ...a.occupancy, redMin: 9 },
+      }),
+    ).not.toBe(base);
+  });
+
+  it("ignores tripwire color, which has no persisted field", () => {
+    const t: TripwireEntity = {
+      id: "t1",
+      type: "tripwire",
+      name: "Gate",
+      visible: true,
+      points: [
+        [0, 0],
+        [1, 1],
+      ],
+      a: [0, 0],
+      b: [1, 1],
+      color: "#ff9f0a",
+    };
+    expect(entityPersistKey({ ...t, color: "#000000" })).toBe(
+      entityPersistKey(t),
+    );
+  });
 });
 
 describe("remapGeometryEntityIds", () => {

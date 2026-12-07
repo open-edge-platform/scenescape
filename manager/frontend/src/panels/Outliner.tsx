@@ -237,7 +237,7 @@ function OutlinerRow({
   cameraCard?: SceneCameraBootstrap | null;
   isSuperuser?: boolean;
 }) {
-  const selectedId = useViewportStore((s) => s.selectedId);
+  const selected = useViewportStore((s) => s.selectedIds.includes(entity.id));
   const select = useViewportStore((s) => s.select);
   const updateEntity = useViewportStore((s) => s.updateEntity);
   const projecting = useViewportStore((s) =>
@@ -246,7 +246,6 @@ function OutlinerRow({
   const cloudOn = useViewportStore((s) =>
     entity.type === "camera" ? s.pointCloudIds.includes(entity.id) : false,
   );
-  const selected = selectedId === entity.id;
   const rowRef = useRef<HTMLDivElement>(null);
   const camera = entity.type === "camera" ? (entity as CameraEntity) : null;
   const posed = Boolean(camera?.posed);

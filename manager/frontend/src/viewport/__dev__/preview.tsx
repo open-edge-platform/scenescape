@@ -40,6 +40,9 @@ function seedSyntheticEntities(): void {
     color: "#30d158",
     volumetric: true,
     bufferSize: 0,
+    roiType: "Loading",
+    osmDerived: false,
+    occupancy: { greenMin: 0, yellowMin: 3, redMin: 6, rangeMax: 12 },
   };
   const flat: RegionEntity = {
     id: "region-yard",
@@ -58,6 +61,9 @@ function seedSyntheticEntities(): void {
     color: "#ffd60a",
     volumetric: false,
     bufferSize: 0,
+    roiType: "",
+    osmDerived: false,
+    occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
   };
   const trip: TripwireEntity = {
     id: "trip-gate",

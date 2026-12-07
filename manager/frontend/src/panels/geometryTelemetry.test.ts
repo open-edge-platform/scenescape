@@ -46,6 +46,9 @@ const square: RegionEntity = {
   color: "#0f0",
   volumetric: false,
   bufferSize: 0,
+  roiType: "",
+  osmDerived: false,
+  occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
 };
 
 const wire: TripwireEntity = {

@@ -27,6 +27,10 @@ import {
   type TripwireGeometry,
 } from "../scene/map/geometryModel";
 import type { RegionEntity, TripwireEntity } from "./types";
+import {
+  occupancyFromSectors,
+  sectorsFromOccupancy,
+} from "./regionOccupancy";
 
 export type { RoiGeometry, TripwireGeometry };
 
@@ -59,6 +63,8 @@ export function restoreGeometry(snap: GeometrySnapshot): void {
       volumetric: r.volumetric,
       height: r.height,
       buffer_size: r.buffer_size,
+      roi_type: r.roi_type,
+      osm_derived: r.osm_derived,
       range_max: r.range_max,
       sectors: r.sectors,
     });
@@ -141,6 +147,9 @@ export function seedEntitiesFromGeometry(): {
         : DEFAULT_REGION_COLOR,
       volumetric: Boolean(r.volumetric),
       bufferSize: Number(r.buffer_size) || 0,
+      roiType: r.roi_type ?? "",
+      osmDerived: Boolean(r.osm_derived),
+      occupancy: occupancyFromSectors(r.sectors, r.range_max),
     };
   });
   const tripwires = getTripwireList().map((t): TripwireEntity => {
@@ -181,6 +190,10 @@ export function writeRegionToModel(e: RegionEntity): void {
     volumetric: e.volumetric,
     height: e.height,
     buffer_size: e.bufferSize,
+    roi_type: e.roiType,
+    osm_derived: e.osmDerived,
+    range_max: e.occupancy.rangeMax,
+    sectors: sectorsFromOccupancy(e.occupancy),
   });
   replaceRoiPoints(e.id, e.points);
   publishGeometryDirty("roi", true);

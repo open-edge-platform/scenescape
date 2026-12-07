@@ -33,6 +33,11 @@ describe("TOOLS", () => {
     }
   });
 
+  it("no longer offers the removed Select area tool", () => {
+    expect(TOOLS.map((t) => t.id)).not.toContain("box");
+    expect(() => toolDef("box" as ToolId)).toThrow();
+  });
+
   it("toolDef resolves and throws on unknown ids", () => {
     expect(toolDef("move").label).toBe("Move");
     expect(() => toolDef("nope" as ToolId)).toThrow();

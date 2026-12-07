@@ -59,7 +59,7 @@ Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
 
 | # | Topic | Decision | Status |
 | --- | --- | --- | --- |
-| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | todo |
+| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | done |
 | 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed | deferred |
 | 3 | Live marks association / source styling | **Later** | deferred |
 | 4 | PTZ in Calibrate wizard | **Later** | deferred |
@@ -127,7 +127,7 @@ until a later cleanup.
 
 - [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
 - [x] **#6** Point-cloud layer + opacity/size controls
-- [ ] **#1C** Properties: `roi_type`, OSM badge, occupancy range
+- [x] **#1C** Properties: `roi_type`, OSM badge, occupancy range
 - [ ] Orphan cleanup after deferred items resolve (see below)
 
 ## Orphan / cleanup backlog (non-blocking)
@@ -150,3 +150,4 @@ After deferred work resolves, delete or rewire unused react-ui leftovers:
 | 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
 | 2026-12-07 | **#5 done**: wizard Lock fx/fy, Pose locked + origin; Properties pose lock; refine respects locks |
 | 2026-12-07 | **#6 done**: viewport point-cloud layer (`getpointcloud` MQTT), Outliner cloud toggle + Project-all split, Properties pause / opacity / size, Clouds overlay |
+| 2026-12-07 | **#1C done**: Properties `roi_type` (persisted), OSM badge (session only), occupancy range editor (sectors + range_max persisted); region color derived, not editable; tripwire color removed; Select area tool removed; vertex-hover cursor removed |

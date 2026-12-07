@@ -26,6 +26,14 @@ export interface ViewportEntityBase {
   visible: boolean;
 }
 
+/** Occupancy bands in people counts: green, yellow, red thresholds and max. */
+export interface RegionOccupancy {
+  greenMin: number;
+  yellowMin: number;
+  redMin: number;
+  rangeMax: number;
+}
+
 export interface RegionEntity extends ViewportEntityBase {
   type: "region";
   /** Floor-plane polygon corners in meters: [x, y]. */
@@ -37,6 +45,11 @@ export interface RegionEntity extends ViewportEntityBase {
   color: string;
   volumetric: boolean;
   bufferSize: number;
+  /** Free-text region type (server `roi_type`, max 150 chars). */
+  roiType: string;
+  /** True when the region was suggested from OpenStreetMap (unsaved suggestion). */
+  osmDerived: boolean;
+  occupancy: RegionOccupancy;
 }
 
 export interface TripwireEntity extends ViewportEntityBase {

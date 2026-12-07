@@ -38,6 +38,9 @@ const region = (id: string): RegionEntity => ({
   color: "#30d158",
   volumetric: false,
   bufferSize: 0,
+  roiType: "",
+  osmDerived: false,
+  occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
 });
 
 const mark = (id: string): MarkEntity => ({
@@ -57,6 +60,7 @@ describe("useViewportStore", () => {
     useViewportStore.getState().clearEntities();
     useViewportStore.setState({
       selectedId: null,
+      selectedIds: [],
       viewPreset: "persp",
       ortho: false,
       showGrid: true,
@@ -404,6 +408,38 @@ describe("useViewportStore", () => {
     expect(useViewportStore.getState()).toMatchObject({
       selectedId: null,
       activeTool: "live",
+    });
+  });
+
+  it("selectMany sets the primary to the first id and keeps the tool", () => {
+    const s = useViewportStore.getState();
+    s.setTool("move");
+    s.selectMany(["reg-a", "reg-b"]);
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "reg-a",
+      selectedIds: ["reg-a", "reg-b"],
+      activeTool: "move",
+    });
+    s.select("reg-b");
+    expect(useViewportStore.getState().selectedIds).toEqual(["reg-b"]);
+    s.selectMany([]);
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: null,
+      selectedIds: [],
+    });
+  });
+
+  it("removing a selected entity prunes it from the selection", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([
+      { id: "reg-a", type: "region", name: "A", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
+      { id: "reg-b", type: "region", name: "B", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
+    ]);
+    s.selectMany(["reg-a", "reg-b"]);
+    s.removeEntity("reg-a");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "reg-b",
+      selectedIds: ["reg-b"],
     });
   });
 

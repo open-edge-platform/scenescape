@@ -4,6 +4,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -11,6 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { createPortal } from "react-dom";
+import { OccupancyColorRange } from "../components/OccupancyColorRange";
 import { useAppToast } from "../components/ToastProvider";
 import { useChildStatusStore } from "../mqtt/childStatusStore";
 import {
@@ -55,6 +57,10 @@ import {
 import { PointCloudSliders } from "../viewport/pointCloud/PointCloudSliders";
 import { isPointCloudSensor } from "../viewport/pointCloud/sensorKind";
 import { ProjectionOpacitySlider } from "../viewport/ProjectionOpacitySlider";
+import {
+  REGION_TYPE_MAX_LENGTH,
+  occupancyError,
+} from "../viewport/regionOccupancy";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
@@ -452,11 +458,67 @@ function useEntityDirty(entity: ViewportEntity): boolean {
   return baseline === undefined || baseline !== entityPersistKey(entity);
 }
 
+/** Free-text region type, with suggestions from the other regions in the scene. */
+function RegionTypeRow({
+  e,
+  onCommit,
+}: {
+  e: RegionEntity;
+  onCommit: (roiType: string) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const entities = useViewportStore((s) => s.entities);
+  const options = useMemo(() => {
+    const seen = new Set<string>();
+    for (const ent of Object.values(entities)) {
+      if (ent.type === "region" && ent.roiType) {
+        seen.add(ent.roiType);
+      }
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [entities]);
+  const listId = "ss-region-type-options";
+  return (
+    <label className="ss-prop-field ss-prop-name">
+      <span className="ss-prop-label">Type</span>
+      <input
+        className="ss-prop-input"
+        type="text"
+        list={listId}
+        maxLength={REGION_TYPE_MAX_LENGTH}
+        placeholder="e.g. Checkout"
+        value={text ?? e.roiType}
+        onChange={(ev) => setText(ev.target.value)}
+        onBlur={() => {
+          if (text !== null) {
+            const next = text.trim().slice(0, REGION_TYPE_MAX_LENGTH);
+            if (next !== e.roiType) {
+              onCommit(next);
+            }
+          }
+          setText(null);
+        }}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter") {
+            (ev.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      <datalist id={listId}>
+        {options.map((option) => (
+          <option key={option} value={option} />
+        ))}
+      </datalist>
+    </label>
+  );
+}
+
 function RegionProps({ e }: { e: RegionEntity }) {
   const toast = useAppToast();
   const dirty = useEntityDirty(e);
   const [busy, setBusy] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
+  const occError = occupancyError(e.occupancy);
 
   const patch = (p: Partial<RegionEntity>) => {
     getViewportState().updateEntity(e.id, p);
@@ -464,7 +526,7 @@ function RegionProps({ e }: { e: RegionEntity }) {
   };
 
   const onSave = async () => {
-    if (!dirty || busy) {
+    if (!dirty || busy || occError) {
       return;
     }
     setBusy(true);
@@ -490,7 +552,21 @@ function RegionProps({ e }: { e: RegionEntity }) {
         entity={e}
         onRenamed={(name) => writeRegionToModel({ ...e, name })}
       />
-      <ColorRow entity={e} />
+      <RegionTypeRow
+        e={e}
+        onCommit={(roiType) => patch({ roiType })}
+      />
+      {e.osmDerived ? (
+        <div className="ss-prop-field">
+          <span className="ss-prop-label">Source</span>
+          <span
+            className="ss-prop-badge"
+            title="Suggested from OpenStreetMap. Saving stores it as a normal region."
+          >
+            OSM
+          </span>
+        </div>
+      ) : null}
       <ReadField label="Area" value={`${fmt(polygonArea(e.points))} m²`} />
       <ReadField label="Corners" value={String(e.points.length)} />
       <NumField
@@ -511,15 +587,29 @@ function RegionProps({ e }: { e: RegionEntity }) {
         />
         <span>Volumetric</span>
       </label>
+      <span className="ss-prop-section">Occupancy</span>
+      <OccupancyColorRange
+        idPrefix="ss-region-occ"
+        showLabel={false}
+        value={e.occupancy}
+        onChange={(occupancy) => patch({ occupancy })}
+      />
+      {occError ? (
+        <p className="ss-prop-error" role="alert">
+          {occError}
+        </p>
+      ) : null}
       <SaveBar
         dirty={dirty}
         busy={busy}
         savedFlash={savedFlash}
+        canPersist={!occError}
+        disabledTitle={occError ?? undefined}
         onSave={() => void onSave()}
       />
       <p className="ss-prop-hint">
-        Drag corners in the viewport to reshape. Save writes this region; use
-        toolbar Save all for bulk edits.
+        Drag the gizmo to move this region. Save writes this region; use toolbar
+        Save all for bulk edits.
       </p>
     </>
   );
@@ -558,7 +648,6 @@ function TripwireProps({ e }: { e: TripwireEntity }) {
         entity={e}
         onRenamed={(name) => writeTripwireToModel({ ...e, name })}
       />
-      <ColorRow entity={e} />
       <ReadField label="Length" value={`${fmt(polylineLength(e.points))} m`} />
       <ReadField label="Points" value={String(e.points.length)} />
       <ReadField

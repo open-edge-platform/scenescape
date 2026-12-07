@@ -1448,7 +1448,7 @@ export function useViewportEntities(
       labelEls.clear();
     };
 
-    const reconcileMap = (e: MapEntity, selectedId: string | null) => {
+    const reconcileMap = (e: MapEntity, selected: Set<string>) => {
       const mesh = world.sceneMesh;
       if (!mesh) {
         return false;
@@ -1466,7 +1466,7 @@ export function useViewportEntities(
         nodes = createMapNodes(mesh, e);
         world.entityNodes.set(e.id, nodes);
       }
-      nodes.setSelected(e.id === selectedId);
+      nodes.setSelected(selected.has(e.id));
       if (e.visible !== false) {
         nodes.applyPose?.(e);
         ensureLabel(e.id, e.name, nodes.labelPos);
@@ -1479,11 +1479,12 @@ export function useViewportEntities(
     };
 
     const reconcile = () => {
-      const { entities, selectedId, showFrustums } = getViewportState();
+      const { entities, selectedIds, showFrustums } = getViewportState();
+      const selected = new Set(selectedIds);
       const seen = new Set<string>();
       for (const e of Object.values(entities)) {
         if (e.type === "map") {
-          if (reconcileMap(e, selectedId)) {
+          if (reconcileMap(e, selected)) {
             seen.add(e.id);
           }
           continue;
@@ -1505,7 +1506,7 @@ export function useViewportEntities(
         }
         world.entityRoot.add(nodes.group);
         world.entityNodes.set(e.id, nodes);
-        nodes.setSelected(e.id === selectedId);
+        nodes.setSelected(selected.has(e.id));
         nodes.setFrustumVisible?.(showFrustums);
         ensureLabel(e.id, e.name, nodes.labelPos);
       }
@@ -1523,9 +1524,9 @@ export function useViewportEntities(
       }
     };
 
-    const updateSelection = (selectedId: string | null) => {
+    const updateSelection = (selected: Set<string>) => {
       for (const [id, nodes] of world.entityNodes) {
-        nodes.setSelected(id === selectedId);
+        nodes.setSelected(selected.has(id));
       }
     };
 
@@ -1549,8 +1550,8 @@ export function useViewportEntities(
       if (s.poseVersion !== prev.poseVersion) {
         applyPoses();
       }
-      if (s.selectedId !== prev.selectedId) {
-        updateSelection(s.selectedId);
+      if (s.selectedIds !== prev.selectedIds) {
+        updateSelection(new Set(s.selectedIds));
       }
       if (s.showFrustums !== prev.showFrustums) {
         for (const [, nodes] of world.entityNodes) {

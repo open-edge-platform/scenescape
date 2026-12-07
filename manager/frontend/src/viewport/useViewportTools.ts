@@ -32,6 +32,7 @@ import {
 import { scenePoseFromObject } from "../placement/poseThree";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
+import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
 import type {
   CameraEntity,
   RegionEntity,
@@ -53,7 +54,7 @@ import type { ViewportWorld } from "./world";
  *   persistence arrives with the Phase 2.3 calibration wizard.
  * - Creation tools: floor-plane raycast gestures (region/tripwire polylines,
  *   camera/sensor placement, measure).
- * - Keyboard: Q/W/E/R/G/T/C/S/M/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
+ * - Keyboard: Q/W/E/R/G/T/C/S/M/B/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
  *   Esc (cancel), Enter (finish draft).
  */
 
@@ -65,7 +66,7 @@ const POINT_EPS = 1e-3;
 const SENSOR_POLY_CLOSE_M = 0.45;
 /** Region draft vertex radius (m); larger than other tools so it is easy to click. */
 const REGION_NODE_RADIUS_M = 0.3;
-/** Screen-space radius (px) to hover or press a region/tripwire vertex. */
+/** Screen-space radius (px) that closes a region when near its first vertex. */
 const VERTEX_PICK_PX = 28;
 
 const r2d = (r: number) => (r * 180) / Math.PI;
@@ -392,6 +393,9 @@ export function useViewportTools(world: ViewportWorld | null): void {
           color: "#30d158",
           volumetric: false,
           bufferSize: 0,
+          roiType: "",
+          osmDerived: false,
+          occupancy: { ...DEFAULT_OCCUPANCY },
         };
         s.upsertEntities([entity]);
         writeRegionToModel(entity);
@@ -484,6 +488,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
       // Region/tripwire/sensor creation still uses beginEditing → Live.
       useViewportStore.setState((state) => ({
         selectedId: id,
+        selectedIds: [id],
         activeTool: "move",
         editFocus: state.editFocus + 1,
       }));
@@ -680,13 +685,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
       }
       const tool = getViewportState().activeTool;
       if (tool === "region" || tool === "tripwire") {
-        const onVertex =
-          draft !== null &&
-          draft.tool === tool &&
-          draft.points.some(
-            (p) => screenDistanceTo(world, ev, p) < VERTEX_PICK_PX,
-          );
-        world.host.style.cursor = onVertex ? "pointer" : "crosshair";
+        world.host.style.cursor = "crosshair";
       } else if (world.host.style.cursor) {
         world.host.style.cursor = "";
       }
