@@ -16,7 +16,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-runtime.txt ./
-RUN pip3 install --no-cache-dir --only-binary=:all: -r requirements-runtime.txt
+RUN pip3 install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-runtime.txt
 
 RUN groupadd -g ${GROUP_ID} osmimport \
     && useradd -m -u ${USER_ID} -g ${GROUP_ID} -s /usr/sbin/nologin osmimport
