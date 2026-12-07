@@ -1,0 +1,244 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Mark editor (Phase 1.3): floating overlay dialog with isolated stage + properties. */
+.ss-mark-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--ss-surface) 45%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+html[data-theme="dark"] .ss-mark-editor-backdrop {
+  background: rgba(8, 10, 14, 0.55);
+}
+
+.ss-mark-editor {
+  display: flex;
+  flex-direction: column;
+  width: min(1180px, 94vw);
+  height: min(780px, 90vh);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ss-panel-bg, var(--ss-card-bg));
+  color: var(--ss-text);
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  box-shadow: var(--ss-shadow, 0 24px 64px rgba(0, 0, 0, 0.35));
+}
+
+.ss-mark-editor-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--ss-elevated, var(--ss-card-bg));
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-mark-editor-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ss-mark-editor-tools {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ss-mark-editor-segmented {
+  display: inline-flex;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ss-fill-secondary, transparent);
+}
+
+.ss-mark-editor-seg {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.ss-mark-editor-seg + .ss-mark-editor-seg {
+  border-left: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-mark-editor-seg.is-active {
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+}
+
+.ss-mark-editor-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ss-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-mark-editor-dirty {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ss-status-warn);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ss-mark-editor-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ss-mark-editor-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.ss-mark-editor-close:hover {
+  color: var(--ss-text);
+  background: var(--ss-hover-bg);
+}
+
+.ss-mark-editor-simbar {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--ss-text);
+  background: var(--ss-brand-dim);
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-mark-editor-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.ss-mark-editor-stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+  background: var(--ss-viewport-bg);
+}
+
+.ss-mark-editor-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ss-mark-editor-props {
+  flex: 0 0 340px;
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--ss-border, var(--ss-card-border));
+  background: var(--ss-elevated, var(--ss-card-bg));
+  padding: 12px;
+}
+
+.ss-mark-editor-status {
+  margin: 12px;
+  font-size: 12px;
+  color: var(--ss-text-muted);
+}
+
+.ss-mark-editor-error {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--ss-status-bad);
+}
+
+.ss-mark-editor-triple {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ss-mark-editor-double {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+/* Sidebar triples are ~1/3 of ~340px — stack label above control so the
+   fixed 2-column TextField layout does not crush/overlap neighbors. */
+.ss-mark-editor-triple .ss-text-field,
+.ss-mark-editor-double .ss-text-field {
+  grid-template-columns: 1fr;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+}
+
+.ss-mark-editor-triple .ss-text-field-label,
+.ss-mark-editor-double .ss-text-field-label {
+  padding-top: 0;
+}
+
+.ss-mark-editor-triple .ss-text-field-control,
+.ss-mark-editor-double .ss-text-field-control {
+  max-width: none;
+}
+
+.ss-mark-editor-footnote {
+  margin: -0.25rem 0 0.85rem;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ss-text-muted);
+  font-family: var(--ss-font-sans, sans-serif);
+}
+
+.ss-mark-editor-footnote--warn {
+  color: var(--ss-danger, var(--ss-status-bad));
+}
+
+.ss-lib-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ss-lib-color-row input[type="color"] {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--ss-input-border);
+  border-radius: 6px;
+  background: var(--ss-input-bg, var(--ss-elevated));
+  cursor: pointer;
+}
+
+.ss-lib-color-row output {
+  font-size: 12px;
+  font-family: var(--ss-font-mono, monospace);
+  color: var(--ss-text-muted);
+}

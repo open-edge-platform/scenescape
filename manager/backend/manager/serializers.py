@@ -463,7 +463,8 @@ class CamSerializer(NonNullSerializer):
     is_update = instance is not None
     scene_uid = validated_data.pop('scene', None)
     if scene_uid is not None:
-      validated_data['scene_id'] = Scene._meta.pk.to_python(scene_uid['pk'])
+      scene_pk = scene_uid["pk"] if isinstance(scene_uid, dict) else scene_uid
+      validated_data["scene_id"] = Scene._meta.pk.to_python(scene_pk)
 
     validated_data['type'] = "camera"
 
@@ -1047,22 +1048,26 @@ class SceneSerializer(NonNullSerializer):
     return SingletonSerializer(queryset, many=True).data
 
   def get_rotation(self, obj):
-    values = (obj.rotation_x, obj.rotation_y, obj.rotation_z)
-    if any(value is not None for value in values):
-      return list(values)
-    return [0, 0, 0]
+    # Do not treat 0.0 as "missing" — a 0° X with non-zero Y/Z is valid.
+    return [
+      obj.rotation_x if obj.rotation_x is not None else 0.0,
+      obj.rotation_y if obj.rotation_y is not None else 0.0,
+      obj.rotation_z if obj.rotation_z is not None else 0.0,
+    ]
 
   def get_translation(self, obj):
-    values = (obj.translation_x, obj.translation_y, obj.translation_z)
-    if any(value is not None for value in values):
-      return list(values)
-    return [0, 0, 0]
+    return [
+      obj.translation_x if obj.translation_x is not None else 0.0,
+      obj.translation_y if obj.translation_y is not None else 0.0,
+      obj.translation_z if obj.translation_z is not None else 0.0,
+    ]
 
   def get_scale(self, obj):
-    values = (obj.scale_x, obj.scale_y, obj.scale_z)
-    if any(value is not None for value in values):
-      return list(values)
-    return [1, 1, 1]
+    return [
+      obj.scale_x if obj.scale_x is not None else 1.0,
+      obj.scale_y if obj.scale_y is not None else 1.0,
+      obj.scale_z if obj.scale_z is not None else 1.0,
+    ]
 
   def get_children(self, obj):
     children = []
@@ -1508,7 +1513,8 @@ class Asset3DSerializer(NonNullSerializer):
   class Meta:
     model = Asset3D
     fields = ['uid', 'name', 'x_size', 'y_size', 'z_size', 'tracking_radius', 'shift_type', 'mark_color',
-              'model_3d', 'scale', 'project_to_map', 'rotation_from_velocity',
+              'mark_geometry', 'model_3d', 'scale', 'scale_x', 'scale_y', 'scale_z',
+              'project_to_map', 'rotation_from_velocity',
               'rotation_x', 'rotation_y', 'rotation_z', 'translation_x', 'translation_y', 'translation_z',
               'x_buffer_size', 'y_buffer_size', 'z_buffer_size',
               'geometric_center', 'mass', 'center_of_mass', 'is_static', 'ttl',

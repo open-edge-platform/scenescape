@@ -17,7 +17,7 @@ export function useMqttConnected(): boolean {
       const el = document.getElementById("mqtt_status");
       return Boolean(
         el?.classList.contains("connected") ||
-        el?.getAttribute("data-ss-mqtt") === "connected",
+          el?.getAttribute("data-ss-mqtt") === "connected",
       );
     };
     const sync = () => {

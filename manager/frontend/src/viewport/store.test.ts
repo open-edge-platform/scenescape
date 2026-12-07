@@ -1,0 +1,308 @@
+// SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+// SPDX-License-Identifier: Apache-2.0
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The store's history snapshots the geometry model (node env: stub DOM).
+vi.stubGlobal("document", { getElementById: () => null });
+vi.stubGlobal("window", { dispatchEvent: () => undefined });
+
+import { resetGeometryModel } from "../scene/map/geometryModel";
+import { effectiveProjectOpacity, useViewportStore } from "./store";
+import type { MarkEntity, RegionEntity } from "./types";
+
+const region = (id: string): RegionEntity => ({
+  id,
+  type: "region",
+  name: `Region ${id}`,
+  visible: true,
+  points: [
+    [0, 0],
+    [4, 0],
+    [4, 3],
+    [0, 3],
+  ],
+  min: [0, 0],
+  max: [4, 3],
+  height: 2,
+  color: "#30d158",
+  volumetric: false,
+  bufferSize: 0,
+});
+
+const mark = (id: string): MarkEntity => ({
+  id,
+  type: "mark",
+  name: id,
+  visible: true,
+  className: "person",
+  color: "#ff0000",
+  position: [1, 2, 0],
+  heading: 0,
+  speed: 0,
+});
+
+describe("useViewportStore", () => {
+  beforeEach(() => {
+    useViewportStore.getState().clearEntities();
+    useViewportStore.setState({
+      selectedId: null,
+      viewPreset: "persp",
+      ortho: false,
+      showGrid: true,
+      showLabels: true,
+      showTrails: true,
+      showFrustums: true,
+      activeTool: "live",
+      editFocus: 0,
+    });
+  });
+
+  it("upserts entities by id", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([region("a"), region("b")]);
+    expect(Object.keys(useViewportStore.getState().entities)).toHaveLength(2);
+    s.upsertEntities([{ ...region("a"), name: "Renamed" }]);
+    expect(useViewportStore.getState().entities["a"].name).toBe("Renamed");
+  });
+
+  it("removes one entity and clears selection", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([region("a"), region("b")]);
+    s.select("a");
+    s.removeEntity("a");
+    const after = useViewportStore.getState();
+    expect(after.entities["a"]).toBeUndefined();
+    expect(after.selectedId).toBeNull();
+  });
+
+  it("batch-removes entities without a struct bump for marks", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([region("a")]);
+    s.upsertEntities([mark("m1"), mark("m2")], { fromMarks: true });
+    const before = useViewportStore.getState().structVersion;
+    s.removeEntities(["m1", "m2"], { fromMarks: true });
+    const after = useViewportStore.getState();
+    expect(after.entities["m1"]).toBeUndefined();
+    expect(after.entities["m2"]).toBeUndefined();
+    expect(after.entities["a"]).toBeDefined();
+    expect(after.structVersion).toBe(before);
+  });
+
+  it("clears and upserts marks in one write", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([mark("m1"), mark("m2")], { fromMarks: true });
+    const before = useViewportStore.getState().structVersion;
+    let notifications = 0;
+    const unsub = useViewportStore.subscribe(() => {
+      notifications += 1;
+    });
+    s.upsertEntities([mark("m3")], {
+      fromMarks: true,
+      removeIds: ["m1", "m2"],
+    });
+    unsub();
+    const after = useViewportStore.getState();
+    expect(after.entities["m1"]).toBeUndefined();
+    expect(after.entities["m2"]).toBeUndefined();
+    expect(after.entities["m3"]).toBeDefined();
+    expect(after.structVersion).toBe(before);
+    expect(notifications).toBe(1);
+  });
+
+  it("removes entities by type", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([region("a"), region("b")]);
+    s.removeEntitiesByType("region");
+    expect(Object.keys(useViewportStore.getState().entities)).toHaveLength(0);
+  });
+
+  it("does not bump structVersion when clearing marks by type", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([mark("m1"), region("a")]);
+    const before = useViewportStore.getState().structVersion;
+    s.removeEntitiesByType("mark");
+    const after = useViewportStore.getState();
+    expect(after.entities["m1"]).toBeUndefined();
+    expect(after.entities["a"]).toBeDefined();
+    expect(after.structVersion).toBe(before);
+  });
+
+  it("toggles overlays", () => {
+    const s = useViewportStore.getState();
+    expect(s.showGrid).toBe(true);
+    s.toggleOverlay("showGrid");
+    expect(useViewportStore.getState().showGrid).toBe(false);
+  });
+
+  it("projects individual and all posed cameras", () => {
+    const s = useViewportStore.getState();
+    const cam = (
+      id: string,
+      posed: boolean,
+    ): import("./types").CameraEntity => ({
+      id,
+      type: "camera",
+      name: id,
+      visible: true,
+      position: [0, 0, 2],
+      rotation: [0, 0, 0],
+      restRotation: [0, 0, 0],
+      posed,
+      fov: 60,
+      target: [0, 0, 0],
+      color: "#0a84ff",
+    });
+    s.upsertEntities([
+      cam("cam-a", true),
+      cam("cam-b", true),
+      cam("cam-c", false),
+    ]);
+    s.setProjectCameraEnabled("cam-a", true);
+    expect(useViewportStore.getState().projectCameraIds).toEqual(["cam-a"]);
+    s.setProjectCameraEnabled("cam-b", true);
+    expect(useViewportStore.getState().projectCameraIds).toEqual([
+      "cam-a",
+      "cam-b",
+    ]);
+    s.setProjectOpacity("cam-a", 0.4);
+    s.setProjectOpacity("cam-b", 0.9);
+    expect(useViewportStore.getState().projectOpacityById["cam-a"]).toBe(0.4);
+    expect(useViewportStore.getState().projectOpacityById["cam-b"]).toBe(0.9);
+    s.setProjectAllCameras(true);
+    expect(useViewportStore.getState().projectAllActive).toBe(true);
+    expect(useViewportStore.getState().projectCameraIds).toEqual([
+      "cam-a",
+      "cam-b",
+    ]);
+    // Project-all override does not overwrite per-camera stored opacities.
+    s.setProjectAllOpacity(0.55);
+    expect(useViewportStore.getState().projectAllOpacity).toBe(0.55);
+    expect(useViewportStore.getState().projectOpacityById["cam-a"]).toBe(0.4);
+    expect(useViewportStore.getState().projectOpacityById["cam-b"]).toBe(0.9);
+    expect(
+      effectiveProjectOpacity(useViewportStore.getState(), "cam-a"),
+    ).toBe(0.55);
+    expect(
+      effectiveProjectOpacity(useViewportStore.getState(), "cam-b"),
+    ).toBe(0.55);
+    s.setProjectAllCameras(false);
+    expect(useViewportStore.getState().projectAllActive).toBe(false);
+    expect(useViewportStore.getState().projectCameraIds).toEqual([]);
+    expect(useViewportStore.getState().projectOpacityById["cam-a"]).toBe(0.4);
+    expect(useViewportStore.getState().projectOpacityById["cam-b"]).toBe(0.9);
+    expect(
+      effectiveProjectOpacity(useViewportStore.getState(), "cam-a"),
+    ).toBe(0.4);
+    expect(
+      effectiveProjectOpacity(useViewportStore.getState(), "cam-b"),
+    ).toBe(0.9);
+  });
+
+  it("sets the active tool", () => {
+    const s = useViewportStore.getState();
+    expect(s.activeTool).toBe("live");
+    s.setTool("move");
+    expect(useViewportStore.getState().activeTool).toBe("move");
+  });
+
+  it("beginEditing selects the new item and returns to Live", () => {
+    const s = useViewportStore.getState();
+    s.setTool("camera");
+    s.beginEditing("draft-1");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "draft-1",
+      activeTool: "live",
+      editFocus: 1,
+    });
+    s.setTool("region");
+    s.beginEditing("draft-2");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "draft-2",
+      activeTool: "live",
+      editFocus: 2,
+    });
+  });
+
+  it("select returns to Live when the selection changes", () => {
+    const s = useViewportStore.getState();
+    s.setTool("move");
+    s.select("cam-a");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "cam-a",
+      activeTool: "live",
+    });
+    s.setTool("rotate");
+    s.select("cam-a");
+    expect(useViewportStore.getState().activeTool).toBe("rotate");
+    s.select("cam-b");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "cam-b",
+      activeTool: "live",
+    });
+    s.setTool("move");
+    s.select(null);
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: null,
+      activeTool: "live",
+    });
+  });
+
+  it("pairs Ortho with the top preset and Persp with persp", () => {
+    const s = useViewportStore.getState();
+    s.setOrtho(true);
+    expect(useViewportStore.getState()).toMatchObject({
+      ortho: true,
+      viewPreset: "top",
+    });
+    s.setOrtho(false);
+    expect(useViewportStore.getState()).toMatchObject({
+      ortho: false,
+      viewPreset: "persp",
+    });
+  });
+});
+
+describe("history (undo/redo)", () => {
+  beforeEach(() => {
+    resetGeometryModel();
+    useViewportStore.getState().clearEntities();
+  });
+
+  it("undoes and redoes a region creation", () => {
+    const s = useViewportStore.getState();
+    s.commitHistory();
+    s.upsertEntities([region("a")]);
+    expect(useViewportStore.getState().entities["a"]).toBeDefined();
+
+    s.undo();
+    expect(useViewportStore.getState().entities["a"]).toBeUndefined();
+
+    s.redo();
+    expect(useViewportStore.getState().entities["a"]).toBeDefined();
+  });
+
+  it("keeps live marks out of undo", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([mark("m1")], { fromMarks: true });
+    s.commitHistory();
+    s.upsertEntities([region("a")]);
+
+    s.undo();
+    const after = useViewportStore.getState();
+    expect(after.entities["a"]).toBeUndefined();
+    expect(after.entities["m1"]).toBeDefined();
+
+    s.redo();
+    const redone = useViewportStore.getState();
+    expect(redone.entities["a"]).toBeDefined();
+    expect(redone.entities["m1"]).toBeDefined();
+  });
+
+  it("is a no-op with empty stacks", () => {
+    const s = useViewportStore.getState();
+    expect(() => s.undo()).not.toThrow();
+    expect(() => s.redo()).not.toThrow();
+    expect(Object.keys(useViewportStore.getState().entities)).toHaveLength(0);
+  });
+});

@@ -1,0 +1,443 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+   SPDX-License-Identifier: Apache-2.0 */
+
+.ss-single-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  background: var(--ss-viewport-bg, var(--ss-surface));
+}
+
+/* Full-bleed app + options bars; Outliner dock starts below these.
+   position+z-index so Open/Help menus stack above the floating tool rail. */
+.ss-sp-chrome {
+  position: relative;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  z-index: 50;
+}
+
+.ss-sp-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+}
+
+.ss-sp-viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-sp-viewport > * {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Right dock — thin handle when open; slim vertical-tab rail when collapsed. */
+.ss-sp-dock {
+  --ss-sp-dock-width: 300px;
+  --ss-sp-dock-rail: 0.875rem;
+  --ss-sp-dock-rail-collapsed: 1.35rem;
+  width: calc(var(--ss-sp-dock-width) + var(--ss-sp-dock-rail));
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  background: var(--ss-panel-bg, #1e1e21);
+  border-left: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+  transition: width 180ms ease;
+  overflow: hidden;
+}
+
+.ss-sp-dock.is-collapsed {
+  width: var(--ss-sp-dock-rail-collapsed);
+}
+
+.ss-sp-dock-rail {
+  flex: none;
+  width: var(--ss-sp-dock-rail);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  min-height: 0;
+  background: var(--ss-panel-bg, #1e1e21);
+  border-right: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+  z-index: 1;
+  transition: width 180ms ease;
+}
+
+.ss-sp-dock.is-collapsed .ss-sp-dock-rail {
+  width: var(--ss-sp-dock-rail-collapsed);
+  border-right: none;
+}
+
+/* Centers the chevron (and collapsed tabs) as a vertical group. */
+.ss-sp-dock-rail-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
+.ss-sp-dock:not(.is-collapsed) .ss-sp-dock-rail-inner {
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+}
+
+.ss-sp-dock.is-collapsed .ss-sp-dock-rail-inner {
+  flex: none;
+  gap: 0.35rem;
+}
+
+.ss-sp-dock-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 1.75rem;
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+}
+
+.ss-sp-dock:not(.is-collapsed) .ss-sp-dock-toggle {
+  /* Fill the thin rail so the hit target is full-height; icon stays centered. */
+  flex: 1;
+  height: auto;
+  min-height: 1.75rem;
+}
+
+.ss-sp-dock-toggle .bi {
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.ss-sp-dock-toggle:hover {
+  color: var(--ss-text, #f5f5f7);
+  background: color-mix(
+    in srgb,
+    var(--ss-fill-secondary, rgba(120, 120, 128, 0.22)) 90%,
+    transparent
+  );
+}
+
+.ss-sp-dock-toggle:focus-visible {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: -2px;
+}
+
+.ss-sp-dock-rail-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+}
+
+.ss-sp-dock-rail-tab {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0.55rem 0;
+  border: none;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border-left: 2px solid transparent;
+}
+
+.ss-sp-dock-rail-tab:hover {
+  color: var(--ss-text, #f5f5f7);
+  background: color-mix(
+    in srgb,
+    var(--ss-fill-secondary, rgba(120, 120, 128, 0.18)) 80%,
+    transparent
+  );
+}
+
+.ss-sp-dock-rail-tab.is-active {
+  color: var(--ss-text, #f5f5f7);
+  border-left-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-sp-dock-rail-tab:focus-visible {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: -2px;
+}
+
+.ss-sp-dock-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  width: var(--ss-sp-dock-width);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  opacity: 1;
+  transition: opacity 120ms ease;
+}
+
+.ss-sp-dock.is-collapsed .ss-sp-dock-main {
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  overflow: hidden;
+}
+
+/* Outliner fills the editor. Properties and Preview overlay the bottom
+   (drag the top handle to resize; Maximize fills the dock for Preview). */
+.ss-sp-dock-editor {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.ss-sp-dock-tabs-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-sp-dock-split {
+  flex: none;
+  height: 6px;
+  margin: 0;
+  cursor: row-resize;
+  touch-action: none;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.ss-sp-dock-split::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 1px;
+  background: var(--ss-border, rgba(120, 120, 128, 0.25));
+}
+
+.ss-sp-dock-split:hover::after,
+.ss-sp-dock-split:focus-visible::after {
+  height: 2px;
+  top: 2px;
+  background: var(--ss-accent, #0a84ff);
+}
+
+.ss-sp-dock-split:focus-visible {
+  outline: none;
+}
+
+.ss-sp-dock-props {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  max-height: 85%;
+  height: auto;
+  overflow: hidden;
+  background: var(--ss-panel-bg, #1e1e21);
+  border-top: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.28);
+  animation: ss-props-rise 180ms ease;
+}
+
+.ss-sp-dock-props.is-resized {
+  height: var(--ss-props-height, 40%);
+  max-height: 85%;
+}
+
+.ss-sp-dock-props-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-sp-dock-props-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ss-sp-dock-props-close {
+  appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.16));
+  color: var(--ss-text, #f5f5f7);
+  cursor: pointer;
+}
+
+.ss-sp-dock-props-close:hover {
+  color: var(--ss-text, #f5f5f7);
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.28));
+}
+
+.ss-sp-dock-props-close:focus-visible {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: -2px;
+}
+
+.ss-sp-dock-props-close .bi {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.ss-sp-dock-props > .ss-props {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@keyframes ss-props-rise {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.ss-sp-dock-glance {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: var(--ss-preview-height, 42%);
+  max-height: 85%;
+  overflow: hidden;
+  background: var(--ss-panel-bg, #1e1e21);
+  border-top: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.ss-sp-dock-glance.is-resized {
+  height: var(--ss-preview-height, 42%);
+  max-height: 85%;
+}
+
+.ss-sp-dock-glance > .ss-live-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ss-sp-dock-main.is-preview-maximized .ss-sp-dock-editor {
+  display: none;
+}
+
+.ss-sp-dock-main.is-preview-maximized .ss-sp-dock-glance {
+  height: 100%;
+  max-height: none;
+  border-top: 0;
+  box-shadow: none;
+}
+
+.ss-sp-dock-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+}
+
+.ss-sp-dock-tab {
+  flex: 1;
+  padding: 9px 4px;
+  border: none;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.ss-sp-dock-tab:hover {
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-sp-dock-tab.is-active {
+  color: var(--ss-text, #f5f5f7);
+  border-bottom-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-sp-dock-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ss-sp-dock-body > * {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Author display:flex above must not defeat the hidden attribute. */
+.ss-sp-dock-panel[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-sp-dock,
+  .ss-sp-dock-rail,
+  .ss-sp-dock-main {
+    transition: none;
+  }
+
+  .ss-sp-dock-props {
+    animation: none;
+  }
+}

@@ -29,8 +29,8 @@ import { CameraSheet } from "./CameraSheet";
 import { SensorSheet } from "./SensorSheet";
 import { ChildSheet, type SceneOption } from "./ChildSheet";
 import { SceneManagePanel } from "./SceneManagePanel";
-import { CameraCalibratePanel } from "./CameraCalibratePanel";
 import { SensorCalibratePanel } from "./SensorCalibratePanel";
+import { enterCameraCalibrate } from "../viewport/calibrate";
 
 /**
  * Command surfaces: create/edit/manage sheets use Drawer; calibrate uses
@@ -50,6 +50,8 @@ type Props = {
   onChildrenChange: Dispatch<SetStateAction<SceneChildBootstrap[]>>;
   mapUrl?: string | null;
   mapScale?: number | null;
+  /** Bump Open Cameras / Sensors gallery after REST create/edit. */
+  onDirectoryChanged?: (kind: "cameras" | "sensors") => void;
 };
 
 const WORKSPACE_ACTIONS = new Set([
@@ -76,7 +78,7 @@ export function SceneWorkspaceSheets({
   sceneId,
   authToken,
   isSuperuser,
-  isKubernetes,
+  isKubernetes: _isKubernetes,
   scenes,
   cameras,
   sensors = [],
@@ -85,6 +87,7 @@ export function SceneWorkspaceSheets({
   onChildrenChange,
   mapUrl = null,
   mapScale = null,
+  onDirectoryChanged,
 }: Props) {
   const { sheet, open, close } = useSheetFromQuery();
 
@@ -178,8 +181,9 @@ export function SceneWorkspaceSheets({
         }
         return upsertCameraCard(prev, card, prevSensorId);
       });
+      onDirectoryChanged?.("cameras");
     },
-    [onCamerasChange, sceneId, sheet.action, sheet.id],
+    [onCamerasChange, onDirectoryChanged, sceneId, sheet.action, sheet.id],
   );
 
   const onSensorSaved = useCallback(
@@ -211,8 +215,9 @@ export function SceneWorkspaceSheets({
         }
         return upsertSensorCard(prev, card, prevSensorId);
       });
+      onDirectoryChanged?.("sensors");
     },
-    [onSensorsChange, sceneId, sheet.action, sheet.id],
+    [onSensorsChange, onDirectoryChanged, sceneId, sheet.action, sheet.id],
   );
 
   const onChildSaved = useCallback(
@@ -227,8 +232,12 @@ export function SceneWorkspaceSheets({
         const wasEmpty = prev.length === 0;
         const existing = prev.find(
           (c) =>
-            c.id === String(payload.uid || payload.id || "") ||
-            c.restUid === prevRestUid,
+            c.restUid === prevRestUid ||
+            c.id === prevRestUid ||
+            (payload.child != null && c.restUid === String(payload.child)) ||
+            (payload.remote_child_id != null &&
+              c.restUid === String(payload.remote_child_id)) ||
+            c.id === String(payload.uid || payload.id || ""),
         );
         const card = childCardFromRest(payload, scenes, existing);
         if (!card) {
@@ -275,15 +284,28 @@ export function SceneWorkspaceSheets({
     return map;
   }, [sensors]);
 
+  // Phase 2.3: camera calibrate is an in-viewport split, not a sheet.
+  useEffect(() => {
+    if (!isSuperuser || sheet.action !== "calibrate-cam" || !sheet.id) {
+      return;
+    }
+    const cam =
+      camByPk.get(String(sheet.id)) || camBySensorId.get(String(sheet.id));
+    if (cam) {
+      enterCameraCalibrate({
+        cameraId: cam.id,
+        sensorId: cam.sensorId,
+        cameraName: cam.name,
+      });
+    }
+    close();
+  }, [isSuperuser, sheet.action, sheet.id, camByPk, camBySensorId, close]);
+
   if (!isSuperuser) {
     return null;
   }
 
   const action = sheet.action;
-  const calibrateCam =
-    action === "calibrate-cam" && sheet.id
-      ? camByPk.get(String(sheet.id))
-      : null;
   const calibrateSensor =
     action === "calibrate-sensor" && sheet.id
       ? sensorByPk.get(String(sheet.id))
@@ -330,17 +352,6 @@ export function SceneWorkspaceSheets({
         open={action === "scene-manage"}
         sceneId={sceneId}
         authToken={authToken}
-        onClose={closeSheet}
-        onSaved={reload}
-      />
-      <CameraCalibratePanel
-        open={Boolean(calibrateCam)}
-        cameraPk={calibrateCam?.id || ""}
-        sensorId={calibrateCam?.sensorId || ""}
-        cameraName={calibrateCam?.name || ""}
-        sceneId={sceneId}
-        authToken={authToken}
-        isKubernetes={isKubernetes}
         onClose={closeSheet}
         onSaved={reload}
       />

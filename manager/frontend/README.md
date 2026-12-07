@@ -32,17 +32,17 @@ make -C manager ui-build
 
 Outputs under `manager/backend/manager/static/ui/`:
 
-| Entry                 | Files                    | Used by                              |
-| --------------------- | ------------------------ | ------------------------------------ |
-| shared CSS            | `manager-ui.css`         | All islands                          |
-| `chrome`              | `chrome.js`              | Navbar / about / theme (all pages)   |
-| `spa`                 | `spa.js` + `shell.html`  | SPA shell (lists, pipelines, scenes) |
-| `scene-detail`        | `scene-detail.js`        | Scene detail                         |
-| `scenes-home`         | `scenes-home.js`         | Scenes gallery                       |
-| `list-sheets`         | `list-sheets.js`         | Cam / sensor / asset lists           |
-| `admin-list`          | `admin-list.js`          | Camera / sensor list chrome          |
-| `destructive-actions` | `destructive-actions.js` | In-page delete confirms              |
-| `models-directory`    | `models-directory.js`    | K8s Models page (browse / upload)    |
+| Entry                 | Files                    | Used by                           |
+| --------------------- | ------------------------ | --------------------------------- |
+| shared CSS            | `manager-ui.css`         | All islands                       |
+| `chrome`              | `chrome.js`              | Navbar / about / theme (all pages)|
+| `spa`                 | `spa.js` + `shell.html`  | Static host (scenes + scene detail)|
+| `scene-detail`        | `scene-detail.js`        | Scene detail                      |
+| `scenes-home`         | `scenes-home.js`         | Scenes gallery                    |
+| `list-sheets`         | `list-sheets.js`         | Cam / sensor / asset lists        |
+| `admin-list`          | `admin-list.js`          | Camera / sensor list chrome       |
+| `destructive-actions` | `destructive-actions.js` | In-page delete confirms           |
+| `models-directory`    | `models-directory.js`    | K8s Models page (browse / upload) |
 
 `ui-build` also copies `src/tokens/ss-tokens.css` →
 `backend/manager/static/css/tokens.css` (even with `SKIP_UI=1`). Edit
@@ -61,38 +61,31 @@ build outputs and are not tracked in Git.
 
 ## Django load path
 
-Manager routes (`/`, `/<scene-uuid>/`, `/cam/list/`, `/singleton_sensor/list/`,
-`/asset/list/`, `/model/list/`, `/pipelines/`) are served by
-`sscape/spa_shell.html` — the same document as static `shell.html`
-(`#ss-spa-root` + `ui/spa.js`). Django is only the auth/session host; `spa.js`
-mounts chrome and the page island from `GET /api/v1/ui-bootstrap/?page=…`.
+Each page mounts a root and loads the matching
+`{% static 'ui/<entry>.js' %}` as `type="module"`. Islands load bootstrap from
+`GET /api/v1/ui-bootstrap/?page=…` (optional embedded `json_script` still
+works for tests / static smoke).
 
-Scene detail builds `#ss-map-host` via `ensureSceneDetailDom`; control tab
-panels are React-owned inside `SceneSidePanel` (hard-contract pane ids
-`#cameras`, `#trips`, …). ROI/tripwire editor cards portal into `#roi-fields` /
-`#tripwire-fields`. Sheets open from `?ss=<action>&id=<optional>` (see
-`src/lib/sheetQuery.ts`).
-
-Scene-detail with a 2D map bitmap uses React MQTT handlers, map chrome, and
-export (no Snap/`sscape.js`). Snap + `sscape.js` load only for Snap-map /
-non-bitmap scene detail via `ensureSceneLegacyScripts`. Browse and home
-routes do not load that stack. Under `ssUseReactMap`, child overlays render
-on React `#svgout` (no `#svgout-snap` dual canvas).
+Scene detail also adopts `#ss-map-host`; control tab panels are React-owned
+inside `SceneSidePanel` (hard-contract pane ids `#cameras`, `#trips`, …).
+ROI/tripwire editor cards portal into `#roi-fields` / `#tripwire-fields`.
+Sheets open from `?ss=<action>&id=<optional>` (see `src/lib/sheetQuery.ts`).
 
 ## Static host (plan item F)
 
 Build emits `static/ui/shell.html` + `spa.js`. Point a reverse proxy so that:
 
 - `/` , `/<scene-uuid>/`, `/cam/list/`, `/singleton_sensor/list/`,
-  `/asset/list/`, `/model/list/`, `/pipelines/` serve `shell.html` (or redirect
-  to `/static/ui/shell.html` with path preserved via `try_files`)
+  `/asset/list/`, `/model/list/` serve `shell.html` (or redirect to
+  `/static/ui/shell.html` with path preserved via `try_files`)
 - `/sign_in/` may serve `sign-in.html` (or Django thin mount + `sign-in.js`)
 - `/static/` → Manager static files (css, js, ui, assets, images, bootstrap)
 - `/api/`, `/media/`, `/sign_in/` (POST), `/sign_out/`, `/mqtt` → API / session host
 
-Chrome, scenes, scene detail, list pages, and pipelines bootstraps come from
-`GET /api/v1/ui-bootstrap/?page=…` (session cookie or Token). Django Manager
-routes use `spa_shell.html` (same document as `shell.html`).
+Chrome, scenes, scene detail, and list pages (cameras / sensors / assets /
+models / list-sheets) bootstraps come from
+`GET /api/v1/ui-bootstrap/?page=…` (session cookie or Token). Django page
+templates remain thin mounts (root + script tags) until a static host cutover.
 
 ## Lint
 

@@ -1,18 +1,31 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ToastProvider, useAppToast } from "../components/ToastProvider";
 import { LegacyConfirmHost } from "../components/LegacyConfirmHost";
-import { PageHeader } from "../components/PageHeader";
-import { ACTION_ICONS } from "../components/actionIcons";
 import { useSheetFromQuery } from "../hooks/useSheetFromQuery";
 import type { SheetAction } from "../lib/sheetQuery";
+import { LibraryDrawer } from "../library/LibraryDrawer";
+import { MarkEditor } from "../library/MarkEditor";
+import {
+  OpenAdminListDialog,
+  type OpenAdminListKind,
+} from "../panels/OpenAdminListDialog";
+import {
+  OpenSceneDialog,
+  useOpenSceneHotkey,
+  type GalleryScene,
+} from "../panels/OpenSceneDialog";
+import { SceneViewport } from "../viewport/SceneViewport";
 import { SceneSheet } from "../sheets/SceneSheet";
 import { SceneImportDialog } from "../sheets/SceneImportDialog";
 import { SceneManagePanel } from "../sheets/SceneManagePanel";
 import { ChildSheet } from "../sheets/ChildSheet";
+import { CameraSheet } from "../sheets/CameraSheet";
+import { SensorSheet } from "../sheets/SensorSheet";
 import "../components/Button.css";
+import "../panels/SinglePaneView.css";
 import "./ScenesHomeApp.css";
 
 export type SceneHomeCard = {
@@ -22,10 +35,10 @@ export type SceneHomeCard = {
   thumbnailUrl: string | null;
   mapUrl: string | null;
   detailUrl: string;
-  detail3dUrl: string;
   manageUrl: string;
   deleteUrl: string | null;
   counts: {
+    cameras: number;
     sensors: number;
     regions: number;
     tripwires: number;
@@ -49,146 +62,78 @@ const HOME_ACTIONS = new Set([
   "scene-import",
   "scene-manage",
   "child-create",
+  "cam-create",
+  "cam-edit",
+  "sensor-create",
+  "sensor-edit",
 ]);
 
 function isHomeAction(v: string | null): v is Exclude<SheetAction, null> {
   return Boolean(v && HOME_ACTIONS.has(v));
 }
 
-function SceneThumb({ scene }: { scene: SceneHomeCard }) {
-  const src = scene.thumbnailUrl || scene.mapUrl;
-  if (src) {
-    return <img className="cover" src={src} alt={scene.name} />;
-  }
-  return <div className="blank-container border" aria-hidden="true" />;
-}
-
-function ScenesGallery({
-  scenes,
-  isSuperuser,
-  onCreate,
-}: {
-  scenes: SceneHomeCard[];
-  isSuperuser: boolean;
-  onCreate: () => void;
-}) {
-  if (scenes.length === 0) {
-    return (
-      <p className="scene-gallery-empty ss-scene-gallery-empty">
-        No scenes are available.
-        {isSuperuser ? (
-          <>
-            {" "}
-            <button type="button" className="ss-text-link" onClick={onCreate}>
-              Click here
-            </button>{" "}
-            to add one.
-          </>
-        ) : (
-          " Ask an administrator to add one."
-        )}
-      </p>
-    );
-  }
-
-  return (
-    <div className="scene-gallery ss-scene-gallery">
-      {scenes.map((scene) => (
-        <div
-          key={scene.id}
-          className="card scene-card ss-scene-card"
-          data-scene-id={scene.id}
-          ref={(el) => {
-            if (el) {
-              el.setAttribute("name", scene.name);
-            }
-          }}
-        >
-          <h5 className="card-header">{scene.name}</h5>
-          <div className="card-image">
-            <a id={`scene_id_${scene.id}`} href={scene.detailUrl}>
-              <SceneThumb scene={scene} />
-            </a>
-          </div>
-          <div className="card-body">
-            <table className="table table-sm scene-card-meta">
-              <tbody>
-                <tr>
-                  <td>Cameras &amp; Sensors</td>
-                  <td className="sensor-count">{scene.counts.sensors}</td>
-                </tr>
-                <tr>
-                  <td>Regions</td>
-                  <td className="region-count">{scene.counts.regions}</td>
-                </tr>
-                <tr>
-                  <td>Tripwires</td>
-                  <td className="tripwire-count">{scene.counts.tripwires}</td>
-                </tr>
-              </tbody>
-            </table>
-            <div className="scene-card-actions ss-scene-card-actions">
-              <a
-                className="ss-icon-btn"
-                id={`scene-manage-${scene.name}`}
-                href={scene.detailUrl}
-                title={`Configure ${scene.name} Scene`}
-                aria-label={`Configure ${scene.name} Scene`}
-              >
-                <i
-                  className={`bi ${ACTION_ICONS.configure}`}
-                  aria-hidden="true"
-                />
-              </a>
-              <a
-                className="ss-btn ss-btn--secondary ss-btn--sm"
-                id={`scene-3d-${scene.id}`}
-                href={scene.detail3dUrl}
-                title={`View ${scene.name} Scene in 3D`}
-              >
-                3D
-              </a>
-              {isSuperuser ? (
-                <>
-                  <a
-                    className="ss-icon-btn"
-                    id={`scene-edit-${scene.id}`}
-                    href={scene.manageUrl}
-                    title={`Edit ${scene.name} Scene Details`}
-                    aria-label={`Edit ${scene.name} Scene Details`}
-                  >
-                    <i
-                      className={`bi ${ACTION_ICONS.edit}`}
-                      aria-hidden="true"
-                    />
-                  </a>
-                  {scene.deleteUrl ? (
-                    <a
-                      className="ss-icon-btn ss-icon-btn--danger"
-                      id={`scene-delete-${scene.id}`}
-                      href={scene.deleteUrl}
-                      title={`Delete ${scene.name} Scene`}
-                      aria-label={`Delete ${scene.name} Scene`}
-                    >
-                      <i
-                        className={`bi ${ACTION_ICONS.delete}`}
-                        aria-hidden="true"
-                      />
-                    </a>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+function toGalleryScenes(cards: SceneHomeCard[]): GalleryScene[] {
+  return cards.map((s) => ({
+    uid: s.id,
+    name: s.name,
+    detailUrl: s.detailUrl,
+    manageUrl: s.manageUrl,
+    deleteUrl: s.deleteUrl,
+    thumbnailUrl: s.thumbnailUrl,
+    mapUrl: s.mapUrl,
+    counts: s.counts,
+  }));
 }
 
 function ScenesHomeInner({ bootstrap }: Props) {
   const { sheet, open, close } = useSheetFromQuery();
   useAppToast();
+  const [sceneDialogOpen, setSceneDialogOpen] = useState(
+    () => !(sheet.action && isHomeAction(sheet.action)),
+  );
+  const [adminListKind, setAdminListKind] = useState<OpenAdminListKind | null>(
+    null,
+  );
+  const [adminListRefresh, setAdminListRefresh] = useState(0);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryRefresh, setLibraryRefresh] = useState(0);
+  // undefined = editor closed; null = create-new; string = edit asset.
+  const [editorAsset, setEditorAsset] = useState<string | null | undefined>(
+    undefined,
+  );
+
+  useOpenSceneHotkey(() => {
+    setAdminListKind(null);
+    setSceneDialogOpen(true);
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.add("ss-scene-workspace");
+    document.body.classList.add("ss-scene-workspace");
+    return () => {
+      document.documentElement.classList.remove("ss-scene-workspace");
+      document.body.classList.remove("ss-scene-workspace");
+    };
+  }, []);
+
+  // Browser Back restores this page from bfcache with whatever React state
+  // was frozen at navigate-away (often gallery closed). Re-open the gallery
+  // so home matches a fresh visit unless a sheet is active.
+  const sheetActionRef = useRef(sheet.action);
+  sheetActionRef.current = sheet.action;
+  useEffect(() => {
+    const onPageShow = (ev: PageTransitionEvent) => {
+      if (!ev.persisted) {
+        return;
+      }
+      const action = sheetActionRef.current;
+      if (!(action && isHomeAction(action))) {
+        setSceneDialogOpen(true);
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   useEffect(() => {
     const onClick = (ev: Event) => {
@@ -205,32 +150,52 @@ function ScenesHomeInner({ bootstrap }: Props) {
       }
       const ss = url.searchParams.get("ss");
       if (!ss || !isHomeAction(ss)) {
-        if (link.id === "new_scene") {
-          ev.preventDefault();
-          open("scene-create");
-          return;
-        }
-        if (link.id === "import-scene") {
-          ev.preventDefault();
-          open("scene-import");
-          return;
-        }
         return;
       }
       if (url.pathname === "/" || url.pathname === "") {
         ev.preventDefault();
         open(ss, url.searchParams.get("id"));
+        setSceneDialogOpen(false);
       }
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [open]);
 
+  // Sheets hide the galleries while open; dismissing a sheet reopens scenes
+  // unless a cameras/sensors browser was the prior surface.
+  const prevSheetAction = useRef(sheet.action);
+  useEffect(() => {
+    const prev = prevSheetAction.current;
+    prevSheetAction.current = sheet.action;
+    if (sheet.action && isHomeAction(sheet.action)) {
+      setSceneDialogOpen(false);
+      setAdminListKind(null);
+    } else if (prev && !sheet.action) {
+      setSceneDialogOpen(true);
+      setAdminListRefresh((n) => n + 1);
+    }
+  }, [sheet.action]);
+
   const reload = useCallback(() => {
     window.location.reload();
   }, []);
 
-  const openCreate = useCallback(() => open("scene-create"), [open]);
+  const openCreate = useCallback(() => {
+    setSceneDialogOpen(false);
+    open("scene-create");
+  }, [open]);
+
+  const openImport = useCallback(() => {
+    setSceneDialogOpen(false);
+    open("scene-import");
+  }, [open]);
+
+  const galleryScenes = useMemo(
+    () => toGalleryScenes(bootstrap.scenes || []),
+    [bootstrap.scenes],
+  );
+
   const sceneOptions = useMemo(
     () =>
       (bootstrap.scenes || []).map((s) => ({
@@ -245,39 +210,75 @@ function ScenesHomeInner({ bootstrap }: Props) {
     sheet.action === "scene-manage" && sheet.id ? sheet.id : "";
 
   return (
-    <>
-      <PageHeader
-        title="Scenes"
-        titleEnd={
-          bootstrap.isSuperuser ? (
-            <div
-              className="ss-scenes-home-actions"
-              role="group"
-              aria-label="Scene actions"
-            >
-              <a
-                id="import-scene"
-                className="ss-btn ss-btn--secondary"
-                href="?ss=scene-import"
-              >
-                Import Scene
-              </a>
-              <a
-                id="new_scene"
-                className="ss-btn ss-btn--primary"
-                href="?ss=scene-create"
-              >
-                + New Scene
-              </a>
-            </div>
-          ) : null
-        }
+    <div className="ss-scenes-home ss-scenes-home--workspace">
+      <div className="ss-single-pane">
+        <div className="ss-sp-viewport">
+          <SceneViewport
+            authToken={bootstrap.authToken}
+            onOpenScene={() => {
+              setAdminListKind(null);
+              setSceneDialogOpen(true);
+            }}
+            onOpenCameras={() => {
+              setSceneDialogOpen(false);
+              setAdminListKind("cameras");
+            }}
+            onOpenSensors={() => {
+              setSceneDialogOpen(false);
+              setAdminListKind("sensors");
+            }}
+            onOpenLibrary={() => setLibraryOpen(true)}
+          />
+        </div>
+      </div>
+
+      <LibraryDrawer
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onOpen={() => setLibraryOpen(true)}
+        authToken={bootstrap.authToken}
+        onSelectAsset={(uid) => {
+          setEditorAsset(uid);
+          setLibraryOpen(false);
+        }}
+        refreshToken={libraryRefresh}
       />
-      <ScenesGallery
-        scenes={bootstrap.scenes || []}
+      {editorAsset !== undefined ? (
+        <MarkEditor
+          assetId={editorAsset}
+          authToken={bootstrap.authToken}
+          onClose={() => setEditorAsset(undefined)}
+          onSaved={() => {
+            setLibraryRefresh((n) => n + 1);
+            setEditorAsset(undefined);
+          }}
+        />
+      ) : null}
+
+      <OpenSceneDialog
+        open={sceneDialogOpen}
+        onClose={() => setSceneDialogOpen(false)}
+        onOpenScene={(uid) => {
+          // Leave the dialog open in page state so bfcache / Back restores
+          // home with the gallery visible.
+          window.location.assign(`/${uid}/`);
+        }}
+        authToken={bootstrap.authToken}
         isSuperuser={bootstrap.isSuperuser}
-        onCreate={openCreate}
+        initialScenes={galleryScenes}
+        onNewScene={openCreate}
+        onImportScene={openImport}
       />
+      <OpenAdminListDialog
+        open={adminListKind !== null}
+        kind={adminListKind || "cameras"}
+        onClose={() => {
+          setAdminListKind(null);
+          setAdminListRefresh((n) => n + 1);
+        }}
+        refreshToken={adminListRefresh}
+      />
+
       {bootstrap.isSuperuser ? (
         <>
           <SceneSheet
@@ -318,9 +319,39 @@ function ScenesHomeInner({ bootstrap }: Props) {
             onClose={close}
             onSaved={reload}
           />
+          <CameraSheet
+            open={sheet.action === "cam-create" || sheet.action === "cam-edit"}
+            mode={sheet.action === "cam-edit" ? "edit" : "create"}
+            sceneId=""
+            scenes={sceneOptions}
+            sensorUid={sheet.action === "cam-edit" ? sheet.id || null : null}
+            authToken={bootstrap.authToken}
+            onClose={close}
+            onSaved={() => {
+              close();
+              setAdminListKind("cameras");
+              setAdminListRefresh((n) => n + 1);
+            }}
+          />
+          <SensorSheet
+            open={
+              sheet.action === "sensor-create" || sheet.action === "sensor-edit"
+            }
+            mode={sheet.action === "sensor-edit" ? "edit" : "create"}
+            sceneId=""
+            scenes={sceneOptions}
+            sensorUid={sheet.action === "sensor-edit" ? sheet.id || null : null}
+            authToken={bootstrap.authToken}
+            onClose={close}
+            onSaved={() => {
+              close();
+              setAdminListKind("sensors");
+              setAdminListRefresh((n) => n + 1);
+            }}
+          />
         </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -328,9 +359,7 @@ export function ScenesHomeApp({ bootstrap }: Props) {
   return (
     <ToastProvider>
       <LegacyConfirmHost>
-        <div className="ss-scenes-home">
-          <ScenesHomeInner bootstrap={bootstrap} />
-        </div>
+        <ScenesHomeInner bootstrap={bootstrap} />
       </LegacyConfirmHost>
     </ToastProvider>
   );
