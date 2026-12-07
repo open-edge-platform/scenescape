@@ -6,11 +6,13 @@ import os
 import socket
 import traceback
 import uuid
+import zipfile
 from functools import partial
 import requests
 
 import numpy as np
 import paho.mqtt.client as mqtt
+from PIL import Image
 
 from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
 from django.db import models, transaction
@@ -21,9 +23,13 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.contrib.auth.models import User
 from django.utils.text import get_valid_filename
+from django.core.files.base import ContentFile
+from django.core.files import File
 
 from scene_common.camera import Camera as ScenescapeCamera, CameraPose as ScenescapeCameraPose
 from scene_common.geometry import Region as ScenescapeRegion, Tripwire as ScenescapeTripwire
+from scene_common.glb_top_view import generateOrthoView, getMeshSize
+from scene_common.mesh_util import extractMeshFromGLB, extractMeshFromPointCloud
 from scene_common.mqtt import PubSub
 from scene_common.options import *
 from scene_common.scene_model import SceneModel as ScenescapeScene

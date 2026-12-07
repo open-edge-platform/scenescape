@@ -160,7 +160,7 @@ Once both cameras are added, the scene is ready to be calibrated. Click on each 
 
 ## Scene Home Page Controls
 
-For a geospatial scene, the scene home page has an **Apply All GLBs** switch in the scene controls. Superusers can turn it on to enable every stored 3D model layer on the scene map, or off to disable all of them. The switch is on by default for new scenes and follows the layers: it is on only when the scene has layers and all of them are enabled. Turning it on or off overrides any per-layer settings. See [Apply All GLBs Switch](configure-geospatial-coordinates.md#apply-all-glbs-switch) for details.
+For a geospatial scene, the **Apply All GLBs** switch is available through the API only; the scene edit panel does not show it yet. See [Apply All GLBs](configure-geospatial-coordinates.md#apply-all-glbs-switch).
 
 ## Exporting and Importing the scene
 

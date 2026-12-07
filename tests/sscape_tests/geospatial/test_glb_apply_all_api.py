@@ -151,22 +151,6 @@ class TestGlbApplyAllApi(GlbSceneMixin, TransactionTestCase):
     self.assertFalse(Scene.objects.get(pk=self.scene.pk).glb_apply_all)
     self.assertEqual(set(self.scene.glb_layers.values_list('enabled', flat=True)), {False})
 
-  def _switch_tag(self):
-    """The apply-all checkbox as rendered on the scene page."""
-    response = self.client.get(reverse('sceneDetail', args=[self.scene.id]))
-    self.assertEqual(response.status_code, 200)
-    tag = re.search(r'<input[^>]*id="apply-all-glbs"[^>]*>', response.content.decode())
-    self.assertIsNotNone(tag)
-    return tag.group(0)
-
-  def test_scene_page_restores_the_stored_value(self):
-    """Reentry: the scene page renders the switch from the stored value, not from browser state."""
-    Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=False)
-    self.assertNotIn('checked', self._switch_tag())
-
-    Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=True)
-    self.assertIn('checked', self._switch_tag())
-
   @contextmanager
   def _stubbed(self):
     """Stub the thumbnail render and the MQTT update that a scene write triggers."""

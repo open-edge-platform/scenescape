@@ -7,14 +7,12 @@
 
 import json
 import os
-import re
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -24,8 +22,7 @@ from rest_framework.authtoken.models import Token
 import numpy as np
 
 from manager import glb_staging, glb_state
-from manager.forms import SceneUpdateForm
-from manager.models import GlbLayer, Scene, Region, RegionPoint, SingletonSensor, glb_preview_name
+from manager.models import GlbLayer, Scene, Region, RegionPoint, SingletonSensor
 from tests.utils.geo_footprint import localFootprintCornersLLA
 from scene_common.glb_top_view import getMeshSize
 from scene_common.mesh_util import extractMeshFromGLB

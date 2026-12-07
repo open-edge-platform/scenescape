@@ -1044,4 +1044,3 @@ def test_updateScene_png_glb_png_round_trip_restores_png_frame(tmp_path):
   assert scene.background is not None
   assert np.allclose(scene.mapFootprintCorners(), png_corners)
   assert np.allclose(scene.trs_xyz_to_lla, png_trs)
-

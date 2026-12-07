@@ -520,4 +520,3 @@ class Scene(SceneModel):
     super().updateCameras(newCameras)
     CameraRegistry.getInstance().updateCameras(self.name, self.cameras.keys())
     return
-

@@ -110,27 +110,6 @@ def _put_glb(api, scene):
                  {"name": scene.name, "map": upload}, format="multipart")
 
 
-def _post_form(web, scene, map_file=True, **extra):
-  scene.refresh_from_db()
-  data = {
-    "name": scene.name,
-    "map_type": "geospatial_map",
-    "output_lla": "True",
-    "map_corners_lla": json.dumps(scene.map_corners_lla),
-    "map_center_lat": scene.map_center_lat,
-    "map_center_lng": scene.map_center_lng,
-    "camera_calibration": scene.camera_calibration,
-    "rotation_x": 0.0, "rotation_y": 0.0, "rotation_z": 0.0,
-    "translation_x": 0.0, "translation_y": 0.0, "translation_z": 0.0,
-    "scale_x": 1.0, "scale_y": 1.0, "scale_z": 1.0,
-    "use_tracker": "True",
-  }
-  if map_file:
-    data["map"] = SimpleUploadedFile("new_form.glb", _glb_bytes(5.0), content_type="model/gltf-binary")
-  data.update(extra)
-  return web.post(reverse("scene_update", args=[scene.pk]), data=data)
-
-
 @pytest.mark.xfail(strict=True, reason="GL-7: activation writes Scene.map under an applied GLB (policy pending)")
 def test_activate_source_map_while_glb_applied(scene):
   source = _upload_source(scene, "orbslam3")
@@ -169,34 +148,6 @@ def test_api_glb_upload_while_glb_applied(api_client, scene):
   else:
     assert resp.status_code == 200, resp.content
     assert scene.use_glb_map is False
-
-
-@pytest.mark.xfail(strict=True, reason="GL-7: form .glb replacement keeps a GLB applied (policy pending)")
-def test_form_glb_upload_while_glb_applied(web_client, scene):
-  _apply_glb_state(scene)
-  before = scene.map.name
-
-  resp = _post_form(web_client, scene)
-
-  scene.refresh_from_db()
-  if resp.status_code == 302:
-    assert scene.use_glb_map is False
-  else:
-    assert scene.use_glb_map is True
-    assert scene.map.name == before
-
-
-@pytest.mark.parametrize('path', ['api', 'form'])
-def test_glb_upload_without_applied_glb_is_plain_map(api_client, web_client, scene, path):
-  if path == 'api':
-    resp = _put_glb(api_client, scene)
-    assert resp.status_code == 200, resp.content
-  else:
-    resp = _post_form(web_client, scene)
-    assert resp.status_code == 302
-  scene.refresh_from_db()
-  assert scene.use_glb_map is False
-  assert scene.map.name.endswith(".glb")
 
 
 def _png_bytes():
@@ -248,20 +199,6 @@ def test_glb_applies_over_flat_map_through_enable_or_commit(scene, entry):
   assert scene.use_glb_map is True
   assert scene.base_map.name.endswith(".png")
   assert scene.glb_layers.get().enabled is True
-
-
-def test_form_glb_commit_applies_new_glb_by_default(web_client, scene):
-  _set_map(scene, "flat.png", _png_bytes())
-  token = glb_staging.stage_glb(
-    SimpleUploadedFile("stored.glb", _glb_bytes(2.0), content_type="model/gltf-binary"))
-  change = {"token": token, "anchor": {"lat": 37.39, "lng": -121.97, "heading_deg": 45.0}, "enabled": True}
-
-  resp = _post_form(web_client, scene, map_file=False, glb_changes=json.dumps([change]))
-
-  assert resp.status_code == 302, resp.content
-  scene.refresh_from_db()
-  assert scene.glb_layers.count() == 1
-  assert scene.use_glb_map is True
 
 
 def test_commit_applied_scene_rejects_missing_base_map(scene):

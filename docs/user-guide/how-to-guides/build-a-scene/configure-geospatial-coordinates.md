@@ -159,26 +159,23 @@ The following table describes what each action changes. Cameras, regions, sensor
 | **Apply All GLBs** on                              | Enables every stored model, which overwrites their individual enabled states. This cannot be undone.                                  | Saves a snapshot of the current scene map as the base map unless a model is already applied, then rebuilds the scene map from the base map and all models. Needs a flat base map image, otherwise it is rejected with `400`.                                                              |
 | **Apply All GLBs** off                             | Disables every stored model, which clears their individual enabled states. The models are kept. This cannot be undone.                | Restores the snapshot taken when the models were applied, in its original file type.                                                                                                                                                                                                       |
 
-### Uploading a Replacement 3D Model
+### Replacing a 3D Model
 
 To replace a saved 3D model:
 
-1. Upload a new file using the file picker; the new model appears as a preview on the map, with a **Cancel** button next to the picker.
-1. Adjust the heading and position as needed (the preview starts at the saved model's position).
-1. Click **Save Scene Updates** to replace the saved model. If the scene has a flat base map image, the new model is applied at the new position, as with a first save. Otherwise the scene map is unchanged and the new model stays unapplied. If the save fails, the saved model is kept unchanged.
-1. Click **Cancel** to discard the staged file and return to the saved model.
+1. In the **GLB layers** section of the scene edit panel, click **Replace file** on the layer and choose the new `.glb` file. The new file is stored at the layer's current position and keeps its placed state.
+1. Adjust the latitude, longitude, and heading of the layer, then click **Save position**.
 
 ### Multiple 3D Models
 
-A scene can hold up to `GLB_MAX_LAYERS` 3D models, called layers. The default is `100`. Set `GLB_MAX_LAYERS` in the Manager service's environment to a different number to change the limit, or to `1` for the single-model behaviour described above. With Docker Compose the stock `docker-compose.yml` forwards `GLB_MAX_LAYERS` from the shell or `.env` file (default `100`). With the Helm chart, set `web.glbMaxLayers` (default `100`). The add-layer control in the 3D model section appears only when the limit is above `1`.
+A scene can hold up to `GLB_MAX_LAYERS` 3D models, called layers. The default is `100`. Set `GLB_MAX_LAYERS` in the Manager service's environment to a different number to change the limit, or to `1` for the single-model behaviour described above. With Docker Compose, set it in the Manager service's environment.
 
-- Each layer has its own file, anchor and heading, and applied state.
-- Layers are numbered 1, 2, and so on in draw order, and the order cannot be changed. When the scene has two or more layers, each layer's panel shows its number as a badge at the top-left corner of the panel. The number is also shown in a badge at the NW corner of the layer's footprint on the scene map. A single layer is not numbered. Numbers follow the saved draw order, so removing a layer renumbers the layers after it.
-- A saved layer's panel shows the first 8 characters of its ID after the file name. Hover over the ID to see the full ID.
-- The frame of each layer on the scene map is 5 px wide. Its colour shows whether the layer is applied (green) or not (red).
-- A new layer is placed on the scene map only when it is enabled and the scene has a flat base map image. Otherwise it is stored disabled. The enabled layers are combined into the scene map.
+- Each layer has its own file, anchor and heading, and placed state.
+- Layers are listed in draw order and numbered 1, 2, and so on. The order cannot be changed.
+- In the scene edit panel, the latitude, longitude and heading of a layer are numeric fields. The heading dial turns with a drag or with the arrow keys (Shift with an arrow key turns in 15 degree steps). Dragging a layer on the map is not available in the React panel yet.
+- A new layer is placed on the scene map only when it is placed and the scene has a flat base map image. Otherwise it is stored unplaced. The placed layers are combined into the scene map.
 - Replacing the file of an existing layer does not count toward the limit. Adding a layer to a scene that already holds `GLB_MAX_LAYERS` layers is rejected with `409`.
-- Removing a layer deletes its file and preview. If it was enabled, the scene map is rebuilt without it.
+- Removing a layer deletes its file and preview. If it was placed, the scene map is rebuilt without it.
 - The 50 km anchor limit, the file size limit, and the superuser requirement apply to each layer.
 
 The layer endpoints are:
@@ -193,20 +190,20 @@ The single-model routes under `/geospatial-glb` were replaced by these routes. C
 
 ### Apply All GLBs Switch
 
-The scene home page has an **Apply All GLBs** switch for geospatial scenes. It is shown in the scene controls and is available only to superusers; other users see it disabled.
+The **Apply All GLBs** switch is not in the React scene edit panel yet. Superusers can call the endpoint below to use it.
 
-- **Where the state is stored:** the switch reads and writes a server-side flag on the scene (`glb_apply_all`). It is not kept in the browser, so the switch shows the same state on every browser and after a reload.
-- **Default:** new scenes start with the switch on. Existing geospatial scenes are set once, when the Manager is upgraded: the switch is on only if a 3D model is applied to the scene map (a base map image is in use) and every layer is enabled, and off otherwise. Scenes of other map types have no switch and are not changed.
+- **Where the state is stored:** the switch reads and writes a server-side flag on the scene (`glb_apply_all`). It is not kept in the browser.
+- **Default:** new scenes start with the switch on. Existing geospatial scenes are set once, when the Manager is upgraded: the switch is on only if a 3D model is applied to the scene map (a base map image is in use) and every layer is enabled, and off otherwise.
 - **Switch on:** every stored layer is enabled and the scene map is rebuilt from the base map image and all layers. This overrides per-layer settings, so a layer that was turned off individually is turned back on.
 - **Switch off:** every layer is disabled and the scene map is restored to the base map image.
-- **The switch follows the layers.** It is on only when the scene has at least one layer and every layer is enabled. Enabling or disabling a single layer, adding or removing a layer, and uploading a flat map image over an applied model (which disables every layer) all update the stored value in the same save, so the switch shows the new state when the page is loaded again. A new scene with no layers shows the switch on until its first layer change. Turning the switch on for a scene with no layers is accepted, changes nothing, and leaves the switch off.
-- **Not reversible:** turning the switch on overwrites the per-layer enabled states and turning it off clears them. The previous per-layer states are not remembered, so turning the switch on again does not bring back a layer selection that was made before.
-- Turning the switch on requires a flat base map image for the scene. Without one the request is rejected with `400`, the switch returns to its previous state, and an alert shows the reason. The scene's map and layers are not changed.
-- The page reloads after a successful change, because the map image, scale, and map origin depend on the scene map.
+- **The switch follows the layers.** It is on only when the scene has at least one layer and every layer is enabled. Enabling or disabling a single layer, adding or removing a layer, and uploading a flat map image over an applied model (which disables every layer) update it.
+- **Not reversible:** turning the switch on overwrites the per-layer enabled states and turning it off clears them. The previous per-layer states are not remembered.
+- Turning the switch on requires a flat base map image for the scene. Without one the request is rejected with `400`, and the scene's map and layers are not changed.
+- A client must re-read the scene after a change, because the map image, scale, and map origin depend on the scene map.
 
 The switch uses this endpoint:
 
-- `PUT /api/v1/scene/<scene_uid>/geospatial-glbs/apply-all`: body `{"apply": true}` or `{"apply": false}`. The response has `glb_apply_all`, `scene_fields`, and `state_token`. A non-boolean `apply` or a scene that is not a geospatial map is rejected with `400`, and an unknown scene with `404`. Superusers only: non-superuser and anonymous callers get `403`.
+- `PUT /api/v1/scene/<scene_uid>/geospatial-glbs/apply-all`: body `{"apply": true}` or `{"apply": false}`. The response has `glb_apply_all`, `scene_fields`, and `state_token`. A non-boolean `apply` or a scene that is not a geospatial map is rejected with `400`.
 
 ### Effect on Running Services
 
