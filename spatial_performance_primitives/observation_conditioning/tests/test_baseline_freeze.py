@@ -5,8 +5,9 @@
 
 `tests/data/mvp-original.ocb` records what the original MVP (commit 5cc7f08a8) computes on
 the scenario corpus. These tests check that the corpus still produces the recorded inputs,
-that every decision branch is reached, and that the current Python implementation still
-reproduces the recorded outputs.
+that every decision branch is reached, and that the current Python reference (the cleaned MVP;
+whichever backend is selected) still reproduces the recorded outputs. The native backend is
+checked against the same baseline by test_native_parity.py.
 
 OC_BASELINE_STRICT=1 (set by `make test-in-container`) demands bit-identical floats. The MVP's
 float64 results depend on the OpenBLAS kernel and NumPy's SIMD dispatch, which differ by CPU, so
@@ -25,7 +26,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from observation_conditioning import AmodalReasoner  # noqa: E402
+from observation_conditioning.amodal_reasoner import AmodalReasoner  # noqa: E402
 from oc_corpus import baseline  # noqa: E402
 from oc_corpus.capture import (  # noqa: E402
   capture_decisions, evaluate_core, native_decisions, reached_flags)

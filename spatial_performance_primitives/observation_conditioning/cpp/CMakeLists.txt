@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(OC_BUILD_TESTS "Build the gtest suites" ON)
+option(OC_BUILD_PYTHON "Build the Python extension _observation_conditioning_cpp (pybind11)" OFF)
 option(OC_NATIVE_ARCH "Optimise for the build host CPU (non-portable binaries)" OFF)
 set(OC_FG_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../frustum_gaussian/cpp/include"
     CACHE PATH "frustum_gaussian public headers (types only, no link dependency)")
@@ -33,8 +34,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
 endif()
 set(OC_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
 
-# All sources are compiled once into an object library: the shared library is the product, the
-# static archive gives the tests access to the internal (hidden) detail:: functions.
+# All sources are compiled once into an object library: the shared library is the C++ product; the
+# static archive gives the tests access to the internal (hidden) detail:: functions, and the Python
+# extension embeds it, so the wheel holds one self-contained module.
 add_library(oc_objects OBJECT
   src/amodal_reasoner.cpp
   src/camera.cpp
@@ -78,7 +80,11 @@ target_include_directories(oc_static PUBLIC
 target_include_directories(oc_static SYSTEM PUBLIC ${OC_FG_INCLUDE_DIR})
 target_link_libraries(oc_static PUBLIC TBB::tbb oc_embree)
 
-if(OC_BUILD_TESTS)
+if(OC_BUILD_PYTHON OR SKBUILD)
+  add_subdirectory(python)
+endif()
+
+if(OC_BUILD_TESTS AND NOT SKBUILD)
   enable_testing()
   add_subdirectory(tests)
 endif()

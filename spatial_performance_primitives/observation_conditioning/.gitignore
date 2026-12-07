@@ -6,3 +6,6 @@
 /build-container-coverage/
 /build-conan/
 __pycache__
+/build-wheel/
+# Development builds of the extension (make build-cpp) sit next to the package sources.
+/python/observation_conditioning/*.so
