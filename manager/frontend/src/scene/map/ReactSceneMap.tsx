@@ -58,6 +58,7 @@ import {
 } from "./roiEdit";
 import { SensorLayer } from "./SensorLayer";
 import { MarksLayer } from "./MarksLayer";
+import { ChildOverlaysLayer } from "./ChildOverlaysLayer";
 import type { SceneSensorBootstrap } from "../types";
 import "./reactSceneMap.css";
 
@@ -816,6 +817,7 @@ export const ReactSceneMap = memo(function ReactSceneMap({
         );
       })}
       <SensorLayer sensors={sensors} scale={scale} sceneYMax={sceneYMax} />
+      <ChildOverlaysLayer scale={scale} sceneYMax={sceneYMax} />
       <MarksLayer
         scale={scale}
         sceneYMax={sceneYMax}

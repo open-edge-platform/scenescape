@@ -6,6 +6,9 @@ Static Manager shell — no Django template tags.
 Serve under /static/ui/shell.html (or as the document for / and /:uuid/).
 Requires /static/{css,js,ui,bootstrap,assets,images} and /api/v1 from the API host.
 Session login remains at /sign_in/.
+
+Snap / sscape.js load only for scene-detail paths (spa.js
+ensureSceneLegacyScripts).
 -->
 <!doctype html>
 <html lang="en">
@@ -40,14 +43,10 @@ Session login remains at /sign_in/.
     <script src="/static/assets/jquery-3.6.0.min.js"></script>
     <script src="/static/js/theme.js"></script>
     <script src="/static/assets/socket.io.min.js"></script>
-    <script src="/static/assets/snap.svg-min.js"></script>
     <script src="/static/assets/tether.min.js"></script>
-    <script src="/static/assets/imagesloaded.pkgd.min.js"></script>
     <script src="/static/assets/mqtt.min.js"></script>
-    <script src="/static/assets/glfx.min.js"></script>
     <script src="/static/assets/jszip.min.js"></script>
     <script src="/static/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/static/js/sscape.js"></script>
     <script type="module" src="/static/ui/spa.js"></script>
   </body>
 </html>

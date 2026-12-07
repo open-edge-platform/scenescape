@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
 import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
+import { ensureSceneLegacyScripts } from "./lib/ensureSceneLegacy";
 import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { SceneDetailApp } from "./scene/SceneDetailApp";
 import type { SceneDetailBootstrap } from "./scene/types";
@@ -20,6 +21,7 @@ function sceneIdFromPath(): string | undefined {
 }
 
 async function main(): Promise<void> {
+  await ensureSceneLegacyScripts();
   const bootstrap = await loadUiBootstrap<SceneDetailBootstrap>(
     "ss-scene-detail-bootstrap",
     "scene",

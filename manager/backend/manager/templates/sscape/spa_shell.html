@@ -6,6 +6,9 @@ Django SPA shell for Manager routes (scenes home, scene detail, browse
 lists) — same document as static manager/frontend/public/shell.html.
 Auth/session host only; page islands boot via ui/spa.js +
 GET /api/v1/ui-bootstrap/.
+
+Snap / sscape.js load only for scene-detail paths (see spa.js
+ensureSceneLegacyScripts).
 -->
 {% load static %}
 <!doctype html>
@@ -47,14 +50,10 @@ GET /api/v1/ui-bootstrap/.
     <script src="{% static 'assets/jquery-3.6.0.min.js' %}"></script>
     <script src="{% static 'js/theme.js' %}"></script>
     <script src="{% static 'assets/socket.io.min.js' %}"></script>
-    <script src="{% static 'assets/snap.svg-min.js' %}"></script>
     <script src="{% static 'assets/tether.min.js' %}"></script>
-    <script src="{% static 'assets/imagesloaded.pkgd.min.js' %}"></script>
     <script src="{% static 'assets/mqtt.min.js' %}"></script>
-    <script src="{% static 'assets/glfx.min.js' %}"></script>
     <script src="{% static 'assets/jszip.min.js' %}"></script>
     <script src="{% static 'bootstrap/js/bootstrap.bundle.min.js' %}"></script>
-    <script type="module" src="{% static 'js/sscape.js' %}"></script>
     <script type="module" src="{% static 'ui/spa.js' %}"></script>
   </body>
 </html>

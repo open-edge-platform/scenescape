@@ -73,6 +73,11 @@ panels are React-owned inside `SceneSidePanel` (hard-contract pane ids
 `#tripwire-fields`. Sheets open from `?ss=<action>&id=<optional>` (see
 `src/lib/sheetQuery.ts`).
 
+Scene-detail paths dynamically load Snap + `sscape.js` (MQTT adapter /
+non-React fallback) via `ensureSceneLegacyScripts` in `spa.js`. Browse and
+home routes do not load that stack. Under `ssUseReactMap`, child overlays
+render on React `#svgout` (no `#svgout-snap` dual canvas).
+
 ## Static host (plan item F)
 
 Build emits `static/ui/shell.html` + `spa.js`. Point a reverse proxy so that:

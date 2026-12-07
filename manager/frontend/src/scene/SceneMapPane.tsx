@@ -13,32 +13,6 @@ function refitMap(): void {
   fitSceneMapDisplay();
 }
 
-/**
- * Marks stay in native map pixels on the React map layer when ssUseReactMap.
- * Match Snap overlay viewBox to React for child overlays.
- */
-function syncSnapToReact(stage: HTMLElement): void {
-  const reactSvg = stage.querySelector(
-    "svg.ss-react-scene-map",
-  ) as SVGSVGElement | null;
-  const snap = stage.querySelector(
-    "svg.ss-snap-legacy, svg#svgout-snap",
-  ) as SVGSVGElement | null;
-  if (!reactSvg || !snap) {
-    return;
-  }
-  const vb = reactSvg.getAttribute("viewBox");
-  const par = reactSvg.getAttribute("preserveAspectRatio") || "xMidYMid meet";
-  if (vb) {
-    snap.setAttribute("viewBox", vb);
-  }
-  snap.setAttribute("preserveAspectRatio", par);
-  snap.removeAttribute("width");
-  snap.removeAttribute("height");
-  snap.style.width = "100%";
-  snap.style.height = "100%";
-}
-
 type Props = {
   mapUrl?: string | null;
   mapWidth?: number;
@@ -52,6 +26,7 @@ type Props = {
  * Adopts the bootstrap-built map host (`ensureSceneDetailDom`) into the
  * React layout. When ssUseReactMap is set, overlays ReactSceneMap on the
  * map stage only (#map-controls are adopted into the scene header row).
+ * Child overlays render inside React `#svgout` (no Snap dual-canvas).
  */
 export const SceneMapPane = memo(function SceneMapPane({
   mapUrl = null,
@@ -71,8 +46,7 @@ export const SceneMapPane = memo(function SceneMapPane({
 
   useEffect(() => {
     // Load the map image ourselves so ReactSceneMap's viewBox / scale math
-    // matches the real map (sscape.js may remove the legacy <img> once its
-    // own load handler fires).
+    // matches the real map (sscape.js may remove the legacy <img>).
     if (!useReactMap || !mapUrl) {
       setNaturalSize(null);
       return;
@@ -100,17 +74,18 @@ export const SceneMapPane = memo(function SceneMapPane({
     host.hidden = false;
     if (useReactMap) {
       document.body.classList.add("ss-use-react-map");
-      const svg = host.querySelector(
-        "svg#svgout, svg.ss-snap-legacy, svg#svgout-snap",
-      );
-      if (svg) {
-        svg.classList.add("ss-snap-legacy");
-        // Hard contract `#svgout` belongs to the visible map. Relinquish the
-        // id from the hidden Snap canvas so Selenium / layout find React.
-        if (svg.id === "svgout") {
-          svg.id = "svgout-snap";
-        }
-      }
+      // Hide ensureSceneDetailDom stub; ReactSceneMap owns hard-contract #svgout.
+      host.querySelectorAll("svg#svgout, svg.ss-snap-legacy, svg#svgout-snap")
+        .forEach((svg) => {
+          if (svg.classList.contains("ss-react-scene-map")) {
+            return;
+          }
+          svg.classList.add("display-none");
+          svg.setAttribute("aria-hidden", "true");
+          if (svg.id === "svgout") {
+            svg.id = "svgout-stub";
+          }
+        });
     }
     notifyMapHostReady();
     setHostReady(true);
@@ -131,17 +106,7 @@ export const SceneMapPane = memo(function SceneMapPane({
         }
         lastW = w;
         lastH = h;
-        if (!useReactMap) {
-          refitMap();
-        } else {
-          const stageEl = host.querySelector(
-            ".scene-map-stage",
-          ) as HTMLElement | null;
-          if (stageEl) {
-            syncSnapToReact(stageEl);
-          }
-          refitMap();
-        }
+        refitMap();
       });
     };
 
@@ -162,12 +127,11 @@ export const SceneMapPane = memo(function SceneMapPane({
       window.removeEventListener("resize", scheduleRefit);
       observer?.disconnect();
       document.body.classList.remove("ss-use-react-map");
-      const snap = host.querySelector("svg#svgout-snap, svg.ss-snap-legacy");
-      if (snap && snap.id === "svgout-snap") {
-        // Avoid duplicate id if React layer still mounts briefly on teardown.
+      const stub = host.querySelector("svg#svgout-stub, svg.ss-snap-legacy");
+      if (stub && stub.id === "svgout-stub") {
         const reactSvg = host.querySelector("svg.ss-react-scene-map");
         if (!reactSvg || reactSvg.id !== "svgout") {
-          snap.id = "svgout";
+          stub.id = "svgout";
         }
       }
       const parking = document.getElementById("ss-legacy-map-parking");
@@ -177,19 +141,6 @@ export const SceneMapPane = memo(function SceneMapPane({
       }
     };
   }, [useReactMap]);
-
-  useEffect(() => {
-    if (!useReactMap || !hostReady) {
-      return;
-    }
-    const host = document.getElementById(LEGACY_MAP_IDS.host);
-    const stageEl = host?.querySelector(
-      ".scene-map-stage",
-    ) as HTMLElement | null;
-    if (stageEl) {
-      syncSnapToReact(stageEl);
-    }
-  }, [useReactMap, hostReady, naturalSize]);
 
   const host = hostReady ? document.getElementById(LEGACY_MAP_IDS.host) : null;
   const stage = host?.querySelector(".scene-map-stage") ?? null;

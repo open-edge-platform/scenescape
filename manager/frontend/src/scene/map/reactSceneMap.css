@@ -82,6 +82,30 @@ body.ss-use-react-map #ss-map-host #svgout.ss-react-scene-map {
   stroke-width: calc(var(--ss-map-geom-stroke, 3) + 1px);
 }
 
+/* Child overlays (ported from Snap); keep map-scene.css label colors. */
+.ss-react-scene-map .ss-react-child-overlays .child_roi .poly {
+  fill: #ffffff;
+  fill-opacity: 0.35;
+  stroke: #0054ae;
+  stroke-width: var(--ss-map-geom-stroke, 3);
+}
+
+.ss-react-scene-map .ss-react-child-overlays .child_tripwire .tripline {
+  stroke: #00aa00;
+  stroke-width: 2;
+}
+
+.ss-react-scene-map .ss-react-child-overlays .area-group .area {
+  fill: #c65d00;
+  fill-opacity: var(--ss-map-area-fill-opacity, 0.25);
+  stroke: #c65d00;
+  stroke-width: 2;
+}
+
+.ss-react-scene-map .ss-react-child-overlays .area-group .sensor {
+  fill: #c65d00;
+}
+
 /* Draft uses the same stroke weight as finished ROI / tripwire. */
 .ss-react-draft-poly {
   fill: color-mix(in srgb, #0054ae 55%, transparent);
@@ -113,44 +137,10 @@ body.ss-use-react-map #ss-map-host .scene-map-stage {
   position: relative;
 }
 
-body.ss-use-react-map #ss-map-host .ss-snap-legacy {
-  display: block !important;
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  transform: none;
-  z-index: 3;
-  pointer-events: none;
-  background: transparent !important;
-  max-width: none;
-  max-height: none;
-}
-
-body.ss-use-react-map #ss-map-host .ss-snap-legacy image {
-  opacity: 0;
-  pointer-events: none;
-}
-
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .roi,
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .tripwire {
+/* Stub Snap SVG is hidden; child overlays live on React #svgout. */
+body.ss-use-react-map #ss-map-host svg#svgout-stub,
+body.ss-use-react-map #ss-map-host svg.ss-snap-legacy:not(.ss-react-scene-map) {
   display: none !important;
-}
-
-/* Local sensors are drawn by React SensorLayer; keep child_sensor_* on Snap. */
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="sensor_"] {
-  display: none !important;
-}
-
-/* Live marks/trails are drawn by React MarksLayer. */
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .mark,
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .trail {
-  display: none !important;
-}
-
-body.ss-use-react-map #ss-map-host .ss-snap-legacy .area-group[id^="child_"] {
-  display: block !important;
-  pointer-events: none;
 }
 
 body.ss-use-react-map #ss-map-host .ss-react-sensor .area {
@@ -183,58 +173,10 @@ body.ss-use-react-map #ss-map-host .ss-react-sensor .value {
   text-anchor: middle;
 }
 
-/* Legacy Snap sensor chrome (child overlays only). */
-body.ss-use-react-map
-  #ss-map-host
-  .ss-snap-legacy
-  .area-group[id^="child_"]
-  #name,
-body.ss-use-react-map
-  #ss-map-host
-  .ss-snap-legacy
-  .area-group[id^="child_"]
-  text.value {
-  display: block !important;
-  fill: #c65d00;
-  font-family: var(--ss-font-sans, sans-serif);
-  font-size: 13px;
-  font-weight: 600;
-  paint-order: stroke fill;
-  stroke: #fff;
-  stroke-width: 3px;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  text-anchor: unset;
-}
-
-body.ss-use-react-map
-  #ss-map-host
-  .ss-snap-legacy
-  .area-group[id^="child_"]
-  text.value {
-  text-anchor: middle;
-}
-
-body.ss-use-react-map
-  #ss-map-host
-  .ss-snap-legacy
-  .area-group[id^="child_"]
-  .area {
-  fill: #c65d00;
-  fill-opacity: var(--ss-map-area-fill-opacity, 0.4);
-  opacity: 1;
-  stroke: #c65d00;
-  transition: fill var(--ss-motion-base, 180ms) var(--ss-motion-ease, ease);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .ss-react-roi-poly,
   body.ss-use-react-map #ss-map-host .ss-react-sensor .area,
-  body.ss-use-react-map
-    #ss-map-host
-    .ss-snap-legacy
-    .area-group[id^="child_"]
-    .area {
+  .ss-react-scene-map .ss-react-child-overlays .area-group .area {
     transition: none;
   }
 }

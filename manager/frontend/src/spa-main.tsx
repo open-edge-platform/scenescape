@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
 import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
+import { ensureSceneLegacyScripts } from "./lib/ensureSceneLegacy";
 import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { AppChrome } from "./chrome/AppChrome";
 import type { ChromeBootstrap } from "./chrome/types";
@@ -143,6 +144,7 @@ async function mountPage(): Promise<void> {
   }
   const sceneId = sceneIdFromPath();
   if (sceneId) {
+    await ensureSceneLegacyScripts();
     const bootstrap = await loadUiBootstrap<SceneDetailBootstrap>(
       "ss-scene-detail-bootstrap",
       "scene",

@@ -148,6 +148,64 @@ var points, maps, rois, tripwires, child_rois, child_tripwires, child_sensors;
 var childOverlayRefreshTimer;
 var childOverlaySnapshot;
 var dragging, drawing, adding, editing, fullscreen;
+
+function isReactMap() {
+  return (
+    Boolean(window.ssUseReactMap) ||
+    document.body.classList.contains("ss-use-react-map")
+  );
+}
+
+/** Publish child overlays to React ChildOverlaysLayer (meters, not pixels). */
+function dispatchChildOverlays(rois, tripwires, sensors) {
+  child_rois = Array.isArray(rois) ? rois : [];
+  child_tripwires = Array.isArray(tripwires) ? tripwires : [];
+  child_sensors = Array.isArray(sensors) ? sensors : [];
+  childOverlaySnapshot = JSON.stringify({
+    rois: child_rois,
+    tripwires: child_tripwires,
+    sensors: child_sensors,
+  });
+  $("#id_child_rois").val(JSON.stringify(child_rois));
+  $("#child_tripwires").val(JSON.stringify(child_tripwires));
+  $("#child_sensors").val(JSON.stringify(child_sensors));
+  window.dispatchEvent(
+    new CustomEvent("ss-child-overlays", {
+      detail: {
+        rois: child_rois,
+        tripwires: child_tripwires,
+        sensors: child_sensors,
+      },
+    }),
+  );
+}
+
+function upsertChildRoi(meta) {
+  if (!meta || !meta.uuid) {
+    return;
+  }
+  const next = (child_rois || []).filter((r) => r.uuid !== meta.uuid);
+  next.push(meta);
+  dispatchChildOverlays(next, child_tripwires || [], child_sensors || []);
+}
+
+function upsertChildTripwire(meta) {
+  if (!meta || !meta.uuid) {
+    return;
+  }
+  const next = (child_tripwires || []).filter((t) => t.uuid !== meta.uuid);
+  next.push(meta);
+  dispatchChildOverlays(child_rois || [], next, child_sensors || []);
+}
+
+function upsertChildSensor(meta) {
+  if (!meta || !meta.title) {
+    return;
+  }
+  const next = (child_sensors || []).filter((s) => s.title !== meta.title);
+  next.push(meta);
+  dispatchChildOverlays(child_rois || [], child_tripwires || [], next);
+}
 var g;
 var radius = 5;
 var scale = 30.0; // Default map scale in pixels/meter
@@ -852,7 +910,13 @@ window.ssAttachSceneMqttClient = function (client) {
     } else if (topic.includes("event")) {
       var etype = topic.split("/")[2];
       if (etype == "region") {
-        if (msg["metadata"]?.fromSensor == true) {
+        if (isReactMap()) {
+          if (msg["metadata"]?.fromSensor == true) {
+            upsertChildSensor(msg["metadata"]);
+          } else {
+            upsertChildRoi(msg["metadata"]);
+          }
+        } else if (msg["metadata"]?.fromSensor == true) {
           drawSensor(msg["metadata"], msg["metadata"]["title"], "child_sensor");
         } else {
           drawRoi(msg["metadata"], msg["metadata"]["uuid"], "child_roi");
@@ -879,9 +943,13 @@ window.ssAttachSceneMqttClient = function (client) {
         }
       } else if (etype == "tripwire") {
         var trip = msg["metadata"];
-        trip.points[0] = metersToPixels(trip.points[0], scale, scene_y_max);
-        trip.points[1] = metersToPixels(trip.points[1], scale, scene_y_max);
-        newTripwire(trip, msg["metadata"]["uuid"], "child_tripwire");
+        if (isReactMap()) {
+          upsertChildTripwire(trip);
+        } else {
+          trip.points[0] = metersToPixels(trip.points[0], scale, scene_y_max);
+          trip.points[1] = metersToPixels(trip.points[1], scale, scene_y_max);
+          newTripwire(trip, msg["metadata"]["uuid"], "child_tripwire");
+        }
       }
     } else if (topic.includes("singleton")) {
       plotSingleton(msg);
@@ -1101,7 +1169,9 @@ function readMapGeometryFromDom() {
 
 async function refreshChildSceneOverlays() {
   const metadataUrl = document.getElementById("child_metadata_url")?.value;
-  if (!metadataUrl || !ensureSvgCanvas()) return;
+  if (!metadataUrl) return;
+  // Snap canvas only required when React does not own the map overlays.
+  if (!isReactMap() && !ensureSvgCanvas()) return;
   readMapGeometryFromDom();
 
   try {
@@ -1123,6 +1193,11 @@ async function refreshChildSceneOverlays() {
       sensors: nextSensors,
     });
     if (snapshot === childOverlaySnapshot) return;
+
+    if (isReactMap()) {
+      dispatchChildOverlays(nextRois, nextTripwires, nextSensors);
+      return;
+    }
 
     // A later map re-init redraws from these inputs, so keep them current.
     $("#id_child_rois").val(JSON.stringify(nextRois));
@@ -1743,8 +1818,8 @@ function stopDragTripwire() {
 }
 
 function newTripwire(e, index, type = "tripwire") {
-  // React map owns local tripwires; Snap still draws child overlays.
-  if (window.ssUseReactMap && type === "tripwire") {
+  // React map owns local tripwires and child overlays.
+  if (isReactMap() && (type === "tripwire" || type === "child_tripwire")) {
     return;
   }
   var i = type + "_" + index;
@@ -1982,8 +2057,8 @@ if (svgCanvas) {
 }
 
 function drawRoi(e, index, type) {
-  // React map owns local rois; Snap still draws child overlays.
-  if (window.ssUseReactMap && type === "roi") {
+  // React map owns local rois and child overlays.
+  if (isReactMap() && (type === "roi" || type === "child_roi")) {
     return;
   }
   var i = type + "_" + index;
@@ -2161,6 +2236,10 @@ function sensorGroupCenter(groupEl) {
 }
 
 function drawSensor(sensor, index, type) {
+  // React map owns local sensors and child sensor overlays.
+  if (isReactMap() && (type === "sensor" || type === "child_sensor")) {
+    return;
+  }
   var i = type + "_" + index;
   var existing = document.getElementById(i);
 
@@ -2493,10 +2572,18 @@ $(document).ready(function () {
   // Operations to take after images are loaded (retry until scene-detail map host exists)
   function ssInitSceneMap(attempt) {
     attempt = attempt || 0;
+    // Spa sets ssUseReactMap then calls again; re-seed React overlays if Snap
+    // raced ahead via imagesLoaded before the React flag was set.
     if (window.__ssSceneMapInited) {
+      if (isReactMap() && !window.__ssReactMapOverlaysSeeded) {
+        ssRunSceneSvgInit();
+      }
       return true;
     }
-    if (!sceneMapDomReady() || !ensureSvgCanvas()) {
+    // React map does not need a Snap canvas; legacy path still does.
+    var mapReady =
+      sceneMapDomReady() && (isReactMap() || Boolean(ensureSvgCanvas()));
+    if (!mapReady) {
       if (attempt < 100) {
         window.setTimeout(function () {
           ssInitSceneMap(attempt + 1);
@@ -2515,10 +2602,7 @@ $(document).ready(function () {
     syncColoringToggle();
     // Camera calibration interface is triggered from imagesLoaded wrapper.
 
-    // SVG scene implementation
-    if (!ensureSvgCanvas()) {
-      return;
-    }
+    var useReactMap = isReactMap();
     var assetToken = readAuthToken();
     if (assetToken) {
       var assetRestClient = new RESTClient(
@@ -2556,22 +2640,79 @@ $(document).ready(function () {
     ) {
       image_w = imgEl.naturalWidth;
       scene_y_max = imgEl.naturalHeight;
-    } else {
+    } else if ($image.length) {
       image_w = $image.width();
       scene_y_max = $image.height();
     }
 
-    scene_map_width = image_w;
+    if (Number.isFinite(image_w) && image_w > 0) {
+      scene_map_width = image_w;
+    }
+
+    // React owns #svgout + child overlays; seed geometry helpers then return.
+    if (useReactMap) {
+      $image.remove();
+      if ($rois.val()) {
+        try {
+          rois = JSON.parse($rois.val());
+          rois.forEach(function (e) {
+            var sectors = normalizeOccupancySectors(e);
+            if (sectors && sectors.thresholds.length > 0) {
+              roi_color_sectors[e.uuid] = sectors;
+            }
+          });
+        } catch (err) {
+          console.warn("Failed to parse local rois for React map", err);
+        }
+      }
+      try {
+        var seedRois = $child_rois.val() ? JSON.parse($child_rois.val()) : [];
+        var seedTrips = $child_tripwires.val()
+          ? JSON.parse($child_tripwires.val())
+          : [];
+        var seedSensors = $child_sensors.val()
+          ? JSON.parse($child_sensors.val())
+          : [];
+        dispatchChildOverlays(seedRois, seedTrips, seedSensors);
+      } catch (err) {
+        console.warn("Failed to seed child overlays for React map", err);
+        dispatchChildOverlays([], [], []);
+      }
+      // Hide leftover stub SVG from ensureSceneDetailDom; React mounts #svgout.
+      var stub = document.getElementById("svgout-snap");
+      if (!stub) {
+        stub = document.querySelector(
+          "svg.ss-snap-legacy:not(.ss-react-scene-map)",
+        );
+      }
+      if (
+        stub &&
+        stub.id !== "svgout" &&
+        !stub.classList.contains("ss-react-scene-map")
+      ) {
+        stub.classList.add("display-none");
+        stub.setAttribute("aria-hidden", "true");
+      } else if (
+        stub &&
+        stub.id === "svgout" &&
+        !document.querySelector("svg.ss-react-scene-map")
+      ) {
+        // Before React mounts, keep stub for DOM contracts; hide once React is up.
+        stub.classList.add("display-none");
+      }
+      fitSceneMapDisplay();
+      setColorForAllROIs();
+      window.__ssReactMapOverlaysSeeded = true;
+      return;
+    }
+
+    // Legacy Snap map path
+    if (!ensureSvgCanvas()) {
+      return;
+    }
     $image.remove();
 
-    // React map claims hard-contract #svgout; Snap canvas is #svgout-snap.
-    var useReactMap =
-      Boolean(window.ssUseReactMap) ||
-      document.body.classList.contains("ss-use-react-map");
-    var snapSvg =
-      document.getElementById("svgout-snap") ||
-      document.querySelector("svg.ss-snap-legacy") ||
-      (!useReactMap ? document.getElementById("svgout") : null);
+    var snapSvg = document.getElementById("svgout");
     if (snapSvg) {
       $(snapSvg).width(image_w).height(scene_y_max);
       if (isSceneDetailMap()) {
