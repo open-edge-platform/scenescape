@@ -22,7 +22,8 @@ checks. When PTZ sources are configured, it polls each ONVIF PTZ camera, passes 
 `PTZSample` messages in-process to the PTZ Resolver, and publishes one resolved
 `PoseContext` per accepted sample.
 
-> **Note:** The Scene Controller can consume resolved poses when you enable its PTZ
+> [!NOTE]
+> The Scene Controller can consume resolved poses when you enable its PTZ
 > mode; see [PTZ Pose Consumption](../controller/ptz-pose-consumption.md). The
 > Tracker does not consume poses yet. With the Controller mode off, publishing poses
 > does not change how detections are tracked.
@@ -113,7 +114,7 @@ than the password; use `https` where the camera supports it, and keep cameras on
 isolated network.
 
 The design rationale is in the
-[PTZ pose design](../../../design/ptz-camera-pose-service.md).
+[PTZ pose design](https://github.com/open-edge-platform/scenescape/blob/main/docs/design/ptz-camera-pose-service.md).
 
 ### Pose resolution
 
@@ -341,4 +342,4 @@ back the Controller consumer, turn off its PTZ mode instead; see
 ## Supporting Resources
 
 - [Positioning operations](operations.md)
-- [PTZ pose design](../../../design/ptz-camera-pose-service.md)
+- [PTZ pose design](https://github.com/open-edge-platform/scenescape/blob/main/docs/design/ptz-camera-pose-service.md)

@@ -1,6 +1,17 @@
 <!-- SPDX-FileCopyrightText: (C) 2026 Intel Corporation -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
+<!--hide_directive
+<div class="component_card_widget">
+  <a class="icon_github" href="https://github.com/open-edge-platform/scenescape/tree/main/observation_processor/">
+     GitHub
+  </a>
+  <a class="icon_document" href="https://github.com/open-edge-platform/scenescape/blob/main/observation_processor/README.md">
+     Readme
+  </a>
+</div>
+hide_directive-->
+
 # Observation Processor Service
 
 The Observation Processor is an optional gRPC service that converts a camera
@@ -9,7 +20,7 @@ combines the `frustum_gaussian` projection library with optional scene-mesh
 conditioning from `observation_conditioning`.
 
 Design context (architecture, contracts, rollout) is in
-[Observation Processor Service](../../../design/observation-processor-service.md).
+[Observation Processor Service](https://github.com/open-edge-platform/scenescape/blob/main/docs/design/observation-processor-service.md).
 
 The service is available through the Docker Compose
 `observation-processor` profile. The Scene Controller and Tracker service call
@@ -54,7 +65,7 @@ measurement status per detection and, when requested, frustum and amodal
 diagnostics.
 
 The protobuf contract is maintained in
-[`observation_processor.proto`](../../../../observation_processor/proto/observation_processor.proto).
+[`observation_processor.proto`](https://github.com/open-edge-platform/scenescape/blob/main/observation_processor/proto/observation_processor.proto).
 Errors apply to the whole frame:
 
 | Status                | Meaning                                                                                                                                                                   |
@@ -68,7 +79,7 @@ Errors apply to the whole frame:
 See the [build guide](get-started/build-from-source.md) for building and
 starting the optional Compose service. Service configuration variables and a
 sample client command are documented in the
-[service README](../../../../observation_processor/README.md).
+[service README](https://github.com/open-edge-platform/scenescape/blob/main/observation_processor/README.md).
 
 ## Deployment Status
 
@@ -76,8 +87,10 @@ The Observation Processor is currently available only through Docker Compose.
 A Helm chart for this service has not been created yet, so it is not deployable
 through the Scenescape Kubernetes chart.
 
+<!--hide_directive
 :::{toctree}
 :hidden:
 
 get-started/build-from-source.md
 :::
+hide_directive-->
