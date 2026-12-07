@@ -1,0 +1,118 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Dependabot does not resolve base images declared as `ARG <NAME>=<image>:<tag>@sha256:<digest>`
+# and consumed via `FROM ${NAME}`; this workflow refreshes those digests.
+name: "[Updates] Dockerfile ARG Base Image Digests"
+run-name: "[Updates] Dockerfile ARG Base Image Digests"
+
+on:
+  schedule:
+    # Aligned with the monthly Dependabot schedule in .github/dependabot.yml (04:00 UTC)
+    - cron: "0 4 1 * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  update-base-image-digests:
+    name: "Update pinned ARG base image digests"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: "Harden the runner (audit all outbound calls)"
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: "Checkout code"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Resolve latest digests and update Dockerfiles"
+        id: update
+        run: |
+          set -euo pipefail
+
+          ARG_REGEX='^ARG [A-Za-z0-9_]+=[^[:space:]@]+:[^[:space:]@/]+@sha256:[0-9a-f]{64}'
+          mapfile -t FILES < <(git ls-files '*Dockerfile*' | xargs -r grep -lE "${ARG_REGEX}" || true)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No Dockerfiles with digest-pinned ARG base images found."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Unique "<image>:<tag>@sha256:<digest>" references across all files
+          mapfile -t REFS < <(grep -hoE "${ARG_REGEX}" "${FILES[@]}" | sed -E 's/^ARG [A-Za-z0-9_]+=//' | sort -u)
+
+          SUMMARY=""
+          for REF in "${REFS[@]}"; do
+            IMAGE="${REF%@sha256:*}"
+            OLD_DIGEST="sha256:${REF##*@sha256:}"
+            NEW_DIGEST=$(docker buildx imagetools inspect "${IMAGE}" --format '{{json .Manifest}}' | jq -r '.digest')
+
+            if [[ ! "${NEW_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Failed to resolve digest for ${IMAGE} (got '${NEW_DIGEST}')"
+              exit 1
+            fi
+            if [ "${OLD_DIGEST}" = "${NEW_DIGEST}" ]; then
+              echo "${IMAGE} is up to date (${OLD_DIGEST})"
+              continue
+            fi
+
+            echo "${IMAGE}: ${OLD_DIGEST} -> ${NEW_DIGEST}"
+            OLD_REF="${IMAGE}@${OLD_DIGEST}" NEW_REF="${IMAGE}@${NEW_DIGEST}" \
+              perl -pi -e 's/^(ARG [A-Za-z0-9_]+=)\Q$ENV{OLD_REF}\E(?=\s|$)/$1$ENV{NEW_REF}/' "${FILES[@]}"
+            SUMMARY+="- \`${IMAGE}\`: \`${OLD_DIGEST}\` -> \`${NEW_DIGEST}\`"$'\n'
+          done
+
+          CHANGED_FILES=$(git diff --name-only)
+          if [ -z "${CHANGED_FILES}" ]; then
+            echo "All ARG base image digests are up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          {
+            echo "changed=true"
+            echo "summary<<EOF"
+            printf '%s' "${SUMMARY}"
+            echo "EOF"
+            echo "files<<EOF"
+            echo "${CHANGED_FILES}" | sed -E 's/^(.*)$/- `\1`/'
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: "Create Pull Request"
+        if: steps.update.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          token: ${{ secrets.GH_PAT }}
+          commit-message: "Dockerfile: Update ARG base image digests"
+          title: "Dockerfile: Update ARG base image digests"
+          body: |
+            ## ARG Base Image Digest Update
+
+            Refreshes digests of base images declared as `ARG <NAME>=<image>:<tag>@sha256:<digest>`,
+            which are not handled by Dependabot.
+
+            ### Updated Images
+            ${{ steps.update.outputs.summary }}
+
+            ### Files Updated
+            ${{ steps.update.outputs.files }}
+
+            ---
+            *This PR was automatically created by the ARG base image digest update workflow.*
+          base: ${{ github.ref_name }}
+          branch: base-image-digest-update
+          delete-branch: true
+          labels: |
+            dependencies
+            docker
+          reviewers: |
+            saratpoluri
+            dmytroye
+            tdorauintc
