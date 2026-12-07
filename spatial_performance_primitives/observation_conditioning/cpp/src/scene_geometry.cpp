@@ -82,6 +82,17 @@ std::shared_ptr<const SceneGeometry> SceneGeometry::create(const MeshView& mesh,
     return std::shared_ptr<const SceneGeometry>(new SceneGeometry(std::move(impl)));
 }
 
+void SceneGeometry::cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n,
+                         float* t_hit, float* normals) const noexcept {
+    for (size_t i = 0; i < n; ++i) {
+        const float* o = broadcast_origin ? origins : origins + 3 * i;
+        const detail::RayHit hit = detail::intersect(impl_->scene, {o[0], o[1], o[2]},
+                                                     {dirs[3 * i], dirs[3 * i + 1], dirs[3 * i + 2]});
+        t_hit[i] = hit.t;
+        std::copy(hit.normal.begin(), hit.normal.end(), normals + 3 * i);
+    }
+}
+
 size_t SceneGeometry::num_vertices() const noexcept { return impl_->num_vertices; }
 size_t SceneGeometry::num_triangles() const noexcept { return impl_->num_triangles; }
 

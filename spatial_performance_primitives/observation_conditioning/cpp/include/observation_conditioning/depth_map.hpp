@@ -36,8 +36,7 @@ public:
     /// Writes t_hit (n·L) and normals (n·L·3).
     void query(const double* world_xyz, size_t n, double* t_hit, double* normals) const noexcept;
 
-    /// Casts n rays from `origins` (n·3, or one origin when `broadcast_origin`) along unit `dirs`
-    /// (n·3). Writes t_hit (n; inf on a miss) and normals (n·3; 0 on a miss).
+    /// SceneGeometry::cast on the map's geometry (arbitrary rays; the maps are not used).
     void cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n,
               float* t_hit, float* normals) const noexcept;
 

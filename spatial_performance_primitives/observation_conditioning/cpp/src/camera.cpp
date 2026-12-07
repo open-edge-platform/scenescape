@@ -12,8 +12,6 @@
 namespace oc {
 namespace {
 
-constexpr double kRigidTolerance = 1e-5;  // |R·Rᵀ - I| for poses that come from float32 pose_mat
-
 template <size_t N>
 bool all_finite_values(const std::array<double, N>& values) {
     return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
@@ -27,41 +25,30 @@ uint32_t image_extent(float value, const char* name) {
     return static_cast<uint32_t>(value);
 }
 
-std::array<double, 9> invert3x3(const std::array<double, 9>& m) {
+/// Adjugate inverse of a row-major 3×3 matrix; throws "oc::CameraModel: <what> is singular".
+std::array<double, 9> invert3x3(const std::array<double, 9>& m, const char* what) {
     const double c00 = m[4] * m[8] - m[5] * m[7];
     const double c01 = m[5] * m[6] - m[3] * m[8];
     const double c02 = m[3] * m[7] - m[4] * m[6];
     const double det = m[0] * c00 + m[1] * c01 + m[2] * c02;
     if (!std::isfinite(det) || det == 0.0) {
-        throw std::invalid_argument("oc::CameraModel: K is singular");
+        throw std::invalid_argument(std::string("oc::CameraModel: ") + what + " is singular");
     }
     return {c00 / det, (m[2] * m[7] - m[1] * m[8]) / det, (m[1] * m[5] - m[2] * m[4]) / det,
             c01 / det, (m[0] * m[8] - m[2] * m[6]) / det, (m[2] * m[3] - m[0] * m[5]) / det,
             c02 / det, (m[1] * m[6] - m[0] * m[7]) / det, (m[0] * m[4] - m[1] * m[3]) / det};
 }
 
-void require_rigid(const std::array<double, 16>& p) {
-    if (p[12] != 0.0 || p[13] != 0.0 || p[14] != 0.0 || p[15] != 1.0) {
-        throw std::invalid_argument("oc::CameraModel: pose bottom row must be [0, 0, 0, 1]");
-    }
-    for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) {
-            const double rrt = (p[4 * i] * p[4 * j] + p[4 * i + 1] * p[4 * j + 1]) + p[4 * i + 2] * p[4 * j + 2];
-            if (std::abs(rrt - (i == j ? 1.0 : 0.0)) > kRigidTolerance) {
-                throw std::invalid_argument("oc::CameraModel: pose rotation is not orthonormal");
-            }
-        }
-    }
-}
-
-/// [R | t]⁻¹ = [Rᵀ | -Rᵀ·t].
-std::array<double, 16> invert_rigid(const std::array<double, 16>& p) {
+/// [A | t]⁻¹ = [A⁻¹ | -A⁻¹·t]. A is any invertible 3×3 block: the Observation Processor scales
+/// camera poses by the camera's `scale`, and the MVP handles such poses consistently.
+std::array<double, 16> invert_affine(const std::array<double, 16>& p) {
+    const std::array<double, 9> a = invert3x3({p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]}, "pose");
     std::array<double, 16> inv{};
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
-            inv[4 * i + j] = p[4 * j + i];
+            inv[4 * i + j] = a[3 * i + j];
         }
-        inv[4 * i + 3] = -((inv[4 * i] * p[3] + inv[4 * i + 1] * p[7]) + inv[4 * i + 2] * p[11]);
+        inv[4 * i + 3] = -((a[3 * i] * p[3] + a[3 * i + 1] * p[7]) + a[3 * i + 2] * p[11]);
     }
     inv[15] = 1.0;
     return inv;
@@ -87,12 +74,14 @@ CameraGeometry make_camera_geometry(const CameraModel& camera) {
     if (!all_finite_values(camera.K) || !all_finite_values(camera.pose)) {
         throw std::invalid_argument("oc::CameraModel: non-finite K or pose");
     }
-    require_rigid(camera.pose);
+    if (camera.pose[12] != 0.0 || camera.pose[13] != 0.0 || camera.pose[14] != 0.0 || camera.pose[15] != 1.0) {
+        throw std::invalid_argument("oc::CameraModel: pose bottom row must be [0, 0, 0, 1]");
+    }
     CameraGeometry geometry;
     geometry.K = camera.K;
     geometry.pose = camera.pose;
-    geometry.K_inv = camera.K_inv ? *camera.K_inv : invert3x3(camera.K);
-    geometry.pose_inv = camera.pose_inv ? *camera.pose_inv : invert_rigid(camera.pose);
+    geometry.K_inv = camera.K_inv ? *camera.K_inv : invert3x3(camera.K, "K");
+    geometry.pose_inv = camera.pose_inv ? *camera.pose_inv : invert_affine(camera.pose);
     if (!all_finite_values(geometry.K_inv) || !all_finite_values(geometry.pose_inv)) {
         throw std::invalid_argument("oc::CameraModel: non-finite K_inv or pose_inv");
     }

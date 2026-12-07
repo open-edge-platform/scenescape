@@ -45,8 +45,7 @@ TEST(Camera, PixelIndexRejectsPointsBehindOutOfFrameOrNonFinite) {
     EXPECT_FALSE(pixel_index(camera, {1e300, 0.0, 1e-300}));
 }
 
-TEST(Camera, RigidInverseUndoesThePose) {
-    const auto camera = make_camera_geometry(test::look_at({-6, 0, 4}, {2, 0, 0.5}, 96, 72, 80));
+void expect_inverse_undoes_the_pose(const detail::CameraGeometry& camera) {
     for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 4; ++j) {
             double value = 0;
@@ -60,6 +59,22 @@ TEST(Camera, RigidInverseUndoesThePose) {
     const Vec3d ray = pixel_ray(camera, 17, 50);
     const Vec3d point = {camera.origin[0] + 7 * ray[0], camera.origin[1] + 7 * ray[1], camera.origin[2] + 7 * ray[2]};
     EXPECT_EQ(pixel_index(camera, point), 50u * 96 + 17);
+}
+
+TEST(Camera, InverseUndoesARigidPose) {
+    expect_inverse_undoes_the_pose(make_camera_geometry(test::look_at({-6, 0, 4}, {2, 0, 0.5}, 96, 72, 80)));
+}
+
+TEST(Camera, InverseUndoesAScaledPose) {
+    // The Observation Processor's pose_mat = [R | t] · diag(scale, 1) for a camera `scale`.
+    CameraModel model = test::look_at({-6, 0, 4}, {2, 0, 0.5}, 96, 72, 80);
+    const double scale[3] = {2.0, 0.5, 1.5};
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            model.pose[4 * row + col] *= scale[col];
+        }
+    }
+    expect_inverse_undoes_the_pose(make_camera_geometry(model));
 }
 
 TEST(Camera, ProvidedInversesAreUsedAsGiven) {
@@ -81,7 +96,7 @@ TEST(Camera, RejectsInvalidCameras) {
     rejects([](CameraModel& m) { m.height = 0; });
     rejects([](CameraModel& m) { m.K[0] = kNaN; });
     rejects([](CameraModel& m) { m.K = {1, 0, 0, 2, 0, 0, 0, 0, 1}; });   // singular
-    rejects([](CameraModel& m) { m.pose[0] = 2.0; });                      // scaled rotation
+    rejects([](CameraModel& m) { m.pose[0] = m.pose[1] = m.pose[2] = 0.0; });  // singular pose
     rejects([](CameraModel& m) { m.pose[14] = 0.5; });                     // bottom row
     rejects([](CameraModel& m) { m.pose[3] = std::numeric_limits<double>::infinity(); });
     rejects([](CameraModel& m) { m.K_inv = std::array<double, 9>{kNaN}; });

@@ -25,6 +25,12 @@ public:
     SceneGeometry(const SceneGeometry&) = delete;
     SceneGeometry& operator=(const SceneGeometry&) = delete;
 
+    /// Casts n rays from `origins` (n·3, or one origin when `broadcast_origin`) along unit `dirs`
+    /// (n·3), as Open3D's `RaycastingScene.cast_rays`. Writes t_hit (n; inf on a miss) and
+    /// normals (n·3; 0 on a miss).
+    void cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n, float* t_hit,
+              float* normals) const noexcept;
+
     size_t num_vertices() const noexcept;
     size_t num_triangles() const noexcept;
 

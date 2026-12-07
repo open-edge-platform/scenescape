@@ -129,14 +129,7 @@ void DepthMap::query(const double* world_xyz, size_t n, double* t_hit, double* n
 
 void DepthMap::cast(const float* origins, bool broadcast_origin, const float* dirs, size_t n,
                     float* t_hit, float* normals) const noexcept {
-    const RTCScene scene = impl_->geometry->impl().scene;
-    for (size_t i = 0; i < n; ++i) {
-        const float* o = broadcast_origin ? origins : origins + 3 * i;
-        const detail::RayHit hit = detail::intersect(scene, {o[0], o[1], o[2]},
-                                                     {dirs[3 * i], dirs[3 * i + 1], dirs[3 * i + 2]});
-        t_hit[i] = hit.t;
-        std::copy(hit.normal.begin(), hit.normal.end(), normals + 3 * i);
-    }
+    impl_->geometry->cast(origins, broadcast_origin, dirs, n, t_hit, normals);
 }
 
 std::span<const float> DepthMap::t_hit_map() const noexcept { return impl_->t_hit; }

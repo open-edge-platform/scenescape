@@ -101,21 +101,36 @@ TEST(DepthMap, LayerZeroDoesNotDependOnTheLayerCount) {
     }
 }
 
-TEST(DepthMap, CastFollowsOpen3DConventions) {
-    const DepthMap map(test::geometry(planes({0.f})), test::tiny_camera());
+TEST(SceneGeometry, CastFollowsOpen3DConventions) {
+    const auto geometry = test::geometry(planes({0.f}));
     const float origins[] = {0.5f, 0.5f, 3.f, 50.f, 50.f, 3.f};
     const float dirs[] = {0, 0, -1, 0, 0, -1};
     float t_hit[2];
     float normals[6];
-    map.cast(origins, false, dirs, 2, t_hit, normals);
+    geometry->cast(origins, false, dirs, 2, t_hit, normals);
     EXPECT_FLOAT_EQ(t_hit[0], 3.f);
     EXPECT_EQ((std::vector<float>(normals, normals + 3)), (std::vector<float>{0, 0, 1}));  // Ng, CCW
     EXPECT_EQ(t_hit[1], kInf);
     EXPECT_EQ((std::vector<float>(normals + 3, normals + 6)), (std::vector<float>{0, 0, 0}));  // miss: 0
 
-    map.cast(origins, true, dirs, 2, t_hit, normals);  // one origin for both rays
+    geometry->cast(origins, true, dirs, 2, t_hit, normals);  // one origin for both rays
     EXPECT_FLOAT_EQ(t_hit[0], 3.f);
     EXPECT_FLOAT_EQ(t_hit[1], 3.f);
+}
+
+TEST(DepthMap, CastIsTheGeometryCast) {
+    const auto geometry = test::geometry(planes({0.f, 1.f}));
+    const DepthMap map(geometry, test::tiny_camera());
+    const float origins[] = {0.5f, 0.5f, 3.f, 50.f, 50.f, 3.f};
+    const float dirs[] = {0, 0, -1, 0.6f, 0, -0.8f};
+    float expected_t[2];
+    float expected_n[6];
+    float t_hit[2];
+    float normals[6];
+    geometry->cast(origins, false, dirs, 2, expected_t, expected_n);
+    map.cast(origins, false, dirs, 2, t_hit, normals);
+    EXPECT_EQ(0, std::memcmp(t_hit, expected_t, sizeof t_hit));
+    EXPECT_EQ(0, std::memcmp(normals, expected_n, sizeof normals));
 }
 
 TEST(DepthMap, BakeDoesNotDependOnTheThreadCount) {
