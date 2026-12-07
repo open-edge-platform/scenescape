@@ -63,6 +63,10 @@ const DOUBLE_POINT_MS = 450;
 const POINT_EPS = 1e-3;
 /** World-meters snap distance to close a sensor polygon on the first vertex. */
 const SENSOR_POLY_CLOSE_M = 0.45;
+/** Region draft vertex radius (m); larger than other tools so it is easy to click. */
+const REGION_NODE_RADIUS_M = 0.3;
+/** Screen-space radius (px) to hover or press a region/tripwire vertex. */
+const VERTEX_PICK_PX = 28;
 
 const r2d = (r: number) => (r * 180) / Math.PI;
 
@@ -89,6 +93,19 @@ function floorPoint(
     return null;
   }
   return [hit.x, hit.y];
+}
+
+/** Pixel distance from the pointer to a floor point projected into the viewport. */
+function screenDistanceTo(
+  world: ViewportWorld,
+  ev: PointerEvent,
+  pt: [number, number],
+): number {
+  const rect = world.host.getBoundingClientRect();
+  const v = new Vector3(pt[0], pt[1], 0).project(world.getActiveCamera());
+  const sx = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+  const sy = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+  return Math.hypot(sx - ev.clientX, sy - ev.clientY);
 }
 
 function pickEntity(world: ViewportWorld, ev: PointerEvent): string | null {
@@ -277,9 +294,15 @@ export function useViewportTools(world: ViewportWorld | null): void {
             ? 0xbf5af2
             : 0xff9f0a;
       const mat = new MeshBasicMaterial({ color });
+      const isRegion = draft.tool === "region";
+      const nodeR = isRegion ? REGION_NODE_RADIUS_M : 0.14;
+      const nodeZ = isRegion ? nodeR : 0.12;
       for (const [x, y] of draft.points) {
-        const s = new Mesh(new SphereGeometry(0.14, 10, 8), mat);
-        s.position.set(x, y, 0.12);
+        const s = new Mesh(
+          new SphereGeometry(nodeR, isRegion ? 16 : 10, isRegion ? 12 : 8),
+          mat,
+        );
+        s.position.set(x, y, nodeZ);
         g.add(s);
       }
       const trail: [number, number][] = [...draft.points];
@@ -611,6 +634,15 @@ export function useViewportTools(world: ViewportWorld | null): void {
         if (!draft) {
           return;
         }
+        const first = draft.points[0];
+        if (
+          tool === "region" &&
+          draft.points.length >= 3 &&
+          screenDistanceTo(world, ev, first) < VERTEX_PICK_PX
+        ) {
+          finishDraft();
+          return;
+        }
         // Swallow the second press of a double-click (finish uses dblclick).
         const now = performance.now();
         const last = draft.points[draft.points.length - 1];
@@ -645,6 +677,18 @@ export function useViewportTools(world: ViewportWorld | null): void {
       if (m.a && !m.done && pt) {
         m.cursor = pt;
         refreshMeasure();
+      }
+      const tool = getViewportState().activeTool;
+      if (tool === "region" || tool === "tripwire") {
+        const onVertex =
+          draft !== null &&
+          draft.tool === tool &&
+          draft.points.some(
+            (p) => screenDistanceTo(world, ev, p) < VERTEX_PICK_PX,
+          );
+        world.host.style.cursor = onVertex ? "pointer" : "crosshair";
+      } else if (world.host.style.cursor) {
+        world.host.style.cursor = "";
       }
     };
 
@@ -709,6 +753,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
       host.removeEventListener("pointerup", onPointerUp, true);
       host.removeEventListener("dblclick", onDblClick, true);
       finishDraftRef.current = null;
+      host.style.cursor = "";
       clearDraft();
       clearMeasure();
     };
