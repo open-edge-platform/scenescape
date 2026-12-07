@@ -10,7 +10,10 @@ SPDX-License-Identifier: Apache-2.0
 - **Status**: `Accepted`
 - **Related**: [Camera Pose Lock](../user-guide/api-reference.md#camera-pose-lock),
   [Analytics regulated cameras](../user-guide/microservices/analytics/data_formats.md),
-  [ADR 16 — Unified External-Source Ingestion](./0016-unified-external-source-ingestion.md)
+  [ADR 13 — Controller Breakdown into Microservices](./0013-controller-breakdown-microservices.md),
+  [ADR 16 — Unified External-Source Ingestion](./0016-unified-external-source-ingestion.md),
+  [PTZ pose design](../design/ptz-camera-pose-service.md),
+  [PTZ Pose Consumption](../user-guide/microservices/controller/ptz-pose-consumption.md)
 
 ## TLDR
 
@@ -70,7 +73,38 @@ to drop `dynamic_pose`, and a clear deferral for origin-scoped write policy.
 
 Controller, Analytics, and UI continue to treat **one** runtime pose per
 camera for projection, visibility, and display. Provenance describes that
-pose; it does not create a parallel pose channel.
+pose; it does not create a parallel pose channel. For a camera with
+`ptz_calibration`, projection and 3D display may join a Positioning
+`PoseContext` for that frame. That join leaves the runtime pose, and its
+`pose_provenance`, unchanged.
+
+### PTZ `PoseContext` is out of band
+
+A resolved PTZ orientation is not a write of the runtime camera pose.
+Positioning publishes it as a `PoseContext` on
+`scenescape/positioning/pose/{source_id}` (v1 `source_id` is the Manager
+camera UID). The Controller joins that message when it projects a detection.
+The Manager 3D view joins it when it draws the camera. The stored home pose,
+the regulated camera entry, and `pose_provenance` stay on the calibration
+write that produced the home pose.
+
+While the head is parked off home, `pose_provenance` remains
+`class: "calibration"` with the home pose's `manager.*` origin (or `unknown`
+when that write was untagged). Applying a `PoseContext` does not set `class`
+to `"live"` and does not add an origin such as `positioning.ptz`.
+`pose_locked` does not admit or reject PTZ samples. Admission is the
+Positioning dwell contract. Phase 2 origin policy does not treat Positioning
+as a writer of `Cam`.
+
+`ptz_calibration.provenance` records how the PTZ calibration was measured
+(instrument, firmware, operator). It belongs to the calibration record and
+is not copied into `pose_provenance`.
+
+This exclusion stays in force for this ADR. ADR 16 sources use the same
+runtime-pose contract and are only not yet stamped. A later inline join
+(ADR 13), where the pose travels with the observation into Spatial Transform,
+still does not write the camera pose and still does not stamp
+`pose_provenance`.
 
 ### Provenance shape
 
