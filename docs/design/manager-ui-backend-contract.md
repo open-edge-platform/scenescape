@@ -212,15 +212,16 @@ assigns `window.ssMqttClient`; Snap mark/event handlers attach via
 `ssAttachSceneMqttClient`. Calibrate / Snap-map pages still wire MQTT in
 `sscape.js` (not a React island contract).
 
-| Direction | Pattern                                          | Role                          |
-| --------- | ------------------------------------------------ | ----------------------------- |
-| Sub       | `scenescape/regulated/scene/{sceneId}`           | Scene telemetry               |
-| Sub       | `scenescape/event/+/` + `{sceneId}` + `/+/+`     | Region / tripwire events      |
-| Sub       | `scenescape/sys/child/status/+`                  | Remote child connectivity     |
-| Sub       | `scenescape/image/camera/+`                      | Live camera strip             |
-| Sub       | `scenescape/image/calibration/camera/{sensorId}` | Calibrate                     |
-| Pub       | `scenescape/cmd/camera/{sensorId}`               | `getimage` / calibration cmds |
-| Pub       | `scenescape/sys/child/status/{remoteId}`         | `isConnected` probe           |
+| Direction | Pattern                                          | Role                                            |
+| --------- | ------------------------------------------------ | ----------------------------------------------- |
+| Sub       | `scenescape/regulated/scene/{sceneId}`           | Scene telemetry                                 |
+| Sub       | `scenescape/event/+/` + `{sceneId}` + `/+/+`     | Region / tripwire events                        |
+| Sub       | `scenescape/sys/child/status/+`                  | Remote child connectivity                       |
+| Sub       | `scenescape/image/camera/+`                      | Live camera strip                               |
+| Sub       | `scenescape/image/calibration/camera/{sensorId}` | Calibrate                                       |
+| Sub       | `scenescape/pointcloud/camera/{sensorId}`        | Lidar point-cloud layer                         |
+| Pub       | `scenescape/cmd/camera/{sensorId}`               | `getimage` / `getpointcloud` / calibration cmds |
+| Pub       | `scenescape/sys/child/status/{remoteId}`         | `isConnected` probe                             |
 
 New ROI / tripwire topics created in UI:
 

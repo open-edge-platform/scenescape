@@ -17,6 +17,7 @@ import { useCalibrateSession } from "./calibrate/useCalibrateSession";
 import { useViewportEntities } from "./entities";
 import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
+import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
 import { attachMarkRenderer } from "./renderMarks";
 import { useLiveCameraProjection } from "./useLiveCameraProjection";
 import { useSceneMap } from "./useSceneMap";
@@ -382,6 +383,7 @@ export function SceneViewport({
   useViewportTools(world);
   useCalibrateSession(world, emptyScene ? "" : authToken);
   useLiveCameraProjection(world, emptyScene ? [] : cameras);
+  usePointCloudLayer(world, emptyScene ? [] : cameras);
 
   const calibrating = useCalibrateStore((s) => s.active) && !emptyScene;
   const visualizing = useVisualizeStore((s) => s.active) && !emptyScene;

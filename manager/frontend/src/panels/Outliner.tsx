@@ -243,10 +243,14 @@ function OutlinerRow({
   const projecting = useViewportStore((s) =>
     entity.type === "camera" ? s.projectCameraIds.includes(entity.id) : false,
   );
+  const cloudOn = useViewportStore((s) =>
+    entity.type === "camera" ? s.pointCloudIds.includes(entity.id) : false,
+  );
   const selected = selectedId === entity.id;
   const rowRef = useRef<HTMLDivElement>(null);
   const camera = entity.type === "camera" ? (entity as CameraEntity) : null;
   const posed = Boolean(camera?.posed);
+  const pointCloud = Boolean(camera?.pointCloud);
 
   useEffect(() => {
     if (selected && revealed) {
@@ -312,7 +316,26 @@ function OutlinerRow({
           <i className="bi bi-pencil" aria-hidden="true" />
         </a>
       ) : null}
-      {camera ? (
+      {camera && pointCloud ? (
+        <button
+          type="button"
+          className={`ss-outliner-row-action${cloudOn ? " is-on" : ""}`}
+          title={cloudOn ? "Hide live point cloud" : "Show live point cloud"}
+          aria-pressed={cloudOn}
+          aria-label={`Point cloud ${entity.name}`}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            select(entity.id);
+            getViewportState().setPointCloudEnabled(entity.id, !cloudOn);
+          }}
+        >
+          <i
+            className={`bi ${cloudOn ? "bi-cloud-fill" : "bi-cloud"}`}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+      {camera && !pointCloud ? (
         <button
           type="button"
           className={`ss-outliner-row-action${projecting ? " is-on" : ""}`}
@@ -402,7 +425,8 @@ export type OutlinerProps = {
  *
  * Cameras header: Preview, Project all, and +. Project-all Overlay (override)
  * appears under the header while Project-all is on; per-camera opacity lives
- * in Properties. Rows carry Project / Calibrate / Delete.
+ * in Properties. Rows carry Project (Point cloud for lidar-like sensors) /
+ * Calibrate / Delete.
  */
 export function Outliner({
   isSuperuser = false,
@@ -649,7 +673,7 @@ export function Outliner({
                       posedCameraIds.length > 0
                         ? projectAllActive
                           ? "Stop projecting all cameras"
-                          : "Project all calibrated cameras onto the scene map"
+                          : "Project all calibrated cameras onto the scene map and show lidar point clouds"
                         : "Calibrate cameras first — projection needs a pose"
                     }
                     aria-label="Project all cameras"

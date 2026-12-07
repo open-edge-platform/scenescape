@@ -10,10 +10,12 @@ import {
   GridHelper,
   Group,
   LineBasicMaterial,
+  type Material,
   MOUSE,
   Object3D,
   OrthographicCamera,
   PerspectiveCamera,
+  Points,
   Scene,
   TOUCH,
   Vector3,
@@ -46,6 +48,8 @@ export interface ViewportWorld {
   orbit: OrbitControls;
   gizmo: TransformControls;
   markRoot: Group;
+  /** Live sensor point clouds (one THREE.Points per lidar-like camera). */
+  pointCloudRoot: Group;
   entityRoot: Group;
   /** Scene floor map (PNG plane or posed GLB). */
   mapRoot: Group;
@@ -156,6 +160,10 @@ export function createViewportWorld(
   const markRoot = new Group();
   markRoot.name = "marks";
   scene.add(markRoot);
+
+  const pointCloudRoot = new Group();
+  pointCloudRoot.name = "pointclouds";
+  scene.add(pointCloudRoot);
 
   const entityRoot = new Group();
   entityRoot.name = "entities";
@@ -327,6 +335,7 @@ export function createViewportWorld(
     orbit,
     gizmo,
     markRoot,
+    pointCloudRoot,
     entityRoot,
     mapRoot,
     sceneMesh: null,
@@ -358,6 +367,14 @@ export function createViewportWorld(
       window.cancelAnimationFrame(frame);
       ro.disconnect();
       onFrame.clear();
+      pointCloudRoot.traverse((obj) => {
+        if (obj instanceof Points) {
+          obj.geometry.dispose();
+          (obj.material as Material).dispose();
+        }
+      });
+      pointCloudRoot.clear();
+      scene.remove(pointCloudRoot);
       gizmo.detach();
       gizmo.dispose();
       orbit.dispose();

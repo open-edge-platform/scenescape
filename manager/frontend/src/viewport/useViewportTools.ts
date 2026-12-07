@@ -453,6 +453,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
         posed: false,
         fov: 60,
         color: "#0a84ff",
+        pointCloud: false,
       };
       s.commitHistory();
       s.upsertEntities([entity]);

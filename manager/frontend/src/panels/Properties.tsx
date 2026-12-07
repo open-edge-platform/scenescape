@@ -52,6 +52,8 @@ import {
   markEntityPersistClean,
   usePersistStore,
 } from "../viewport/persistStore";
+import { PointCloudSliders } from "../viewport/pointCloud/PointCloudSliders";
+import { isPointCloudSensor } from "../viewport/pointCloud/sensorKind";
 import { ProjectionOpacitySlider } from "../viewport/ProjectionOpacitySlider";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
@@ -161,9 +163,12 @@ function ReadField({ label, value }: { label: string; value: string }) {
 
 function NameRow({
   entity,
+  sensorId,
   onRenamed,
 }: {
   entity: ViewportEntity;
+  /** Camera sensor id; with the name, decides the point-cloud kind. */
+  sensorId?: string;
   onRenamed?: (name: string) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
@@ -202,7 +207,12 @@ function NameRow({
         onBlur={() => {
           if (text !== null && text.trim()) {
             const name = text.trim();
-            getViewportState().updateEntity(entity.id, { name });
+            getViewportState().updateEntity(
+              entity.id,
+              entity.type === "camera"
+                ? { name, pointCloud: isPointCloudSensor(name, sensorId) }
+                : { name },
+            );
             onRenamed?.(name);
           }
           setText(null);
@@ -590,6 +600,10 @@ function CameraProps({
   const isDraft = e.id.startsWith("draft-");
   const projecting = useViewportStore((s) => s.projectCameraIds.includes(e.id));
   const projectAllActive = useViewportStore((s) => s.projectAllActive);
+  const cloudOn = useViewportStore((s) => s.pointCloudIds.includes(e.id));
+  const cloudPaused = useViewportStore((s) =>
+    s.pointCloudPausedIds.includes(e.id),
+  );
   // Wizard toolbar owns Auto Calibrate + Save while this camera is calibrating.
   const calibrating = useCalibrateStore((s) => s.active && s.cameraId === e.id);
   const calOptics = useCalibrateStore((s) =>
@@ -828,7 +842,7 @@ function CameraProps({
 
   return (
     <>
-      <NameRow entity={e} />
+      <NameRow entity={e} sensorId={sensorId} />
       <span className="ss-prop-section">Position</span>
       <div className="ss-prop-grid3">
         <NumField
@@ -984,47 +998,121 @@ function CameraProps({
       {poseOrigin ? (
         <ReadField label="Calibration origin" value={poseOrigin} />
       ) : null}
-      <label
-        className={`ss-prop-switch${projectDisabled ? " is-disabled" : ""}`}
-        title={
-          calibrating
-            ? "Projection stays on while calibrating"
-            : e.posed
-              ? "Project the live camera frame onto the scene map"
-              : "Calibrate this camera first — projection needs a pose"
-        }
-      >
-        <span className="ss-prop-label">Project frame</span>
-        <span
-          className={`ss-prop-switch-control${projectOn ? " is-on" : ""}`}
-        >
-          <input
-            type="checkbox"
-            className="ss-prop-switch-input"
-            role="switch"
-            checked={projectOn}
-            disabled={projectDisabled}
-            aria-checked={projectOn}
-            onChange={(ev) =>
-              getViewportState().setProjectCameraEnabled(
-                e.id,
-                ev.target.checked,
-              )
+      {e.pointCloud ? (
+        <>
+          <label
+            className="ss-prop-switch"
+            title={
+              e.posed
+                ? "Draw this sensor's live point cloud in the viewport"
+                : "Pose unset — the cloud is drawn at the placeholder pose"
             }
-          />
-          <span className="ss-prop-switch-track" aria-hidden="true">
-            <span className="ss-prop-switch-thumb" />
-          </span>
-        </span>
-      </label>
-      {projecting && !calibrating && !projectAllActive ? (
-        <div className="ss-prop-field ss-prop-opacity-row">
-          <ProjectionOpacitySlider
-            className="ss-prop-opacity"
-            cameraId={e.id}
-          />
-        </div>
-      ) : null}
+          >
+            <span className="ss-prop-label">Point cloud</span>
+            <span
+              className={`ss-prop-switch-control${cloudOn ? " is-on" : ""}`}
+            >
+              <input
+                type="checkbox"
+                className="ss-prop-switch-input"
+                role="switch"
+                checked={cloudOn}
+                aria-checked={cloudOn}
+                onChange={(ev) =>
+                  getViewportState().setPointCloudEnabled(
+                    e.id,
+                    ev.target.checked,
+                  )
+                }
+              />
+              <span className="ss-prop-switch-track" aria-hidden="true">
+                <span className="ss-prop-switch-thumb" />
+              </span>
+            </span>
+          </label>
+          {cloudOn ? (
+            <>
+              <label
+                className="ss-prop-switch"
+                title="Keep the last frame and stop requesting new clouds"
+              >
+                <span className="ss-prop-label">Pause</span>
+                <span
+                  className={`ss-prop-switch-control${cloudPaused ? " is-on" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="ss-prop-switch-input"
+                    role="switch"
+                    checked={cloudPaused}
+                    aria-checked={cloudPaused}
+                    onChange={(ev) =>
+                      getViewportState().setPointCloudPaused(
+                        e.id,
+                        ev.target.checked,
+                      )
+                    }
+                  />
+                  <span className="ss-prop-switch-track" aria-hidden="true">
+                    <span className="ss-prop-switch-thumb" />
+                  </span>
+                </span>
+              </label>
+              <div className="ss-prop-field ss-prop-opacity-row ss-prop-cloud-sliders">
+                <PointCloudSliders
+                  cameraId={e.id}
+                  className="ss-prop-opacity"
+                  showOpacity={!projectAllActive}
+                />
+              </div>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <label
+            className={`ss-prop-switch${projectDisabled ? " is-disabled" : ""}`}
+            title={
+              calibrating
+                ? "Projection stays on while calibrating"
+                : e.posed
+                  ? "Project the live camera frame onto the scene map"
+                  : "Calibrate this camera first — projection needs a pose"
+            }
+          >
+            <span className="ss-prop-label">Project frame</span>
+            <span
+              className={`ss-prop-switch-control${projectOn ? " is-on" : ""}`}
+            >
+              <input
+                type="checkbox"
+                className="ss-prop-switch-input"
+                role="switch"
+                checked={projectOn}
+                disabled={projectDisabled}
+                aria-checked={projectOn}
+                onChange={(ev) =>
+                  getViewportState().setProjectCameraEnabled(
+                    e.id,
+                    ev.target.checked,
+                  )
+                }
+              />
+              <span className="ss-prop-switch-track" aria-hidden="true">
+                <span className="ss-prop-switch-thumb" />
+              </span>
+            </span>
+          </label>
+          {projecting && !calibrating && !projectAllActive ? (
+            <div className="ss-prop-field ss-prop-opacity-row">
+              <ProjectionOpacitySlider
+                className="ss-prop-opacity"
+                cameraId={e.id}
+              />
+            </div>
+          ) : null}
+        </>
+      )}
       {!calibrating ? (
         <div className="ss-prop-actions">
           <SaveBar

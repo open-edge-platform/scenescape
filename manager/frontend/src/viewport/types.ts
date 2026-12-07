@@ -69,6 +69,11 @@ export interface CameraEntity extends ViewportEntityBase {
   posed: boolean;
   fov: number;
   color: string;
+  /**
+   * Lidar-like sensor (name / sensor id match `isPointCloudSensor`). Streams
+   * point clouds instead of JPEG map projection.
+   */
+  pointCloud?: boolean;
 }
 
 /** Sensor coverage area (matches AREA_CHOICES / SensorCalibratePanel). */

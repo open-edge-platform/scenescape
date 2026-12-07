@@ -10,6 +10,7 @@ export const DATA_CAMERA = "/data/camera/";
 export const DATA_SENSOR = "/data/sensor/";
 export const IMAGE_CAMERA = "/image/camera/";
 export const IMAGE_CALIBRATE = "/image/calibration/camera/";
+export const POINTCLOUD_CAMERA = "/pointcloud/camera/";
 export const SYS_CHILDSCENE_STATUS = "/sys/child/status";
 
 export function sceneRegulatedTopic(sceneId: string): string {
@@ -39,6 +40,11 @@ export function cameraImageTopic(): string {
 
 export function cameraImageTopicFor(sensorId: string): string {
   return `${APP_NAME}${IMAGE_CAMERA}${sensorId}`;
+}
+
+/** Point-cloud frames answering `getpointcloud` on the camera cmd topic. */
+export function pointCloudTopic(sensorId: string): string {
+  return `${APP_NAME}${POINTCLOUD_CAMERA}${sensorId}`;
 }
 
 export function cameraDataTopic(sensorId: string): string {

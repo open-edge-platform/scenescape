@@ -8,8 +8,18 @@ vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: () => undefined });
 
 import { resetGeometryModel } from "../scene/map/geometryModel";
-import { effectiveProjectOpacity, useViewportStore } from "./store";
-import type { MarkEntity, RegionEntity } from "./types";
+import {
+  DEFAULT_POINT_CLOUD_OPACITY,
+  DEFAULT_POINT_CLOUD_SIZE,
+  MAX_POINT_CLOUD_SIZE,
+  MIN_POINT_CLOUD_SIZE,
+  effectivePointCloudOpacity,
+  effectiveProjectOpacity,
+  pointCloudOpacityOf,
+  pointCloudSizeOf,
+  useViewportStore,
+} from "./store";
+import type { CameraEntity, MarkEntity, RegionEntity } from "./types";
 
 const region = (id: string): RegionEntity => ({
   id,
@@ -197,6 +207,155 @@ describe("useViewportStore", () => {
     expect(
       effectiveProjectOpacity(useViewportStore.getState(), "cam-b"),
     ).toBe(0.9);
+  });
+
+  describe("point clouds", () => {
+    const cam = (
+      id: string,
+      posed: boolean,
+      pointCloud: boolean,
+    ): CameraEntity => ({
+      id,
+      type: "camera",
+      name: id,
+      visible: true,
+      position: [0, 0, 2],
+      rotation: [0, 0, 0],
+      restRotation: [0, 0, 0],
+      posed,
+      fov: 60,
+      target: [0, 0, 0],
+      color: "#0a84ff",
+      pointCloud,
+    });
+
+    beforeEach(() => {
+      useViewportStore.setState({
+        projectAllActive: false,
+        projectAllOpacity: 0.8,
+        pointCloudOpacityById: {},
+        pointCloudSizeById: {},
+        showPointClouds: true,
+      });
+      useViewportStore
+        .getState()
+        .upsertEntities([
+          cam("cam-a", true, false),
+          cam("lidar-a", true, true),
+          cam("lidar-b", false, true),
+        ]);
+    });
+
+    it("splits Project all between projectors and point clouds", () => {
+      const s = useViewportStore.getState();
+      s.setProjectAllCameras(true);
+      let st = useViewportStore.getState();
+      expect(st.projectAllActive).toBe(true);
+      expect(st.projectCameraIds).toEqual(["cam-a"]);
+      // Unposed lidar is skipped, same as unposed projectors.
+      expect(st.pointCloudIds).toEqual(["lidar-a"]);
+      s.setPointCloudPaused("lidar-a", true);
+      s.setProjectAllCameras(false);
+      st = useViewportStore.getState();
+      expect(st.projectAllActive).toBe(false);
+      expect(st.projectCameraIds).toEqual([]);
+      expect(st.pointCloudIds).toEqual([]);
+      expect(st.pointCloudPausedIds).toEqual([]);
+    });
+
+    it("enables, pauses, and disables one cloud", () => {
+      const s = useViewportStore.getState();
+      s.setProjectAllCameras(true);
+      s.setPointCloudEnabled("lidar-b", true);
+      let st = useViewportStore.getState();
+      expect(st.pointCloudIds).toEqual(["lidar-a", "lidar-b"]);
+      expect(st.projectAllActive).toBe(false);
+
+      s.setPointCloudPaused("lidar-b", true);
+      expect(useViewportStore.getState().pointCloudPausedIds).toEqual([
+        "lidar-b",
+      ]);
+      // No-op writes keep the same array identity.
+      const before = useViewportStore.getState().pointCloudPausedIds;
+      s.setPointCloudPaused("lidar-b", true);
+      expect(useViewportStore.getState().pointCloudPausedIds).toBe(before);
+
+      s.setPointCloudEnabled("lidar-b", false);
+      st = useViewportStore.getState();
+      expect(st.pointCloudIds).toEqual(["lidar-a"]);
+      expect(st.pointCloudPausedIds).toEqual([]);
+    });
+
+    it("stores clamped per-camera opacity and size", () => {
+      const s = useViewportStore.getState();
+      let st = useViewportStore.getState();
+      expect(pointCloudOpacityOf(st.pointCloudOpacityById, "lidar-a")).toBe(
+        DEFAULT_POINT_CLOUD_OPACITY,
+      );
+      expect(pointCloudSizeOf(st.pointCloudSizeById, "lidar-a")).toBe(
+        DEFAULT_POINT_CLOUD_SIZE,
+      );
+      s.setPointCloudOpacity("lidar-a", 1.7);
+      s.setPointCloudSize("lidar-a", 0.3);
+      s.setPointCloudSize("lidar-b", 99);
+      st = useViewportStore.getState();
+      expect(st.pointCloudOpacityById["lidar-a"]).toBe(1);
+      expect(st.pointCloudSizeById["lidar-a"]).toBe(0.3);
+      expect(st.pointCloudSizeById["lidar-b"]).toBe(MAX_POINT_CLOUD_SIZE);
+      s.setPointCloudSize("lidar-b", -1);
+      expect(useViewportStore.getState().pointCloudSizeById["lidar-b"]).toBe(
+        MIN_POINT_CLOUD_SIZE,
+      );
+    });
+
+    it("uses the Project-all override for cloud opacity", () => {
+      const s = useViewportStore.getState();
+      s.setPointCloudOpacity("lidar-a", 0.3);
+      expect(
+        effectivePointCloudOpacity(useViewportStore.getState(), "lidar-a"),
+      ).toBe(0.3);
+      s.setProjectAllCameras(true);
+      s.setProjectAllOpacity(0.6);
+      expect(
+        effectivePointCloudOpacity(useViewportStore.getState(), "lidar-a"),
+      ).toBe(0.6);
+      expect(useViewportStore.getState().pointCloudOpacityById["lidar-a"]).toBe(
+        0.3,
+      );
+    });
+
+    it("prunes cloud ids when cameras are removed", () => {
+      const s = useViewportStore.getState();
+      s.setPointCloudEnabled("lidar-a", true);
+      s.setPointCloudEnabled("lidar-b", true);
+      s.setPointCloudPaused("lidar-a", true);
+      s.removeEntity("lidar-a");
+      let st = useViewportStore.getState();
+      expect(st.pointCloudIds).toEqual(["lidar-b"]);
+      expect(st.pointCloudPausedIds).toEqual([]);
+
+      s.upsertEntities([], { removeIds: ["lidar-b"] });
+      expect(useViewportStore.getState().pointCloudIds).toEqual([]);
+
+      s.upsertEntities([cam("lidar-c", true, true)]);
+      s.setPointCloudEnabled("lidar-c", true);
+      s.removeEntitiesByType("camera");
+      expect(useViewportStore.getState().pointCloudIds).toEqual([]);
+
+      s.upsertEntities([cam("lidar-d", true, true)]);
+      s.setPointCloudEnabled("lidar-d", true);
+      s.setPointCloudPaused("lidar-d", true);
+      s.clearEntities();
+      st = useViewportStore.getState();
+      expect(st.pointCloudIds).toEqual([]);
+      expect(st.pointCloudPausedIds).toEqual([]);
+    });
+
+    it("toggles the global Clouds overlay", () => {
+      expect(useViewportStore.getState().showPointClouds).toBe(true);
+      useViewportStore.getState().setShowPointClouds(false);
+      expect(useViewportStore.getState().showPointClouds).toBe(false);
+    });
   });
 
   it("sets the active tool", () => {

@@ -64,7 +64,7 @@ Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
 | 3 | Live marks association / source styling | **Later** | deferred |
 | 4 | PTZ in Calibrate wizard | **Later** | deferred |
 | 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
-| 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | todo |
+| 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | done |
 | 7 | ROI occupancy live coloring | **Later** | deferred |
 
 ### 1. ROI / tripwire editing — **C**
@@ -103,6 +103,21 @@ Bring in-viewport `CalibrateWizard` up to list-panel parity:
 - Viewport point-cloud layer for point-cloud sensors
 - Opacity and point-size controls (plus all-sensors opacity as needed)
 
+Landed in `manager/frontend/src/viewport/pointCloud/`:
+
+- Lidar-like cameras (`isPointCloudSensor`: name / sensor id match
+  `lidar|radar|velodyne|livox|point.?cloud`) carry `CameraEntity.pointCloud`
+- `usePointCloudLayer` requests `getpointcloud`, subscribes
+  `scenescape/pointcloud/camera/{sensorId}`, and draws one `THREE.Points`
+  per camera under `world.pointCloudRoot` (OpenCV → rig-local at ingest)
+- Outliner: cloud toggle replaces Project for point-cloud cameras; Project
+  all splits posed cameras into projectors vs. clouds and its Overlay
+  opacity overrides cloud opacity
+- Properties: Point cloud / Pause switches, opacity + point-size sliders
+- Options bar: **Clouds** overlay checkbox (global show / hide)
+- Legacy `static/js/pointcloud*.{js,mjs}` kept until the legacy 3D page is
+  removed
+
 ### 7. ROI occupancy coloring — **Later**
 
 Defer tinting 3D region meshes from MQTT occupancy. Dead SVG path can stay
@@ -111,7 +126,7 @@ until a later cleanup.
 ## Follow-up checklist
 
 - [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
-- [ ] **#6** Point-cloud layer + opacity/size controls
+- [x] **#6** Point-cloud layer + opacity/size controls
 - [ ] **#1C** Properties: `roi_type`, OSM badge, occupancy range
 - [ ] Orphan cleanup after deferred items resolve (see below)
 
@@ -134,3 +149,4 @@ After deferred work resolves, delete or rewire unused react-ui leftovers:
 | 2026-12-07 | Inventory after merge; clean cutovers C1–C6; opens 1–7 documented |
 | 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
 | 2026-12-07 | **#5 done**: wizard Lock fx/fy, Pose locked + origin; Properties pose lock; refine respects locks |
+| 2026-12-07 | **#6 done**: viewport point-cloud layer (`getpointcloud` MQTT), Outliner cloud toggle + Project-all split, Properties pause / opacity / size, Clouds overlay |

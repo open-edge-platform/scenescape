@@ -52,6 +52,7 @@ import {
 } from "./childPose";
 import { bboxOf, centroidOf, seedEntitiesFromGeometry } from "./geometrySync";
 import { getPersistState } from "./persistStore";
+import { isPointCloudSensor } from "./pointCloud/sensorKind";
 import { getViewportState, useViewportStore } from "./store";
 import type {
   CameraEntity,
@@ -1048,6 +1049,7 @@ async function seedCameras(
         posed: pose != null,
         fov: pose?.fov ?? 60,
         color: "#0a84ff",
+        pointCloud: isPointCloudSensor(c.name, c.sensorId),
       } satisfies CameraEntity;
     }),
   );
@@ -1307,8 +1309,15 @@ export function useViewportEntities(
       }
       for (const c of seed.cameras) {
         const existing = state.entities[c.id];
-        if (existing?.type === "camera" && existing.name !== c.name) {
-          state.updateEntity(c.id, { name: c.name });
+        if (existing?.type !== "camera") {
+          continue;
+        }
+        const pointCloud = isPointCloudSensor(c.name, c.sensorId);
+        if (
+          existing.name !== c.name ||
+          Boolean(existing.pointCloud) !== pointCloud
+        ) {
+          state.updateEntity(c.id, { name: c.name, pointCloud });
         }
       }
       const missing = seed.cameras.filter((c) => !state.entities[c.id]);

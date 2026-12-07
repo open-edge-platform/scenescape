@@ -207,6 +207,20 @@
   color: var(--ss-text, #f5f5f7);
 }
 
+.ss-prop-opacity-row.ss-prop-cloud-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ss-prop-cloud-sliders .ss-viewport-bar-label {
+  min-width: 3.25rem;
+}
+
+.ss-prop-cloud-sliders .ss-cal-wizard-opacity-val {
+  min-width: 3rem;
+}
+
 .ss-prop-switch-control {
   position: relative;
   flex: none;

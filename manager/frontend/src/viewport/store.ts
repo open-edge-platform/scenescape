@@ -37,9 +37,23 @@ export interface ViewportUiState {
   projectAllActive: boolean;
   /** Shared overlay opacity while {@link projectAllActive} is true. */
   projectAllOpacity: number;
+  /** Point-cloud camera ids whose live clouds are drawn (Outliner / Properties). */
+  pointCloudIds: string[];
+  /** Point-cloud ids that keep their last frame and stop requesting new ones. */
+  pointCloudPausedIds: string[];
+  /** Per-camera cloud opacity 0–1; missing ids use the default. */
+  pointCloudOpacityById: Record<string, number>;
+  /** Per-camera point size in meters; missing ids use the default. */
+  pointCloudSizeById: Record<string, number>;
+  /** Global "Clouds" overlay toggle (hides without dropping enabled ids). */
+  showPointClouds: boolean;
 }
 
 export const DEFAULT_PROJECT_OPACITY = 0.8;
+export const DEFAULT_POINT_CLOUD_OPACITY = 0.85;
+export const DEFAULT_POINT_CLOUD_SIZE = 0.12;
+export const MIN_POINT_CLOUD_SIZE = 0.01;
+export const MAX_POINT_CLOUD_SIZE = 0.5;
 
 export function projectOpacityOf(
   byId: Record<string, number>,
@@ -68,6 +82,67 @@ export function effectiveProjectOpacity(
     return clampOpacity(s.projectAllOpacity);
   }
   return projectOpacityOf(s.projectOpacityById, cameraId);
+}
+
+export function pointCloudOpacityOf(
+  byId: Record<string, number>,
+  cameraId: string,
+): number {
+  const v = byId[cameraId];
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    return DEFAULT_POINT_CLOUD_OPACITY;
+  }
+  return clampOpacity(v);
+}
+
+function clampPointSize(size: number): number {
+  if (!Number.isFinite(size)) {
+    return DEFAULT_POINT_CLOUD_SIZE;
+  }
+  return Math.min(MAX_POINT_CLOUD_SIZE, Math.max(MIN_POINT_CLOUD_SIZE, size));
+}
+
+export function pointCloudSizeOf(
+  byId: Record<string, number>,
+  cameraId: string,
+): number {
+  const v = byId[cameraId];
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    return DEFAULT_POINT_CLOUD_SIZE;
+  }
+  return clampPointSize(v);
+}
+
+/** Cloud opacity right now (Project-all override or per-camera). */
+export function effectivePointCloudOpacity(
+  s: Pick<
+    ViewportUiState,
+    "projectAllActive" | "projectAllOpacity" | "pointCloudOpacityById"
+  >,
+  cameraId: string,
+): number {
+  if (s.projectAllActive) {
+    return clampOpacity(s.projectAllOpacity);
+  }
+  return pointCloudOpacityOf(s.pointCloudOpacityById, cameraId);
+}
+
+/** Drop removed entity ids from every per-camera live-overlay list. */
+function pruneLiveIds(
+  s: Pick<
+    ViewportUiState,
+    "projectCameraIds" | "pointCloudIds" | "pointCloudPausedIds"
+  >,
+  removed: Set<string>,
+): Pick<
+  ViewportUiState,
+  "projectCameraIds" | "pointCloudIds" | "pointCloudPausedIds"
+> {
+  return {
+    projectCameraIds: s.projectCameraIds.filter((x) => !removed.has(x)),
+    pointCloudIds: s.pointCloudIds.filter((x) => !removed.has(x)),
+    pointCloudPausedIds: s.pointCloudPausedIds.filter((x) => !removed.has(x)),
+  };
 }
 
 interface HistorySnapshot {
@@ -162,8 +237,17 @@ interface ViewportStore extends ViewportUiState {
    */
   setProjectCamera: (id: string | null) => void;
   setProjectCameraEnabled: (id: string, on: boolean) => void;
-  /** Toggle every posed camera's map projection (legacy "project all frames"). */
+  /**
+   * Toggle every posed camera's live overlay (legacy "project all sensors"):
+   * point-cloud cameras join {@link pointCloudIds}, others
+   * {@link projectCameraIds}.
+   */
   setProjectAllCameras: (on: boolean) => void;
+  setPointCloudEnabled: (id: string, on: boolean) => void;
+  setPointCloudPaused: (id: string, paused: boolean) => void;
+  setPointCloudOpacity: (cameraId: string, opacity: number) => void;
+  setPointCloudSize: (cameraId: string, size: number) => void;
+  setShowPointClouds: (show: boolean) => void;
   /** Set stored per-camera opacity (Properties; applies when Project-all is off). */
   setProjectOpacity: (cameraId: string, opacity: number) => void;
   /** Set the Project-all overlay override (does not change per-camera values). */
@@ -193,6 +277,11 @@ const initialUi: ViewportUiState = {
   projectOpacityById: {},
   projectAllActive: false,
   projectAllOpacity: DEFAULT_PROJECT_OPACITY,
+  pointCloudIds: [],
+  pointCloudPausedIds: [],
+  pointCloudOpacityById: {},
+  pointCloudSizeById: {},
+  showPointClouds: true,
 };
 
 const HISTORY_LIMIT = 50;
@@ -233,7 +322,11 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       const next = { ...s.entities };
       let selectedId = s.selectedId;
-      let projectCameraIds = s.projectCameraIds;
+      let liveIds: ReturnType<typeof pruneLiveIds> = {
+        projectCameraIds: s.projectCameraIds,
+        pointCloudIds: s.pointCloudIds,
+        pointCloudPausedIds: s.pointCloudPausedIds,
+      };
       if (removeIds?.length) {
         const removed = new Set<string>();
         for (const id of removeIds) {
@@ -248,7 +341,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           if (selectedId && removed.has(selectedId)) {
             selectedId = null;
           }
-          projectCameraIds = projectCameraIds.filter((x) => !removed.has(x));
+          liveIds = pruneLiveIds(s, removed);
         }
       }
       for (const e of entities) {
@@ -257,7 +350,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       return {
         entities: next,
         selectedId,
-        projectCameraIds,
+        ...liveIds,
         structVersion: opts?.fromMarks ? s.structVersion : s.structVersion + 1,
       };
     }),
@@ -301,7 +394,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
         entities: next,
         selectedId:
           s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
-        projectCameraIds: s.projectCameraIds.filter((x) => !removed.has(x)),
+        ...pruneLiveIds(s, removed),
         structVersion: opts?.fromMarks
           ? s.structVersion
           : s.structVersion + 1,
@@ -329,7 +422,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       return {
         entities: next,
         selectedId: removedSelected ? null : s.selectedId,
-        projectCameraIds: s.projectCameraIds.filter((x) => !removedIds.has(x)),
+        ...pruneLiveIds(s, removedIds),
         // Live marks are not structural scene graph — avoid mesh rebuilds.
         structVersion:
           type === "mark" ? s.structVersion : s.structVersion + 1,
@@ -341,6 +434,8 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       entities: {},
       selectedId: null,
       projectCameraIds: [],
+      pointCloudIds: [],
+      pointCloudPausedIds: [],
       structVersion: s.structVersion + 1,
       past: [],
       future: [],
@@ -406,20 +501,70 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   setProjectAllCameras: (on) =>
     set((s) => {
       if (!on) {
-        return { projectCameraIds: [], projectAllActive: false };
+        return {
+          projectCameraIds: [],
+          pointCloudIds: [],
+          pointCloudPausedIds: [],
+          projectAllActive: false,
+        };
       }
-      const ids = Object.values(s.entities)
-        .filter(
-          (e): e is Extract<ViewportEntity, { type: "camera" }> =>
-            e.type === "camera" && e.posed,
-        )
-        .map((e) => e.id);
+      const posed = Object.values(s.entities).filter(
+        (e): e is Extract<ViewportEntity, { type: "camera" }> =>
+          e.type === "camera" && e.posed,
+      );
       return {
-        projectCameraIds: ids,
+        projectCameraIds: posed.filter((e) => !e.pointCloud).map((e) => e.id),
+        pointCloudIds: posed.filter((e) => e.pointCloud).map((e) => e.id),
         projectAllActive: true,
-        // Keep projectOpacityById intact — override is projectAllOpacity only.
+        // Keep per-camera opacities intact — override is projectAllOpacity only.
       };
     }),
+  setPointCloudEnabled: (id, on) =>
+    set((s) => {
+      const has = s.pointCloudIds.includes(id);
+      if (on === has) {
+        return s;
+      }
+      if (on) {
+        return {
+          pointCloudIds: [...s.pointCloudIds, id],
+          projectAllActive: false,
+        };
+      }
+      return {
+        pointCloudIds: s.pointCloudIds.filter((x) => x !== id),
+        // Re-enabling starts a fresh stream; a stale pause would show nothing.
+        pointCloudPausedIds: s.pointCloudPausedIds.filter((x) => x !== id),
+        projectAllActive: false,
+      };
+    }),
+  setPointCloudPaused: (id, paused) =>
+    set((s) => {
+      const has = s.pointCloudPausedIds.includes(id);
+      if (paused === has) {
+        return s;
+      }
+      return {
+        pointCloudPausedIds: paused
+          ? [...s.pointCloudPausedIds, id]
+          : s.pointCloudPausedIds.filter((x) => x !== id),
+      };
+    }),
+  setPointCloudOpacity: (cameraId, opacity) =>
+    set((s) => ({
+      pointCloudOpacityById: {
+        ...s.pointCloudOpacityById,
+        [cameraId]: clampOpacity(opacity),
+      },
+    })),
+  setPointCloudSize: (cameraId, size) =>
+    set((s) => ({
+      pointCloudSizeById: {
+        ...s.pointCloudSizeById,
+        [cameraId]: clampPointSize(size),
+      },
+    })),
+  setShowPointClouds: (showPointClouds) => set({ showPointClouds }),
   setProjectOpacity: (cameraId, opacity) =>
     set((s) => ({
       projectOpacityById: {

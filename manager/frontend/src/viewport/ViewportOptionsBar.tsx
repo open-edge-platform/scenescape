@@ -95,6 +95,8 @@ export function ViewportOptionsBar({
   const showGrid = useViewportStore((s) => s.showGrid);
   const showLabels = useViewportStore((s) => s.showLabels);
   const showTrails = useViewportStore((s) => s.showTrails);
+  const showPointClouds = useViewportStore((s) => s.showPointClouds);
+  const setShowPointClouds = useViewportStore((s) => s.setShowPointClouds);
   const setOrtho = useViewportStore((s) => s.setOrtho);
   const toggleOverlay = useViewportStore((s) => s.toggleOverlay);
   const [showTelemetry, toggleTelemetry] = useShowTelemetry();
@@ -230,6 +232,12 @@ export function ViewportOptionsBar({
               checked={showLabels}
               onChange={() => toggleOverlay("showLabels")}
               label="Labels"
+            />
+            <OverlayCheck
+              checked={showPointClouds}
+              onChange={() => setShowPointClouds(!showPointClouds)}
+              label="Clouds"
+              title="Show live lidar point clouds"
             />
             <OverlayCheck
               checked={showTelemetry}
