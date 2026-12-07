@@ -8,8 +8,8 @@ run-name: "[Updates] Dockerfile ARG Base Image Digests"
 
 on:
   schedule:
-    # Aligned with the monthly Dependabot schedule in .github/dependabot.yml (04:00 UTC)
-    - cron: "0 4 1 * *"
+    # Weekly on Monday at 04:00 UTC
+    - cron: "0 4 * * 1"
   workflow_dispatch: {}
 
 permissions: {}
