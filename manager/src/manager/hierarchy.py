@@ -4,11 +4,15 @@
 """Scene hierarchy rules: one root parent with leaf children, attached in batches or derived as placed shells."""
 
 from dataclasses import dataclass
+from io import BytesIO
 import math
+import os
 from typing import Optional
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from PIL import Image
 
 from manager import placement
 from manager.models import ChildScene, Scene, sendUpdateCommand
@@ -71,6 +75,17 @@ def _frame_or_error(scene):
     return placement.frame_corners(scene)
   except placement.PlacementError as error:
     raise HierarchyError(str(error)) from error
+
+
+def child_footprints(parent):
+  """Boundaries of local linked children in the parent's metres, for the map."""
+  if not parent.frameCornersLLA():
+    return []
+  links = ChildScene.objects.filter(
+    parent=parent, child__isnull=False).select_related("child")
+  return [{"name": link.child.name,
+           "corners": placement.child_footprint_m(parent, link.child)}
+          for link in links if link.child.frameCornersLLA()]
 
 
 def placement_status(parent):
@@ -170,6 +185,38 @@ def attach_children(parent, child_uids):
     raise HierarchyConflict(RETRY_MESSAGE) from error
 
 
+def _parent_map_image_path(parent):
+  """The image the 2D view shows for parent: its thumbnail, else a flat map file."""
+  if parent.thumbnail:
+    return parent.thumbnail.path
+  if parent.map and os.path.splitext(parent.map.name)[1].lower() != ".glb":
+    return parent.map.path
+  raise HierarchyError("Parent has no flat 2D map to crop from")
+
+
+def _crop_parent_map(parent, x, y, width, height):
+  """PNG of the parent's 2D map inside the rectangle, at the parent's scale (px per metre)."""
+  if not parent.scale:
+    raise HierarchyError("Parent has no map scale")
+  try:
+    with Image.open(_parent_map_image_path(parent)) as image:
+      image_width, image_height = image.size
+      scale = parent.scale
+      left = round((x - parent.map_origin_x) * scale)
+      right = round((x + width - parent.map_origin_x) * scale)
+      # Image rows count down from the top; frame y counts up from the bottom.
+      top = round(image_height - (y + height - parent.map_origin_y) * scale)
+      bottom = round(image_height - (y - parent.map_origin_y) * scale)
+      box = (max(left, 0), max(top, 0), min(right, image_width), min(bottom, image_height))
+      if box[2] <= box[0] or box[3] <= box[1]:
+        raise HierarchyError("Selected area is outside the parent's map image")
+      buffer = BytesIO()
+      image.crop(box).save(buffer, format="PNG")
+  except OSError as error:
+    raise HierarchyError("Parent's map image could not be read") from error
+  return buffer.getvalue()
+
+
 def create_placed_child(parent, name, x, y, width, height):
   """Create a scene shell inside the parent's frame and link it with a placed transform."""
   ensure_root(parent)
@@ -192,11 +239,21 @@ def create_placed_child(parent, name, x, y, width, height):
     validate_map_corners_lla(corners)
   except DjangoValidationError as error:
     raise HierarchyError(" ".join(error.messages)) from error
+  map_png = _crop_parent_map(parent, x, y, width, height)
 
   try:
     with transaction.atomic():
       _lock_scene(parent)
-      shell = Scene.objects.create(name=name, map_type="geospatial_map", map_corners_lla=corners)
+      lats = [corner[0] for corner in corners]
+      lngs = [corner[1] for corner in corners]
+      shell = Scene(
+        name=name, map_type="geospatial_map", map_corners_lla=corners, scale=parent.scale,
+        output_lla=True, geospatial_provider=parent.geospatial_provider, map_zoom=parent.map_zoom,
+        map_bearing=parent.map_bearing, map_center_lat=(min(lats) + max(lats)) / 2,
+        map_center_lng=(min(lngs) + max(lngs)) / 2,
+      )
+      shell.map.save("placed_child.png", ContentFile(map_png), save=False)
+      shell.save()
       result = placement.compute_placement(parent, shell, placement.SOURCE_PLACED)
       link = ChildScene(parent=parent, child=shell)
       placement.apply_placement(link, result)

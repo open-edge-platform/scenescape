@@ -88,14 +88,17 @@ async function attachSelected(sceneId, errors) {
   window.location.reload();
 }
 
-async function placeChild(sceneId, errors) {
-  const value = (id) => document.getElementById(id).value;
+async function placeChild(sceneId, errors, area) {
+  if (!area) {
+    showErrors(errors, ["Drag a rectangle on the map first."]);
+    return;
+  }
   const result = await postJson(`/api/v1/scene/${sceneId}/child-links/placed`, {
-    name: value("placed_child_name"),
-    x: value("placed_child_x"),
-    y: value("placed_child_y"),
-    width: value("placed_child_width"),
-    height: value("placed_child_height"),
+    name: document.getElementById("placed_child_name").value,
+    x: area.minX,
+    y: area.minY,
+    width: area.maxX - area.minX,
+    height: area.maxY - area.minY,
   });
   if (!result.ok) {
     showErrors(errors, errorsFrom(result.payload, result.status));
@@ -123,7 +126,7 @@ function bindClick(id, handler) {
   }
 }
 
-export function setupChildLinks() {
+export function setupChildLinks({ startPlacing, cancelPlacing, placedArea }) {
   const list = document.getElementById("childrenlist");
   if (!list || !list.dataset.sceneId) {
     return;
@@ -147,7 +150,11 @@ export function setupChildLinks() {
     );
 
   bindClick("bulk_attach_submit", () => attachSelected(sceneId, attachErrors));
-  bindClick("placed_child_submit", () => placeChild(sceneId, placedErrors));
+  bindClick("placed_child_open", startPlacing);
+  bindClick("placed_child_cancel", cancelPlacing);
+  bindClick("placed_child_submit", () =>
+    placeChild(sceneId, placedErrors, placedArea()),
+  );
   bindClick("recompute_placements", () =>
     recomputeStale(sceneId, staleIds, recomputeErrors),
   );

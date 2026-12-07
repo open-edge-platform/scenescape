@@ -3,9 +3,12 @@
 
 """Two-level hierarchy rules: cycles, level limits, all-or-nothing batch attach, and placed shells."""
 
+from io import BytesIO
 import uuid
 
+from django.core.files.base import ContentFile
 import numpy as np
+from PIL import Image
 import pytest
 
 from manager import hierarchy, placement
@@ -15,6 +18,15 @@ from tests.utils.geo_footprint import localFootprintCornersLLA
 PARENT_CORNERS = localFootprintCornersLLA(
   center_lat=37.38689, center_lng=-121.96411, heading_deg=0.0, width_m=100.0, height_m=80.0,
 ).tolist()
+MAP_SCALE = 10.0  # px per metre: the 100 m x 80 m frame is a 1000 x 800 px image
+
+
+def _map_png():
+  image = Image.new("RGB", (1000, 800), (0, 0, 0))
+  image.putpixel((100, 599), (255, 0, 0))  # bottom-left pixel of a rectangle at x=10 m, y=20 m
+  buffer = BytesIO()
+  image.save(buffer, format="PNG")
+  return buffer.getvalue()
 
 
 def _scene(name, corners=None):
@@ -28,7 +40,11 @@ def _footprint_scene(name, x, y, width=10.0, height=10.0):
 
 @pytest.fixture
 def parent(db):
-  return _scene("city", PARENT_CORNERS)
+  scene = _scene("city", PARENT_CORNERS)
+  scene.map.save("city.png", ContentFile(_map_png()), save=False)
+  scene.scale = MAP_SCALE
+  scene.save()
+  return scene
 
 
 @pytest.mark.django_db
@@ -144,13 +160,31 @@ def test_placed_child_is_a_shell_inside_the_parent_frame(parent):
   shell, link, result = hierarchy.create_placed_child(parent, "Block A", 10.0, 20.0, 30.0, 40.0)
 
   assert shell.map_type == "geospatial_map"
-  assert not shell.map
   assert link.parent == parent
   assert link.child == shell
   assert link.placement["source"] == "placed"
   assert link.transform_type == "euler"
   assert link.transform1 == pytest.approx(result.translation[0])
   assert result.translation == pytest.approx((10.0, 20.0), abs=0.05)
+
+
+@pytest.mark.django_db
+def test_placed_child_map_is_cropped_from_the_parent_at_its_scale(parent):
+  shell, _, _ = hierarchy.create_placed_child(parent, "Block A", 10.0, 20.0, 30.0, 40.0)
+
+  assert shell.scale == MAP_SCALE
+  assert shell.map_origin_x == shell.map_origin_y == 0.0
+  assert shell.output_lla is True
+  assert shell.geospatial_provider == parent.geospatial_provider
+  assert shell.map_zoom == parent.map_zoom
+  assert shell.map_bearing == parent.map_bearing
+  lats = [c[0] for c in shell.map_corners_lla]
+  lngs = [c[1] for c in shell.map_corners_lla]
+  assert shell.map_center_lat == pytest.approx((min(lats) + max(lats)) / 2)
+  assert shell.map_center_lng == pytest.approx((min(lngs) + max(lngs)) / 2)
+  with Image.open(shell.map.path) as cropped:
+    assert cropped.size == (300, 400)
+    assert cropped.getpixel((0, 399)) == (255, 0, 0)
 
 
 @pytest.mark.django_db

@@ -65,6 +65,14 @@ def footprint_corners_lla(frame, x, y, width, height):
   return footprint_to_lla(frame, footprint)
 
 
+def child_footprint_m(parent, child):
+  """Child frame corners in the parent's local metres, for the boundary preview."""
+  parent_frame = frame_corners(parent)
+  child_corners = frame_corners(child)
+  return [[float(x), float(y)] for x, y in
+          (llaToFrameLocalXY(parent_frame, lat, lng) for lat, lng, _ in child_corners)]
+
+
 def fit_planar_placement(child_xy, parent_xy):
   """Rigid 2D fit from child-frame points onto parent-frame points, with its quality checks.
 

@@ -186,6 +186,31 @@ svg.selecting-area .tripwire {
   pointer-events: none;
 }
 
+/* Linked child boundary and name: blue, so it reads apart from the red/white ROIs */
+.child-footprint {
+  fill: rgba(0, 102, 255, 0.15);
+  stroke: #0066ff;
+  stroke-width: 2px;
+  stroke-dasharray: 6, 4;
+  opacity: 1;
+  pointer-events: none;
+}
+
+.child-footprint-label {
+  fill: #0044cc;
+  font-size: 14px;
+  font-weight: bold;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+/* Children tab: existing ROIs and tripwires are view-only on the map */
+svg.children-tab .roi,
+svg.children-tab .tripwire {
+  pointer-events: none;
+}
+
 .roi circle.vertex,
 .child_roi circle.vertex {
   opacity: 0;

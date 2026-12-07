@@ -564,6 +564,36 @@ function getSelectionBoundsMeters() {
   return selectionBoundsToMeters(scale, scene_y_max);
 }
 
+// Children tab: ROIs and tripwires stay visible but cannot be drawn or edited on the map
+function setChildrenTabMode(active) {
+  if (active) {
+    if (activeEditGroup) {
+      exitEditMode(activeEditGroup);
+    }
+    clearMergeSelection();
+    cancelAddPoly();
+    cancelAddTripwire();
+  }
+  $("#svgout").toggleClass("children-tab", active);
+}
+
+$("#myTab a[data-toggle='tab']").on("show.bs.tab", function (e) {
+  setChildrenTabMode(e.target.id === "children-tab");
+});
+
+/** Arm the map so the next drag picks the area for a new placed child. */
+function startPlacedChild() {
+  startSelectArea();
+  $("#placed_child_errors").prop("hidden", true);
+  $("#placed-child-bar").prop("hidden", false);
+  document.getElementById("map").scrollIntoView({ block: "center" });
+}
+
+function cancelPlacedChild() {
+  clearSelectionArea();
+  $("#placed-child-bar").prop("hidden", true);
+}
+
 /**
  * Delete every ROI whose centroid falls inside the current selection area
  * (bound to the Backspace key). No-op if there is no active selection.
@@ -638,6 +668,7 @@ function createRoiFromSelection() {
 // typing in a form field so it doesn't hijack normal text editing.
 document.addEventListener("keydown", function (e) {
   if (e.key !== "Backspace" || !getSelectionBoundsPx()) return;
+  if ($("#svgout").hasClass("children-tab")) return;
 
   var tag = (document.activeElement && document.activeElement.tagName) || "";
   if (
@@ -1834,6 +1865,22 @@ if (svgCanvas) {
   });
 }
 
+// Read-only boundary and name of each linked child, in the parent's metres
+function drawChildFootprints() {
+  var el = document.getElementById("child-footprints");
+  if (!el) return;
+  JSON.parse(el.textContent).forEach(function (child) {
+    var corners = child.corners.map(function (m) {
+      return metersToPixels(m, scale, scene_y_max);
+    });
+    var points = corners.map(function (p) { return p.join(","); }).join(" ");
+    svgCanvas.polygon(points).addClass("child-footprint");
+    var cx = corners.reduce(function (sum, p) { return sum + p[0]; }, 0) / corners.length;
+    var cy = corners.reduce(function (sum, p) { return sum + p[1]; }, 0) / corners.length;
+    svgCanvas.text(cx, cy, child.name).addClass("child-footprint-label");
+  });
+}
+
 function drawRoi(e, index, type) {
   var i = type + "_" + index;
 
@@ -2677,6 +2724,7 @@ $(document).ready(function () {
       var image = svgCanvas.image(image_src, 0, 0, image_w, scene_y_max);
 
       $("#svgout").show();
+      drawChildFootprints();
 
       // Add circle for singleton sensors
       if ($("#map").hasClass("singletonCal")) {
@@ -2981,7 +3029,11 @@ $(document).ready(function () {
   });
 
   setupChildScene();
-  setupChildLinks();
+  setupChildLinks({
+    startPlacing: startPlacedChild,
+    cancelPlacing: cancelPlacedChild,
+    placedArea: getSelectionBoundsMeters,
+  });
 
   if (
     document.getElementById("assetCreateForm") ||

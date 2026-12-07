@@ -244,6 +244,7 @@ def sceneDetail(request, scene_id):
   return render(request, 'sscape/sceneDetail.html', {'scene': scene, 'child_rois': child_rois,
                                                      'child_tripwires': child_trips, 'child_sensors': child_sensors,
                                                      'osm_roi_disabled_reason': osm_roi_disabled_reason,
+                                                     'child_footprints': hierarchy.child_footprints(scene),
                                                      **_child_link_controls(request, scene)})
 
 @login_required(login_url="sign_in")

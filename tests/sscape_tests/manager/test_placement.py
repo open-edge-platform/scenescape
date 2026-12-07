@@ -153,3 +153,9 @@ def test_apply_placement_writes_euler_fields_and_provenance():
   assert (link.transform4, link.transform5, link.transform6) == (0.0, 0.0, 30.0)
   assert (link.transform7, link.transform8, link.transform9) == (1.0, 1.0, 1.0)
   assert link.placement == {"source": "placed"}
+
+
+def test_child_footprint_is_child_rectangle_in_parent_metres():
+  corners = placement.child_footprint_m(_parent(), _rect_child(10.0, 20.0, 30.0, 40.0))
+
+  assert np.allclose(corners, [[10, 20], [40, 20], [40, 60], [10, 60]], atol=0.05)

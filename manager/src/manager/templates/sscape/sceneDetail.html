@@ -67,6 +67,7 @@ SPDX-License-Identifier: Apache-2.0
         value="{{ scene.mapOrigin|join:',' }}"
       />
       <input type="hidden" name="scene" id="scene" value="{{ scene.id }}" />
+      {{ child_footprints|json_script:"child-footprints" }}
     </div>
     <svg
       id="svgout"
@@ -85,6 +86,33 @@ SPDX-License-Identifier: Apache-2.0
         value="^"
         title="View fullscreen"
       />
+    </div>
+    <div id="placed-child-bar" class="bg-light border rounded p-2 mt-2" hidden>
+      <p class="mb-2">
+        Drag a rectangle on the map for the child's area, in metres from the
+        south-west corner of this scene's frame. Enter a name, then press
+        Accept. Upload its map afterwards.
+      </p>
+      <div class="form-inline">
+        <label class="mr-2" for="placed_child_name">Name</label>
+        <input
+          type="text"
+          class="form-control form-control-sm mr-2"
+          id="placed_child_name"
+          maxlength="200"
+        />
+        <button
+          type="button"
+          class="btn btn-primary btn-sm mr-2"
+          id="placed_child_submit"
+        >
+          Accept
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="placed_child_cancel">
+          Cancel
+        </button>
+      </div>
+      <ul id="placed_child_errors" class="text-danger mt-2" hidden></ul>
     </div>
   </div>
 
@@ -695,9 +723,7 @@ SPDX-License-Identifier: Apache-2.0
               type="button"
               class="btn btn-primary btn-sm float-right right-buffer"
               id="placed_child_open"
-              title="Create a child scene inside this scene's frame"
-              data-toggle="modal"
-              data-target="#placedChildModal"
+              title="Pick a child scene's area on the map"
             >
               New Placed Child
             </button>
@@ -1151,96 +1177,6 @@ SPDX-License-Identifier: Apache-2.0
           </button>
           <button type="button" class="btn btn-primary" id="bulk_attach_submit">
             Attach
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Placed Child Modal -->
-  <div
-    class="modal fade"
-    id="placedChildModal"
-    tabindex="-1"
-    role="dialog"
-    aria-labelledby="placedChildTitle"
-    aria-hidden="true"
-  >
-    <div class="modal-dialog modal-dialog-centered" role="document">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title" id="placedChildTitle">New Placed Child</h5>
-          <button
-            type="button"
-            class="close"
-            data-dismiss="modal"
-            aria-label="Close"
-          >
-            <span aria-hidden="true">&times;</span>
-          </button>
-        </div>
-        <div class="modal-body">
-          <p>
-            The child covers a rectangle inside this scene's frame, in metres
-            from the south-west corner. Upload its map afterwards.
-          </p>
-          <div class="form-group">
-            <label for="placed_child_name">Name</label>
-            <input
-              type="text"
-              class="form-control"
-              id="placed_child_name"
-              maxlength="200"
-            />
-          </div>
-          <div class="form-group">
-            <label for="placed_child_x">X (m)</label>
-            <input
-              type="number"
-              step="any"
-              class="form-control"
-              id="placed_child_x"
-            />
-          </div>
-          <div class="form-group">
-            <label for="placed_child_y">Y (m)</label>
-            <input
-              type="number"
-              step="any"
-              class="form-control"
-              id="placed_child_y"
-            />
-          </div>
-          <div class="form-group">
-            <label for="placed_child_width">Width (m)</label>
-            <input
-              type="number"
-              step="any"
-              class="form-control"
-              id="placed_child_width"
-            />
-          </div>
-          <div class="form-group">
-            <label for="placed_child_height">Height (m)</label>
-            <input
-              type="number"
-              step="any"
-              class="form-control"
-              id="placed_child_height"
-            />
-          </div>
-          <ul id="placed_child_errors" class="text-danger" hidden></ul>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-dismiss="modal">
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn btn-primary"
-            id="placed_child_submit"
-          >
-            Create
           </button>
         </div>
       </div>

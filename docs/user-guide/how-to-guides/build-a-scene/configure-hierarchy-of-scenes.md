@@ -83,7 +83,7 @@ The new child has no map, sensors or regions. Upload its content afterwards, the
 In the web UI, an administrator sees the following controls on the Children tab of a root scene:
 
 - **Attach Scenes** opens a list of geospatial scenes that can be attached as children.
-- **New Placed Child** creates a child covering a rectangle in the scene's frame.
+- **New Placed Child** starts a map selection. Drag a rectangle on the scene map to set the child's area, enter a name, and press **Accept**. The child's boundary and name are drawn on the parent's map in blue. The child covers that rectangle in the scene's frame. The child is a geospatial scene whose map is cropped from the parent's 2D map to that rectangle, at the parent's scale. It also gets the parent's map provider, zoom, and bearing, a map center at the rectangle's middle, and output enabled, so the controller publishes its transform and features such as OSM auto-ROI work on it. OSM auto-ROI still needs an OHSOME API key. Placing a child fails if the parent has no flat 2D map, such as a GLB-only scene with no thumbnail.
 - **Recompute Stale** appears when at least one child's frame changed after it was placed. Each stale child also shows a *Placement stale* badge.
 
 Child scenes and non-administrators do not see these controls.
