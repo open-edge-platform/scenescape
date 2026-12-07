@@ -5,21 +5,13 @@
 
 "use strict";
 
-const vm = require("vm");
 const fs = require("fs");
-const path = require("path");
-
-const code = fs.readFileSync(
-  path.join(__dirname, "../../../manager/src/manager/static/js/request.js"),
-  "utf8",
-);
+const { FakeFormData, fakeResponse, loadSources } = require("./fake_env.js");
 
 const input = JSON.parse(fs.readFileSync(0, "utf-8"));
 
-class FakeFormData {}
-
 const sent = [];
-const ctx = vm.createContext({
+const sandbox = {
   document: {
     querySelector: () => (input.csrf == null ? null : { value: input.csrf }),
   },
@@ -37,17 +29,10 @@ const ctx = vm.createContext({
             : init.body,
     });
     const resp = input.response;
-    return {
-      ok: resp.status < 400,
-      status: resp.status,
-      json: async () => {
-        if (resp.nonJson) throw new SyntaxError("Unexpected token <");
-        return resp.body;
-      },
-    };
+    return fakeResponse(resp);
   },
-});
-vm.runInContext(code, ctx);
+};
+const ctx = loadSources(sandbox, ["../request.js"]);
 
 const options = { ...(input.options || {}) };
 if (options.body === "<FormData>") options.body = new FakeFormData();

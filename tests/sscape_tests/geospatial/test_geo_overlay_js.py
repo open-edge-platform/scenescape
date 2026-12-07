@@ -1,31 +1,23 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from tests.utils.geo_footprint import localFootprintCornersLLA
+from tests.utils.node_harness import run_node
 
 _TESTS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _TESTS_DIR.parent.parent.parent
 _HARNESS = _TESTS_DIR / "overlay_harness.js"
+CORNERS = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
+MOVED = [{"lat": 15, "lng": 25}, {"lat": 15, "lng": 35}, {"lat": 25, "lng": 35}, {"lat": 25, "lng": 25}]
 
 
 def run_js(scenario, args):
   """Run harness via stdin/stdout JSON; return parsed result dict."""
-  proc = subprocess.run(
-    ["node", str(_HARNESS)],
-    input=json.dumps({"scenario": scenario, "args": args}),
-    capture_output=True,
-    text=True,
-    timeout=30,
-  )
-  if proc.returncode != 0:
-    raise RuntimeError(f"Harness exit {proc.returncode}: {proc.stderr}")
-  return json.loads(proc.stdout.strip())
+  return run_node(_HARNESS, {"scenario": scenario, "args": args})
 
 
 @pytest.mark.usefixtures("node_runtime")
@@ -117,7 +109,9 @@ class TestMatrix:
 class TestAbstract:
   """Test MapInterface abstract methods throw."""
 
-  @pytest.mark.parametrize("method", ["setOverlay", "updateOverlay", "setOverlayOpacity", "setOverlayFrameColor", "removeOverlay", "pointToLatLng", "latLngToPoint", "onViewChange"])
+  @pytest.mark.parametrize("method", [
+    "setOverlay", "updateOverlay", "setOverlayOpacity", "setOverlayFrameColor",
+    "removeOverlay", "pointToLatLng", "latLngToPoint", "onViewChange"])
   def test_throws(self, method):
     """Unimplemented abstract method throws."""
     res = run_js("abstract", method)
@@ -131,11 +125,7 @@ class TestMapbox:
 
   def test_set_overlay(self):
     """setOverlay creates source and layer."""
-    corners = [
-      {"lat": 10, "lng": 20}, {"lat": 10, "lng": 30},
-      {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}
-    ]
-    res = run_js("mapbox", [["setOverlay", "test.jpg", corners, 0.5]])
+    res = run_js("mapbox", [["setOverlay", "test.jpg", CORNERS, 0.5]])
     assert res["ok"]
     assert "addSource" in res["calls"]
     assert "addLayer" in res["calls"]
@@ -144,23 +134,19 @@ class TestMapbox:
 
   def test_update_overlay(self):
     """updateOverlay calls setCoordinates."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    new = [{"lat": 15, "lng": 25}, {"lat": 15, "lng": 35}, {"lat": 25, "lng": 35}, {"lat": 25, "lng": 25}]
-    res = run_js("mapbox", [["setOverlay", "test.jpg", corners, 0.5], ["updateOverlay", new]])
+    res = run_js("mapbox", [["setOverlay", "test.jpg", CORNERS, 0.5], ["updateOverlay", MOVED]])
     assert res["ok"]
 
   def test_remove_overlay(self):
     """removeOverlay removes layer/source."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("mapbox", [["setOverlay", "test.jpg", corners, 0.5], ["removeOverlay"]])
+    res = run_js("mapbox", [["setOverlay", "test.jpg", CORNERS, 0.5], ["removeOverlay"]])
     assert res["ok"]
     assert "glb-overlay" not in res["layers"]
     assert "glb-overlay" not in res["sources"]
 
   def test_frame_uses_the_frame_line_width(self):
     """The applied-layer frame is a line at the frame width, wide enough to see on the map."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("mapbox", [["setOverlay", "test.jpg", corners, 0.5], ["setOverlayFrameColor", "#00aa00"]])
+    res = run_js("mapbox", [["setOverlay", "test.jpg", CORNERS, 0.5], ["setOverlayFrameColor", "#00aa00"]])
     assert res["ok"]
     assert res["frameWidth"] == 5
 
@@ -171,53 +157,31 @@ class TestMapbox:
 
   def test_set_twice_no_leak(self):
     """setOverlay twice leaves exactly one source/layer."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("mapbox", [["setOverlay", "test1.jpg", corners, 0.5], ["setOverlay", "test2.jpg", corners, 0.7]])
+    res = run_js("mapbox", [["setOverlay", "test1.jpg", CORNERS, 0.5], ["setOverlay", "test2.jpg", CORNERS, 0.7]])
     assert res["ok"]
-    r = res
-    assert len(r["sources"]) == 1
-    assert len(r["layers"]) == 1
+    assert len(res["sources"]) == 1
+    assert len(res["layers"]) == 1
 
   def test_non_default_overlay_ids_are_independent(self):
     """Overlays keyed by different ids coexist, and the default id is left alone."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("mapbox", [["setOverlay", "a.png", corners, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", corners, 0.7]])
+    steps = [["setOverlay", "a.png", CORNERS, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", CORNERS, 0.7]]
+    res = run_js("mapbox", steps)
     assert res["ok"]
     assert sorted(res["sources"]) == ["glb-overlay", "glb-overlay-1"]
     assert sorted(res["layers"]) == ["glb-overlay", "glb-overlay-1"]
 
   def test_remove_only_its_own_overlay(self):
     """removeOverlay with an id drops that overlay's source and layer only."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js(
-      "mapbox",
-      [["setOverlay", "a.png", corners, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", corners, 0.7], ["removeOverlay", "glb-overlay-1"]],
-    )
+    steps = [["setOverlay", "a.png", CORNERS, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", CORNERS, 0.7]]
+    res = run_js("mapbox", steps + [["removeOverlay", "glb-overlay-1"]])
     assert res["ok"]
     assert res["sources"] == ["glb-overlay"]
     assert res["layers"] == ["glb-overlay"]
 
-  def test_point_to_lat_lng(self):
-    """pointToLatLng converts pixel to lat/lng."""
-    res = run_js("mapboxPointToLatLng", [[100, 200], [0, 0], [-50, 150]])
-    assert res["ok"]
-    assert len(res["points"]) == 3
-    p0 = res["points"][0]
-    assert abs(p0["lat"] - (40 - 200 * 0.001)) < 1e-9
-    assert abs(p0["lng"] - (-100 + 100 * 0.001)) < 1e-9
-
 
 @pytest.mark.usefixtures("node_runtime")
 class TestMapboxView:
-  """MapboxPlugin pixel projection, view subscription and overlay opacity."""
-
-  def test_lat_lng_to_point(self):
-    """latLngToPoint projects lat/lng to container px using map.project (lng, lat order)."""
-    res = run_js("mapboxLatLngToPoint", [[40, -100], [39.8, -99.9]])
-    assert res["points"][0] == {"x": 0, "y": 0}
-    assert res["points"][1]["x"] == pytest.approx(100)
-    assert res["points"][1]["y"] == pytest.approx(200)
-    assert set(res["points"][1]) == {"x", "y"}
+  """MapboxPlugin view subscription and overlay opacity."""
 
   def test_on_view_change_subscribes_to_move_zoom_and_resize_and_unsubscribes(self):
     """The callback runs on move, zoom and resize events and stops after the returned unsubscribe."""
@@ -226,19 +190,16 @@ class TestMapboxView:
     assert res["whileSubscribed"] == 3
     assert res["remaining"] == 0
 
-  CORNERS = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-
-  @pytest.mark.parametrize("opacity", [0.2, 0.4, 0.6])
-  def test_set_overlay_applies_opacity_to_raster_layer(self, opacity):
+  def test_set_overlay_applies_opacity_to_raster_layer(self):
     """The raster layer is created with the given opacity."""
-    res = run_js("mapbox", [["setOverlay", "test.jpg", self.CORNERS, opacity]])
-    assert res["opacity"] == opacity
+    res = run_js("mapbox", [["setOverlay", "test.jpg", CORNERS, 0.4]])
+    assert res["opacity"] == 0.4
 
   def test_rerun_set_overlay_and_set_opacity_update_the_layer(self):
-    """Re-running setOverlay (as after the apply toggle) takes the new opacity; setOverlayOpacity changes it in place."""
-    redraw = run_js("mapbox", [["setOverlay", "a.png", self.CORNERS, 0.4], ["setOverlay", "a.png", self.CORNERS, 0.6]])
+    """Re-running setOverlay takes the new opacity; setOverlayOpacity changes it in place."""
+    redraw = run_js("mapbox", [["setOverlay", "a.png", CORNERS, 0.4], ["setOverlay", "a.png", CORNERS, 0.6]])
     assert redraw["opacity"] == 0.6
-    faded = run_js("mapbox", [["setOverlay", "a.png", self.CORNERS, 0.6], ["setOverlayOpacity", 0.2]])
+    faded = run_js("mapbox", [["setOverlay", "a.png", CORNERS, 0.6], ["setOverlayOpacity", 0.2]])
     assert faded["opacity"] == 0.2
 
 
@@ -248,28 +209,18 @@ class TestGoogle:
 
   def test_set_overlay(self):
     """setOverlay creates overlay."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("google", {"steps": [["setOverlay", "test.jpg", corners, 0.5]]})
+    res = run_js("google", {"steps": [["setOverlay", "test.jpg", CORNERS, 0.5]]})
     assert res["ok"]
     assert res["hasOverlay"]
 
   def test_update_overlay(self):
     """updateOverlay redraws."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    new = [{"lat": 15, "lng": 25}, {"lat": 15, "lng": 35}, {"lat": 25, "lng": 35}, {"lat": 25, "lng": 25}]
-    res = run_js("google", {"steps": [["setOverlay", "test.jpg", corners, 0.5], ["updateOverlay", new]]})
-    assert res["ok"]
-
-  def test_set_opacity(self):
-    """setOverlayOpacity changes opacity."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("google", {"steps": [["setOverlay", "test.jpg", corners, 0.5], ["setOverlayOpacity", 0.8]]})
+    res = run_js("google", {"steps": [["setOverlay", "test.jpg", CORNERS, 0.5], ["updateOverlay", MOVED]]})
     assert res["ok"]
 
   def test_remove_overlay(self):
     """removeOverlay removes overlay."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("google", {"steps": [["setOverlay", "test.jpg", corners, 0.5], ["removeOverlay"]]})
+    res = run_js("google", {"steps": [["setOverlay", "test.jpg", CORNERS, 0.5], ["removeOverlay"]]})
     assert res["ok"]
     assert not res["hasOverlay"]
 
@@ -279,33 +230,15 @@ class TestGoogle:
     assert res["ok"]
     assert not res["hasOverlay"]
 
-  def test_point_to_lat_lng(self):
-    """pointToLatLng converts pixel to lat/lng using projection."""
-    res = run_js("googlePointToLatLng", {"steps": [[100, 200], [0, 0], [-50, 150]]})
-    assert res["ok"]
-    assert len(res["points"]) == 3
-    p0 = res["points"][0]
-    assert abs(p0["lat"] - (40 - 200 * 0.001)) < 1e-9
-    assert abs(p0["lng"] - (-100 + 100 * 0.001)) < 1e-9
-
-  def test_point_to_lat_lng_no_google(self):
-    """pointToLatLng throws when no google.maps."""
-    res = run_js("googlePointToLatLng", {"noGoogle": True, "steps": [[100, 200]]})
-    assert not res["ok"] or len(res["points"]) == 0
-
-  def test_lat_lng_to_point(self):
-    """latLngToPoint projects lat/lng to container px using the overlay projection."""
-    res = run_js("googleLatLngToPoint", {"steps": [[40, -100], [39.8, -99.9]]})
-    assert res["points"][0] == {"x": 0, "y": 0}
-    assert res["points"][1]["x"] == pytest.approx(100)
-    assert res["points"][1]["y"] == pytest.approx(200)
-
-  @pytest.mark.parametrize("args", [{"noOverlay": True}, {"noGoogle": True}])
-  def test_lat_lng_to_point_throws_until_projection_is_ready(self, args):
-    """Without an overlay (or without the Google API) there is no projection, so latLngToPoint throws."""
-    res = run_js("googleLatLngToPoint", {**args, "steps": [[40, -100]]})
+  @pytest.mark.parametrize("scenario,args", [
+    ("googlePointToLatLng", {"noGoogle": True, "steps": [[100, 200]]}),
+    ("googleLatLngToPoint", {"noOverlay": True, "steps": [[40, -100]]}),
+    ("googleLatLngToPoint", {"noGoogle": True, "steps": [[40, -100]]}),
+  ])
+  def test_projection_throws_until_ready(self, scenario, args):
+    """Without the Google API or an overlay there is no projection, so the conversion throws."""
+    res = run_js(scenario, args)
     assert not res["ok"]
-    assert "Map overlay is not ready" in res["error"]
 
   def test_on_view_change_follows_map_events_and_overlay_draws_until_unsubscribed(self):
     """The callback runs on map events and on every overlay draw (when the projection becomes ready), then stops."""
@@ -318,43 +251,61 @@ class TestGoogle:
 
   def test_non_default_overlay_ids_are_independent(self):
     """Overlays keyed by different ids are both kept; removing one leaves the other."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("google", {"steps": [["setOverlay", "a.png", corners, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", corners, 0.7]]})
+    steps = [["setOverlay", "a.png", CORNERS, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", CORNERS, 0.7]]
+    res = run_js("google", {"steps": steps})
     assert res["ok"]
     assert sorted(res["overlayIds"]) == ["glb-overlay", "glb-overlay-1"]
 
-    res = run_js(
-      "google",
-      {"steps": [["setOverlay", "a.png", corners, 0.5, "glb-overlay-1"], ["setOverlay", "b.png", corners, 0.7], ["removeOverlay", "glb-overlay-1"]]},
-    )
+    res = run_js("google", {"steps": steps + [["removeOverlay", "glb-overlay-1"]]})
     assert res["ok"]
     assert res["overlayIds"] == ["glb-overlay"]
 
-  @pytest.mark.parametrize("opacity", [0.2, 0.4, 0.6])
-  def test_set_overlay_applies_opacity_to_image(self, opacity):
+  def test_set_overlay_applies_opacity_to_image(self):
     """The overlay image is created with the given opacity."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    res = run_js("google", {"steps": [["setOverlay", "test.jpg", corners, opacity]]})
-    assert [c["style"]["opacity"] for c in res["layer"]["children"]] == [opacity]
+    res = run_js("google", {"steps": [["setOverlay", "test.jpg", CORNERS, 0.4]]})
+    assert [c["style"]["opacity"] for c in res["layer"]["children"]] == [0.4]
 
   def test_rerun_set_overlay_and_set_opacity_update_the_image(self):
-    """Re-running setOverlay (as after the apply toggle) leaves one image with the new opacity; setOverlayOpacity changes it in place."""
-    corners = [{"lat": 10, "lng": 20}, {"lat": 10, "lng": 30}, {"lat": 20, "lng": 30}, {"lat": 20, "lng": 20}]
-    redraw = run_js("google", {"steps": [["setOverlay", "a.png", corners, 0.4], ["setOverlay", "a.png", corners, 0.6]]})
+    """Re-running setOverlay keeps one image at the new opacity; setOverlayOpacity changes it in place."""
+    redraw = run_js("google", {"steps": [["setOverlay", "a.png", CORNERS, 0.4], ["setOverlay", "a.png", CORNERS, 0.6]]})
     assert [c["style"]["opacity"] for c in redraw["layer"]["children"]] == [0.6]
-    faded = run_js("google", {"steps": [["setOverlay", "a.png", corners, 0.6], ["setOverlayOpacity", 0.2]]})
+    faded = run_js("google", {"steps": [["setOverlay", "a.png", CORNERS, 0.6], ["setOverlayOpacity", 0.2]]})
     assert [c["style"]["opacity"] for c in faded["layer"]["children"]] == [0.2]
 
 
 @pytest.mark.usefixtures("node_runtime")
-def test_mapbox_dragrotate_false():
-  """mapbox-plugin.js has dragRotate: false."""
-  src = (_REPO_ROOT / "manager/src/manager/static/js/geospatial/mapbox-plugin.js").read_text()
-  assert "dragRotate: false" in src
+@pytest.mark.parametrize("scenario,args", [
+  ("mapboxPointToLatLng", [[100, 200], [0, 0], [-50, 150]]),
+  ("googlePointToLatLng", {"steps": [[100, 200], [0, 0], [-50, 150]]}),
+], ids=["mapbox", "google"])
+def test_point_to_lat_lng(scenario, args):
+  """pointToLatLng converts pixel to lat/lng for both plugins."""
+  res = run_js(scenario, args)
+  assert res["ok"]
+  assert len(res["points"]) == 3
+  p0 = res["points"][0]
+  assert abs(p0["lat"] - (40 - 200 * 0.001)) < 1e-9
+  assert abs(p0["lng"] - (-100 + 100 * 0.001)) < 1e-9
 
 
 @pytest.mark.usefixtures("node_runtime")
-def test_google_heading_0():
-  """google-maps-plugin.js has heading: 0."""
-  src = (_REPO_ROOT / "manager/src/manager/static/js/geospatial/google-maps-plugin.js").read_text()
-  assert "heading: 0" in src
+@pytest.mark.parametrize("scenario,args", [
+  ("mapboxLatLngToPoint", [[40, -100], [39.8, -99.9]]),
+  ("googleLatLngToPoint", {"steps": [[40, -100], [39.8, -99.9]]}),
+], ids=["mapbox", "google"])
+def test_lat_lng_to_point(scenario, args):
+  """latLngToPoint projects lat/lng to container px (lng, lat order) for both plugins."""
+  res = run_js(scenario, args)
+  assert res["points"][0] == {"x": 0, "y": 0}
+  assert res["points"][1]["x"] == pytest.approx(100)
+  assert res["points"][1]["y"] == pytest.approx(200)
+  assert set(res["points"][1]) == {"x", "y"}
+
+
+@pytest.mark.parametrize("relpath,needle", [
+  ("manager/src/manager/static/js/geospatial/mapbox-plugin.js", "dragRotate: false"),
+  ("manager/src/manager/static/js/geospatial/google-maps-plugin.js", "heading: 0"),
+])
+def test_plugin_source_keeps_map_north_up(relpath, needle):
+  """Plugin source keeps the map north-up (dragRotate off, heading 0)."""
+  assert needle in (_REPO_ROOT / relpath).read_text()

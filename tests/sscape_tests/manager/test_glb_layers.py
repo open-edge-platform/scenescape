@@ -129,3 +129,26 @@ def test_get_layer_maps_malformed_id_to_404(error):
     glb_state.get_layer(scene, 'not-a-uuid')
 
   assert exc.value.status == 404
+
+
+@pytest.mark.django_db
+def test_clears_trs_matrix_only_on_geospatial_glb_scenes():
+  """Migration 0013 clears the cached trs_matrix of GLB geospatial scenes only."""
+  cached = {'trs': 'cached'}
+  glb_applied = Scene.objects.create(name='glb-applied', map_type='geospatial_map', output_lla=True,
+                                     map='applied.glb', use_glb_map=True, trs_matrix=cached)
+  glb_map = Scene.objects.create(name='glb-map', map_type='geospatial_map', output_lla=True,
+                                 map='legacy.glb', use_glb_map=False, trs_matrix=cached)
+  plain_map = Scene.objects.create(name='plain-map', map_type='geospatial_map', output_lla=True,
+                                   map='plan.png', use_glb_map=False, trs_matrix=cached)
+  non_geo = Scene.objects.create(name='non-geo', map_type='map_upload', map='other.glb',
+                                 use_glb_map=False, trs_matrix=cached)
+
+  migration.clear_glb_trs_matrix_migration(apps, None)
+
+  for scene in (glb_applied, glb_map):
+    scene.refresh_from_db()
+    assert scene.trs_matrix is None, scene.name
+  for scene in (plain_map, non_geo):
+    scene.refresh_from_db()
+    assert scene.trs_matrix == cached, scene.name

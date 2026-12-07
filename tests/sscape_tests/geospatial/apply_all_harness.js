@@ -1,23 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-/* Test harness for the Apply all GLBs switch in js/geospatial/apply-all-glbs.js (uses requestJson from js/request.js) */
+/* Harness for the Apply all GLBs switch (js/geospatial/apply-all-glbs.js; uses requestJson from js/request.js) */
 
 "use strict";
 
-const vm = require("vm");
 const fs = require("fs");
-const path = require("path");
-
-const staticDir = path.join(
-  __dirname,
-  "../../../manager/src/manager/static/js",
-);
-const requestCode = fs.readFileSync(path.join(staticDir, "request.js"), "utf8");
-const applyCode = fs.readFileSync(
-  path.join(staticDir, "geospatial/apply-all-glbs.js"),
-  "utf8",
-);
+const { FakeFormData, fakeResponse, loadSources } = require("./fake_env.js");
 
 const input = JSON.parse(fs.readFileSync(0, "utf-8"));
 
@@ -55,9 +44,7 @@ const fakeWindow = {
   },
 };
 
-class FakeFormData {}
-
-const ctx = vm.createContext({
+const sandbox = {
   document: fakeDocument,
   window: fakeWindow,
   FormData: FakeFormData,
@@ -71,19 +58,11 @@ const ctx = vm.createContext({
     });
     const resp = input.response || { status: 200, body: {} };
     if (resp.networkError) throw new TypeError(resp.networkError);
-    return {
-      ok: resp.status < 400,
-      status: resp.status,
-      json: async () => {
-        if (resp.nonJson) throw new SyntaxError("Unexpected token <");
-        return resp.body;
-      },
-    };
+    return fakeResponse(resp);
   },
-});
+};
 
-vm.runInContext(requestCode, ctx);
-vm.runInContext(applyCode, ctx);
+loadSources(sandbox, ["../request.js", "apply-all-glbs.js"]);
 
 (async () => {
   const out = {};

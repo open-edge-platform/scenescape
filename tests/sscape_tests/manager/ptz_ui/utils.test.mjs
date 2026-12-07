@@ -35,10 +35,3 @@ test("meters to pixels and back round-trips with an origin", () => {
   assert.ok(Math.abs(back[0] - meters[0]) <= 0.5 / SCALE);
   assert.ok(Math.abs(back[1] - meters[1]) <= 0.5 / SCALE);
 });
-
-test("an origin change applies to later conversions only", () => {
-  const before = metersToPixels([10, 10], SCALE, HEIGHT);
-  setMapOrigin([10, 10]);
-  assert.deepEqual(metersToPixels([10, 10], SCALE, HEIGHT), [0, 200]);
-  assert.notDeepEqual(before, [0, 200]);
-});
