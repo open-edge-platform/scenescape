@@ -167,7 +167,8 @@ def test_apriltags_detected_in_dlstreamer_calibration_frame(params, result_recor
   def on_frame(_client, _userdata, msg):
     frames.put(json.loads(msg.payload))
 
-  client = PubSub(params["auth"], None, params["rootcert"], params["broker_url"])
+  client = PubSub(params["auth"], None, params["rootcert"],
+                  params["broker_url"], params["broker_port"])
   client.onConnect = on_connect
   client.addCallback(image_topic, on_frame)
   client.connect()
