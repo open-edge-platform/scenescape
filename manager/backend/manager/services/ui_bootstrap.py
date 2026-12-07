@@ -117,7 +117,8 @@ def build_scenes_home_bootstrap(request) -> dict:
       "thumbnailUrl": scene.thumbnail.url if scene.thumbnail else None,
       "mapUrl": scene.map.url if scene.map else None,
       "detailUrl": reverse("sceneDetail", args=[scene.id]),
-      "detail3dUrl": reverse("scene_detail", args=[scene.id]),
+      # Single-pane cutover: SPA workspace is sceneDetail (legacy scene_detail gone).
+      "detail3dUrl": reverse("sceneDetail", args=[scene.id]),
       "manageUrl": f"{reverse('index')}?ss=scene-manage&id={scene.id}",
       "deleteUrl": (
         reverse("scene_delete", args=[scene.id])
@@ -229,7 +230,7 @@ def _scene_detail_urls(scene, is_super) -> dict:
     "scenesHome": reverse("index"),
     "camList": reverse("cam_list"),
     "sensorList": reverse("singleton_sensor_list"),
-    "scene3d": reverse("scene_detail", args=[scene.id]),
+    "scene3d": reverse("sceneDetail", args=[scene.id]),
     "sceneEdit": _url_if(is_super, "scene_update", scene.id),
     "sceneDelete": _url_if(is_super, "scene_delete", scene.id),
     "camCreate": (

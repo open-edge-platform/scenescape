@@ -14,7 +14,11 @@ from rest_framework.test import APIClient, APIRequestFactory
 from manager.models import Cam, ChildScene, Scene
 from manager.scene_archive import SceneArchiveSerializer
 from manager.serializers import CamSerializer, ChildSceneSerializer, SceneSerializer
-from manager.services.ui_bootstrap import build_scenes_home_bootstrap
+from manager.services.ui_bootstrap import (
+  build_scene_detail_bootstrap,
+  build_scenes_home_bootstrap,
+  resolve_ui_bootstrap,
+)
 
 
 class MeshTransformZeroTests(TestCase):
@@ -205,15 +209,38 @@ class SensorIdMlopsGateTests(TestCase):
     self.assertIn("sensor_id", serializer.errors)
 
 
-class ScenesHomeBootstrapKeyTests(TestCase):
-  """Scenes Home bootstrap exposes geospatial keys like scene detail."""
+class GeospatialBootstrapKeyTests(TestCase):
+  """Home and scene-detail bootstraps expose Map API keys for SPA shells."""
 
   @override_settings(GOOGLE_MAPS_API_KEY="gmaps-test", MAPBOX_API_KEY="mapbox-test")
   def test_home_bootstrap_includes_map_keys(self):
     user = get_user_model().objects.create_user(username="home-user")
+    # Non-empty scene list exercises detailUrl / detail3dUrl reverses.
+    Scene.objects.create(name="home-map-keys")
     request = RequestFactory().get("/")
     request.user = user
     payload = build_scenes_home_bootstrap(request)
+    self.assertEqual(payload["googleMapsApiKey"], "gmaps-test")
+    self.assertEqual(payload["mapboxApiKey"], "mapbox-test")
+    self.assertEqual(len(payload["scenes"]), 1)
+
+  @override_settings(GOOGLE_MAPS_API_KEY="gmaps-test", MAPBOX_API_KEY="mapbox-test")
+  def test_scene_detail_bootstrap_includes_map_keys(self):
+    user = get_user_model().objects.create_user(username="scene-user")
+    scene = Scene.objects.create(name="map-keys-scene")
+    request = RequestFactory().get(f"/{scene.id}/")
+    request.user = user
+    payload = build_scene_detail_bootstrap(request, scene.id)
+    self.assertEqual(payload["googleMapsApiKey"], "gmaps-test")
+    self.assertEqual(payload["mapboxApiKey"], "mapbox-test")
+
+  @override_settings(GOOGLE_MAPS_API_KEY="gmaps-test", MAPBOX_API_KEY="mapbox-test")
+  def test_ui_bootstrap_resolve_scene_includes_map_keys(self):
+    user = get_user_model().objects.create_user(username="api-user")
+    scene = Scene.objects.create(name="map-keys-api")
+    request = RequestFactory().get("/api/v1/ui-bootstrap/")
+    request.user = user
+    payload = resolve_ui_bootstrap(request, "scene", str(scene.id))
     self.assertEqual(payload["googleMapsApiKey"], "gmaps-test")
     self.assertEqual(payload["mapboxApiKey"], "mapbox-test")
 
