@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: Sarat Poluri
 - **Date**: 2026-11-03
+- **Updated**: 2026-12-07 — any Positioning `PoseContext` is out of band
 - **Status**: `Accepted`
 - **Related**: [Camera Pose Lock](../user-guide/api-reference.md#camera-pose-lock),
   [Analytics regulated cameras](../user-guide/microservices/analytics/data_formats.md),
@@ -73,38 +74,49 @@ to drop `dynamic_pose`, and a clear deferral for origin-scoped write policy.
 
 Controller, Analytics, and UI continue to treat **one** runtime pose per
 camera for projection, visibility, and display. Provenance describes that
-pose; it does not create a parallel pose channel. For a camera with
-`ptz_calibration`, projection and 3D display may join a Positioning
-`PoseContext` for that frame. That join leaves the runtime pose, and its
-`pose_provenance`, unchanged.
+pose; it does not create a parallel pose channel. For a camera with an
+assigned Positioning source, projection and the 3D view use the Positioning
+`PoseContext` instead of the runtime pose for that frame. That use leaves
+the runtime pose, and its `pose_provenance`, unchanged.
 
-### PTZ `PoseContext` is out of band
+### Positioning `PoseContext` is out of band
 
-A resolved PTZ orientation is not a write of the runtime camera pose.
-Positioning publishes it as a `PoseContext` on
-`scenescape/positioning/pose/{source_id}` (v1 `source_id` is the Manager
-camera UID). The Controller joins that message when it projects a detection.
-The Manager 3D view joins it when it draws the camera. The stored home pose,
-the regulated camera entry, and `pose_provenance` stay on the calibration
-write that produced the home pose.
+A pose that Positioning publishes on
+`scenescape/positioning/pose/{source_id}` is not a write of the runtime
+camera pose. The channel is the boundary. It covers every
+`PoseContext` on the topic, including PTZ cameras in v1 and later LiDAR,
+SLAM, drone, and other sources that use the same topic. Applying a
+`PoseContext` leaves the stored calibration pose, the regulated camera
+entry, and `pose_provenance` on the calibration write.
 
-While the head is parked off home, `pose_provenance` remains
-`class: "calibration"` with the home pose's `manager.*` origin (or `unknown`
-when that write was untagged). Applying a `PoseContext` does not set `class`
-to `"live"` and does not add an origin such as `positioning.ptz`.
-`pose_locked` does not admit or reject PTZ samples. Admission is the
-Positioning dwell contract. Phase 2 origin policy does not treat Positioning
-as a writer of `Cam`.
+Applying a `PoseContext` does not set `class` to `"live"` and does not add
+any `positioning.*` origin. `pose_locked` does not admit or reject
+Positioning samples. Admission is the Positioning dwell contract. Phase 2
+origin policy does not treat Positioning as a writer of `Cam`.
+
+`class` follows the contract that wrote the runtime pose. An ADR 16
+publisher stores its pose in the external-source TTL cache and may later be
+stamped `external_source`. A pose resolved by Positioning is never stamped,
+whatever the device (PTZ, SLAM, drone, or other). ADR 16 and Positioning
+both cover drones and robots; the channel decides whether `pose_provenance`
+applies.
+
+A later inline join (ADR 13), where the pose travels with the observation
+into Spatial Transform, still does not write the camera pose and still does
+not stamp `pose_provenance`.
+
+#### v1: PTZ
+
+v1 publishes a `PoseContext` only for a PTZ camera, and `source_id` is the
+Manager camera UID. While the head is parked off home, `pose_provenance`
+remains `class: "calibration"` with the home pose's `manager.*` origin (or
+`unknown` when that write was untagged). The stored home pose is the
+calibration write the resolver reads. PTZ samples are admitted under the
+Positioning dwell contract.
 
 `ptz_calibration.provenance` records how the PTZ calibration was measured
 (instrument, firmware, operator). It belongs to the calibration record and
 is not copied into `pose_provenance`.
-
-This exclusion stays in force for this ADR. ADR 16 sources use the same
-runtime-pose contract and are only not yet stamped. A later inline join
-(ADR 13), where the pose travels with the observation into Spatial Transform,
-still does not write the camera pose and still does not stamp
-`pose_provenance`.
 
 ### Provenance shape
 
