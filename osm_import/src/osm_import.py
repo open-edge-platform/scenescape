@@ -248,9 +248,12 @@ def read_valid_meta(out_dir):
 
 
 def plan_install(out_dir, extract=None, refresh=False, local_pbf=False):
-  """Decide what install-osm does: ("skip", None) or ("run", extract-or-None)."""
+  """Return ("skip", None), ("confirm", (recorded, requested)) or ("run", extract-or-None)."""
   meta = read_valid_meta(out_dir)
   if meta and not refresh:
+    recorded = meta.get("extract")
+    if local_pbf or (extract is not None and extract != recorded):
+      return "confirm", (recorded, extract)
     return "skip", None
   if extract is None and meta and refresh:
     extract = meta.get("extract")
@@ -264,7 +267,7 @@ def plan_install(out_dir, extract=None, refresh=False, local_pbf=False):
 def main(argv=None):
   parser = argparse.ArgumentParser(description=__doc__)
   sub = parser.add_subparsers(dest="command", required=True)
-  plan = sub.add_parser("plan", help="print 'skip' or 'run [extract]'")
+  plan = sub.add_parser("plan", help="print 'skip', 'confirm <recorded> <requested>' or 'run [extract]'")
   plan.add_argument("--out", required=True)
   plan.add_argument("--extract")
   plan.add_argument("--refresh", action="store_true")
@@ -279,8 +282,12 @@ def main(argv=None):
   args = parser.parse_args(argv)
   try:
     if args.command == "plan":
-      action, extract = plan_install(args.out, args.extract, args.refresh, args.local_pbf)
-      print(f"{action} {extract}" if extract else action)
+      action, detail = plan_install(args.out, args.extract, args.refresh, args.local_pbf)
+      if action == "confirm":
+        recorded, requested = detail
+        print(f"confirm {recorded or 'local-pbf'} {requested or 'local-pbf'}")
+      else:
+        print(f"{action} {detail}" if detail else action)
     elif args.command == "download":
       download(args.extract, args.out)
       print(f"Downloaded {args.extract}")

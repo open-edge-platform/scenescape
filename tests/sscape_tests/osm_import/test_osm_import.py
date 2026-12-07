@@ -180,7 +180,9 @@ def test_plan_install_skip_refresh_and_failed_refresh_keeps_data(tmp_path):
     plan(str(out))
 
   osm_import.convert(str(pbf), str(out), extract="europe/a.osm.pbf")
-  assert plan(str(out), "europe/b.osm.pbf") == ("skip", None)
+  assert plan(str(out), "europe/a.osm.pbf") == ("skip", None)
+  assert plan(str(out), "europe/b.osm.pbf") == ("confirm", ("europe/a.osm.pbf", "europe/b.osm.pbf"))
+  assert plan(str(out), local_pbf=True) == ("confirm", ("europe/a.osm.pbf", None))
   assert plan(str(out), refresh=True) == ("run", "europe/a.osm.pbf")
   assert plan(str(out), "europe/b.osm.pbf", refresh=True) == ("run", "europe/b.osm.pbf")
 

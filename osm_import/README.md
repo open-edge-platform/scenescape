@@ -26,7 +26,9 @@ make deploy DEPLOY_COMPOSE_ARGS="-f docker-compose.yml -f sample_data/compose/co
 `.osm.pbf`). The data is a snapshot of that day; it keeps working indefinitely and refreshing is
 optional: `make refresh-osm` (or `make install-osm OSM_REFRESH=true`) re-downloads the extract recorded in
 `meta.json`; add `OSM_EXTRACT=<path>` to switch extract. A running manager picks up new data without a restart.
-`make install-osm` does nothing when valid data is already installed.
+When valid data is already installed, `make install-osm` with the same extract does nothing. With a different
+`OSM_EXTRACT` (or `OSM_PBF`) it asks `replace it? [y/N]`; answering `n` keeps the installed data. In a non-interactive
+shell it exits with an error, so use `OSM_REFRESH=true` to replace the data without a prompt.
 
 Other variables: `OSM_PBF=<file.osm.pbf>` converts a local file instead of downloading,
 `OSM_MAX_DOWNLOAD_MB` (default 2048) caps the download size, `COMPOSE_PROJECT_NAME` selects the volume

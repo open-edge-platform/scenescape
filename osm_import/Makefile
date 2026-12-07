@@ -35,9 +35,19 @@ install-osm: build-image create-osm-volume
 	if [ -n "$$OSM_PBF" ]; then plan_args="$$plan_args --local-pbf"; fi; \
 	plan=$$($(OSM_RUN) --network none -v "$(OSM_VOLUME)":/osm:ro $(OSM_IMPORT_IMAGE) \
 		plan --out /osm $$plan_args $${OSM_EXTRACT:+--extract "$$OSM_EXTRACT"}); \
+	if [ "$${plan%% *}" = "confirm" ]; then \
+		set -- $$plan; \
+		if [ ! -t 0 ]; then echo "Installed OSM data ($$2) differs from the requested data ($$3). Rerun with OSM_REFRESH=true to replace it." >&2; exit 1; fi; \
+		printf "Installed OSM data is %s; replace it with %s? [y/N] " "$$2" "$$3"; \
+		read -r answer || answer=; \
+		case "$$answer" in \
+			y|Y|yes|YES) if [ "$$3" = "local-pbf" ]; then plan=run; else plan="run $$3"; fi ;; \
+			*) echo "Kept the installed OSM data."; exit 0 ;; \
+		esac; \
+	fi; \
 	if [ "$$plan" = "skip" ]; then \
 		echo "OSM data is already installed in $(OSM_VOLUME); nothing to do."; \
-		echo "Refreshing is optional: make install-osm OSM_REFRESH=true (add OSM_EXTRACT=<path> to switch extract)."; \
+		echo "Refreshing is optional: make install-osm OSM_REFRESH=true."; \
 		exit 0; \
 	fi; \
 	extract=$${plan#run}; extract=$${extract# }; \
@@ -56,11 +66,11 @@ install-osm: build-image create-osm-volume
 		convert --pbf "$$pbf" --out /osm $${extract:+--extract "$$extract"}
 
 .PHONY: build-image
+# Always build: the layer cache keeps this cheap, and a stale image runs old source.
 build-image:
-	@docker image inspect "$(OSM_IMPORT_IMAGE)" >/dev/null 2>&1 || \
-		docker build --build-arg USER_ID=$(OSM_IMPORT_UID) --build-arg GROUP_ID=$(OSM_IMPORT_GID) \
-			--build-arg http_proxy --build-arg https_proxy --build-arg no_proxy \
-			-t "$(OSM_IMPORT_IMAGE)" .
+	docker build --build-arg USER_ID=$(OSM_IMPORT_UID) --build-arg GROUP_ID=$(OSM_IMPORT_GID) \
+		--build-arg http_proxy --build-arg https_proxy --build-arg no_proxy \
+		-t "$(OSM_IMPORT_IMAGE)" .
 
 .PHONY: create-osm-volume
 create-osm-volume:
