@@ -53,121 +53,83 @@ Status: **done** on this branch (post-merge follow-up).
 | C5 | Post-create map setup | Restored `SceneMapSetupHelper` for no-map / `?setup=reconstruct` |
 | C6 | Map API keys | `ui-bootstrap` → `ensureGeospatialApiKeyScripts`; `sceneDetail` URL fix |
 
-## Opens (need decision)
+## Decisions
 
-Status: `open` until product/design chooses an option. Update this table when
-decided; move work into a follow-up checklist below.
+Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
 
-### 1. ROI / tripwire editing (2D → 3D)
+| # | Topic | Decision | Status |
+| --- | --- | --- | --- |
+| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | todo |
+| 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed | deferred |
+| 3 | Live marks association / source styling | **Later** | deferred |
+| 4 | PTZ in Calibrate wizard | **Later** | deferred |
+| 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | todo |
+| 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | todo |
+| 7 | ROI occupancy live coloring | **Later** | deferred |
 
-react-ui: vertex insert/delete, edge insert, merge, region delete, Select Area,
-side-panel editors, ROI groups + OSM badge.
+### 1. ROI / tripwire editing — **C**
 
-Single-pane today: create tools + transform gizmo + Properties fields; **no
-vertex reshape** (Properties still claims corner drag).
+Add to Properties (no 3D vertex reshape yet):
 
-| Option | Meaning |
-| --- | --- |
-| **A** | Port 2D-style vertex editing onto the 3D floor (handles in ortho) |
-| **B** | Keep create + transform only; drop reshape / Select Area for now |
-| **C** | Hybrid: Properties get `roi_type`, OSM badge, occupancy range; reshape deferred |
+- `roi_type` field
+- OSM badge when `osm_derived`
+- Occupancy color-range editor (reuse patterns from `SensorCalibratePanel`)
+- Keep create + transform gizmo; drop Select Area / vertex handles for now
 
-**Decision:** _open_
+### 2. Automatic / OSM ROI — **B** (deferred)
 
-### 2. Automatic / OSM ROI (“Suggest ROIs”)
+Leave `osmRoi.ts` / `areaSelect.ts` orphaned until a geospatial 3D design exists.
+Do not add Suggest ROIs UI in this pass.
 
-Backend + `lib/osmRoi.ts` / `areaSelect.ts` exist but are orphaned (UI gone with
-React map).
+### 3. Live marks association / source — **Later**
 
-| Option | Meaning |
-| --- | --- |
-| **A** | “Suggest ROIs” in Outliner / Region toolbar; previews as unsaved regions via `geometryModel` |
-| **B** | Defer until geospatial 3D story is designed |
-| **C** | A without Select Area scoping |
+Defer gate outlines and lidar/camera source coloring on 3D marks.
 
-**Decision:** _open_
+### 4. PTZ in Calibrate wizard — **Later**
 
-### 3. Live marks: association windows + detection-source styling
+Defer PTZ pose follow / away guard / registration retry in the wizard.
+List-page calibrate remains the PTZ path for now.
 
-Logic in orphaned `liveMarks` / `MarksLayer`. 3D marks lack gates and
-lidar/camera source coloring.
+### 5. Calibrate wizard parity — **Yes**
 
-| Option | Meaning |
-| --- | --- |
-| **Yes** | Port gate outlines + source styling into 3D mark overlays |
-| **No** | Drop for single-pane |
-| **Later** | Defer |
+Bring in-viewport `CalibrateWizard` up to list-panel parity:
 
-**Decision:** _open_
+- Independent fx/fy lock toggles; pass into `refineIntrinsics` / solve
+- Pose locked checkbox + provenance (origin) read-only display
+- Send `pose_locked` on save via `entityPersist`
 
-### 4. PTZ in the in-viewport Calibrate wizard
+### 6. Point-cloud layer + controls — **B**
 
-PTZ pose follow, away-from-home save guard, registration retry remain legacy
-(`sscape.js` / list calibrate). Wizard has none.
+- Viewport point-cloud layer for point-cloud sensors
+- Opacity and point-size controls (plus all-sensors opacity as needed)
 
-| Option | Meaning |
-| --- | --- |
-| **A** | Port PTZ into `CalibrateWizard` |
-| **B** | PTZ cameras keep list-page `CameraCalibratePanel` only |
-| **C** | Wizard shows a clear handoff to list calibrate for PTZ |
+### 7. ROI occupancy coloring — **Later**
 
-**Decision:** _open_
+Defer tinting 3D region meshes from MQTT occupancy. Dead SVG path can stay
+until a later cleanup.
 
-### 5. Calibrate wizard parity (non-PTZ)
+## Follow-up checklist
 
-List panel has independent fx/fy locks + pose lock/provenance. Wizard hardcodes
-fx/fy unlocked and never sends `pose_locked`.
-
-| Option | Meaning |
-| --- | --- |
-| **Yes** | Bring wizard up to list-panel parity |
-| **No** | Leave as-is |
-| **Later** | Defer |
-
-**Decision:** _open_
-
-### 6. Point-cloud / all-sensors opacity
-
-react-ui 3D panel had all-sensors opacity and point-cloud size/opacity.
-Single-pane has camera project opacity only; no viewport point-cloud layer.
-
-| Option | Meaning |
-| --- | --- |
-| **A** | All-sensors opacity only (Outliner) |
-| **B** | Full point-cloud layer + controls |
-| **C** | Defer |
-
-**Decision:** _open_
-
-### 7. ROI occupancy live coloring
-
-`roiOccupancy.ts` still runs but targets dead SVG nodes.
-
-| Option | Meaning |
-| --- | --- |
-| **Yes** | Tint 3D region meshes from MQTT occupancy |
-| **No** | Remove / no-op the dead path |
-| **Later** | Defer |
-
-**Decision:** _open_
-
-## Suggested reply format
-
-Record decisions in this file, e.g.:
-
-`1C, 2A, 3 Later, 4B, 5 Yes, 6A, 7 Later`
+- [ ] **#5** Wizard fx/fy locks + pose lock/provenance + persist
+- [ ] **#6** Point-cloud layer + opacity/size controls
+- [ ] **#1C** Properties: `roi_type`, OSM badge, occupancy range
+- [ ] Orphan cleanup after deferred items resolve (see below)
 
 ## Orphan / cleanup backlog (non-blocking)
 
-After decisions land, delete or rewire unused react-ui leftovers:
+After deferred work resolves, delete or rewire unused react-ui leftovers:
 
-- `scene/map/{ChildOverlaysLayer,MarksLayer,SensorLayer,ReactSceneMap}.tsx`
-- `scene/map/{roiEdit,areaSelect,polygonGeometry}.ts` (keep if option 1A)
-- `scene/editors/RoiGroupBox.tsx` (keep if option 1C / 2A)
-- `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts`
+- `scene/map/{ChildOverlaysLayer,MarksLayer,SensorLayer}.tsx` (and deleted
+  `ReactSceneMap` already gone)
+- `scene/map/{roiEdit,areaSelect,polygonGeometry}.ts` (reshape deferred — may
+  delete if never used)
+- `scene/editors/RoiGroupBox.tsx` (keep until **#1C** lands)
+- `lib/osmRoi.ts` (keep while **#2** deferred)
+- `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts` (**#7**)
 
 ## Progress log
 
 | Date | Note |
 | --- | --- |
 | 2026-12-07 | Inventory after merge; clean cutovers C1–C6; opens 1–7 documented |
+| 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
