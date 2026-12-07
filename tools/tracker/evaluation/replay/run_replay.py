@@ -13,7 +13,7 @@ recording for tools/tracker/evaluation/visualization.
 Usage (from tools/tracker/evaluation):
   python -m replay.run_replay PIPELINE_YAML [--rv-tests PATH] [--output DIR] [--sweep FILE]
                               [--observations FILE] [--category NAME] [--split TIMESTAMP|first ...]
-                              [--black-box RUN_DIR] [--skip S] [--stage1-only]
+                              [--black-box RUN_DIR] [--skip S] [--stage1-only] [--axis-aware-sizing]
 
 --split feeds the cameras of a timestamp in separate track() calls, as a live split chunk
 (temporary, see Phase 4 of .github/plans/plan-observation-replay.md); ``first`` is the first frame.
@@ -162,7 +162,7 @@ def write_replay_input(cfg: Dict[str, Any], run_dir: Path, dataset, args) -> Pat
     lines = process_observations(
       frames, dataset.get_scene_config(), settings,
       broker_image=harness_cfg["broker_image"], work_dir=run_dir,
-      object_classes=harness_cfg.get("object_classes") or [])
+      object_classes=harness_cfg.get("object_classes") or [], axis_aware_sizing=args.axis_aware_sizing)
     write_jsonl(iter(lines), str(observations))
 
   tracker_config = read_json(harness_cfg["tracker_config_path"])
@@ -188,6 +188,9 @@ def _parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
   parser.add_argument("--observations", type=Path,
                       help="reuse this observation-data.jsonl instead of running stage 1")
   parser.add_argument("--category", default=DEFAULT_CATEGORY, help="object category to replay")
+  parser.add_argument("--axis-aware-sizing", action="store_true",
+                      help="stage 1: set axis_aware_sizing on every detection (the Tracker Service leaves it "
+                           "unset); no parity with a black-box run")
   parser.add_argument("--split", action="append", default=[], metavar="TIMESTAMP",
                       help="feed the cameras of this timestamp (ISO 8601, or 'first') one per track() call; "
                            "repeatable")

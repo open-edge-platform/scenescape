@@ -57,6 +57,7 @@ def test_runs_the_batch_client_in_the_service_container(tmp_path, session):
   assert command[:2] == ["python3", "/replay/client/batch_client.py"]
   assert command[command.index("--mode") + 1] == "full"
   assert command[command.index("--scene-id") + 1] == "scene"
+  assert "--axis-aware-sizing" not in command
   assert [json.loads(line) for line in session["inputs"].splitlines()] == FRAMES
   assert session["client"] == sorted(stage1.CLIENT_FILES)
   assert session["broker_image"] == "broker"
@@ -91,3 +92,7 @@ def test_workspace_is_readable_by_the_container_user(tmp_path):
   assert (tmp_path / "ws" / stage1.INPUTS_FILE).stat().st_mode & 0o644 == 0o644
   for name in stage1.CLIENT_FILES:
     assert (tmp_path / "ws" / "client" / name).stat().st_mode & 0o644 == 0o644
+
+
+def test_passes_axis_aware_sizing_to_the_batch_client():
+  assert stage1.batch_command("/replay", "scene", "full", axis_aware_sizing=True)[-1] == "--axis-aware-sizing"

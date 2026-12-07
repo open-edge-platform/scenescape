@@ -55,7 +55,8 @@ def prepare_workspace(workspace: Path, frames: Iterable[Dict[str, Any]]) -> int:
   return count
 
 
-def batch_command(container_workspace: str, scene_id: str, mode: str) -> List[str]:
+def batch_command(container_workspace: str, scene_id: str, mode: str,
+                  axis_aware_sizing: bool = False) -> List[str]:
   """Command that runs the batch client in the service container."""
   return [
     "python3", f"{container_workspace}/client/batch_client.py",
@@ -63,7 +64,7 @@ def batch_command(container_workspace: str, scene_id: str, mode: str) -> List[st
     "--scene-id", scene_id,
     "--mode", mode,
     "--target", f"localhost:{OBSERVATION_PROCESSOR_PORT}",
-  ]
+  ] + (["--axis-aware-sizing"] if axis_aware_sizing else [])
 
 
 def parse_observation_lines(text: str, expected: int) -> List[Dict[str, Any]]:
@@ -86,11 +87,13 @@ def process_observations(
     broker_image: str,
     work_dir: Path,
     object_classes: Sequence[Dict[str, Any]] = (),
+    axis_aware_sizing: bool = False,
     docker_client=docker,
 ) -> List[Dict[str, Any]]:
   """Canonical observation data of *frames* (camera-data dicts), in frame order.
 
-  The service runs in ``settings.mode`` with the diagnostics on.  *work_dir* must be
+  The service runs in ``settings.mode`` with the diagnostics on; *axis_aware_sizing* sets that
+  request field on every detection (the Tracker Service leaves it unset).  *work_dir* must be
   mountable by Docker (e.g. under the home directory for snap Docker); a temporary
   workspace below it is removed afterwards.
 
@@ -107,11 +110,12 @@ def process_observations(
     with observation_processor_session(
         docker_client, scene_config, settings, broker_image=broker_image,
         workspace=workspace, object_classes=object_classes) as session:
-      print(f"[ObservationProcessor] Processing {count} frames ({settings.mode})")
+      sizing = ", axis-aware sizing" if axis_aware_sizing else ""
+      print(f"[ObservationProcessor] Processing {count} frames ({settings.mode}{sizing})")
       try:
         output = docker_client.execute(
           session.container,
-          batch_command(session.container_workspace, session.scene_id, settings.mode),
+          batch_command(session.container_workspace, session.scene_id, settings.mode, axis_aware_sizing),
           envs={"PYTHONPATH": SERVICE_PYTHONPATH})
       except Exception as exc:
         raise RuntimeError(f"observation processor batch failed: {exc}") from exc

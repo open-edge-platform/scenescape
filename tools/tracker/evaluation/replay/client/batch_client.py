@@ -5,7 +5,9 @@
 
 Reads camera-data frames (JSONL), sends one ``ProcessDetections`` request per frame and
 category, as the Tracker Service does (``grpc_observation_processor_client.cpp``), with the
-diagnostics on, and writes one canonical observation-data line per frame to stdout.  Uses the
+diagnostics on, and writes one canonical observation-data line per frame to stdout.  With
+``--axis-aware-sizing`` every detection also sets ``axis_aware_sizing`` (an experiment: the
+Tracker Service leaves it unset, so the service averages the size prior over its axes).  Uses the
 image's own stubs, so the requests always match its proto version.  Any failed request stops
 the batch with exit code 1: the live tracker would fall back to its local projection, which the
 replay cannot reproduce.
@@ -25,7 +27,8 @@ from observation_processor.grpc_api import observation_processor_pb2_grpc
 import observation_data
 
 
-def _request(frame, scene_id, category, boxes, mode, include_diagnostics):
+def _request(frame, scene_id, category, boxes, mode, include_diagnostics,  # pylint: disable=too-many-arguments
+             axis_aware_sizing=False):
   request = pb.ProcessDetectionsRequest(
     scene_id=scene_id,
     camera_id=frame["id"],
@@ -35,13 +38,16 @@ def _request(frame, scene_id, category, boxes, mode, include_diagnostics):
   timestamp = datetime.fromisoformat(frame["timestamp"].replace("Z", "+00:00"))
   request.timestamp.FromDatetime(timestamp)
   for detection_id, box in boxes:
-    request.detections.add(detection_id=detection_id, category=category,
-                           bounding_box_px=pb.BoundingBoxPx(**box))
+    detection = request.detections.add(detection_id=detection_id, category=category,
+                                       bounding_box_px=pb.BoundingBoxPx(**box))
+    if axis_aware_sizing:
+      detection.axis_aware_sizing = True
   return request
 
 
 def _call(stub, frame, category, boxes, args):
-  request = _request(frame, args.scene_id, category, boxes, args.mode, not args.no_diagnostics)
+  request = _request(frame, args.scene_id, category, boxes, args.mode, not args.no_diagnostics,
+                     args.axis_aware_sizing)
   return json_format.MessageToDict(stub.ProcessDetections(request, timeout=args.timeout),
                                    preserving_proto_field_name=True)
 
@@ -75,6 +81,8 @@ def main():
   parser.add_argument("--target", default="localhost:50052")
   parser.add_argument("--timeout", type=float, default=30.0, help="per request, seconds")
   parser.add_argument("--no-diagnostics", action="store_true")
+  parser.add_argument("--axis-aware-sizing", action="store_true",
+                      help="set axis_aware_sizing on every detection (the Tracker Service leaves it unset)")
   args = parser.parse_args()
 
   with open(args.input, encoding="utf-8") as stream:
