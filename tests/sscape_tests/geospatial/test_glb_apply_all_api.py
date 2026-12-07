@@ -20,83 +20,44 @@ import importlib
 import json
 import os
 import re
-import tempfile
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 from django.apps import apps as django_apps
 from django.contrib.auth.models import User
-from django.core.files import File
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TransactionTestCase, override_settings
+from django.test import TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
 from manager import glb_staging, glb_state
 from manager.models import GlbLayer, Scene
-from tests.utils.geo_footprint import localFootprintCornersLLA
+from tests.utils.glb_scene_fixtures import (
+  CENTER_ANCHOR, TEST_GLB_FILE, GlbSceneMixin, create_geo_scene, store_layer)
 
 migration = importlib.import_module('manager.migrations.0014_scene_glb_apply_all')
 
-TEST_GLB_FILE = Path(__file__).resolve().parent.parent / "mesh_util" / "test_data" / "scene.glb"
 NO_BASE_MAP_ERROR = 'Scene needs a flat base map (image) before a GLB can be placed'
 
 
-def _store_layer(scene, anchor, enabled=False, name='stored.glb'):
-  """Store the test GLB as a layer of the scene; the layer file is written under MEDIA_ROOT."""
-  layer = GlbLayer(scene=scene, anchor=anchor, enabled=enabled, order=scene.glb_layers.count())
-  with open(TEST_GLB_FILE, 'rb') as f_src:
-    layer.file.save(name, File(f_src), save=False)
-  layer.save()
-  return layer
-
-
-class TestGlbApplyAllApi(TransactionTestCase):
+class TestGlbApplyAllApi(GlbSceneMixin, TransactionTestCase):
   """Tests for PUT /scene/{id}/geospatial-glbs/apply-all."""
 
   def setUp(self):
     """Create a superuser, a geospatial scene with two stored GLB layers and a flat base map."""
-    self.temp_dir = tempfile.TemporaryDirectory()
-    self.addCleanup(self.temp_dir.cleanup)
-    patcher = override_settings(MEDIA_ROOT=self.temp_dir.name)
-    patcher.enable()
-    self.addCleanup(patcher.disable)
-
+    self._use_media_root()
     self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
-    self.scene = Scene.objects.create(
-      name="apply_all_scene",
-      map_type="geospatial_map",
-      map_center_lat=37.38,
-      map_center_lng=-121.96,
-      output_lla=True
-    )
-    self.scene.map_corners_lla = localFootprintCornersLLA(
-      center_lat=37.38, center_lng=-121.96, heading_deg=0.0,
-      width_m=100.0, height_m=100.0
-    ).tolist()
-    self.scene.save()
+    self.scene = create_geo_scene("apply_all_scene")
     self._set_snapshot_map()
 
-    anchor = {'lat': 37.38, 'lng': -121.96, 'heading_deg': 0.0,
-              'footprint_m': {'width': 10.0, 'height': 10.0}}
-    self.layer_a = _store_layer(self.scene, anchor, enabled=False, name='a.glb')
-    self.layer_b = _store_layer(self.scene, dict(anchor, lat=37.381), enabled=False, name='b.glb')
+    self.layer_a = store_layer(self.scene, CENTER_ANCHOR, enabled=False, name='a.glb')
+    self.layer_b = store_layer(self.scene, dict(CENTER_ANCHOR, lat=37.381), enabled=False, name='b.glb')
     # The stored layers are disabled, so the stored flag starts consistent with them
     Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=False)
     self.scene = Scene.objects.get(pk=self.scene.pk)
     self.client.force_login(self.user)
-
-  def _set_snapshot_map(self):
-    """Give the scene a PNG snapshot map, as a geospatial scene has before a GLB is applied."""
-    png_path = os.path.join(self.temp_dir.name, 'snap.png')
-    Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8)).save(png_path, format='PNG')
-    self.scene.map = 'snap.png'
-    with patch.object(Scene, 'saveThumbnail'), patch('manager.models.sendUpdateCommand'):
-      self.scene.save()
-    self.scene = Scene.objects.get(pk=self.scene.pk)
 
   def _url(self):
     return reverse('geospatial_glb_apply_all', kwargs={'scene_uid': self.scene.id})
@@ -190,20 +151,21 @@ class TestGlbApplyAllApi(TransactionTestCase):
     self.assertFalse(Scene.objects.get(pk=self.scene.pk).glb_apply_all)
     self.assertEqual(set(self.scene.glb_layers.values_list('enabled', flat=True)), {False})
 
-  def test_scene_page_restores_the_stored_value(self):
-    """Reentry: the scene page renders the switch from the stored value, not from browser state."""
-    Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=False)
-
+  def _switch_tag(self):
+    """The apply-all checkbox as rendered on the scene page."""
     response = self.client.get(reverse('sceneDetail', args=[self.scene.id]))
-
     self.assertEqual(response.status_code, 200)
     tag = re.search(r'<input[^>]*id="apply-all-glbs"[^>]*>', response.content.decode())
     self.assertIsNotNone(tag)
-    self.assertNotIn('checked', tag.group(0))
+    return tag.group(0)
+
+  def test_scene_page_restores_the_stored_value(self):
+    """Reentry: the scene page renders the switch from the stored value, not from browser state."""
+    Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=False)
+    self.assertNotIn('checked', self._switch_tag())
 
     Scene.objects.filter(pk=self.scene.pk).update(glb_apply_all=True)
-    tag = re.search(r'<input[^>]*id="apply-all-glbs"[^>]*>', self.client.get(reverse('sceneDetail', args=[self.scene.id])).content.decode())
-    self.assertIn('checked', tag.group(0))
+    self.assertIn('checked', self._switch_tag())
 
   @contextmanager
   def _stubbed(self):
@@ -327,28 +289,22 @@ class TestGlbApplyAllApi(TransactionTestCase):
     self.assertEqual(scene.base_map.name, base_map_name)
     self.assertTrue(scene.map.name.endswith('.glb'))
 
-  def test_non_geospatial_scene_returns_400(self):
-    """A scene that is not a geospatial map is rejected and left unchanged."""
-    other = Scene.objects.create(name="flat_scene", map_type="map_upload")
+  def test_non_geospatial_and_unknown_scenes_are_rejected(self):
+    """Rejections only: a non-geospatial scene returns 400 and keeps its flag; an unknown uid returns 404."""
+    flat = Scene.objects.create(name="flat_scene", map_type="map_upload")
+    cases = [
+      (flat.id, 400, {'error': 'Scene map type must be geospatial_map'}),
+      (uuid.uuid4(), 404, {'error': 'Scene not found'}),
+    ]
+    for scene_uid, status, error in cases:
+      with self.subTest(status=status), self._stubbed():
+        response = self.client.put(
+          reverse('geospatial_glb_apply_all', kwargs={'scene_uid': scene_uid}),
+          data=json.dumps({'apply': False}), content_type='application/json')
 
-    with self._stubbed():
-      response = self.client.put(
-        reverse('geospatial_glb_apply_all', kwargs={'scene_uid': other.id}),
-        data=json.dumps({'apply': False}), content_type='application/json')
-
-    self.assertEqual(response.status_code, 400)
-    self.assertEqual(response.json(), {'error': 'Scene map type must be geospatial_map'})
-    self.assertTrue(Scene.objects.get(pk=other.pk).glb_apply_all)
-
-  def test_unknown_scene_returns_404(self):
-    """A scene uid that does not exist returns 404."""
-    with self._stubbed():
-      response = self.client.put(
-        reverse('geospatial_glb_apply_all', kwargs={'scene_uid': uuid.uuid4()}),
-        data=json.dumps({'apply': True}), content_type='application/json')
-
-    self.assertEqual(response.status_code, 404)
-    self.assertEqual(response.json(), {'error': 'Scene not found'})
+        self.assertEqual(response.status_code, status)
+        self.assertEqual(response.json(), error)
+    self.assertTrue(Scene.objects.get(pk=flat.pk).glb_apply_all)
 
 
 class TestGlbApplyAllMigration(TransactionTestCase):

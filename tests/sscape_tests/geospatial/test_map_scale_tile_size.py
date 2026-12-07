@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-import json
 import math
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from scene_common.earth_lla import footprintAnchorFromCornersLLA
+from tests.utils.node_harness import run_node_source
 
 _TESTS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _TESTS_DIR.parent.parent.parent
@@ -32,16 +31,7 @@ console.log(JSON.stringify(out));
 
 def _js_scales(cases):
   """Evaluate MapInterface.calculateScale from map-interface.js for [lat, zoom(, tileSize)] cases."""
-  proc = subprocess.run(
-    ["node", "-e", _NODE_SCALE],
-    input=json.dumps({"path": str(_MAP_INTERFACE), "cases": cases}),
-    capture_output=True,
-    text=True,
-    timeout=30,
-  )
-  if proc.returncode != 0:
-    raise RuntimeError(f"node exit {proc.returncode}: {proc.stderr}")
-  return json.loads(proc.stdout.strip())
+  return run_node_source(_NODE_SCALE, {"path": str(_MAP_INTERFACE), "cases": cases})
 
 
 def _viewport_corners(lat, lng, zoom, tile_size):
@@ -92,23 +82,14 @@ class TestMapScaleTileSize:
     assert scale_512 == pytest.approx(2 * scale_256)
 
   @pytest.mark.parametrize("lat, zoom", _LAT_ZOOM)
-  def test_mapbox_512_scale_matches_snapshot_extent(self, lat, zoom):
-    (scale,) = _js_scales([[lat, zoom, 512]])
-    width_ratio, height_ratio = _extent_ratios(lat, zoom, 512, scale)
-    assert width_ratio == pytest.approx(1.0, rel=0.02)
-    assert height_ratio == pytest.approx(1.0, rel=0.02)
-
-  @pytest.mark.parametrize("lat, zoom", _LAT_ZOOM)
-  def test_google_default_256_scale_matches_snapshot_extent(self, lat, zoom):
-    (scale,) = _js_scales([[lat, zoom]])
-    width_ratio, height_ratio = _extent_ratios(lat, zoom, 256, scale)
-    assert width_ratio == pytest.approx(1.0, rel=0.02)
-    assert height_ratio == pytest.approx(1.0, rel=0.02)
-
-  @pytest.mark.parametrize("lat, zoom", _LAT_ZOOM)
-  def test_mapbox_with_256_scale_is_half_the_snapshot_extent(self, lat, zoom):
-    # Negative control: the pre-fix Mapbox scale (256 px world) is off by 2x.
-    (scale,) = _js_scales([[lat, zoom, 256]])
-    width_ratio, height_ratio = _extent_ratios(lat, zoom, 512, scale)
-    assert width_ratio == pytest.approx(0.5, rel=0.02)
-    assert height_ratio == pytest.approx(0.5, rel=0.02)
+  @pytest.mark.parametrize("call_tile, real_tile, expected_ratio", [
+    (None, 256, 1.0),  # Google: default 256 px world
+    (512, 512, 1.0),   # Mapbox: 512 px world
+    (256, 512, 0.5),   # Negative control: the pre-fix Mapbox scale (256 px world) is off by 2x
+  ], ids=["google-256", "mapbox-512", "mapbox-256-negative"])
+  def test_scale_matches_snapshot_extent(self, lat, zoom, call_tile, real_tile, expected_ratio):
+    case = [lat, zoom] if call_tile is None else [lat, zoom, call_tile]
+    (scale,) = _js_scales([case])
+    width_ratio, height_ratio = _extent_ratios(lat, zoom, real_tile, scale)
+    assert width_ratio == pytest.approx(expected_ratio, rel=0.02)
+    assert height_ratio == pytest.approx(expected_ratio, rel=0.02)
