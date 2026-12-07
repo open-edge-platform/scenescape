@@ -7,7 +7,6 @@ import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
 import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
 import { ensureSceneLegacyScripts } from "./lib/ensureSceneLegacy";
-import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { SceneDetailApp } from "./scene/SceneDetailApp";
 import type { SceneDetailBootstrap } from "./scene/types";
 import "./tokens/tokens.css";
@@ -30,17 +29,15 @@ async function main(): Promise<void> {
   if (!bootstrap || !rootEl) {
     return;
   }
-  const useReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
-  await ensureSceneLegacyScripts({ reactMap: useReactMap });
+  // Single-pane owns the scene workspace: never load Snap/sscape.js.
+  await ensureSceneLegacyScripts({ reactMap: true });
   ensureGeospatialApiKeyScripts(bootstrap);
-  /* Prefer React map before sscape.js document.ready reads the flag. */
-  window.ssUseReactMap = useReactMap;
-  window.ssReactOwnsMqtt = useReactMap;
-  window.ssReactOwnsCameraStrip = useReactMap;
+  window.ssUseReactMap = true;
+  window.ssReactOwnsMqtt = true;
+  window.ssReactOwnsCameraStrip = true;
   ensureSceneDetailDom(bootstrap);
   document.documentElement.classList.add("ss-scene-workspace");
   document.body.classList.add("ss-scene-workspace");
-  window.ssInitSceneMap?.(0);
   createRoot(rootEl).render(
     <StrictMode>
       <SceneDetailApp bootstrap={bootstrap} />

@@ -81,7 +81,26 @@ body.ss-scene-workspace > .wrapper > .content {
   margin: 0;
 }
 
-body.ss-scene-workspace .ss-scene-detail-root {
+/*
+ * Spa mount is an extra wrapper between .content and the scene root.
+ * Without flex fill here, height:100% / flex:1 on the scene root resolve
+ * against an auto-sized parent and the 3D shell collapses to min-content
+ * (viewport min-height ~420px) — leaving a large empty band on the right
+ * and bottom of the window.
+ */
+body.ss-scene-workspace #ss-spa-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+body.ss-scene-workspace .ss-scene-detail-root,
+body.ss-scene-workspace #ss-scenes-home-app {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

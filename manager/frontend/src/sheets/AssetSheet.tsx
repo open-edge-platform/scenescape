@@ -138,7 +138,22 @@ export function AssetSheet({
         setExistingModelUrl(modelUrl);
         setClearModel(false);
         setMarkColor(str(a.mark_color, "#00ff00"));
-        setScale(a.scale != null ? str(a.scale) : "1");
+        {
+          const sx = a.scale_x != null ? Number(a.scale_x) : NaN;
+          const sy = a.scale_y != null ? Number(a.scale_y) : NaN;
+          const sz = a.scale_z != null ? Number(a.scale_z) : NaN;
+          const legacy = a.scale != null ? Number(a.scale) : NaN;
+          const axes = [sx, sy, sz].filter((v) => Number.isFinite(v) && v > 0);
+          let s = Number.isFinite(legacy) && legacy > 0 ? legacy : 1;
+          if (axes.length === 3 && axes.every((v) => Math.abs(v - axes[0]) < 1e-9)) {
+            s = axes[0];
+          } else if (axes.length > 0) {
+            s = Math.exp(
+              axes.reduce((a, v) => a + Math.log(v), 0) / axes.length,
+            );
+          }
+          setScale(String(s));
+        }
         setXSize(a.x_size != null ? str(a.x_size) : "1");
         setYSize(a.y_size != null ? str(a.y_size) : "1");
         setZSize(a.z_size != null ? str(a.z_size) : "1");
@@ -217,7 +232,11 @@ export function AssetSheet({
   const appendCommon = (form: FormData) => {
     form.append("name", name.trim());
     form.append("mark_color", markColor);
-    form.append("scale", scale.trim() || "1");
+    const s = scale.trim() || "1";
+    form.append("scale_x", s);
+    form.append("scale_y", s);
+    form.append("scale_z", s);
+    form.append("scale", s);
     form.append("x_size", xSize.trim() || "1");
     form.append("y_size", ySize.trim() || "1");
     form.append("z_size", zSize.trim() || "1");
@@ -414,13 +433,18 @@ export function AssetSheet({
             </div>
           </div>
         </FormSection>
-        <FormSection title="Size" description="Object extents and scale.">
+        <FormSection
+          title="Size"
+          description="Object extents in meters. Scale is a uniform factor for the GLB."
+          className="ss-form-section--columns"
+        >
           <TextField
             id="ss-asset-scale"
             label="Scale"
             value={scale}
             onChange={(ev) => setScale(ev.target.value)}
             disabled={busy}
+            title="Uniform scale for the GLB model"
           />
           <TextField
             id="ss-asset-x"

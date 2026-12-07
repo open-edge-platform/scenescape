@@ -22,6 +22,7 @@ export type SceneSensorBootstrap = {
 };
 
 export type SceneChildBootstrap = {
+  /** Viewport key: child scene UUID, remote_child_id, or link pk if neither exists. */
   id: string;
   name: string;
   childType: string;
@@ -56,8 +57,8 @@ export type SceneDetailBootstrap = {
   cameras: SceneCameraBootstrap[];
   sensors: SceneSensorBootstrap[];
   children: SceneChildBootstrap[];
-  regions: import("./editors/types").RoiLoadJson[];
-  tripwires: import("./editors/types").TripwireLoadJson[];
+  regions: import("./roiTypes").RoiLoadJson[];
+  tripwires: import("./roiTypes").TripwireLoadJson[];
   assetMarkColors: Record<string, string>;
   counts: {
     sensors: number;
@@ -69,7 +70,6 @@ export type SceneDetailBootstrap = {
     scenesHome: string;
     camList?: string;
     sensorList?: string;
-    scene3d: string;
     sceneEdit: string | null;
     sceneDelete: string | null;
     camCreate: string | null;
@@ -91,6 +91,11 @@ export type SceneDetailBootstrap = {
   }[];
   authToken: string;
   isSuperuser: boolean;
+  /**
+   * Host IP/name for MQTT/WSS connect hints (not loopback when avoidable).
+   * From request Host, SCENESCAPE_ALLOWED_HOSTS, or default-route IP.
+   */
+  brokerHost?: string;
   /** True when Manager runs in Kubernetes; advanced camera pipeline fields apply. */
   isKubernetes: boolean;
   appVersion: string | null;
@@ -129,7 +134,9 @@ declare global {
     ssReactOwnsCameraStrip?: boolean;
     ssPersistGeometry?: (
       options?: { preferHidden?: boolean } | string[],
-    ) => void | Promise<void>;
+    ) => void | Promise<
+      import("../lib/roiPersist").PersistGeometryResult | void
+    >;
     ssRoiEditors?: {
       addRoi: (payload: {
         svgId: string;

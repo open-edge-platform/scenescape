@@ -256,13 +256,14 @@ function schedulePlot(objects) {
     plotRafId = null;
     var objs = pendingPlotObjects;
     pendingPlotObjects = null;
-    // React map owns live marks; Snap keeps child overlays only.
+    // Always notify React (2D map / 3D viewport / Telemetry). Snap plots only
+    // when the legacy map still owns the canvas.
+    window.dispatchEvent(
+      new CustomEvent("ss-scene-objects", {
+        detail: { objects: objs || [] },
+      }),
+    );
     if (window.ssUseReactMap) {
-      window.dispatchEvent(
-        new CustomEvent("ss-scene-objects", {
-          detail: { objects: objs || [] },
-        }),
-      );
       return;
     }
     plot(

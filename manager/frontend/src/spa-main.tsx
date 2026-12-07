@@ -11,7 +11,6 @@ import { loadUiBootstrap } from "./lib/uiBootstrap";
 import { ensureSceneDetailDom } from "./lib/ensureSceneDetailDom";
 import { ensureGeospatialApiKeyScripts } from "./lib/geospatialApiKeys";
 import { ensureSceneLegacyScripts } from "./lib/ensureSceneLegacy";
-import { sceneMapBitmapUrl } from "./lib/sceneMapBitmap";
 import { AppChrome } from "./chrome/AppChrome";
 import type { ChromeBootstrap } from "./chrome/types";
 import {
@@ -152,21 +151,20 @@ async function mountPage(): Promise<void> {
     if (!bootstrap) {
       return;
     }
-    const useReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
-    await ensureSceneLegacyScripts({ reactMap: useReactMap });
+    // Single-pane owns the scene workspace: never load Snap/sscape.js.
+    await ensureSceneLegacyScripts({ reactMap: true });
     ensureGeospatialApiKeyScripts(bootstrap);
     const detailRoot = document.createElement("div");
     detailRoot.id = "ss-scene-detail-root";
     detailRoot.className = "ss-scene-detail-root";
     spaRoot.appendChild(detailRoot);
-    window.ssUseReactMap = useReactMap;
-    window.ssReactOwnsMqtt = useReactMap;
-    window.ssReactOwnsCameraStrip = useReactMap;
+    window.ssUseReactMap = true;
+    window.ssReactOwnsMqtt = true;
+    window.ssReactOwnsCameraStrip = true;
     ensureSceneDetailDom(bootstrap);
     window.ssRefreshSceneId?.();
     document.documentElement.classList.add("ss-scene-workspace");
     document.body.classList.add("ss-scene-workspace");
-    window.ssInitSceneMap?.(0);
     createRoot(detailRoot).render(
       <StrictMode>
         <SceneDetailApp bootstrap={bootstrap} />

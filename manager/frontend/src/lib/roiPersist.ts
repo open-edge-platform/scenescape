@@ -4,6 +4,8 @@
 import { api } from "./rest";
 import { isDroppedOnSave } from "../scene/editors/roiGroups";
 import {
+  getRoiList,
+  getTripwireList,
   publishGeometry,
   rekeyRoi,
   rekeyTripwire,
@@ -125,33 +127,27 @@ export async function persistSceneGeometry(
   if (options?.preferHidden) {
     rois = parseHiddenJson<RoiDraft>("id_rois");
     trips = parseHiddenJson<TripDraft>("tripwires");
-    window.ssMap?.syncFromLegacyStringify?.();
   } else {
-    const fromModelRois = window.ssMap?.getRois?.();
-    const fromModelTrips = window.ssMap?.getTripwires?.();
-    rois = fromModelRois
-      ? fromModelRois
-          .filter((r) => !isDroppedOnSave(r))
-          .map((r) => ({
-            uuid: r.uuid,
-            title: r.title,
-            points: r.points,
-            volumetric: r.volumetric,
-            height: r.height,
-            buffer_size: r.buffer_size,
-            roi_type: r.roi_type,
-            osm_derived: r.osm_derived,
-            range_max: r.range_max,
-            sectors: r.sectors,
-          }))
-      : parseHiddenJson<RoiDraft>("id_rois");
-    trips = fromModelTrips
-      ? fromModelTrips.map((t) => ({
-          uuid: t.uuid,
-          title: t.title,
-          points: t.points,
-        }))
-      : parseHiddenJson<TripDraft>("tripwires");
+    // The typed geometry model is the source of truth (3D viewport / editors).
+    rois = getRoiList()
+      .filter((r) => !isDroppedOnSave(r))
+      .map((r) => ({
+        uuid: r.uuid,
+        title: r.title,
+        points: r.points,
+        volumetric: r.volumetric,
+        height: r.height,
+        buffer_size: r.buffer_size,
+        roi_type: r.roi_type,
+        osm_derived: r.osm_derived,
+        range_max: r.range_max,
+        sectors: r.sectors,
+      }));
+    trips = getTripwireList().map((t) => ({
+      uuid: t.uuid,
+      title: t.title,
+      points: t.points,
+    }));
   }
 
   const result = await api.saveSceneGeometry(authToken, sceneId, {
@@ -187,6 +183,6 @@ declare global {
     ssUseReactMap?: boolean;
     ssPersistGeometry?: (
       options?: PersistGeometryOptions | string[],
-    ) => void | Promise<void>;
+    ) => void | Promise<PersistGeometryResult | void>;
   }
 }
