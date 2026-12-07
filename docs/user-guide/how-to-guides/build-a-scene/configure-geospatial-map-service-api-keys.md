@@ -68,6 +68,20 @@ Instead of the ohsome API, the `Suggest ROIs with OSM` feature can read road dat
    make deploy DEPLOY_COMPOSE_ARGS='-f docker-compose.yml -f sample_data/compose/compose.osm-override.yml'
    ```
 
+#### Choosing a Geofabrik extract
+
+`OSM_EXTRACT` must be a path under [download.geofabrik.de](https://download.geofabrik.de/). Paths use lowercase letters, digits, `-` and `/`, and end in `.osm.pbf`. Examples:
+
+- `europe/monaco-latest.osm.pbf` (small, for a first test)
+- `north-america/us/california-latest.osm.pbf` (regional)
+
+Keep these constraints in mind:
+
+- **Size:** The download is capped at `OSM_MAX_DOWNLOAD_MB` (default `2048`). Choose a regional extract, not a planet-scale file, because conversion keeps all roads of the extract in memory.
+- **Coverage:** Suggestions only cover the installed extract. Choose the region that contains the scenes you want to annotate.
+- **Network:** The download uses HTTPS to `download.geofabrik.de` only. Redirects are followed only to that host, and `HTTP(S)_PROXY` is honored.
+- **Offline installs:** Download the `.osm.pbf` yourself and pass it with `OSM_PBF=<file.osm.pbf>`. `OSM_EXTRACT` is optional in that case, but `meta.json` then records no Geofabrik path.
+
 The data keeps working indefinitely; refreshing is optional and never required. There is no scheduler and no expiry. To refresh, run `make refresh-osm` (the same as `make install-osm OSM_REFRESH=true`), which re-downloads the extract recorded in `meta.json`; add `OSM_EXTRACT=<path>` to switch extract. A running manager picks up new data without a restart, and a failed refresh leaves the existing data unchanged. Running `make install-osm` again when valid data exists does nothing.
 
 The installed data is a snapshot of the extract at download time, not the latest OpenStreetMap state, and `meta.json` records its source, download time and checksum. Suggestions only cover the installed area: a scene outside it reports that the area is not covered, and a missing data file disables the button with a message naming `make install-osm`, and an unreadable or unsupported file is reported when you request suggestions.
