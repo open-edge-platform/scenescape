@@ -146,12 +146,39 @@ class SceneImportAPITest(FunctionalTest):
       log.info("Duplicate scene correctly rejected.")
 
     elif self.expected == ORPHANED_CAMERA:
-      assert not self.is_error_response(res), f"Import failed: {describe(res)}"
-      self.verify_scene_resources(res)
+      assert not self.is_error_response(res), f"Initial import failed: {describe(res)}"
+      self.verify_orphaned_cameras_relinked()
 
     elif self.expected == SUCCESS:
       assert not self.is_error_response(res), f"Scene import failed: {describe(res)}"
       self.validate_scene(self.sceneData)
+
+  def orphan_cameras(self):
+    """Delete only the imported scene, leaving its cameras without a scene. Returns {name: uid}."""
+    scene_uid = self.get_scene_uid_by_name(self.sceneData["name"])
+    res = self.rest.deleteScene(scene_uid)
+    assert res.errors is None, f"Deleting scene {scene_uid} failed: {describe(res)}"
+    # The importer relinks orphaned cameras but not sensors, whose names would collide.
+    for sensor in self.sceneData.get("sensors", []):
+      self._delete_by_name("sensor", self.rest.getSensors, self.rest.deleteSensor, sensor["name"])
+    orphans = {}
+    for cam in self.sceneData.get("cameras", []):
+      results = self.rest.getCameras({"name": cam["name"]}).get("results", [])
+      assert len(results) == 1 and not results[0].get("scene"), \
+        f"Camera '{cam['name']}' not orphaned after deleting its scene: {results}"
+      orphans[cam["name"]] = results[0]["uid"]
+    assert orphans, f"{self.zipFile} has no cameras to orphan"
+    return orphans
+
+  def verify_orphaned_cameras_relinked(self):
+    """Re-importing over orphaned cameras must relink them, not reject or duplicate them."""
+    orphans = self.orphan_cameras()
+    log.info(f"Orphaned cameras: {orphans}")
+    res = self.import_scene()
+    assert not self.is_error_response(res), f"Import over orphaned cameras failed: {describe(res)}"
+    relinked = {c["name"]: c["uid"] for c in res.get("cameras_relinked") or []}
+    assert relinked == orphans, f"Expected orphaned cameras {orphans} relinked, got {relinked}"
+    self.verify_scene_resources(res)
 
   def verify_scene_resources(self, res):
     """Every archive camera and sensor must end up attached to the imported scene."""
