@@ -908,6 +908,7 @@ class ChildScene(models.Model):
   cached_rois = models.JSONField("Cached remote rois", default=list, blank=True)
   cached_tripwires = models.JSONField("Cached remote tripwires", default=list, blank=True)
   cached_sensors = models.JSONField("Cached remote sensors", default=list, blank=True)
+  placement = models.JSONField("Placement provenance", default=None, null=True, blank=True, editable=False)
 
   @property
   def cameraPose(self):
@@ -919,8 +920,10 @@ class ChildScene(models.Model):
       self.transform_type), None)
 
   def save(self, *args, **kwargs):
+    send_update_command = kwargs.pop("send_update_command", True)
     super().save(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
+    if send_update_command:
+      transaction.on_commit(sendUpdateCommand)
     return
 
   def delete(self, *args, **kwargs):

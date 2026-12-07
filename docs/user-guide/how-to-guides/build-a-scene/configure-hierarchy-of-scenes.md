@@ -51,6 +51,43 @@ _Figure 1: Creating new local child scene link._
 
 _Figure 2: Local Child scene on scene detail page._
 
+## Attach Many Georeferenced Children
+
+When the parent and each child are geospatial scenes, the child-links API places every child from its own corner coordinates, so no transform is typed by hand. Use it for batches, such as one city parent with many intersections.
+
+- Only two levels are supported through this API: the parent is a root scene, and every child is a leaf. The single-link form above still allows deeper levels; the API does not.
+- A child has one parent. A child linked with a manual transform is rejected; edit that link with the link form instead.
+- A batch is all-or-nothing. If any child is rejected, the response lists the errors per child and nothing is written.
+- Placement is planar: a rotation about the vertical axis plus a translation. The two frames must agree on scale to within 1 % and on corner positions to within 1 m. Otherwise the child is rejected and the response reports the measured disagreement.
+
+Attach children (administrators only):
+
+```bash
+curl -X POST https://<host>/api/v1/scene/<parent-uuid>/child-links \
+  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+  -d '{"children": [{"child": "<child-uuid-1>"}, {"child": "<child-uuid-2>"}]}'
+```
+
+Re-posting is idempotent. Up-to-date links return `unchanged`, and links whose parent or child frame changed return `recomputed`. To find stale links, call `GET /api/v1/scene/<parent-uuid>/child-links`; it reports `stale: true` for any link whose frame changed after it was placed.
+
+Create a child from a rectangle inside the parent frame (metres from the parent's south-west corner):
+
+```bash
+curl -X POST https://<host>/api/v1/scene/<parent-uuid>/child-links/placed \
+  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+  -d '{"name": "Intersection 12", "x": 10, "y": 20, "width": 30, "height": 40}'
+```
+
+The new child has no map, sensors or regions. Upload its content afterwards, then re-post the child to refresh its placement if its frame changed. Until its map is uploaded, the child cannot be included in a scene archive export. The full request and response schemas are in the [API specification](../../api-docs/api.yaml).
+
+In the web UI, an administrator sees the following controls on the Children tab of a root scene:
+
+- **Attach Scenes** opens a list of geospatial scenes that can be attached as children.
+- **New Placed Child** starts a map selection. Drag a rectangle on the scene map to set the child's area, enter a name, and press **Accept**. The child's boundary and name are drawn on the parent's map in blue. The child covers that rectangle in the scene's frame. The child is a geospatial scene whose map is cropped from the parent's 2D map to that rectangle, at the parent's scale. It also gets the parent's map provider, zoom, and bearing, a map center at the rectangle's middle, and output enabled, so the controller publishes its transform and features such as OSM auto-ROI work on it. OSM auto-ROI still needs an OHSOME API key. Placing a child fails if the parent has no flat 2D map, such as a GLB-only scene with no thumbnail.
+- **Recompute Stale** appears when at least one child's frame changed after it was placed. Each stale child also shows a *Placement stale* badge.
+
+Child scenes and non-administrators do not see these controls.
+
 ## Steps to Add a Remote Child Scene
 
 ### Exporting and Restoring a Hierarchy
