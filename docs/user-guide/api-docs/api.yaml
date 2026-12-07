@@ -1147,7 +1147,10 @@ paths:
         - region
       operationId: scene_osm_roi_previews_create
       summary: Preview ROIs generated from OpenStreetMap road/footway data for a geospatial scene
-      description: Computes candidate ROIs without persisting anything. The scene must have geospatial bounds set (map_corners_lla).
+      description: |
+        Computes candidate ROIs without persisting anything. The scene must have geospatial bounds set (map_corners_lla).
+
+        `bounds` are matched against the un-rotated scene-local points. When the scene `map_bearing` is not 0, the rectangle drawn on the rotated canvas does not line up with them (known limitation).
       parameters:
         - in: path
           name: uid
@@ -1214,7 +1217,7 @@ paths:
                     items:
                       type: number
         "400":
-          description: Missing geospatial bounds, invalid bounds, OHSOME_API_KEY not configured on the server, too many OSM features in the area (select a smaller area), or OSM query error
+          description: Body is not a JSON object, missing geospatial bounds, invalid bounds, scene calibration (trs_matrix) not ready, OHSOME_API_KEY not configured on the server, too many OSM features in the area (select a smaller area), or OSM query error
         "401":
           description: Unauthorized
         "403":
@@ -1290,7 +1293,7 @@ paths:
                         name:
                           type: string
         "400":
-          description: Missing rois, invalid roi points (fewer than 3 [x, y] pairs), duplicate uuids in the request, or name/type too long
+          description: Body is not a JSON object, missing rois, invalid roi points (fewer than 3 [x, y] pairs), duplicate uuids in the request, or name/type too long
         "401":
           description: Unauthorized
         "403":
@@ -1301,6 +1304,250 @@ paths:
           description: A posted uuid already belongs to an existing region; nothing is created
         "500":
           description: Internal server error
+  /scene/{uid}/osm-tripwire-previews:
+    post:
+      tags:
+        - tripwire
+      operationId: scene_osm_tripwire_previews_create
+      summary: Preview tripwires generated along the boundaries between OpenStreetMap road, pedestrian and bike areas of a geospatial scene
+      description: |
+        Computes candidate tripwires without persisting anything. The scene must have geospatial bounds set (map_corners_lla).
+
+        Send either `types` or `pairs`, not both. A category is a preset key (`road`, `pedestrian`, `bike`; list them with `GET /osm-tripwire-categories`) or a raw OpenStreetMap way type such as `footway` or `residential`. For each ordered pair (first, second) the tripwires lie on the edge where the first category touches the second, and crossing from the first into the second reports direction `1`. Every tripwire is one straight two-point segment; point order sets the direction.
+
+        `bounds` are matched against the un-rotated scene-local points. When the scene `map_bearing` is not 0, the rectangle drawn on the rotated canvas does not line up with them (known limitation).
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                types:
+                  type: array
+                  description: At least two distinct, non-overlapping categories. Every pair, earlier before later, gets tripwires. Not allowed together with `pairs`.
+                  minItems: 2
+                  maxItems: 12
+                  items:
+                    type: string
+                    maxLength: 40
+                    pattern: "^[a-z][a-z0-9_]*$"
+                    example: road
+                pairs:
+                  type: array
+                  description: Explicit directed (first, second) category pairs, to choose any ordering. Not allowed together with `types`.
+                  minItems: 1
+                  maxItems: 32
+                  items:
+                    type: array
+                    minItems: 2
+                    maxItems: 2
+                    items:
+                      type: string
+                      maxLength: 40
+                      pattern: "^[a-z][a-z0-9_]*$"
+                    example: ["pedestrian", "road"]
+                bounds:
+                  type: object
+                  description: Optional scene-local bounding box. A tripwire is kept, unclipped, if its segment intersects the box.
+                  properties:
+                    minX:
+                      type: number
+                    minY:
+                      type: number
+                    maxX:
+                      type: number
+                    maxY:
+                      type: number
+        required: true
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Proposed tripwires (not yet persisted)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tripwires:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                          description: Temporary uuid; send it back to accept the tripwire.
+                        name:
+                          type: string
+                          maxLength: 200
+                          description: Named after the two ROIs it separates, such as "Main St / Sidewalk".
+                        group:
+                          type: string
+                          description: Category pair, such as "Road -> Pedestrian".
+                        type:
+                          type: string
+                          description: Same as `group`; saved as the tripwire type.
+                        points:
+                          type: array
+                          minItems: 2
+                          maxItems: 2
+                          items:
+                            type: array
+                            items:
+                              type: number
+                  bearing:
+                    type: number
+                  center:
+                    type: array
+                    description: Scene-local [x, y] pivot for the bearing rotation
+                    items:
+                      type: number
+        "400":
+          description: Body is not a JSON object, types/pairs missing or invalid, invalid bounds, missing geospatial bounds, scene calibration (trs_matrix) not ready, OHSOME_API_KEY not configured on the server, too many OSM features or too many tripwires in the area (select a smaller area or fewer categories), or OSM query error
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "404":
+          description: Scene not found
+        "500":
+          description: Internal server error
+  /scene/{uid}/osm-tripwires:
+    post:
+      tags:
+        - tripwire
+      operationId: scene_osm_tripwires_create
+      summary: Persist previously previewed OSM-derived tripwires, without replacing other existing tripwires
+      description: Takes the preview shape (`uuid`, `name`, `type`, `points`). Point order is stored and decides the direction of the tripwire. All tripwires are created in one transaction and the scene is notified once.
+      parameters:
+        - in: path
+          name: uid
+          schema:
+            type: string
+            format: uuid
+          required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tripwires:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      uuid:
+                        type: string
+                        format: uuid
+                        description: Optional UUID for the new tripwire (e.g. the previewed UUID). Must not belong to an existing tripwire.
+                      name:
+                        type: string
+                        maxLength: 200
+                      type:
+                        type: string
+                        maxLength: 150
+                      points:
+                        type: array
+                        minItems: 2
+                        items:
+                          type: array
+                          items:
+                            type: number
+                    required:
+                      - points
+              required:
+                - tripwires
+        required: true
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Tripwires created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        uuid:
+                          type: string
+                        name:
+                          type: string
+        "400":
+          description: Body is not a JSON object, missing tripwires, invalid tripwire points (fewer than 2 [x, y] pairs), duplicate uuids in the request, or name/type too long
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "404":
+          description: Scene not found
+        "409":
+          description: A posted uuid already belongs to an existing tripwire; nothing is created
+        "500":
+          description: Internal server error
+  /osm-tripwire-categories:
+    get:
+      tags:
+        - tripwire
+      operationId: osm_tripwire_categories_retrieve
+      summary: List the categories and limits accepted by the OSM tripwire preview
+      security:
+        - tokenAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Preset categories, accepted raw OpenStreetMap way types and request limits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                        label:
+                          type: string
+                        way_types:
+                          type: array
+                          items:
+                            type: string
+                  way_types:
+                    type: array
+                    description: Raw OpenStreetMap way types accepted as categories.
+                    items:
+                      type: string
+                  limits:
+                    type: object
+                    properties:
+                      max_types:
+                        type: integer
+                      max_pairs:
+                        type: integer
+                      max_tripwires:
+                        type: integer
+                        description: Tripwires one preview may return (OSM_MAX_TRIPWIRES).
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
   /scene/{uid}/geospatial-glb-preview:
     post:
       tags:
@@ -5048,7 +5295,7 @@ components:
           readOnly: true
         name:
           type: string
-          maxLength: 150
+          maxLength: 200
         points:
           type: array
           description: Polygon or line vertices as [x, y] pairs in meters.
@@ -5081,6 +5328,11 @@ components:
           type: boolean
           default: false
           description: Whether the region is shown by default in the 3D scene view.
+        roi_type:
+          type: string
+          maxLength: 150
+          default: ""
+          description: Type or category of the Region of Interest; regions with the same type are grouped in the scene editor.
         color_ranges:
           $ref: "#/components/schemas/RegionOccupancyThreshold"
     PatchedScene:
@@ -5431,7 +5683,7 @@ components:
           readOnly: true
         name:
           type: string
-          maxLength: 150
+          maxLength: 200
         points:
           type: array
           description: Polygon or line vertices as [x, y] pairs in meters.
@@ -5453,6 +5705,11 @@ components:
           type: boolean
           default: false
           description: Whether the tripwire is shown by default in the 3D scene view.
+        tripwire_type:
+          type: string
+          maxLength: 150
+          default: ""
+          description: Type or category of the tripwire; tripwires with the same type are grouped in the scene editor.
     PatchedUser:
       type: object
       properties:
@@ -5525,7 +5782,7 @@ components:
           readOnly: true
         name:
           type: string
-          maxLength: 150
+          maxLength: 200
         points:
           type: array
           description: Polygon or line vertices as [x, y] pairs in meters.
@@ -5558,6 +5815,11 @@ components:
           type: boolean
           default: false
           description: Whether the region is shown by default in the 3D scene view.
+        roi_type:
+          type: string
+          maxLength: 150
+          default: ""
+          description: Type or category of the Region of Interest; regions with the same type are grouped in the scene editor.
         color_ranges:
           $ref: "#/components/schemas/RegionOccupancyThreshold"
       required:
@@ -6081,7 +6343,7 @@ components:
           readOnly: true
         name:
           type: string
-          maxLength: 150
+          maxLength: 200
         points:
           type: array
           description: Polygon or line vertices as [x, y] pairs in meters.
@@ -6103,6 +6365,11 @@ components:
           type: boolean
           default: false
           description: Whether the tripwire is shown by default in the 3D scene view.
+        tripwire_type:
+          type: string
+          maxLength: 150
+          default: ""
+          description: Type or category of the tripwire; tripwires with the same type are grouped in the scene editor.
       required:
         - name
         - points

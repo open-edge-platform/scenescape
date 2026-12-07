@@ -106,5 +106,14 @@ def test_lla_to_local_xy_inverts_trs_matrix():
 
 
 def test_lla_to_local_xy_requires_trs_matrix():
-  with pytest.raises(osm_roi.OsmRoiError):
+  with pytest.raises(osm_roi.OsmRoiNotReadyError, match="trs_matrix"):
     osm_roi.lla_to_local_xy(None, 10.0, 20.0)
+
+  assert issubclass(osm_roi.OsmRoiNotReadyError, osm_roi.OsmRoiError)
+
+
+def test_malformed_trs_matrix_is_a_plain_osm_roi_error():
+  with pytest.raises(osm_roi.OsmRoiError) as excinfo:
+    osm_roi.lla_to_local_xy([[1, 2], [3, 4]], 10.0, 20.0)
+
+  assert not isinstance(excinfo.value, osm_roi.OsmRoiNotReadyError)

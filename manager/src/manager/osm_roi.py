@@ -31,6 +31,10 @@ class OsmRoiError(Exception):
   """Raised when OSM ROI creation cannot proceed."""
 
 
+class OsmRoiNotReadyError(OsmRoiError):
+  """Raised when the scene's trs_matrix is missing; the message is safe to show to the user."""
+
+
 # Road width lookup table (meters) for buffering line geometries.
 # Matches common OSM highway classifications.
 ROAD_WIDTH_BY_TYPE_M = {
@@ -126,7 +130,7 @@ def lla_to_local_xy(
 def _invert_trs(trs_matrix: List[List[float]]) -> np.ndarray:
   """Inverse of Scene.trs_matrix (ECEF -> local), computed once and reused per point."""
   if not trs_matrix:
-    raise OsmRoiError(TRS_MATRIX_NOT_READY_MSG)
+    raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
   try:
     return np.linalg.inv(np.array(trs_matrix, dtype=float))
   except (ValueError, np.linalg.LinAlgError, TypeError) as exc:
@@ -417,6 +421,7 @@ def filter_by_bounds(
   previews: List[Dict[str, Any]], bounds: Dict[str, float]
 ) -> List[Dict[str, Any]]:
   """Keep previews that at least partially overlap bounds, full shape unmodified."""
+  # Known limitation: bounds are in the rotated canvas frame, points here are not (map_bearing != 0).
   return [p for p in previews if roi_overlaps_bounds(p["points"], bounds)]
 
 
@@ -522,7 +527,7 @@ def build_roi_previews(scene: Scene, bounds: Optional[Dict[str, float]] = None) 
     OsmRoiError: if scene.trs_matrix/map_corners_lla is not ready or if OSM query fails.
   """
   if not scene.trs_matrix:
-    raise OsmRoiError(TRS_MATRIX_NOT_READY_MSG)
+    raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
 
   ways = _get_or_fetch_ways(scene) if bounds is None else _fetch_selection_ways(scene.trs_matrix, bounds)
 

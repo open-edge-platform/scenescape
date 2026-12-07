@@ -151,7 +151,8 @@
               ],
               "height": 1.0,
               "scene": "${TRIPWIRE_SCENE_UID}",
-              "visible": false
+              "visible": false,
+              "tripwire_type": ""
             },
             {
               "uid": "${TRIPWIRE_UID_FULL}",
@@ -162,7 +163,8 @@
               ],
               "height": 1.0,
               "scene": "${TRIPWIRE_SCENE_UID}",
-              "visible": false
+              "visible": false,
+              "tripwire_type": ""
             }
           ]
         }
@@ -296,6 +298,212 @@
         },
         "expected_status": {
           "status_code": 404
+        }
+      }
+    ]
+  },
+  {
+    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/12: Create tripwire with tripwire_type",
+    "test_steps": [
+      {
+        "step_name": "Create tripwire with tripwire_type",
+        "api": "tripwire",
+        "method": "createTripwire",
+        "request": {
+          "body": {
+            "name": "tripwire_typed",
+            "scene": "${TRIPWIRE_SCENE_UID}",
+            "points": [
+              [0.0, 0.0],
+              [1.0, 0.0]
+            ],
+            "tripwire_type": "Road -> Pedestrian"
+          }
+        },
+        "expected_status": {
+          "status_code": 201
+        },
+        "save": {
+          "TRIPWIRE_UID_TYPED": "uid"
+        }
+      },
+      {
+        "step_name": "Verify tripwire_type was stored",
+        "api": "tripwire",
+        "method": "getTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}"
+        },
+        "expected_status": {
+          "status_code": 200
+        },
+        "validate": {
+          "tripwire_type": "Road -> Pedestrian"
+        }
+      },
+      {
+        "step_name": "Create tripwire with blank tripwire_type",
+        "api": "tripwire",
+        "method": "createTripwire",
+        "request": {
+          "body": {
+            "name": "tripwire_blank_type",
+            "scene": "${TRIPWIRE_SCENE_UID}",
+            "points": [
+              [0.0, 0.0],
+              [1.0, 0.0]
+            ],
+            "tripwire_type": ""
+          }
+        },
+        "expected_status": {
+          "status_code": 201
+        },
+        "save": {
+          "TRIPWIRE_UID_BLANK_TYPE": "uid"
+        }
+      },
+      {
+        "step_name": "Verify blank tripwire_type was stored",
+        "api": "tripwire",
+        "method": "getTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_BLANK_TYPE}"
+        },
+        "expected_status": {
+          "status_code": 200
+        },
+        "validate": {
+          "tripwire_type": ""
+        }
+      },
+      {
+        "step_name": "Create tripwire with 150 character tripwire_type",
+        "api": "tripwire",
+        "method": "createTripwire",
+        "request": {
+          "body": {
+            "name": "tripwire_max_type",
+            "scene": "${TRIPWIRE_SCENE_UID}",
+            "points": [
+              [0.0, 0.0],
+              [1.0, 0.0]
+            ],
+            "tripwire_type": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+          }
+        },
+        "expected_status": {
+          "status_code": 201
+        },
+        "save": {
+          "TRIPWIRE_UID_MAX_TYPE": "uid"
+        }
+      }
+    ]
+  },
+  {
+    "test_name": "Vision_AI/SSCAPE/API/TRIPWIRE/13: Update only tripwire_type of a tripwire",
+    "test_steps": [
+      {
+        "step_name": "Update only tripwire_type",
+        "api": "tripwire",
+        "method": "updateTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}",
+          "body": {
+            "tripwire_type": "entrance"
+          }
+        },
+        "expected_status": {
+          "status_code": 200
+        }
+      },
+      {
+        "step_name": "Verify tripwire_type changed and the rest is unchanged",
+        "api": "tripwire",
+        "method": "getTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}"
+        },
+        "expected_status": {
+          "status_code": 200
+        },
+        "validate": {
+          "tripwire_type": "entrance",
+          "name": "tripwire_typed"
+        },
+        "expected_body": {
+          "uid": "${TRIPWIRE_UID_TYPED}",
+          "name": "tripwire_typed",
+          "points": [
+            [0.0, 0.0],
+            [1.0, 0.0]
+          ],
+          "height": 1.0,
+          "scene": "${TRIPWIRE_SCENE_UID}",
+          "visible": false,
+          "tripwire_type": "entrance"
+        }
+      },
+      {
+        "step_name": "Update tripwire_type to a too long value",
+        "api": "tripwire",
+        "method": "updateTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}",
+          "body": {
+            "tripwire_type": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+          }
+        },
+        "expected_status": {
+          "status_code": 400
+        }
+      },
+      {
+        "step_name": "Verify tripwire_type kept its previous value",
+        "api": "tripwire",
+        "method": "getTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}"
+        },
+        "expected_status": {
+          "status_code": 200
+        },
+        "validate": {
+          "tripwire_type": "entrance"
+        }
+      },
+      {
+        "step_name": "Delete TRIPWIRE_UID_TYPED",
+        "api": "tripwire",
+        "method": "deleteTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_TYPED}"
+        },
+        "expected_status": {
+          "status_code": 200
+        }
+      },
+      {
+        "step_name": "Delete TRIPWIRE_UID_BLANK_TYPE",
+        "api": "tripwire",
+        "method": "deleteTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_BLANK_TYPE}"
+        },
+        "expected_status": {
+          "status_code": 200
+        }
+      },
+      {
+        "step_name": "Delete TRIPWIRE_UID_MAX_TYPE",
+        "api": "tripwire",
+        "method": "deleteTripwire",
+        "request": {
+          "uid": "${TRIPWIRE_UID_MAX_TYPE}"
+        },
+        "expected_status": {
+          "status_code": 200
         }
       }
     ]

@@ -82,6 +82,9 @@ web:
   # Maximum accepted ptz_calibration quality.reprojection_rms_px, in pixels.
   # Empty keeps the Manager image default (12.0).
   ptzCalibrationResidualThresholdPx: ""
+  # Tripwires one OSM tripwire preview may return (OSM_MAX_TRIPWIRES, 1-2000).
+  # Empty keeps the Manager default (200).
+  osmMaxTripwires: ""
   # Maximum number of GLB layers a scene can hold (GLB_MAX_LAYERS).
   glbMaxLayers: 100
   # Web Deployment progressDeadlineSeconds. Keep it above modelDownload.waitTimeout

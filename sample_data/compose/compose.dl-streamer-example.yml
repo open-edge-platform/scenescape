@@ -215,6 +215,7 @@ services:
       - PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
       - OHSOME_API_KEY=${OHSOME_API_KEY}
       - OSM_MAX_ROI_FEATURES=${OSM_MAX_ROI_FEATURES:-200}
+      - OSM_MAX_TRIPWIRES=${OSM_MAX_TRIPWIRES:-200}
       # Max 3D model layers per scene. Set to 1 for single-model behaviour.
       - GLB_MAX_LAYERS=${GLB_MAX_LAYERS:-100}
       # Per-request timeout (seconds) for the Manager's internal REST calls while
