@@ -167,6 +167,16 @@ export function ViewportMenuBar({
                 Models
               </a>
             ) : null}
+            {chrome?.isSuperuser && urls.pipelines ? (
+              <a
+                className={navClass("pipelines")}
+                id="nav-pipelines"
+                href={urls.pipelines}
+                role="menuitem"
+              >
+                Pipelines
+              </a>
+            ) : null}
           </div>
         ) : null}
       </div>

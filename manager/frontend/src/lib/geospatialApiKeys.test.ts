@@ -48,8 +48,12 @@ describe("ensureGeospatialApiKeyScripts", () => {
       mapboxApiKey: "mapbox-test",
     });
 
-    const gmaps = document.getElementById("google-maps-api-key");
-    const mapbox = document.getElementById("mapbox-api-key");
+    const gmaps = document.getElementById(
+      "google-maps-api-key",
+    ) as HTMLScriptElement | null;
+    const mapbox = document.getElementById(
+      "mapbox-api-key",
+    ) as HTMLScriptElement | null;
     expect(gmaps?.type).toBe("application/json");
     expect(mapbox?.type).toBe("application/json");
     expect(JSON.parse(gmaps?.textContent || "")).toBe("gmaps-test");

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useEffect, useState } from "react";
+import { QrCodeIcon } from "../scene/QrCodeIcon";
 import { useViewportStore } from "./store";
 
 export type SceneChromeActions = {
@@ -9,6 +10,8 @@ export type SceneChromeActions = {
   isSuperuser?: boolean;
   /** When set, show Delete (hard-contract #scene-delete). */
   canDelete?: boolean;
+  /** Superuser pairing QR available — show #scene-qr. */
+  showQr?: boolean;
   sceneRate?: string;
   onDeleteScene?: () => void;
 };
@@ -123,6 +126,19 @@ export function ViewportOptionsBar({
               <i className="bi bi-box-arrow-up" aria-hidden="true" />
               <span className="sr-only">Export</span>
             </a>
+            {sceneChrome.isSuperuser && sceneChrome.showQr ? (
+              <button
+                type="button"
+                className="ss-viewport-bar-btn"
+                id="scene-qr"
+                data-toggle="modal"
+                data-target="#scene-qr-modal"
+                title="Scene QR code for the Scenescape app"
+                aria-label="Scene QR code"
+              >
+                <QrCodeIcon />
+              </button>
+            ) : null}
             {sceneChrome.isSuperuser ? (
               <a
                 className="ss-viewport-bar-btn"

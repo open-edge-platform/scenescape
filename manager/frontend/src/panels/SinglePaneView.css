@@ -45,6 +45,11 @@
   min-width: 0;
 }
 
+/* Map-setup banner is an absolute overlay, not a flex sibling of the canvas. */
+.ss-sp-viewport > .ss-map-setup-helper {
+  flex: none;
+}
+
 /* Right dock — thin handle when open; slim vertical-tab rail when collapsed. */
 .ss-sp-dock {
   --ss-sp-dock-width: 300px;

@@ -11,6 +11,7 @@ import {
   type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import { LibraryDrawer } from "../library/LibraryDrawer";
@@ -139,6 +140,8 @@ export interface SinglePaneViewProps {
   sceneChrome?: SceneChromeActions | null;
   /** Bump when a camera/sensor is created via sheet so the Open gallery reloads. */
   directoryRefreshToken?: number;
+  /** Banner when the scene has no map yet (upload / geospatial / reconstruct). */
+  setupHelper?: ReactNode;
 }
 
 /**
@@ -170,6 +173,7 @@ export function SinglePaneView({
   wssConnection = "",
   sceneChrome = null,
   directoryRefreshToken = 0,
+  setupHelper = null,
 }: SinglePaneViewProps) {
   const [dockTab, setDockTab] = useState<DockTab>("outliner");
   const [dockCollapsed, setDockCollapsed] = useState(readDockCollapsed);
@@ -448,6 +452,7 @@ export function SinglePaneView({
               onModeChange={(m) => setReplayMode(m === "replay")}
             />
           )}
+          {!replayMode && setupHelper ? setupHelper : null}
         </div>
 
         <aside

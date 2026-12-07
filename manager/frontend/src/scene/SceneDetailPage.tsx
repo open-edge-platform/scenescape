@@ -9,6 +9,9 @@ import { LegacyConfirmHost } from "../components/LegacyConfirmHost";
 import { SinglePaneView } from "../panels/SinglePaneView";
 import { GeometryBootstrap } from "./GeometryBootstrap";
 import { SceneWorkspaceSheets } from "../sheets/SceneWorkspaceSheets";
+import { SceneQrModal } from "./SceneQrModal";
+import { SceneMapSetupHelper } from "./SceneMapSetupHelper";
+import { bindSceneExport } from "../lib/exportScene";
 import { deleteViaRest } from "../lib/restDelete";
 import { persistSceneGeometry } from "../lib/roiPersist";
 import { useMqttConnected, useCameraRates } from "./useLiveChrome";
@@ -60,6 +63,8 @@ function SceneDetailInner({ bootstrap }: Props) {
     };
   }, [bootstrap.authToken, scene.id]);
 
+  useEffect(() => bindSceneExport(scene.id), [scene.id]);
+
   useEffect(() => {
     const setSceneRateCb = (hz: string) => setSceneRate(hz || "--");
     window.ssSceneTelemetry = {
@@ -100,6 +105,10 @@ function SceneDetailInner({ bootstrap }: Props) {
   }, [bootstrap.authToken, urls.sceneDelete, urls.scenesHome]);
 
   const deleteImpact = bootstrap.deleteImpact;
+  const setupReconstruct =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("setup") === "reconstruct";
+  const showMapSetup = isSuperuser && !scene.mapUrl;
 
   return (
     <div className="ss-scene-detail ss-scene-detail--single-pane">
@@ -125,6 +134,7 @@ function SceneDetailInner({ bootstrap }: Props) {
             sceneName: scene.name,
             isSuperuser,
             canDelete: Boolean(urls.sceneDelete),
+            showQr: Boolean(scene.pairing),
             sceneRate,
             onDeleteScene: () => {
               setSceneDeleteError(null);
@@ -132,8 +142,24 @@ function SceneDetailInner({ bootstrap }: Props) {
             },
           }}
           directoryRefreshToken={directoryRefresh}
+          setupHelper={
+            showMapSetup ? (
+              <SceneMapSetupHelper
+                sceneId={scene.id}
+                authToken={bootstrap.authToken}
+                cameraCount={cameras.length}
+                setupReconstruct={setupReconstruct}
+                onMeshComplete={() => {
+                  window.location.href = window.location.pathname;
+                }}
+              />
+            ) : null
+          }
         />
       </div>
+      {isSuperuser && scene.pairing ? (
+        <SceneQrModal uri={scene.pairing.uri} svg={scene.pairing.svg} />
+      ) : null}
       <GeometryBootstrap
         sceneId={scene.id}
         initialRegions={bootstrap.regions || []}
