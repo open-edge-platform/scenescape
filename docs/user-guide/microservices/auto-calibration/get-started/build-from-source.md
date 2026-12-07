@@ -13,7 +13,8 @@
   git clone https://github.com/open-edge-platform/scenescape.git -b release-2026.3.0
   ```
 
-> **Note:** Adjust the repository link appropriately in case of a forked repository.
+> [!TIP]
+> Adjust the repository link appropriately in case of a forked repository.
 
 - **Navigate to the Directory**:
 
