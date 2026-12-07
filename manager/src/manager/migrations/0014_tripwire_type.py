@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
   dependencies = [
-    ('manager', '0013_dlsps_pipeline_integration'),
+    ('manager', '0014_scene_glb_apply_all'),
   ]
 
   operations = [
