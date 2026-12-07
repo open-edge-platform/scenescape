@@ -13,8 +13,8 @@ are **off by default**. With both off, the Controller behaves as before and read
 configuration.
 
 The exact message formats, admission rules, and reason values are defined in the
-[Positioning PTZ v1 contracts](../../../design/positioning-ptz-contracts.md). This page
-describes only how the Controller applies them.
+[Positioning PTZ v1 contracts](https://github.com/open-edge-platform/scenescape/blob/main/docs/design/positioning-ptz-contracts.md).
+This page describes only how the Controller applies them.
 
 ## Modes
 

@@ -170,6 +170,7 @@ class AprilTagCalibrationTest(UserInterfaceTest):
     log.info(f"Navigated to cam calibration page {cam_url}")
 
     time.sleep(1)
+    common.enter_calibrate_workspace(self.browser)
 
     autocal_button = wait_for_calibration(self.browser, REGISTRATION_TIMEOUT_S)
     assert autocal_button.is_enabled(), (
@@ -198,6 +199,7 @@ class AprilTagCalibrationTest(UserInterfaceTest):
       "Save did not complete within timeout (alert or navigation missing)"
     )
     self.navigateDirectlyToPage(cam_url)
+    common.enter_calibrate_workspace(self.browser)
     # On reload, wait for the persisted points to be re-rendered to camCanvas.
     assert wait_for_calibration_points(self.browser, RELOAD_TIMEOUT_S, min_points=4), (
       f"Persisted calibration points did not appear on reload within {RELOAD_TIMEOUT_S}s"

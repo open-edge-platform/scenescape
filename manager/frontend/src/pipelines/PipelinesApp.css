@@ -1,0 +1,40 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.ss-pipelines-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.ss-pipelines-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ss-pipelines-sync input[type="text"] {
+  min-width: 16rem;
+}
+
+.ss-pipelines-note {
+  color: var(--ss-text-muted, #6c757d);
+  margin-bottom: 0.75rem;
+}
+
+.ss-pipeline-string {
+  margin: 0;
+  max-height: 8rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+}
+
+.ss-pipeline-textarea {
+  font-family: var(--ss-font-mono, monospace);
+  min-height: 14rem;
+}

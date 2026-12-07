@@ -1,0 +1,230 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Object Library drawer (Phase 1.3): docked-left class browser. */
+.ss-lib-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 300px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  background: var(--ss-panel-bg, var(--ss-card-bg));
+  border-right: 1px solid var(--ss-border, var(--ss-card-border));
+  box-shadow: var(--ss-shadow, 8px 0 28px rgba(0, 0, 0, 0.2));
+  color: var(--ss-text);
+  font-size: 13px;
+}
+
+/* Over the 3D stage only, so the tool strip above the canvas stays visible. */
+.ss-lib-drawer.is-stage {
+  position: absolute;
+  z-index: 20;
+}
+
+.ss-lib-drawer-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-lib-drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ss-lib-drawer-title-text {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ss-text-muted);
+}
+
+.ss-lib-drawer-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ss-text-muted);
+  background: var(--ss-fill-secondary, var(--ss-input-bg));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.ss-lib-drawer-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.ss-lib-drawer-close:hover {
+  color: var(--ss-text);
+  background: var(--ss-hover-bg);
+}
+
+.ss-lib-drawer-search {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-lib-drawer-search input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--ss-input-border);
+  border-radius: 6px;
+  background: var(--ss-input-bg, var(--ss-elevated));
+  color: var(--ss-text);
+  font-size: 12px;
+}
+
+.ss-lib-drawer-search input::placeholder {
+  color: var(--ss-text-muted);
+}
+
+.ss-lib-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.ss-lib-drawer-status,
+.ss-lib-drawer-error {
+  margin: 12px 8px;
+  font-size: 12px;
+  color: var(--ss-text-muted);
+  line-height: 1.5;
+}
+
+.ss-lib-drawer-error {
+  color: var(--ss-status-bad);
+}
+
+.ss-lib-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ss-lib-card {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 8px;
+  background: var(--ss-input-bg, var(--ss-elevated));
+  color: var(--ss-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ss-lib-card:hover {
+  border-color: var(--ss-accent, var(--ss-brand));
+  background: var(--ss-hover-bg);
+}
+
+.ss-lib-card-swatch {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-lib-card-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ss-lib-card-name {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-lib-card-glb {
+  font-size: 11px;
+  color: var(--ss-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ss-font-mono, monospace);
+}
+
+.ss-lib-card-meta {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--ss-text-muted);
+  font-family: var(--ss-font-mono, monospace);
+}
+
+.ss-lib-drawer-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--ss-border, var(--ss-card-border));
+}
+
+.ss-lib-new-btn {
+  appearance: none;
+  border: 1px solid var(--ss-brand);
+  border-radius: 6px;
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.ss-lib-new-btn:hover {
+  background: var(--ss-brand-hover, var(--ss-brand));
+  border-color: var(--ss-brand-hover, var(--ss-brand));
+}
+
+.ss-lib-hint {
+  font-size: 11px;
+  color: var(--ss-text-muted);
+}
+
+.ss-lib-hint kbd {
+  font-family: var(--ss-font-mono, monospace);
+  font-size: 10px;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--ss-fill-secondary, var(--ss-input-bg));
+  color: var(--ss-text);
+}

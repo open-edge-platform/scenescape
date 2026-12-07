@@ -29,7 +29,7 @@ jobs:
       - name: "Validate configuration"
         run: |
           # renovate: datasource=docker
-          export RENOVATE_IMAGE=renovate/renovate:43.24
+          export RENOVATE_IMAGE=renovate/renovate:43.288
           docker run --rm --entrypoint "renovate-config-validator" \
           -v "${{ github.workspace }}/.github/renovate.json5":"/renovate.json5" \
           ${RENOVATE_IMAGE} "/renovate.json5"

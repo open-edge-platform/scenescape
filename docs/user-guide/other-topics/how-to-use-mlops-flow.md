@@ -1,5 +1,6 @@
 # How to Use the MLOps Flow
 
+> [!CAUTION]
 > **⚠️ Experimental feature.** The MLOps Flow is an **experimental**
 > capability. The user interface, the Manager option, the environment variables
 > and the behavior described here may change or be removed between releases
@@ -18,7 +19,7 @@ pipeline strings. Superusers can create them by hand or import them from ViPPET.
 Selecting a stored pipeline on a camera runs it on DLSPS.
 
 For a ready-to-run setup with an external ViPPET, see the
-[MLOps Flow demo](/sample_data/mlops_flow/README.md).
+[MLOps Flow demo](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/mlops_flow/README.md).
 
 ## Enabling the MLOps Flow
 
@@ -51,9 +52,9 @@ In ViPPET, create a pipeline from `Scenescape` template for each camera you want
 Then, in the Pipeline Builder,
 select `Input` element and set `Source Type` to `Camera`, `Source` to `Custom RTSP URL...` and enter the RTSP URL of the camera, for example `rtsp://mediaserver:8554/queuing-cam1`
 In the `Scenescape Publisher` element, set the `Camera ID` to the camera ID you want to use in Scenescape, for example `atag-qcam1`. Camera URL has to be reachable from both ViPPET and Scenescape containers.
-If you previously set model that outputs multiple object classes, set the appropriate detection labels (e.g. `person`) you want to track in Scenescape.
+If you previously set model that outputs multiple object classes, set the appropriate detection labels (e.g., `person`) you want to track in Scenescape.
 
-ViPPET documentation on creating and editing pipelines can be found at [ViPPET User Guide](https://docs.openedgeplatform.intel.com/2026.2/edge-ai-libraries/visual-pipeline-and-platform-evaluation-tool/user-guide/pipeline-management.html).
+ViPPET documentation on creating and editing pipelines can be found at [ViPPET User Guide](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/visual-pipeline-and-platform-evaluation-tool/user-guide/pipeline-management.html).
 
 ## Sync with ViPPET
 

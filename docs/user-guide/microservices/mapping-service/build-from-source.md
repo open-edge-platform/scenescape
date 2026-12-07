@@ -32,7 +32,8 @@ Each build produces a container image with a single model. The API and runtime a
   git clone https://github.com/open-edge-platform/scenescape.git -b release-2026.3.0
   ```
 
-  > **Note:** Adjust the repo link appropriately in case of forked repo.
+  > [!TIP]
+  > Adjust the repo link appropriately in case of forked repo.
 
 - **Navigate to the Directory**:
 
@@ -85,7 +86,11 @@ Each build produces a container image with a single model. The API and runtime a
 
   Individual variants can also be built with `make -C mapping build-mapanything` or `make -C mapping build-vggt`.
 
-> **Note:** The root `make build-all` builds only the default MapAnything variant. To deploy VGGT, build it with `make -C mapping build-all` (or `build-vggt`), or pull the `<version>-vggt` image from Docker Hub, and point your deployment at that tag. See [Deploy on Docker](../../how-to-guides/deployment/deploy-docker.md#select-the-mapping-model) and [Deploy on Kubernetes](../../how-to-guides/deployment/deploy-kubernetes.md#select-the-mapping-model).
+> [!NOTE]
+> The root `make build-all` builds only the default MapAnything variant. To deploy VGGT, build
+> it with `make -C mapping build-all` (or `build-vggt`), or pull the `<version>-vggt` image
+> from Docker Hub, and point your deployment at that tag. See [Deploy on Docker](../../how-to-guides/deployment/deploy-docker.md#optional-select-the-mapping-model)
+> and [Deploy on Kubernetes](../../how-to-guides/deployment/deploy-kubernetes.md#select-the-mapping-model).
 
 #### How It Works
 

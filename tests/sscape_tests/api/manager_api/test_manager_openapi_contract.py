@@ -33,8 +33,8 @@ schema = load_wsgi_schema(_SPEC_PATH, get_wsgi_application())
 
 API_PREFIX = "api/v1"
 SERVER_PREFIX = "/api/v1"
-# Browser-session endpoints, documented in api.yaml as out of scope.
-UNDOCUMENTED_ROUTES = {"/save-geospatial-snapshot/", "/model-directory/"}
+# Browser-session endpoints (UI bootstrap, geospatial snapshot, model directory) are not public API.
+UNDOCUMENTED_ROUTES = {"/save-geospatial-snapshot/", "/model-directory/", "/ui-bootstrap/"}
 
 
 @pytest.fixture(params=["superuser", "regular_user"])

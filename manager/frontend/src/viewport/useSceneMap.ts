@@ -1,0 +1,211 @@
+// SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef } from "react";
+import { Box3, Vector3 } from "three";
+import { api } from "../lib/rest";
+import { loadSceneObject } from "../placement/loadSceneObject";
+import {
+  isGlbUrl,
+  sceneGeometryFromRest,
+  type SceneGeometrySpec,
+} from "../placement/sceneGeometry";
+import { IDENTITY_POSE } from "../placement/placementTypes";
+import { getPersistState } from "./persistStore";
+import { createProjectionPool } from "./projection/projectionPool";
+import type { ProjectionPool } from "./projection/projectionPool";
+import { getViewportState } from "./store";
+import type { MapEntity } from "./types";
+import { SCENE_MAP_ENTITY_ID } from "./types";
+import type { ViewportWorld } from "./world";
+
+export type SceneMapProps = {
+  sceneId: string;
+  sceneName: string;
+  mapUrl: string | null;
+  mapScale: number | null;
+  authToken: string;
+};
+
+/**
+ * Load the scene floor map (PNG plane or posed GLB) into `world.mapRoot` and
+ * expose a camera-projection pool for coverage overlays (calibrate / live).
+ */
+export function useSceneMap(
+  world: ViewportWorld | null,
+  props: SceneMapProps,
+): { projectionReady: boolean } {
+  const poolRef = useRef<ProjectionPool | null>(null);
+  const readyRef = useRef(false);
+
+  useEffect(() => {
+    if (!world || !props.sceneId) {
+      return;
+    }
+    let cancelled = false;
+
+    const clearMap = () => {
+      poolRef.current?.dispose();
+      poolRef.current = null;
+      world.projectionPool = null;
+      world.cameraProjection = null;
+      while (world.mapRoot.children.length) {
+        const child = world.mapRoot.children[0];
+        world.mapRoot.remove(child);
+        child.traverse((o) => {
+          const mesh = o as {
+            geometry?: { dispose?: () => void };
+            material?:
+              | { dispose?: () => void }
+              | { dispose?: () => void }[];
+          };
+          mesh.geometry?.dispose?.();
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose?.());
+          } else {
+            mesh.material?.dispose?.();
+          }
+        });
+      }
+      world.sceneMesh = null;
+      // Drop the Outliner singleton when the mesh goes away.
+      if (getViewportState().entities[SCENE_MAP_ENTITY_ID]) {
+        getViewportState().removeEntity(SCENE_MAP_ENTITY_ID);
+      }
+      readyRef.current = false;
+    };
+
+    const seedMapEntity = (spec: SceneGeometrySpec) => {
+      if (!spec.isGlb) {
+        if (getViewportState().entities[SCENE_MAP_ENTITY_ID]) {
+          getViewportState().removeEntity(SCENE_MAP_ENTITY_ID);
+        }
+        return;
+      }
+      const pose = spec.meshPose;
+      const entity: MapEntity = {
+        id: SCENE_MAP_ENTITY_ID,
+        type: "map",
+        name: spec.name?.trim() ? `${spec.name} map` : "Scene map",
+        visible: true,
+        position: [...pose.translation] as [number, number, number],
+        rotation: [...pose.rotation] as [number, number, number],
+        scale: [...pose.scale] as [number, number, number],
+      };
+      getViewportState().upsertEntities([entity]);
+      getPersistState().captureBaselines([entity.id]);
+    };
+
+    const frameOrbit = () => {
+      const box = new Box3().setFromObject(world.mapRoot);
+      if (box.isEmpty()) {
+        return;
+      }
+      const size = new Vector3();
+      const center = new Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const span = Math.max(size.x, size.y, 8);
+      world.orbit.target.copy(center);
+      // Ortho reframes as top-down plan sized to the map; persp keeps the
+      // angled overview used for the default 3D experience.
+      if (getViewportState().ortho) {
+        world.setActiveCamera(true);
+        return;
+      }
+      world.perspCam.position.set(
+        center.x,
+        center.y - span * 0.85,
+        center.z + span * 0.65,
+      );
+      world.perspCam.near = 0.1;
+      world.perspCam.far = Math.max(5000, span * 20);
+      world.perspCam.updateProjectionMatrix();
+      world.orbit.update();
+    };
+
+    const bootstrapSpec = (): SceneGeometrySpec | null => {
+      if (!props.mapUrl) {
+        return null;
+      }
+      const scale =
+        props.mapScale != null &&
+        Number.isFinite(props.mapScale) &&
+        props.mapScale > 0
+          ? props.mapScale
+          : null;
+      return {
+        id: props.sceneId,
+        name: props.sceneName,
+        mapUrl: props.mapUrl,
+        scale,
+        isGlb: isGlbUrl(props.mapUrl),
+        meshPose: { ...IDENTITY_POSE },
+      };
+    };
+
+    (async () => {
+      clearMap();
+      let spec = bootstrapSpec();
+      // Prefer REST for authoritative pixels-per-meter scale and GLB mesh pose.
+      if (props.authToken) {
+        try {
+          const row = await api.getScene(props.authToken, props.sceneId);
+          if (cancelled) {
+            return;
+          }
+          const fromRest = sceneGeometryFromRest(row ?? {});
+          if (fromRest.mapUrl) {
+            spec = {
+              ...fromRest,
+              id: fromRest.id || props.sceneId,
+              name: fromRest.name || props.sceneName,
+              // Keep a bootstrap scale only if REST omitted it.
+              scale: fromRest.scale ?? spec?.scale ?? null,
+            };
+          } else if (spec && fromRest.scale) {
+            spec = { ...spec, scale: fromRest.scale };
+          }
+        } catch (err) {
+          console.warn("Scene map REST fetch failed", err);
+        }
+      }
+      if (!spec?.mapUrl || cancelled) {
+        return;
+      }
+      try {
+        const object = await loadSceneObject(spec);
+        if (cancelled) {
+          return;
+        }
+        world.mapRoot.add(object);
+        world.sceneMesh = object;
+        try {
+          poolRef.current = createProjectionPool(object, world.mapRoot);
+          world.projectionPool = poolRef.current;
+        } catch (err) {
+          console.warn("Camera projection layer unavailable", err);
+        }
+        seedMapEntity(spec);
+        frameOrbit();
+        readyRef.current = true;
+      } catch (err) {
+        console.warn("Failed to load scene map into 3D viewport", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      clearMap();
+    };
+  }, [
+    world,
+    props.sceneId,
+    props.sceneName,
+    props.mapUrl,
+    props.mapScale,
+    props.authToken,
+  ]);
+
+  return { projectionReady: readyRef.current };
+}

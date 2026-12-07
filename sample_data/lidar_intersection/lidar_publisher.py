@@ -4,8 +4,8 @@
 
 """LiDAR + camera dual-stream publisher for the LiDAR-intersection demo.
 
-One gst-launch-1.0 process, two branches (LiDAR/PointPillars, camera/
-person-vehicle-bike), each writing to its own FIFO; read here and published
+LiDAR/PointPillars and camera/person-vehicle-bike processes each write to a
+FIFO; detections are read here and published
 to MQTT (scenescape/data/camera/<sensor_id>). Fusion happens downstream in
 the Scene Controller.
 """
@@ -41,24 +41,16 @@ LIDAR_STOP_INDEX  = int(_LIDAR_STOP_RAW.strip()) if _LIDAR_STOP_RAW and _LIDAR_S
 LIDAR_LOOP        = os.environ.get("LIDAR_LOOP", "true").lower() not in ("0", "false", "no")
 LIDAR_FRAME_RATE  = int(os.environ.get("LIDAR_FRAME_RATE", "10"))
 LIDAR_SCORE_THRESHOLD = float(os.environ.get("LIDAR_SCORE_THRESHOLD", "0.7"))
-LIDAR_MODEL_CONFIG = os.environ.get(
-  "LIDAR_MODEL_CONFIG",
-  "/home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json",
+POINTPILLARS_MODEL_DIR = os.environ.get(
+  "POINTPILLARS_MODEL_DIR",
+  "/home/pipeline-server/models/public/pointpillars/embedded",
 )
 
 _LIDAR_DEVICE_RAW = os.environ.get("LIDAR_DEVICE", "GPU").strip().upper()
-_ALLOWED_DEVICES = {
-  "CPU", "GPU", "MYRIAD",
-  "HETERO:CPU,GPU", "HETERO:GPU,CPU",
-  "MULTI:CPU,GPU", "MULTI:GPU,CPU",
-}
+_ALLOWED_DEVICES = {"CPU", "GPU"}
 if _LIDAR_DEVICE_RAW not in _ALLOWED_DEVICES:
   raise ValueError(f"LIDAR_DEVICE={_LIDAR_DEVICE_RAW!r} not in allowed set {sorted(_ALLOWED_DEVICES)}")
 LIDAR_DEVICE = _LIDAR_DEVICE_RAW
-
-LIDAR_ADD_TENSOR_DATA = os.environ.get("LIDAR_ADD_TENSOR_DATA", "false").lower()
-if LIDAR_ADD_TENSOR_DATA not in ("true", "false"):
-  LIDAR_ADD_TENSOR_DATA = "false"
 
 LIDAR_TOPIC       = f"scenescape/data/camera/{LIDAR_SENSOR_ID}"
 LIDAR_FIFO        = "/tmp/lidar_detections.fifo"
@@ -183,7 +175,13 @@ def velodyne_to_scenescape(x_v: float, y_v: float, z_v: float) -> "tuple[float, 
 
 
 def lidar_to_scene_offset(x_l: float, y_l: float, z_l: float) -> "tuple[float, float, float]":
-  """Detection center in SceneScape sensor frame (Y forced to 0 for ground plane)."""
+  """Flatten recorded-demo detections onto the sensor-local Y=0 plane.
+
+  This intentionally discards the worker's geometric-center Z, including its
+  half-height correction; it does not affect raw FIFO boxes or point clouds.
+  Real sensor integrations should use velodyne_to_scenescape with a calibrated
+  sensor pose to preserve height, rather than reuse this demo-only flattening.
+  """
   x_s, _y_s, z_s = velodyne_to_scenescape(x_l, y_l, z_l)
   return x_s, 0.0, z_s
 
@@ -687,31 +685,12 @@ def run_stream(
         else:
           print(f"[{name}] frames={published} fps={fps:.1f} objects={counts}", flush=True)
 
+  if proc.wait(timeout=10) != 0:
+    raise RuntimeError(f"[{name}] inference process exited with code {proc.returncode}")
   print(f"[{name}] Done - published {published} frames", flush=True)
 
 
 # ── Pipeline builders ──────────────────────────────────────────────────────────
-
-def _lidar_chain_parts() -> list:
-  parts = [
-    f"multifilesrc location={shlex.quote(LIDAR_DATA_PATH)} start-index={LIDAR_START_INDEX}",
-  ]
-  if LIDAR_STOP_INDEX is not None:
-    parts.append(f"stop-index={LIDAR_STOP_INDEX}")
-  if LIDAR_LOOP:
-    parts.append("loop=true")
-  parts += [
-    "caps=application/octet-stream",
-    f"! g3dlidarparse stride=1 frame-rate={LIDAR_FRAME_RATE}",
-    f"! g3dinference config={shlex.quote(LIDAR_MODEL_CONFIG)}"
-    f" device={shlex.quote(LIDAR_DEVICE)}"
-    f" score-threshold={LIDAR_SCORE_THRESHOLD}",
-    f"! gvametaconvert add-tensor-data={LIDAR_ADD_TENSOR_DATA} format=json",
-    f"! gvametapublish method=file file-format=json-lines file-path={shlex.quote(LIDAR_FIFO)}",
-    "! fakesink sync=false",
-  ]
-  return parts
-
 
 def _camera_chain_parts() -> list:
   parts = [
@@ -738,9 +717,21 @@ def _camera_chain_parts() -> list:
   return parts
 
 
-def _build_combined_pipeline() -> str:
-  """Both chains as independent branches inside one gst-launch-1.0 invocation."""
-  return " ".join(["gst-launch-1.0"] + _camera_chain_parts() + _lidar_chain_parts())
+def _build_lidar_command() -> list:
+  command = [
+    os.path.join(POINTPILLARS_MODEL_DIR, "venv", "bin", "python"), "-u",
+    "/home/pipeline-server/user_scripts/pointpillars_worker.py",
+    "--data-path", LIDAR_DATA_PATH,
+    "--start-index", str(LIDAR_START_INDEX),
+    "--stop-index", str(LIDAR_STOP_INDEX),
+    "--device", LIDAR_DEVICE,
+    "--threshold", str(LIDAR_SCORE_THRESHOLD),
+    "--frame-rate", str(LIDAR_FRAME_RATE),
+    "--output", LIDAR_FIFO,
+  ]
+  if LIDAR_LOOP:
+    command.append("--loop")
+  return command
 
 
 # ── Main ───────────────────────────────────────────────────────────────────────
@@ -756,19 +747,23 @@ def main() -> None:
   _make_fifo(CAM_FIFO)
   _make_fifo(LIDAR_FIFO)
 
-  pipeline_cmd = _build_combined_pipeline()
-  print(f"[lidar-publisher] Starting combined pipeline: {pipeline_cmd}", flush=True)
-  proc = subprocess.Popen(shlex.split(pipeline_cmd), stderr=sys.stderr)
-  print(f"[lidar-publisher] Pipeline started (pid={proc.pid})", flush=True)
+  pipeline_cmd = " ".join(["gst-launch-1.0"] + _camera_chain_parts())
+  print(f"[lidar-publisher] Starting camera pipeline: {pipeline_cmd}", flush=True)
+  camera_proc = subprocess.Popen(shlex.split(pipeline_cmd), stderr=sys.stderr)
+  worker_env = os.environ.copy()
+  worker_env["PYTHONPATH"] = os.path.join(POINTPILLARS_MODEL_DIR, "source")
+  lidar_proc = subprocess.Popen(_build_lidar_command(), env=worker_env, stderr=sys.stderr)
+  print(f"[lidar-publisher] Camera pid={camera_proc.pid}, LiDAR pid={lidar_proc.pid}", flush=True)
 
   @atexit.register
   def _cleanup():
-    if proc.poll() is None:
-      proc.terminate()
-      try:
-        proc.wait(timeout=5)
-      except subprocess.TimeoutExpired:
-        proc.kill()
+    for proc in (camera_proc, lidar_proc):
+      if proc.poll() is None:
+        proc.terminate()
+        try:
+          proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+          proc.kill()
     for path in (CAM_FIFO, LIDAR_FIFO):
       try:
         os.remove(path)
@@ -778,7 +773,7 @@ def main() -> None:
   errors: list = []
 
   def _run_and_capture(
-    name, fifo_path, topic, publish_raw, raw_topic, frame_rate, build_message,
+    name, proc, fifo_path, topic, publish_raw, raw_topic, frame_rate, build_message,
     image_preview=None, pointcloud_preview=None, is_lidar=False,
   ):
     try:
@@ -786,16 +781,19 @@ def main() -> None:
         name, proc, fifo_path, topic, publish_raw, raw_topic, frame_rate, build_message,
         image_preview=image_preview, pointcloud_preview=pointcloud_preview, is_lidar=is_lidar,
       )
-    except Exception as exc:  # noqa: BLE001 - surface stream failure without killing the sibling stream
+    except Exception as exc:  # noqa: BLE001 - propagate stream failures to the parent process
       print(f"[{name}] FATAL: {exc}", flush=True)
       errors.append(exc)
+      for process in (camera_proc, lidar_proc):
+        if process.poll() is None:
+          process.terminate()
     finally:
       # Unblock a sibling that may be waiting on this stream's pace gate.
       _mark_stream_finished(name)
 
   camera_thread = threading.Thread(
     target=_run_and_capture,
-    args=("camera-publisher", CAM_FIFO, CAM_TOPIC, CAM_PUBLISH_RAW, CAM_RAW_TOPIC, CAM_FRAME_RATE, build_camera_message),
+    args=("camera-publisher", camera_proc, CAM_FIFO, CAM_TOPIC, CAM_PUBLISH_RAW, CAM_RAW_TOPIC, CAM_FRAME_RATE, build_camera_message),
     kwargs={
       "image_preview": {
         "sensor_id": CAM_SENSOR_ID,
@@ -810,7 +808,7 @@ def main() -> None:
   camera_thread.start()
 
   _run_and_capture(
-    "lidar-publisher", LIDAR_FIFO, LIDAR_TOPIC, LIDAR_PUBLISH_RAW, LIDAR_RAW_TOPIC, LIDAR_FRAME_RATE, build_lidar_message,
+    "lidar-publisher", lidar_proc, LIDAR_FIFO, LIDAR_TOPIC, LIDAR_PUBLISH_RAW, LIDAR_RAW_TOPIC, LIDAR_FRAME_RATE, build_lidar_message,
     # No image_preview: LiDAR is not a video sensor. Scene-detail thumbnails
     # and calibrate use getimage/getcalibrationimage only for the camera.
     pointcloud_preview={
@@ -826,11 +824,6 @@ def main() -> None:
 
   camera_thread.join()
   _mqtt_state.shutdown()
-
-  try:
-    proc.wait(timeout=10)
-  except subprocess.TimeoutExpired:
-    proc.terminate()
 
   if errors:
     sys.exit(1)

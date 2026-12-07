@@ -1,0 +1,461 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Single-pane 3D viewport (Phase 1.1). Chrome follows the Compositor
+   options-bar language: slim docked bar, blue pill for the active choice,
+   checkboxes for overlay options. */
+
+.ss-viewport {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  background: var(--ss-viewport-bg, var(--ss-card-bg));
+  overflow: hidden;
+}
+
+.ss-viewport-bar {
+  --ss-bar-control-h: 28px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  row-gap: 4px;
+  min-height: calc(var(--ss-bar-control-h) + 12px);
+  padding: 6px 10px;
+  background: var(--ss-panel-bg, var(--ss-card-bg));
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+  font-size: 12px;
+  line-height: 1;
+  z-index: 5;
+  color: var(--ss-text);
+}
+
+.ss-viewport-bar-label {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ss-text-muted);
+}
+
+.ss-viewport-bar > .ss-viewport-bar-label,
+.ss-viewport-overlays > .ss-viewport-bar-label {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ss-bar-control-h);
+}
+
+/* Keep Overlays label + checks on one baseline (Bootstrap label margin). */
+.ss-viewport-overlays {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--ss-bar-control-h);
+}
+
+.ss-viewport-bar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--ss-border, var(--ss-card-border));
+}
+
+.ss-viewport-bar .seg {
+  display: inline-flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--ss-bar-control-h);
+  background: var(--ss-fill-secondary, var(--ss-input-bg));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.ss-viewport-bar .seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text-muted);
+  border-radius: 6px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ss-viewport-bar .seg button:hover {
+  color: var(--ss-text);
+  background: var(--ss-hover-bg);
+}
+
+.ss-viewport-bar .seg button.on {
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+}
+
+.ss-viewport-bar .vchk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--ss-bar-control-h);
+  margin: 0;
+  color: var(--ss-text-muted);
+  cursor: pointer;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+}
+
+.ss-viewport-bar .vchk:hover {
+  background: var(--ss-hover-bg);
+  color: var(--ss-text);
+}
+
+.ss-viewport-bar .vchk input {
+  display: none;
+}
+
+.ss-viewport-bar .vchk .box {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--ss-input-border, var(--ss-card-border));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ss-on-brand, #fff);
+  flex: 0 0 14px;
+}
+
+.ss-viewport-bar .vchk .box::after {
+  content: "✓";
+  opacity: 0;
+  font-weight: 700;
+}
+
+.ss-viewport-bar .vchk.on {
+  color: var(--ss-text);
+}
+
+.ss-viewport-bar .vchk.on .box {
+  background: var(--ss-brand);
+  border-color: var(--ss-brand);
+}
+
+.ss-viewport-bar .vchk.on .box::after {
+  opacity: 1;
+}
+
+.ss-viewport-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ss-viewport-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  position: relative;
+}
+
+.ss-viewport-main,
+.ss-viewport-main-3d {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* setSize(..., false) only sets the drawing buffer; CSS must fill the host
+   (same pattern as placement / MarkEditor canvases). */
+.ss-viewport-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ss-viewport-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ss-vlabel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: rgb(20 22 26 / 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 20px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+/* Tracked-object labels — match main `.asset-label` (scenescape.css). */
+.ss-vlabel--mark {
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ss-vlabel--mark-id {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.ss-vlabel--mark-row {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.ss-vlabel--mark-row span {
+  color: #fff;
+  font-weight: 500;
+}
+
+.ss-viewport-error {
+  padding: 24px;
+  color: var(--ss-text, #fff);
+}
+
+/* ---- Phase 1.2 tool header ------------------------------------------- */
+
+.ss-viewport-tools {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  row-gap: 4px;
+  padding: 5px 10px;
+  background: var(--ss-panel-bg, var(--ss-card-bg));
+  border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
+  font-size: 12px;
+  z-index: 5;
+  overflow-x: auto;
+  color: var(--ss-text);
+}
+
+.ss-tools-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--ss-fill-secondary, var(--ss-input-bg));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.ss-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text-muted);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-tool-btn:hover:not(:disabled) {
+  color: var(--ss-text);
+  background: var(--ss-hover-bg);
+}
+
+.ss-tool-btn.on {
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+}
+
+.ss-tool-btn:disabled,
+.ss-tool-btn[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ss-tool-btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--ss-text-muted);
+}
+
+.ss-tool-btn .bi {
+  font-size: 13px;
+}
+
+.ss-tool-save.is-dirty {
+  color: var(--ss-brand-soft, #0099ec);
+  font-weight: 700;
+}
+
+.ss-tool-hint {
+  margin-left: auto;
+  color: var(--ss-text-muted, #808080);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40%;
+}
+
+/* Floating icon rail over the 3D view (Blender-style).
+   Keep below `.ss-sp-chrome` / menubar menus (z-index 50). */
+.ss-viewport-tools.is-vertical {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 10;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  max-height: calc(100% - 24px);
+  overflow: visible;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 12px;
+  padding: 6px;
+  gap: 4px;
+  background: color-mix(in srgb, var(--ss-panel-bg, #1e1e21) 92%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+
+.ss-viewport-tools.is-vertical .ss-tools-group {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.ss-viewport-tools.is-vertical .ss-tool-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.ss-viewport-tools.is-vertical .ss-tool-btn .bi {
+  font-size: 22px;
+}
+
+.ss-viewport-tools.is-vertical .ss-viewport-bar-sep {
+  width: 22px;
+  height: 1px;
+  align-self: center;
+}
+
+.ss-viewport-tools.is-vertical .ss-tool-btn::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ss-panel-bg, #1e1e21);
+  color: var(--ss-text, #f5f5f7);
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ss-viewport-tools.is-vertical .ss-tool-btn:hover::after,
+.ss-viewport-tools.is-vertical .ss-tool-btn:focus-visible::after {
+  opacity: 1;
+}
+
+.ss-vlabel--entity {
+  background: rgb(20 22 26 / 0.7);
+  font-weight: 500;
+}
+
+.ss-vlabel--cal {
+  min-width: 1.1rem;
+  text-align: center;
+  padding: 1px 6px;
+  font-size: 12px;
+  border-width: 2px;
+  pointer-events: none;
+}
+
+.ss-vlabel--measure {
+  background: rgb(10 132 255 / 0.9);
+  border-color: transparent;
+}
+
+.ss-viewport-bar-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ss-bar-control-h, 28px);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--ss-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.ss-viewport-bar-btn:hover {
+  background: var(--ss-hover-bg);
+  border-color: var(--ss-border, var(--ss-card-border));
+}
+.ss-viewport-bar-btn .bi {
+  display: block;
+  font-size: 14px;
+  line-height: 1;
+}

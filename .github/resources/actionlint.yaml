@@ -19,5 +19,13 @@ config-variables: null
 # "ignore" is an array of regular expression patterns. Matched error messages
 # are ignored. This is similar to the "-ignore" command line option.
 paths:
+  # actionlint (<= 1.7.12) does not yet know the "$/" self-repository syntax
+  # that zizmor requires for in-repo actions and reusable workflows.
   .github/workflows/**/*.yml:
-    ignore: ["shellcheck"]
+    ignore:
+      - "shellcheck"
+      - 'specifying action "\$/\.github/actions/[^"]+" in invalid format'
+      - 'reusable workflow call "\$/\.github/workflows/[^"]+" at "uses" is not following the format'
+  .github/actions/**/action.yml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[^"]+" in invalid format'

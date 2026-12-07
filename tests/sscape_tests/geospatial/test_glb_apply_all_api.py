@@ -37,7 +37,7 @@ from manager.models import GlbLayer, Scene
 from tests.utils.glb_scene_fixtures import (
   CENTER_ANCHOR, TEST_GLB_FILE, GlbSceneMixin, create_geo_scene, store_layer)
 
-migration = importlib.import_module('manager.migrations.0014_scene_glb_apply_all')
+migration = importlib.import_module('manager.migrations.0020_scene_glb_apply_all')
 
 NO_BASE_MAP_ERROR = 'Scene needs a flat base map (image) before a GLB can be placed'
 

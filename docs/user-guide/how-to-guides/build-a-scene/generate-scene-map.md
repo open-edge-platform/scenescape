@@ -3,9 +3,9 @@
 This guide provides step-by-step instructions to automatically generate a 3D scene map from camera feeds using Scenescape's mapping service. By completing this guide, you will:
 
 - Build and launch all Scenescape services including the mapping service
-- Create a new scene with a placeholder map image
+- Create a new scene choosing **Reconstruct from cameras** (no placeholder map required)
 - Add cameras and verify video frames are being processed
-- Generate a 3D mesh reconstruction of the scene
+- Generate a 3D mesh reconstruction from the scene map helper
 - Visualize the generated mesh in both 2D and 3D views
 - Enable multi-camera tracking using the generated mesh
 
@@ -41,7 +41,9 @@ This command will:
 - Generate security certificates and secrets
 - Install required AI models
 
-> **Note**: The build process may take 15-30 minutes depending on your system. This is a one-time operation unless you need to rebuild services.
+> [!NOTE]
+> The build process may take 15-30 minutes depending on your system. This is a one-time
+> operation unless you need to rebuild services.
 
 ---
 
@@ -67,7 +69,10 @@ docker compose --profile controller --profile mapping --profile cluster-analytic
 docker compose --profile controller --profile mapping up -d
 ```
 
-> **Note**: The `--profile` flag lets you selectively enable the mapping and cluster-analytics services. Combine `--profile mapping --profile cluster-analytics` to start both, or use `--profile mapping` to start just the mapping service along with all core services.
+> [!NOTE]
+> The `--profile` flag lets you selectively enable the mapping and cluster-analytics services.
+> Combine `--profile mapping --profile cluster-analytics` to start both, or use `--profile mapping`
+> to start just the mapping service along with all core services.
 
 ### Verify Services are Running
 
@@ -79,11 +84,15 @@ docker compose ps
 
 You should see services including `mapping` with a status of `healthy`.
 
-> **Important**: During the first deployment, the mapping service downloads required model weights (approximately 1-2GB). This can take several minutes and the service will show as unhealthy during this time. Subsequent runs will use the cached weights available in the Docker volume and start much faster.
+> [!IMPORTANT]
+> During the first deployment, the mapping service downloads required model weights
+> (approximately 1-2GB). This can take several minutes and the service will show as unhealthy
+> during this time. Subsequent runs will use the cached weights available in the Docker volume
+> and start much faster.
 
 ---
 
-## Step 3: Create a New Scene with Placeholder Map
+## Step 3: Create a New Scene for Reconstruction
 
 1. Open your web browser and navigate to the Scenescape URL.
 2. Log in using the credentials you configured (username: `admin`, password: your `SUPASS` value)
@@ -91,28 +100,33 @@ You should see services including `mapping` with a status of `healthy`.
 4. Click **+ New Scene**
 5. Fill in the scene details:
    - **Scene Name**: Enter a descriptive name for your scene
-   - **Map File**: Upload a placeholder image (any simple image will work, as it will be replaced by the generated mesh)
-   - **Scale**: Enter any positive value (e.g., `50` pixels per meter) - this will be updated after mesh generation
+   - **Map source**: Choose **Reconstruct from cameras** (default when the mapping service is healthy)
+   - You do **not** need to upload a placeholder map for this path
 
-6. Click **Save New Scene**
+6. Click **Create scene**
 
-> **Note**: The placeholder map image is temporary. Once the 3D mesh is generated, the system will create a top-down render of the mesh to replace the placeholder.
+The scene opens with a setup helper on the map stage. Tracking cannot run until a map exists and cameras are calibrated—either by generating a mesh (map + auto-calibration), or by uploading / geospatial-mapping and calibrating manually.
+
+> [!NOTE]
+> If mapping is not running, **Reconstruct from cameras** is disabled. Upload a floor plan / GLB, use **Geospatial map** in the create drawer, or start the mapping service and check again.
 
 ---
 
 ## Step 4: Add Cameras and Verify Video Frames
 
-1. Click on your newly created scene to open it
-2. Add camera by clicking on "+ New Camera" below the scene map, then filling in the camera details as required.
+1. On the scene details page, follow the map setup helper (or click **+ New Camera**) and fill in the camera details as required.
 
-> **Note**: The camera ID _must_ match the `cameraid` set in the config file for DL Streamer Pipeline Server (e.g: dlstreamer-pipeline-server/config.json), or the scene controller will not be able to associate the camera with its instance in Scenescape.
+   > [!IMPORTANT]
+   > The camera ID _must_ match the `cameraid` set in the config file for DL Streamer
+   > Pipeline Server (e.g., `dlstreamer-pipeline-server/config.json`), or the scene controller
+   > will not be able to associate the camera with its instance in Scenescape.
 
-Using the above example, the form should look like this for the `video0` camera:
+   Using the above example, the form should look like this for the `video0` camera:
 
-![Creating a new camera](../../_assets/ui/new-camera.png)
+   ![Creating a new camera](../../_assets/ui/new-camera.png)
 
-3. Click **Save Camera**
-4. Repeat for all cameras in your scene
+2. Click **Save**
+3. Repeat for all cameras in your scene
 
 ### Verify Video Frames
 
@@ -122,7 +136,11 @@ After adding cameras, verify that video frames are being received:
 2. You should see live video thumbnails from each camera
 3. Verify that the video streams are active and showing the correct views
 
-> **Note**: Ensure cameras have overlapping fields of view for the mapping service to successfully reconstruct the scene.
+> [!NOTE]
+> Ensure cameras have overlapping fields of view for the mapping service to successfully
+> reconstruct the scene.
+
+> **Important**: If cameras are added but the scene still has no map and mapping is unavailable, the map stage shows a **tracking blocked** helper. Upload or geospatial-map the scene (then calibrate manually), or start the mapping service and generate a mesh. Without a map and calibration, tracking will not work.
 
 ---
 
@@ -130,14 +148,16 @@ After adding cameras, verify that video frames are being received:
 
 Once cameras are configured and streaming:
 
-1. On the scene details page, navigate to the scene settings page by clicking the "Edit" icon.
-2. Click **Generate Mesh** button at the bottom of the page
+1. On the scene details page, use **Generate Mesh** on the map setup helper (also available under **Edit Scene** when mapping is healthy).
 
-> **Note**: The "Generate Mesh" button is only available when the mapping service is healthy. If you do not see this button:
+> [!NOTE]
+> The "Generate Mesh" button is only available when the mapping service is healthy. If you do
+> not see this button:
 >
 > - Verify the mapping service is running: `docker compose ps mapping`
 > - Check the mapping service logs: `docker compose logs mapping`
 > - Ensure the service shows as `healthy` in the status
+> - Use **Check again** on the map setup helper after starting the service
 
 The mesh generation process will:
 
@@ -146,26 +166,24 @@ The mesh generation process will:
 - Reconstruct a 3D point cloud and mesh of the scene
 - Align the mesh to the first quadrant and rotate the floor to align with the XY plane
 - Automatically calibrate camera poses relative to the reconstructed scene
+- Apply the generated mesh and camera updates when the job completes (no separate Save step is required for the mesh)
 
-> **Note**: Mesh generation typically takes 2-5 minutes depending on scene complexity and the number of cameras.
+> [!NOTE]
+> Mesh generation typically takes 2-5 minutes depending on scene complexity and the number of cameras.
 
 > **Note**: If a 3D model (GLB) is currently applied as the scene map, clicking **Generate Mesh** asks for confirmation first. Declining leaves the scene unchanged. Confirming starts generation, and the applied model is replaced by the generated mesh when generation completes. The 3D model stays saved on the scene but is no longer applied. If generation fails, the applied model stays in place. You can apply the saved model again later from the **3D model (GLB)** section, which replaces the mesh render. See [Using a 3D Model as Scene Map](./configure-geospatial-coordinates.md#using-a-3d-model-as-scene-map).
 
 ---
 
-## Step 6: Save Settings
+## Step 6: Confirm the Map Was Applied
 
-Once mesh generation is complete:
+After mesh generation completes, the page reloads with:
 
-1. Click **Save Settings** to apply the generated mesh to your scene
+- A top-down render of the 3D mesh as the scene map
+- Updated camera parameters from the reconstruction
+- Multi-camera tracking enabled for the scene
 
-This will:
-
-- Replace the placeholder map with a top-down render of the 3D mesh
-- Update camera parameters based on the reconstruction
-- Enable proper of objects tracking in the scene
-
----
+Use **Edit Scene** only if you need to adjust other scene settings.
 
 ## Step 7: View the Top-Down Mesh Render
 
@@ -192,7 +210,9 @@ The 3D visualization allows you to:
 - Check mesh quality and coverage
 - Confirm proper scene alignment
 
-> **Note**: Camera poses are automatically calculated during mesh generation and should already be correctly aligned. Manual calibration is not needed.
+> [!NOTE]
+> Camera poses are automatically calculated during mesh generation and should already be
+> correctly aligned. Manual calibration is not needed.
 
 ---
 
@@ -218,7 +238,10 @@ The mapping service provides:
 
 ### Reconstruction Scale
 
-> **Warning**: The scale of the reconstructed mesh may not match real-world measurements exactly. This is a known limitation of monocular depth estimation, which cannot determine absolute scale without additional reference information.
+> [!WARNING]
+> The scale of the reconstructed mesh may not match real-world measurements exactly. This is
+> a known limitation of monocular depth estimation, which cannot determine absolute scale
+> without additional reference information.
 
 To address scale inaccuracies:
 
@@ -251,7 +274,9 @@ To stop services and remove volumes (this will delete all data):
 docker compose --profile controller --profile mapping --profile cluster-analytics down -v
 ```
 
-> **Note:** The `--profile` flags must match those used when starting the services. If you only started with `--profile controller`, omit `--profile mapping`. See [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles) for details.
+> [!NOTE]
+> The `--profile` flags must match those used when starting the services. If you only started
+> with `--profile controller`, omit `--profile mapping`. See [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles) for details.
 
 ---
 
@@ -268,12 +293,20 @@ If the mapping service remains unhealthy:
 
 ### Generate Mesh Button Not Visible
 
-If you do not see the "Generate Mesh" button:
+If you do not see the "Generate Mesh" button on the map setup helper or under Edit Scene:
 
 1. Verify mapping service is running: `docker compose ps | grep mapping`
 2. Ensure you're using the correct profile: `--profile mapping`
 3. Check that the mapping service shows as healthy
-4. Refresh the browser page after the service becomes healthy
+4. Refresh the browser page or click **Check again** on the map helper after the service becomes healthy
+5. Confirm the scene has at least one camera (Generate Mesh appears when cameras exist and mapping is healthy)
+
+### Tracking Blocked / No Map Helper
+
+If the scene has cameras but no map and mapping is down, the map stage explains that tracking cannot run until a map and calibration exist. Either:
+
+1. Start mapping and use **Generate Mesh**, or
+2. **Upload a map** / **Use geospatial map**, then calibrate cameras manually
 
 ### Poor Mesh Quality
 

@@ -1,0 +1,152 @@
+<!--
+SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Single-pane × react-ui UI parity
+
+Tracked under `.github/plans/`. Working plan after merging
+`origin/feature/single-pane-ui` onto upstream `feature/react-ui`
+(`feature/single-pane-ui-on-react-ui`).
+
+## Goal
+
+Restore react-ui Manager UI capabilities that landed after the single-pane
+fork without breaking the single-pane 3D design ethos (one viewport, Outliner
++ Properties, tools on the floor — not a 2D React-map side panel).
+
+## Ground facts
+
+- Fork / merge-base with pre-single-pane history: `23d58e20`.
+- Upstream tip used for the merge base: `1fd4c600` (`feature/react-ui`).
+- Merge commit: `a8bbad02` (parents: react-ui + `origin/feature/single-pane-ui`).
+- Conflict policy at merge time: keep react-ui SPA/bootstrap platform; take
+  single-pane scene/viewport surface; delete legacy 3D JS and 2D React map
+  shell (`ReactSceneMap`, side panel, ROI editor cards).
+- Many react-ui map helpers remain on disk under
+  `manager/frontend/src/scene/map/` but are **orphaned** (no importer).
+
+Related: [single-pane design](../../docs/design/single-pane-ui.md),
+[react-ui ↔ main merge plan](./plan-react-ui-main-merge.md),
+[perceptual sensors](./perceptual-sensor-unification.md).
+
+## Already OK (no port)
+
+| Capability | Notes |
+| --- | --- |
+| Pipelines page + REST | `PipelinesApp`, `/pipelines/`, camera sheet pipeline select |
+| Scene import options | Reuse existing, restore IDs, remote credentials |
+| Admin list SPA | Cameras / sensors / assets / models (+ single-pane search) |
+| List-page calibrate fx/fy + pose lock | `CameraCalibratePanel` / `CameraSheet` |
+| MQTT broker details | Telemetry panel |
+
+## Clean cutovers (done)
+
+Status: **done** on this branch (post-merge follow-up).
+
+| # | Capability | Change |
+| --- | --- | --- |
+| C1 | Scene export | `bindSceneExport(scene.id)` from `SceneDetailPage` |
+| C2 | Scene QR / pairing | `#scene-qr` + `SceneQrModal` on options bar |
+| C3 | Pipelines nav in workspace | Open menu → Pipelines (superuser) |
+| C4 | Snap / sscape ownership | Scene detail always `ssUseReactMap` / owns MQTT; never loads Snap |
+| C5 | Post-create map setup | Restored `SceneMapSetupHelper` for no-map / `?setup=reconstruct` |
+| C6 | Map API keys | `ui-bootstrap` → `ensureGeospatialApiKeyScripts`; `sceneDetail` URL fix |
+
+## Decisions
+
+Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
+
+| # | Topic | Decision | Status |
+| --- | --- | --- | --- |
+| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | todo |
+| 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed | deferred |
+| 3 | Live marks association / source styling | **Later** | deferred |
+| 4 | PTZ in Calibrate wizard | **Later** | deferred |
+| 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
+| 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | done |
+| 7 | ROI occupancy live coloring | **Later** | deferred |
+
+### 1. ROI / tripwire editing — **C**
+
+Add to Properties (no 3D vertex reshape yet):
+
+- `roi_type` field
+- OSM badge when `osm_derived`
+- Occupancy color-range editor (reuse patterns from `SensorCalibratePanel`)
+- Keep create + transform gizmo; drop Select Area / vertex handles for now
+
+### 2. Automatic / OSM ROI — **B** (deferred)
+
+Leave `osmRoi.ts` / `areaSelect.ts` orphaned until a geospatial 3D design exists.
+Do not add Suggest ROIs UI in this pass.
+
+### 3. Live marks association / source — **Later**
+
+Defer gate outlines and lidar/camera source coloring on 3D marks.
+
+### 4. PTZ in Calibrate wizard — **Later**
+
+Defer PTZ pose follow / away guard / registration retry in the wizard.
+List-page calibrate remains the PTZ path for now.
+
+### 5. Calibrate wizard parity — **Yes**
+
+Bring in-viewport `CalibrateWizard` up to list-panel parity:
+
+- Independent fx/fy lock toggles; pass into `refineIntrinsics` / solve
+- Pose locked checkbox + provenance (origin) read-only display
+- Send `pose_locked` on save via `entityPersist`
+
+### 6. Point-cloud layer + controls — **B**
+
+- Viewport point-cloud layer for point-cloud sensors
+- Opacity and point-size controls (plus all-sensors opacity as needed)
+
+Landed in `manager/frontend/src/viewport/pointCloud/`:
+
+- Lidar-like cameras (`isPointCloudSensor`: name / sensor id match
+  `lidar|radar|velodyne|livox|point.?cloud`) carry `CameraEntity.pointCloud`
+- `usePointCloudLayer` requests `getpointcloud`, subscribes
+  `scenescape/pointcloud/camera/{sensorId}`, and draws one `THREE.Points`
+  per camera under `world.pointCloudRoot` (OpenCV → rig-local at ingest)
+- Outliner: cloud toggle replaces Project for point-cloud cameras; Project
+  all splits posed cameras into projectors vs. clouds and its Overlay
+  opacity overrides cloud opacity
+- Properties: Point cloud / Pause switches, opacity + point-size sliders
+- Options bar: **Clouds** overlay checkbox (global show / hide)
+- Legacy `static/js/pointcloud*.{js,mjs}` kept until the legacy 3D page is
+  removed
+
+### 7. ROI occupancy coloring — **Later**
+
+Defer tinting 3D region meshes from MQTT occupancy. Dead SVG path can stay
+until a later cleanup.
+
+## Follow-up checklist
+
+- [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
+- [x] **#6** Point-cloud layer + opacity/size controls
+- [ ] **#1C** Properties: `roi_type`, OSM badge, occupancy range
+- [ ] Orphan cleanup after deferred items resolve (see below)
+
+## Orphan / cleanup backlog (non-blocking)
+
+After deferred work resolves, delete or rewire unused react-ui leftovers:
+
+- `scene/map/{ChildOverlaysLayer,MarksLayer,SensorLayer}.tsx` (and deleted
+  `ReactSceneMap` already gone)
+- `scene/map/{roiEdit,areaSelect,polygonGeometry}.ts` (reshape deferred — may
+  delete if never used)
+- `scene/editors/RoiGroupBox.tsx` (keep until **#1C** lands)
+- `lib/osmRoi.ts` (keep while **#2** deferred)
+- `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts` (**#7**)
+
+## Progress log
+
+| Date | Note |
+| --- | --- |
+| 2026-12-07 | Inventory after merge; clean cutovers C1–C6; opens 1–7 documented |
+| 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
+| 2026-12-07 | **#5 done**: wizard Lock fx/fy, Pose locked + origin; Properties pose lock; refine respects locks |
+| 2026-12-07 | **#6 done**: viewport point-cloud layer (`getpointcloud` MQTT), Outliner cloud toggle + Project-all split, Properties pause / opacity / size, Clouds overlay |

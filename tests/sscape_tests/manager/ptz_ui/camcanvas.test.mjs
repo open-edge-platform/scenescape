@@ -33,6 +33,7 @@ function makeCanvas() {
     width: 100,
     height: 100,
     clientWidth: 100,
+    clientHeight: 100,
     getContext: () => context,
     addEventListener() {},
     getBoundingClientRect: () => ({ left: 0, top: 0 }),

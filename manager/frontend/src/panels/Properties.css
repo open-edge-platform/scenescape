@@ -1,0 +1,383 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+   SPDX-License-Identifier: Apache-2.0 */
+
+.ss-props {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  font-size: 12.5px;
+  overflow-y: auto;
+}
+
+.ss-prop-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ss-prop-label {
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 11.5px;
+  flex: none;
+}
+
+.ss-prop-value {
+  color: var(--ss-text, #f5f5f7);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ss-prop-input {
+  width: 110px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
+  color: var(--ss-text, #f5f5f7);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ss-prop-name .ss-prop-input {
+  width: 100%;
+  text-align: left;
+}
+
+.ss-prop-color-control {
+  position: relative;
+  flex: none;
+}
+
+.ss-prop-color {
+  display: block;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Portaled to body; top/right set in JS so it stays on-screen left of the dock. */
+.ss-prop-color-popover {
+  position: fixed;
+  z-index: 1200;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.35));
+  background: var(--ss-surface, var(--ss-card-bg, #1c1c1e));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.ss-prop-color-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.ss-prop-color-chip {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.35));
+  border-radius: 6px;
+  cursor: pointer;
+  background: none;
+}
+
+.ss-prop-color-chip.is-selected,
+.ss-prop-color-chip:focus-visible {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: 1px;
+}
+
+.ss-prop-color-hex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ss-prop-color-hex-label {
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 11px;
+  flex: none;
+}
+
+.ss-prop-color-hex-input {
+  width: 100%;
+  text-align: left;
+  font-family: var(--ss-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.ss-prop-section {
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.ss-prop-grid3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.ss-prop-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ss-prop-grid3 .ss-prop-input,
+.ss-prop-grid2 .ss-prop-input {
+  width: 100%;
+}
+
+.ss-prop-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-prop-check.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Switch row — label left, track right (replaces bare Project checkbox). */
+.ss-prop-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-prop-switch.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* Overlay slider under Project frame (Properties stays open when Preview is off). */
+.ss-prop-opacity-row {
+  display: block;
+}
+
+.ss-prop-opacity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-prop-opacity .ss-viewport-bar-label {
+  flex: none;
+  width: auto;
+  font-size: 11.5px;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-prop-opacity input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 4rem;
+  width: auto;
+  accent-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-prop-opacity .ss-cal-wizard-opacity-val {
+  flex: none;
+  min-width: 2.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-prop-opacity-row.ss-prop-cloud-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ss-prop-cloud-sliders .ss-viewport-bar-label {
+  min-width: 3.25rem;
+}
+
+.ss-prop-cloud-sliders .ss-cal-wizard-opacity-val {
+  min-width: 3rem;
+}
+
+.ss-prop-switch-control {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+}
+
+.ss-prop-switch-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ss-prop-switch-track {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.28));
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.35));
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.ss-prop-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ss-text, #f5f5f7);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform 120ms ease;
+  pointer-events: none;
+}
+
+.ss-prop-switch-control.is-on .ss-prop-switch-track {
+  background: color-mix(in srgb, var(--ss-accent, #0a84ff) 55%, transparent);
+  border-color: color-mix(in srgb, var(--ss-accent, #0a84ff) 70%, transparent);
+}
+
+.ss-prop-switch-control.is-on .ss-prop-switch-thumb {
+  transform: translateX(16px);
+}
+
+.ss-prop-switch-input:focus-visible + .ss-prop-switch-track {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: 2px;
+}
+
+.ss-prop-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-prop-hint {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-prop-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: rgba(120, 120, 128, 0.12);
+  border: 1px solid rgba(120, 120, 128, 0.28);
+  color: var(--ss-text-muted, #8e8e93);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ss-prop-save.is-dirty {
+  background: color-mix(in srgb, var(--ss-accent, #0a84ff) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ss-accent, #0a84ff) 55%, transparent);
+  color: var(--ss-accent, #0a84ff);
+}
+
+.ss-prop-save:hover:not(:disabled).is-dirty {
+  background: color-mix(in srgb, var(--ss-accent, #0a84ff) 28%, transparent);
+  color: var(--ss-brand-hover, var(--ss-accent, #0a84ff));
+}
+
+.ss-prop-save:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ss-prop-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-prop-calibrate,
+.ss-prop-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ss-accent, #0a84ff) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ss-accent, #0a84ff) 45%, transparent);
+  color: var(--ss-accent, #0a84ff);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.ss-prop-calibrate:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ss-accent, #0a84ff) 22%, transparent);
+  color: var(--ss-brand-hover, var(--ss-accent, #0a84ff));
+}
+
+.ss-prop-calibrate:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ss-prop-danger {
+  background: color-mix(in srgb, var(--ss-danger, #ff453a) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ss-danger, #ff453a) 45%, transparent);
+  color: var(--ss-danger, #ff453a);
+}
+
+.ss-prop-danger:hover {
+  background: color-mix(in srgb, var(--ss-danger, #ff453a) 18%, transparent);
+}
+
+.ss-prop-select {
+  text-align: left;
+  cursor: pointer;
+}
+
+.ss-prop-hint kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.16));
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  font-family: inherit;
+  font-size: 10.5px;
+}
