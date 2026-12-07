@@ -73,10 +73,11 @@ panels are React-owned inside `SceneSidePanel` (hard-contract pane ids
 `#tripwire-fields`. Sheets open from `?ss=<action>&id=<optional>` (see
 `src/lib/sheetQuery.ts`).
 
-Scene-detail paths dynamically load Snap + `sscape.js` (MQTT adapter /
-non-React fallback) via `ensureSceneLegacyScripts` in `spa.js`. Browse and
-home routes do not load that stack. Under `ssUseReactMap`, child overlays
-render on React `#svgout` (no `#svgout-snap` dual canvas).
+Scene-detail with a 2D map bitmap uses React MQTT handlers, map chrome, and
+export (no Snap/`sscape.js`). Snap + `sscape.js` load only for Snap-map /
+non-bitmap scene detail via `ensureSceneLegacyScripts`. Browse and home
+routes do not load that stack. Under `ssUseReactMap`, child overlays render
+on React `#svgout` (no `#svgout-snap` dual canvas).
 
 ## Static host (plan item F)
 

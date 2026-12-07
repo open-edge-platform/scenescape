@@ -144,7 +144,6 @@ async function mountPage(): Promise<void> {
   }
   const sceneId = sceneIdFromPath();
   if (sceneId) {
-    await ensureSceneLegacyScripts();
     const bootstrap = await loadUiBootstrap<SceneDetailBootstrap>(
       "ss-scene-detail-bootstrap",
       "scene",
@@ -153,14 +152,16 @@ async function mountPage(): Promise<void> {
     if (!bootstrap) {
       return;
     }
+    const useReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
+    await ensureSceneLegacyScripts({ reactMap: useReactMap });
     ensureGeospatialApiKeyScripts(bootstrap);
     const detailRoot = document.createElement("div");
     detailRoot.id = "ss-scene-detail-root";
     detailRoot.className = "ss-scene-detail-root";
     spaRoot.appendChild(detailRoot);
-    window.ssUseReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
-    window.ssReactOwnsMqtt = Boolean(window.ssUseReactMap);
-    window.ssReactOwnsCameraStrip = Boolean(window.ssUseReactMap);
+    window.ssUseReactMap = useReactMap;
+    window.ssReactOwnsMqtt = useReactMap;
+    window.ssReactOwnsCameraStrip = useReactMap;
     ensureSceneDetailDom(bootstrap);
     window.ssRefreshSceneId?.();
     document.documentElement.classList.add("ss-scene-workspace");

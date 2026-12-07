@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Thin wrapper around the global mqtt.js (mqtt.min.js on base.html).
- * Scene detail owns connect; Snap still receives messages via ssAttachSceneMqttClient.
+ * Thin wrapper around the global mqtt.js (mqtt.min.js on the SPA shell).
+ * Scene detail owns connect; React map uses attachSceneMqttHandlers,
+ * Snap-map scenes still call ssAttachSceneMqttClient via attachLegacySceneHandlers.
  */
 
 export type MqttClientLike = {

@@ -10,6 +10,7 @@ import {
   setMqttConnected,
   type MqttClientLike,
 } from "./client";
+import { attachSceneMqttHandlers } from "./sceneMqttHandlers";
 
 type Options = {
   sceneId: string;
@@ -19,8 +20,8 @@ type Options = {
 };
 
 /**
- * Own scene-detail MQTT connect/disconnect. Sets window.ssMqttClient and
- * attaches legacy Snap handlers so marks/events keep working.
+ * Own scene-detail MQTT connect/disconnect. Sets window.ssMqttClient.
+ * React map: TypeScript handlers. Snap-map scenes: legacy sscape attach.
  */
 export function useSceneMqtt({
   sceneId,
@@ -88,7 +89,11 @@ export function useSceneMqtt({
       window.ssMqttClient = client;
       sessionStorage.setItem("connectToMqtt", "true");
       wireStatus(client);
-      attachLegacySceneHandlers(client);
+      if (window.ssUseReactMap) {
+        attachSceneMqttHandlers(client, sceneId);
+      } else {
+        attachLegacySceneHandlers(client);
+      }
     };
 
     const disconnect = () => {

@@ -21,7 +21,6 @@ function sceneIdFromPath(): string | undefined {
 }
 
 async function main(): Promise<void> {
-  await ensureSceneLegacyScripts();
   const bootstrap = await loadUiBootstrap<SceneDetailBootstrap>(
     "ss-scene-detail-bootstrap",
     "scene",
@@ -31,11 +30,13 @@ async function main(): Promise<void> {
   if (!bootstrap || !rootEl) {
     return;
   }
+  const useReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
+  await ensureSceneLegacyScripts({ reactMap: useReactMap });
   ensureGeospatialApiKeyScripts(bootstrap);
   /* Prefer React map before sscape.js document.ready reads the flag. */
-  window.ssUseReactMap = Boolean(sceneMapBitmapUrl(bootstrap.scene));
-  window.ssReactOwnsMqtt = Boolean(window.ssUseReactMap);
-  window.ssReactOwnsCameraStrip = Boolean(window.ssUseReactMap);
+  window.ssUseReactMap = useReactMap;
+  window.ssReactOwnsMqtt = useReactMap;
+  window.ssReactOwnsCameraStrip = useReactMap;
   ensureSceneDetailDom(bootstrap);
   document.documentElement.classList.add("ss-scene-workspace");
   document.body.classList.add("ss-scene-workspace");

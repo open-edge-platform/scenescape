@@ -68,7 +68,7 @@ Status: `todo` / `wip` / `done` / `n/a` / `partial`.
 | P1 mechanical merge | **done** (`91c4285a4`) |
 | P2 migrations 0014–0016 | **done** |
 | P3 legacy JS/templates merge | **done** |
-| P4 React ports | **done** (calibrate iframe + MQTT adapter debt only) |
+| P4 React ports | **done** (calibrate iframe debt only) |
 | P5 tests | **mostly done** — host unit suites green for touched areas; Selenium / source_maps host GLib / full container migrate not re-verified in every session |
 | P6 docs / stale `manager/src` | **done** for tracked build paths; Agents.md updated |
 | P7 adopt onto `feature/react-ui` | **done** |
@@ -79,9 +79,6 @@ Not blockers for the main→react-ui functional port; track separately:
 
 1. **Calibrate iframe** — `CameraCalibratePanel` still embeds
    `/cam/calibrate/<pk>?embed=1` for live preview / 3D / correspondence.
-2. **Scene-detail MQTT adapter** — `sscape.js` still loads on
-   `/<uuid>/` for regulated/event subscribe + `ss-scene-objects` /
-   `ss-child-overlays` forwarding (no Snap canvas under React map).
 
 Closed in follow-up:
 
@@ -93,7 +90,10 @@ Closed in follow-up:
    shared `spa_shell.html` + `spa.js` (thin `index.html` /
    `sceneDetail.html` removed).
 6. **Snap dual-canvas bridge** — child overlays on React `#svgout`;
-   Snap/`sscape` assets only loaded for scene-detail SPA routes.
+   Snap/`sscape` assets only loaded for non-React (Snap-map) scene detail.
+7. **Scene-detail MQTT adapter** — React map uses TypeScript
+   `attachSceneMqttHandlers` + map chrome/export; `sscape.js` skipped when
+   `ssUseReactMap`.
 
 ## Recent cleanup on `feature/react-ui` (append)
 
@@ -112,6 +112,8 @@ Closed in follow-up:
   scene detail on `spa_shell.html`.
 - Snap bridge cutover: React `ChildOverlaysLayer`, no `#svgout-snap` under
   React map; scene-only Snap/sscape script load.
+- React-map MQTT/chrome/export in TypeScript; skip `sscape.js` when
+  `ssUseReactMap`.
 
 ## Decision log (historical)
 
@@ -121,8 +123,8 @@ Closed in follow-up:
 - Pipelines gated by `ENABLE_MLOPS_FLOW`; React bootstrap carries flag/hint.
 - Swappable host ≠ zero Django HTML; calibrate iframe / 3D remain
   intentional legacy. Manager page mounts are the shared SPA shell.
-  React map no longer uses a Snap dual-canvas; sscape.js is a scene-detail
-  MQTT adapter only.
+  React map owns MQTT + child overlays without Snap/sscape; sscape.js
+  remains for Snap-map / calibrate hosts.
 
 ## Progress log (newest last)
 
@@ -135,4 +137,5 @@ Closed in follow-up:
 - Closed ROI dblclick edit UX, MLOps-gated camera ID client validation, and
   scenes home / scene detail SPA shell cutover (thin templates removed).
 - Closed Snap dual-canvas / child-overlay bridge; Snap stack loads only on
-  scene-detail SPA routes.
+  scene-detail SPA routes without a React map bitmap.
+- Closed React-map MQTT adapter debt (TS handlers; no sscape on React map).

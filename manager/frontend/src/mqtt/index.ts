@@ -9,4 +9,5 @@ export {
   connectMqtt,
   attachLegacySceneHandlers,
 } from "./client";
+export { attachSceneMqttHandlers } from "./sceneMqttHandlers";
 export * from "./topics";

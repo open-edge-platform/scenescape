@@ -12,6 +12,8 @@ import { SCENE_TAB_COUNTS_EVENT, type SceneTabCounts } from "../lib/sceneTab";
 import { fitSceneMapDisplay } from "../lib/legacyBridge";
 import { setMapOrigin } from "./map/coords";
 import { useSceneMqtt, useCameraStripMqtt } from "../mqtt";
+import { bindReactMapChrome } from "./mapChrome";
+import { bindSceneExport } from "../lib/exportScene";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ToastProvider } from "../components/ToastProvider";
 import { LegacyConfirmHost } from "../components/LegacyConfirmHost";
@@ -128,6 +130,18 @@ function SceneDetailInner({ bootstrap }: Props) {
     enabled: Boolean(mapBitmapUrl),
   });
   useCameraStripMqtt(Boolean(mapBitmapUrl));
+
+  useEffect(() => {
+    if (!mapBitmapUrl) {
+      return;
+    }
+    const unbindChrome = bindReactMapChrome();
+    const unbindExport = bindSceneExport(scene.id);
+    return () => {
+      unbindChrome();
+      unbindExport();
+    };
+  }, [mapBitmapUrl, scene.id]);
 
   useEffect(() => {
     const setSceneRateCb = (hz: string) => setSceneRate(hz || "--");

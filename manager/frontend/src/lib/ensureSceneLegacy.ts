@@ -53,10 +53,14 @@ function loadScript(
 
 /**
  * Ensure snap.svg + imagesloaded + glfx + sscape.js are present.
- * No-op when already loaded or path is not scene detail.
+ * No-op when already loaded, path is not scene detail, or React map owns
+ * the scene (MQTT/chrome live in TypeScript then).
  */
-export async function ensureSceneLegacyScripts(): Promise<void> {
-  if (!isSceneDetailPath()) {
+export async function ensureSceneLegacyScripts(options?: {
+  /** When true, skip loading — React map path does not need Snap/sscape. */
+  reactMap?: boolean;
+}): Promise<void> {
+  if (!isSceneDetailPath() || options?.reactMap) {
     return;
   }
   if (typeof window.ssInitSceneMap === "function") {
