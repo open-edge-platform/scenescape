@@ -58,7 +58,7 @@ Follow [Tracker Agents.md](../../tracker/Agents.md) config checklist.
 | Task                                                                                                                             | Status                                                                     |
 | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | Warn once per tracker when `tracking_radius` differs and is ignored (`position_mahalanobis`, or `euclidean` with `max_radius_m`) | Done                                                                       |
-| Document in object library / user guide                                                                                          | Done (`how-to-define-object-properties.md`, `how-to-configure-tracker.md`) |
+| Document in object library / user guide                                                                                          | Done (`how-to-define-object-properties.md`, `configure-tracker.md`) |
 | Do **not** remove `tracking_radius` DB field in Phase 1                                                                          | Held                                                                       |
 
 ### Phase 1 exit criteria

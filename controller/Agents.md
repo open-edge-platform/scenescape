@@ -188,7 +188,7 @@ User-facing switch steps: `docs/user-guide/other-topics/how-to-enable-reidentifi
    - `singleton.json`: Singleton detection schema
    - `calibration.json`: Calibration result schema
 
-2. **Tracker Configuration** (`config/tracker-config.json`, read by `SceneController.extractTrackerConfigData`; documented in `docs/user-guide/microservices/controller/how-to-configure-tracker.md`):
+2. **Tracker Configuration** (`config/tracker-config.json`, read by `SceneController.extractTrackerConfigData`; documented in `docs/user-guide/how-to-guides/configure-tracker.md`):
 
 ```json
 {

@@ -50,7 +50,7 @@ The controller validates returned similarity scores for the normalized-cosine pa
 
 ### Evaluating Replacement Models
 
-Use the [offline ReID evaluator](../../../../tools/reid_evaluation/README.md)
+Use the [offline ReID evaluator](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tools/reid_evaluation/README.md)
 to establish a labeled-crop baseline for the default model and compare future
 models. It reports retrieval/open-set metrics, calibrated operating points,
 model/preprocessing hashes, and inference timing without changing a live gallery.
@@ -59,7 +59,7 @@ Unique-count error and end-to-end tracking behavior still require temporal repla
 ### Limitations
 
 - Extended ReID is not compatible with the `--pose-adjustment` controller flag. When pose-based bounding box adjustment is enabled, Extended ReID must be disabled.
-- Cameras using pose estimation pipelines with `gvainference` + `gvatrack` (e.g. `mars-small128` + `yolo11n-pose` for deep-sort tracking) cannot use `reidPolicy` as their metadata generation policy. These cameras must use `detectionPolicy`.
+- Cameras using pose estimation pipelines with `gvainference` + `gvatrack` (e.g., `mars-small128` + `yolo11n-pose` for deep-sort tracking) cannot use `reidPolicy` as their metadata generation policy. These cameras must use `detectionPolicy`.
 
 ### Confidence-Based Constraint Filtering (AND-Only)
 
@@ -215,8 +215,13 @@ controller/config/reid-config.json
 | `feature_slice_size`                | int    | 10                                                     | When persisting features to the ReID database, sample every Nth feature vector from the accumulated set to reduce database bloat. Example: slice_size=10 stores every 10th vector.                               |
 | `similarity_threshold`              | float  | metric-dependent (`40.0` for `L2`, `0.5` for `COSINE`) | Match acceptance threshold interpreted using the configured metric semantics: for `COSINE`, candidates **above** the threshold match; for `L2`-style distance metrics, candidates **below** the threshold match. |
 
-**Similarity range note**: For `COSINE` (normalized vectors with backend IP/DOT), scores are validated against `[-1, 1]` because embeddings are normalized before storage and query. This range check is metric-specific and is not applied to non-cosine distance metrics.
-
+> [!NOTE]
+> **Similarity range note**: For `COSINE` (normalized vectors with backend IP/DOT), scores are
+> validated against `[-1, 1]` because embeddings are normalized before storage and query.
+> This range check is metric-specific and is not applied to non-cosine distance metrics.
+>
+> ---
+>
 > **Migration note:** Existing ReID schemas or collections created with `L2`
 > are not compatible with the new `COSINE` default. Recreate the backend data
 > store before starting the controller, or explicitly keep

@@ -61,7 +61,7 @@ The `id` field must match the last path segment of the MQTT topic:
 
 ### Example Sensor Input Message
 
-**Environmental Sensor (Temperature Reading)**
+**Environmental Sensor (Temperature Reading):**
 
 ```json
 {
@@ -77,7 +77,7 @@ The `value` field carries the scalar reading (degrees Celsius in this case). Oth
 environmental sensors such as humidity or air-quality monitors follow the same structure,
 differing only in the `id` and the unit of the `value`.
 
-**Other Sensor Types**
+**Other Sensor Types:**
 
 The `singleton` schema is intentionally generic — `value` is untyped and accepts any JSON
 value. This makes it suitable for attribute sensors beyond simple scalars. For example:
@@ -119,9 +119,9 @@ an accepted live observation (pose and its MQTT optics) across configuration
 refreshes. Optics-only MQTT updates do not stamp `pose_provenance`; extrinsics
 do (`class: live`). Intrinsics provenance is not covered —
 `pose_provenance` must not be read as authorship of MQTT or Manager optics (see
-[ADR 18](../../../adr/0018-camera-pose-provenance.md)). Before the first
-observation it uses stored calibration (`class: calibration`, with `origin` from
-Manager `calibration_origin`, or `unknown` when untagged). When locked,
+[ADR 18](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0018-camera-pose-provenance.md)).
+Before the first observation it uses stored calibration (`class: calibration`, with `origin`
+from Manager `calibration_origin`, or `unknown` when untagged). When locked,
 observation extrinsics and optics are ignored and stored calibration reloads on
 refresh. External-source publishers keep a separate ephemeral TTL pose/intrinsics
 cache (ADR 16) and are not covered by `pose_locked` / regulated
@@ -134,8 +134,8 @@ camera poses use one atomic observation snapshot. Live poses do not expire on
 missing or invalid input. Removing a camera, moving it to another scene, or
 restarting the process discards its live pose.
 See [Camera Pose Lock](../../api-reference.md#camera-pose-lock) and
-[ADR 18](../../../adr/0018-camera-pose-provenance.md) for configuration and
-provenance details.
+[ADR 18](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0018-camera-pose-provenance.md)
+for configuration and provenance details.
 
 Each camera entry contains `id`, `translation`, `rotation`, `scale`,
 `pose_locked`, and `pose_provenance`. The deprecated `dynamic_pose` flag remains
@@ -166,7 +166,7 @@ applications.
 | `cameras`    | array                 | Effective poses with `pose_locked` and `pose_provenance` (see schema below)                                 |
 | `objects`    | array                 | Tracked objects; see [Common Output Track Fields](../controller/data_formats.md#common-output-track-fields) |
 
-Machine-readable contract: [`analytics/schema/regulated-scene.schema.json`](../../../../analytics/schema/regulated-scene.schema.json).
+Machine-readable contract: [`analytics/schema/regulated-scene.schema.json`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/analytics/schema/regulated-scene.schema.json).
 
 ### Example Regulated Scene Message
 
@@ -372,6 +372,7 @@ interest changes. The `{event_type}` segment is typically `objects`.
 }
 ```
 
+> [!NOTE]
 > **Note on `entered` vs `exited` element shape**: In region events, `entered` elements
 > are bare track objects, while `exited` elements are wrapped as
 > `{"object": <track>, "dwell": <seconds>}` where `dwell` is the time in seconds the

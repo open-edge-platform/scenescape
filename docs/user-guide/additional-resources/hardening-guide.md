@@ -239,7 +239,10 @@ The system service accounts as described in the prior section have a default set
 
 Scenescape's Apache web server comes preinstalled with the `mod_reqtimeout` plugin, which performs simple DoS attack mitigation, including prevention of the slow loris attack type and other DoS attacks which seek to tie up connection resources on the web server. `mod_reqtimeout` has some tunable parameters which may need to be modified for your environment.
 
-_Note:_ While Apache `mod_reqtimeout` provides a basic level of robustness, if your Scenescape installation will be exposed to the open internet, you'll likely need additional protection such as a web application firewall (WAF) or dynamic load balancer (DLB) in front of the web interface.
+> [!TIP]
+> While Apache `mod_reqtimeout` provides a basic level of robustness, if your Scenescape
+> installation is exposed to the open internet, you will likely need additional protection
+> such as a web application firewall (WAF) or dynamic load balancer (DLB) in front of the web interface.
 
 The `mod_reqtimeout` tunables can be changed via the `RequestReadTimeout` directive in `apache2.conf`. The directive syntax is as follows:
 
@@ -283,7 +286,12 @@ sudo sh docker-bench-security.sh
 
 Each item in the report corresponds to a specific recommendation in the CIS Benchmark. Note that some items cannot be tested automatically, but require manual checking.
 
-**_Note:_** there is a version of Docker Bench for Security available as a container image on Docker Hub, but it is no longer updated by Docker, Inc. and is **4+ years out of date.** Do **_NOT_** use the version of the benchmark on Docker Hub. Always run the benchmark from the GitHub repository as shown above, or use the alternative instructions in the repository documentation to build and run your own Docker image variant of the benchmark.
+> [!CAUTION]
+> There is a version of Docker Bench for Security available as a container image on Docker Hub,
+> but it is no longer updated by Docker, Inc. and is **4+ years out of date.** Do **_NOT_** use
+> the version of the benchmark on Docker Hub. Always run the benchmark from the GitHub
+> repository as shown above, or use the alternative instructions in the repository documentation
+> to build and run your own Docker image variant of the benchmark.
 
 ## 7: Host system hardening
 

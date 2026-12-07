@@ -42,48 +42,62 @@ Scenescape is built on a collection of containerized services that work together
 
 _Figure 1: Architecture Diagram_
 
-### **Scene Controller**
+### Scenescape Services
+
+#### **Scene Controller**
 
 Processes input metadata from camera pipelines and sensors, performs multi-camera and multi-object tracking, maintains and updates the current state of the scene, and publishes unregulated tracked-object data. For more information, refer to [Scene Controller Microservice](./microservices/controller/controller.md).
 
 For details on the controller input and output message formats, see [Scene Controller Message Formats](./microservices/controller/data_formats.md).
 
-### **Analytics**
+#### **Tracker**
 
-Consumes unregulated tracked-object data from the Scene Controller and raw sensor readings, then computes region, tripwire, and sensor-correlation analytics, publishing regulated detections and analytics events. For more information, refer to [Analytics Microservice](./microservices/analytics/analytics.md).
+High-performance C++ service that transforms camera detections to world coordinates and maintains persistent object identities across frames and cameras. It publishes unregulated tracked-object data and is deployed instead of the Scene Controller (`tracker` profile). It is the future replacement of the legacy Scene Controller once feature parity is achieved. For more information, refer to [Tracker Service](./microservices/tracker/tracker.md).
+
+#### **Analytics**
+
+Consumes unregulated tracked-object data from the Scene Controller or Tracker and raw sensor readings, then computes region, tripwire, and sensor-correlation analytics, publishing regulated detections and analytics events. For more information, refer to [Analytics Microservice](./microservices/analytics/analytics.md).
 
 For details on the analytics input and output message formats, see [Analytics Message Formats](./microservices/analytics/data_formats.md).
 
-### **Deep Learning Streamer Pipeline Server**
-
-Deep Learning Streamer Pipeline Server (DL Streamer Pipeline Server) is a Python-based, interoperable containerized microservice for easy development and deployment of video analytics pipelines. For more information, refer to [Deep Learning Streamer Pipeline Server](https://docs.openedgeplatform.intel.com/2026.3/edge-ai-libraries/dlstreamer-pipeline-server/index.html).
-
-### **Auto Camera Calibration**
+#### **Auto Camera Calibration**
 
 Computes camera parameters utilizing known priors and camera feed. For more information, refer to [Auto Camera Calibration](./microservices/auto-calibration/auto-calibration.md).
 
-### **Observation Processor**
+#### **Observation Processor**
 
 Converts camera detections into mesh-aware world-space measurements through a gRPC service.
 For more information, refer to [Observation Processor Service](./microservices/observation-processor/observation-processor.md).
 
-### **Positioning**
+#### **Positioning**
 
 Polls ONVIF PTZ cameras and publishes a resolved scene pose for each accepted sample. The Scene Controller can use these poses to project detections when its PTZ mode is enabled. The service also publishes MQTT status and exposes health checks. For more information, refer to [Positioning Service](./microservices/positioning/positioning.md).
 
-### **MQTT Broker**
+#### **Re-ID Service**
 
-Mosquitto MQTT broker which acts as the primary message bus connecting sensors, internal components, and applications, including the web interface.
+Standalone gRPC service for person re-identification that matches embeddings against a VDMS or Qdrant vector database. The Tracker publishes embeddings to it and consumes its decisions; the Scene Controller still uses its in-process Re-ID path. For more information, refer to [Re-ID Service](./microservices/reid-service/reid-service.md).
 
-### **Web Server**
+#### **Scene Manager (Web Server)**
 
 Apache web server providing a Django-based web UI which allows users to view updates to the scene graph and manage scenes, cameras, sensors, and analytics. It also serves the Scenescape REST API.
 
-### **NTP Server**
+### Open Edge Platform Components
+
+#### **Deep Learning Streamer Pipeline Server**
+
+Deep Learning Streamer Pipeline Server (DL Streamer Pipeline Server) is a Python-based, interoperable containerized microservice for easy development and deployment of video analytics pipelines. For more information, refer to [Deep Learning Streamer Pipeline Server](https://docs.openedgeplatform.intel.com/2026.3/edge-ai-libraries/dlstreamer-pipeline-server/index.html).
+
+### Third-Party Services
+
+#### **MQTT Broker**
+
+Mosquitto MQTT broker which acts as the primary message bus connecting sensors, internal components, and applications, including the web interface.
+
+#### **NTP Server**
 
 Time server which maintains the reference clock and keeps clients in sync.
 
-### **SQL Database**
+#### **SQL Database**
 
 PostgreSQL database server which stores static information used by the web UI and the scene controller. No video or object location data is stored by Scenescape.
 
@@ -126,6 +140,7 @@ Build a Scene <./how-to-guides/build-a-scene/index.md>
 Integrate Cameras and Sensors <./how-to-guides/integrate-cameras-and-sensors.md>
 Build Applications with Scenescape <./how-to-guides/build-applications-with-scenescape.md>
 Publish External Source Adapter <./how-to-guides/publish-external-source-adapter.md>
+Configure the Tracker <./how-to-guides/configure-tracker.md>
 Calibrate Cameras <./how-to-guides/calibrate-cameras/index.md>
 Work with Spatial Analytics Data <./how-to-guides/work-with-spatial-analytics-data.md>
 Run the LiDAR-Intersection Fusion Demo <./how-to-guides/run-lidar-intersection-demo.md>
@@ -145,6 +160,7 @@ Positioning Service <./microservices/positioning/positioning.md>
 Positioning Operations <./microservices/positioning/operations.md>
 Re-ID Service <./microservices/reid-service/reid-service.md>
 Scene Controller <./microservices/controller/controller.md>
+Tracker <./microservices/tracker/tracker.md>
 API Reference <./api-reference.md>
 Positioning API Reference <./positioning-api-reference.md>
 
