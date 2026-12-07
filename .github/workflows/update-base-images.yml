@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-# Dependabot does not resolve base images declared as `ARG <NAME>=<image>:<tag>@sha256:<digest>`
+# Dependabot does not resolve base images declared as `ARG <NAME>=<image>[:<tag>]@sha256:<digest>`
 # and consumed via `FROM ${NAME}`; this workflow refreshes those digests.
 name: "[Updates] Dockerfile ARG Base Image Digests"
 run-name: "[Updates] Dockerfile ARG Base Image Digests"
@@ -36,7 +36,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          ARG_REGEX='^ARG [A-Za-z0-9_]+=[^[:space:]@]+:[^[:space:]@/]+@sha256:[0-9a-f]{64}'
+          # Tag is optional; untagged references resolve to the implicit `latest` tag
+          ARG_REGEX='^ARG [A-Za-z0-9_]+=[^[:space:]@]+@sha256:[0-9a-f]{64}'
           mapfile -t FILES < <(git ls-files '*Dockerfile*' | xargs -r grep -lE "${ARG_REGEX}" || true)
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "No Dockerfiles with digest-pinned ARG base images found."
@@ -44,7 +45,7 @@ jobs:
             exit 0
           fi
 
-          # Unique "<image>:<tag>@sha256:<digest>" references across all files
+          # Unique "<image>[:<tag>]@sha256:<digest>" references across all files
           mapfile -t REFS < <(grep -hoE "${ARG_REGEX}" "${FILES[@]}" | sed -E 's/^ARG [A-Za-z0-9_]+=//' | sort -u)
 
           SUMMARY=""
@@ -95,7 +96,7 @@ jobs:
           body: |
             ## ARG Base Image Digest Update
 
-            Refreshes digests of base images declared as `ARG <NAME>=<image>:<tag>@sha256:<digest>`,
+            Refreshes digests of base images declared as `ARG <NAME>=<image>[:<tag>]@sha256:<digest>`,
             which are not handled by Dependabot.
 
             ### Updated Images
