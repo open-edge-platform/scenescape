@@ -52,7 +52,7 @@ Instead of the ohsome API, the `Suggest ROIs with OSM` feature can read road dat
 | Variable       | Default          | Description                                                                                             |
 | -------------- | ---------------- | ------------------------------------------------------------------------------------------------------- |
 | `OSM_SOURCE`   | `ohsome`         | `ohsome` or `local`. Any other value is reported as a configuration error; there is no silent fallback. |
-| `OSM_DATA_DIR` | `/workspace/osm` | Directory in the `web` container that holds `roads.parquet` and `meta.json` (set by the override file). |
+| `OSM_DATA_DIR` | `/workspace/osm` | Directory in the `web` container that holds `meta.json` and the `roads-<id>.parquet` file it names (set by the override file). |
 
 1. Install the data once. `OSM_EXTRACT` is a path on `download.geofabrik.de`, for example `europe/monaco-latest.osm.pbf`:
 

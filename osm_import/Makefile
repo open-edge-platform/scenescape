@@ -51,18 +51,19 @@ install-osm: build-image create-osm-volume
 		exit 0; \
 	fi; \
 	extract=$${plan#run}; extract=$${extract# }; \
-	trap 'docker run --rm -v "$(OSM_VOLUME)":/osm alpine:3.23 rm -rf /osm/.work' EXIT; \
+	work=/osm/.work/extract-$$$$.osm.pbf; \
+	trap 'docker run --rm -v "$(OSM_VOLUME)":/osm alpine:3.23 rm -f "$$work" "$$work.part"' EXIT; \
 	if [ -n "$$OSM_PBF" ]; then \
-		input_mount="-v $$(realpath "$$OSM_PBF"):/input/extract.osm.pbf:ro"; pbf=/input/extract.osm.pbf; \
+		set -- -v "$$(realpath "$$OSM_PBF"):/input/extract.osm.pbf:ro"; pbf=/input/extract.osm.pbf; \
 	else \
 		echo "Downloading $$extract ..."; \
 		$(OSM_RUN) -v "$(OSM_VOLUME)":/osm -e OSM_MAX_DOWNLOAD_MB \
 			-e HTTP_PROXY -e HTTPS_PROXY -e NO_PROXY -e http_proxy -e https_proxy -e no_proxy \
-			$(OSM_IMPORT_IMAGE) download --extract "$$extract" --out /osm/.work/extract.osm.pbf; \
-		input_mount=""; pbf=/osm/.work/extract.osm.pbf; \
+			$(OSM_IMPORT_IMAGE) download --extract "$$extract" --out "$$work"; \
+		set --; pbf=$$work; \
 	fi; \
 	echo "Converting to $(OSM_VOLUME) ..."; \
-	$(OSM_RUN) --network none -v "$(OSM_VOLUME)":/osm $$input_mount $(OSM_IMPORT_IMAGE) \
+	$(OSM_RUN) --network none -v "$(OSM_VOLUME)":/osm "$$@" $(OSM_IMPORT_IMAGE) \
 		convert --pbf "$$pbf" --out /osm $${extract:+--extract "$$extract"}
 
 .PHONY: build-image

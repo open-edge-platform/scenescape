@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 Builds the optional local road file used by "Suggest ROIs with OSM" when the manager runs
 with `OSM_SOURCE=local`. The default source stays the ohsome API.
 
-Output (`roads.parquet` and `meta.json`) uses this schema:
+Output (`roads-<id>.parquet` and `meta.json`) uses this schema:
 
 - `osm_id` (int64), `geom` (WKB LineString, lon/lat), `tags` (map of string to string)
 - `minx`, `miny`, `maxx`, `maxy` (float64 per-feature bbox)
@@ -39,7 +39,9 @@ not part of `make build-all` and is not published, so OSM data stays opt-in. The
 network access (https, fixed host, redirects only to that host, size cap, `HTTP(S)_PROXY` honored); the conversion step runs
 with `--network none`, all capabilities dropped and a non-root user. The manager mounts the volume read-only.
 
-Existing output is replaced only after the new files are fully written; a failed run leaves it untouched.
+Each run writes a new `roads-<id>.parquet`, then replaces `meta.json`, which names that file (`roads_file`); the replace publishes
+both as one generation. A failed run leaves existing data untouched, the previous generation is kept for in-flight
+queries, and concurrent runs on one volume are serialized.
 
 Limitation: conversion holds all roads of the extract in memory. Use regional extracts, not planet-scale ones.
 

@@ -454,7 +454,7 @@ install-models:
 # Opt-in local OSM road data; deliberately not part of build-core/build-all.
 .PHONY: install-osm refresh-osm
 install-osm:
-	@$(MAKE) -C osm_import install-osm OSM_PBF=$(if $(OSM_PBF),$(abspath $(OSM_PBF)))
+	@$(MAKE) -C osm_import install-osm "OSM_PBF=$$([ -z "$$OSM_PBF" ] || realpath -m -- "$$OSM_PBF")"
 
 refresh-osm:
 	@$(MAKE) install-osm OSM_REFRESH=true

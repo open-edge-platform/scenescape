@@ -6,11 +6,13 @@
 """Download an OpenStreetMap PBF extract and convert it into the local road file read by the manager.
 
 Subcommands: ``plan`` (install/refresh decision), ``download`` (fixed Geofabrik host, https only,
-redirects only to that host, size cap) and ``convert`` (PBF to ``roads.parquet`` + ``meta.json`` in ``out_dir``).
+redirects only to that host, size cap) and ``convert`` (PBF to ``roads-<id>.parquet`` + ``meta.json`` in ``out_dir``;
+``meta.json`` names its roads file, so replacing it publishes both as one generation).
 Rows are Z-order sorted by bbox centre so pyarrow predicate pushdown prunes bbox queries.
 """
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +21,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 
 import numpy as np
@@ -29,8 +32,9 @@ import shapely
 
 SCHEMA_VERSION = 1
 GEOFABRIK_HOST = "download.geofabrik.de"
-ROADS_FILE = "roads.parquet"
+ROADS_FILE = "roads.parquet"  # legacy fixed name, used when meta.json has no "roads_file"
 META_FILE = "meta.json"
+LOCK_FILE = ".lock"
 # Same meaning as manager osm_query.ROAD_FILTER: ways with a highway or footway key.
 ROAD_KEYS = ("highway", "footway")
 ROW_GROUP_SIZE = 20_000
@@ -120,39 +124,58 @@ def _extract_timestamp(pbf_path):
     return reader.header().get("osmosis_replication_timestamp") or None
 
 
-def convert(pbf_path, out_dir, extract=None):
-  """Build roads.parquet and meta.json in out_dir; existing files stay intact on failure.
+def _prune_roads(out_dir, keep):
+  for name in os.listdir(out_dir):
+    if name.startswith("roads") and name.endswith(".parquet") and name not in keep:
+      os.remove(os.path.join(out_dir, name))
 
-  ``extract`` is the validated relative Geofabrik path, recorded for provenance and refresh.
+
+def convert(pbf_path, out_dir, extract=None):
+  """Build a roads-<id>.parquet generation and publish it by replacing meta.json.
+
+  Existing data stays intact on failure. The previous generation is kept for readers that already
+  loaded the old meta.json. ``extract`` is the validated relative Geofabrik path, recorded for
+  provenance and refresh.
   """
   os.makedirs(out_dir, exist_ok=True)
-  roads_tmp = os.path.join(out_dir, ROADS_FILE + ".tmp")
+  roads_name = f"roads-{uuid.uuid4().hex}.parquet"
+  roads_path = os.path.join(out_dir, roads_name)
   meta_tmp = os.path.join(out_dir, META_FILE + ".tmp")
-  try:
-    table, boxes = _build_table(pbf_path)
-    pq.write_table(table, roads_tmp, row_group_size=ROW_GROUP_SIZE, compression="zstd")
-    has_rows = len(boxes) > 0
-    meta = {
-      "schema_version": SCHEMA_VERSION,
-      "extract": extract,
-      "source_host": GEOFABRIK_HOST if extract else None,
-      "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-      "sha256": _sha256(pbf_path),
-      "extract_timestamp": _extract_timestamp(pbf_path),
-      # [south, west, north, east]
-      "bbox": [float(boxes[:, 1].min()), float(boxes[:, 0].min()),
-               float(boxes[:, 3].max()), float(boxes[:, 2].max())] if has_rows else None,
-      "feature_count": table.num_rows,
-    }
-    with open(meta_tmp, "w", encoding="utf-8") as f:
-      json.dump(meta, f, indent=2)
-    # Not jointly atomic: a crash between the two replaces leaves new roads with old meta.
-    os.replace(roads_tmp, os.path.join(out_dir, ROADS_FILE))
-    os.replace(meta_tmp, os.path.join(out_dir, META_FILE))
-  finally:
-    for tmp in (roads_tmp, meta_tmp):
-      if os.path.exists(tmp):
-        os.remove(tmp)
+  published = False
+  # Serializes imports into one directory so they cannot overwrite or prune each other's files.
+  with open(os.path.join(out_dir, LOCK_FILE), "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+      table, boxes = _build_table(pbf_path)
+      pq.write_table(table, roads_path, row_group_size=ROW_GROUP_SIZE, compression="zstd")
+      has_rows = len(boxes) > 0
+      meta = {
+        "schema_version": SCHEMA_VERSION,
+        "extract": extract,
+        "source_host": GEOFABRIK_HOST if extract else None,
+        "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "sha256": _sha256(pbf_path),
+        "extract_timestamp": _extract_timestamp(pbf_path),
+        "roads_file": roads_name,
+        # [south, west, north, east]
+        "bbox": [float(boxes[:, 1].min()), float(boxes[:, 0].min()),
+                 float(boxes[:, 3].max()), float(boxes[:, 2].max())] if has_rows else None,
+        "feature_count": table.num_rows,
+      }
+      with open(meta_tmp, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+      previous = read_valid_meta(out_dir)
+      os.replace(meta_tmp, os.path.join(out_dir, META_FILE))
+      published = True
+    finally:
+      if os.path.exists(meta_tmp):
+        os.remove(meta_tmp)
+      if not published and os.path.exists(roads_path):
+        os.remove(roads_path)
+    keep = {roads_name}
+    if previous:
+      keep.add(previous.get("roads_file", ROADS_FILE))
+    _prune_roads(out_dir, keep)
   return meta
 
 
@@ -243,7 +266,7 @@ def read_valid_meta(out_dir):
   except (OSError, ValueError):
     return None
   usable = (isinstance(meta, dict) and meta.get("schema_version") == SCHEMA_VERSION
-            and os.path.isfile(os.path.join(out_dir, ROADS_FILE)))
+            and os.path.isfile(os.path.join(out_dir, str(meta.get("roads_file", ROADS_FILE)))))
   return meta if usable else None
 
 
@@ -255,7 +278,7 @@ def plan_install(out_dir, extract=None, refresh=False, local_pbf=False):
     if local_pbf or (extract is not None and extract != recorded):
       return "confirm", (recorded, extract)
     return "skip", None
-  if extract is None and meta and refresh:
+  if extract is None and meta and refresh and not local_pbf:
     extract = meta.get("extract")
   if extract is not None:
     validate_extract(extract)
@@ -275,7 +298,7 @@ def main(argv=None):
   dl = sub.add_parser("download", help="download a Geofabrik extract")
   dl.add_argument("--extract", required=True)
   dl.add_argument("--out", required=True)
-  conv = sub.add_parser("convert", help="convert a local PBF to roads.parquet + meta.json")
+  conv = sub.add_parser("convert", help="convert a local PBF to roads-<id>.parquet + meta.json")
   conv.add_argument("--pbf", required=True)
   conv.add_argument("--out", required=True)
   conv.add_argument("--extract", help="relative Geofabrik path recorded in meta.json")

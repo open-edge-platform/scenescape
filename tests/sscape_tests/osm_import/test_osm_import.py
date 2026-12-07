@@ -65,7 +65,7 @@ def test_convert_filters_sorts_and_keeps_old_data_on_failure(tmp_path, monkeypat
 
   meta = osm_import.convert(str(pbf), str(out), extract="europe/synthetic.osm.pbf")
 
-  table = pq.read_table(out / "roads.parquet")
+  table = pq.read_table(out / meta["roads_file"])
   assert table.schema.equals(osm_import.SCHEMA)
   rows = {r["osm_id"]: r for r in table.to_pylist()}
   assert set(rows) == {10, 11, 13}  # building way dropped, footway-only way kept
@@ -94,10 +94,22 @@ def test_convert_filters_sorts_and_keeps_old_data_on_failure(tmp_path, monkeypat
   def boom(_path):
     raise RuntimeError("interrupted")
 
-  monkeypatch.setattr(osm_import, "_sha256", boom)  # fails after roads.parquet.tmp is written
+  monkeypatch.setattr(osm_import, "_sha256", boom)  # fails after the new roads file is written
   with pytest.raises(RuntimeError):
     osm_import.convert(str(pbf), str(out))
   assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+
+
+def test_convert_publishes_roads_with_meta_and_keeps_one_previous_generation(tmp_path):
+  pbf = tmp_path / "synthetic.osm.pbf"
+  out = tmp_path / "out"
+  _write_synthetic_pbf(pbf)
+  generations = [osm_import.convert(str(pbf), str(out))["roads_file"] for _ in range(3)]
+
+  assert len(set(generations)) == 3
+  roads = {p.name for p in out.glob("roads*.parquet")}
+  assert roads == set(generations[1:])  # current + previous; the oldest is pruned
+  assert json.loads((out / "meta.json").read_text())["roads_file"] == generations[2]
 
 
 class _FakeResponse:
@@ -184,6 +196,7 @@ def test_plan_install_skip_refresh_and_failed_refresh_keeps_data(tmp_path):
   assert plan(str(out), "europe/b.osm.pbf") == ("confirm", ("europe/a.osm.pbf", "europe/b.osm.pbf"))
   assert plan(str(out), local_pbf=True) == ("confirm", ("europe/a.osm.pbf", None))
   assert plan(str(out), refresh=True) == ("run", "europe/a.osm.pbf")
+  assert plan(str(out), refresh=True, local_pbf=True) == ("run", None)  # recorded source is not reused
   assert plan(str(out), "europe/b.osm.pbf", refresh=True) == ("run", "europe/b.osm.pbf")
 
   before = {p.name: p.read_bytes() for p in out.iterdir()}

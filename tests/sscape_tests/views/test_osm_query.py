@@ -145,3 +145,9 @@ def test_query_osm_ways_geometry_by_source(local_roads, monkeypatch, env, bbox, 
       osm_query.query_osm_ways_geometry(*bbox)
   else:
     assert osm_query.query_osm_ways_geometry(*bbox) == expected
+
+
+def test_query_local_unreadable_roads_file_is_config_error(local_roads, tmp_path):
+  (tmp_path / "roads.parquet").write_bytes(b"not parquet")
+  with pytest.raises(osm_query.OsmConfigError, match="Unreadable local OSM roads file"):
+    osm_query.query_osm_ways_geometry(*QUERY_BBOX)
