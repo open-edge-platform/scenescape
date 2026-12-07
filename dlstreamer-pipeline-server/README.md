@@ -98,6 +98,7 @@ To enable Scenescape pipelines to run on a specific GPU device of your choice (e
 3. **Update the `docker-compose.yml` file:**
    - Uncomment the `devices` section and specify the appropriate GPU device. Make sure only your device of choice is listed; otherwise, it is not guaranteed that the proper GPU will be chosen. For example, if you expose the whole folder `/dev/dri/` or keep both `renderD128` and `renderD129`, it is likely that the first choice will be `renderD128`, which may not be what you expect.
      Example:
+
      ```yaml
      devices:
        - "/dev/dri/renderD129:/dev/dri/renderD129"
@@ -105,6 +106,7 @@ To enable Scenescape pipelines to run on a specific GPU device of your choice (e
 
 4. **Use GPU-specific configuration files:**
    - Replace the default configuration files with GPU-optimized versions:
+
      ```yaml
      configs:
        retail-config:
@@ -223,7 +225,7 @@ Ensure the `mars-small128` model (installed by `make -C model_download install-m
 
 ## Enable Pose Estimation
 
-Following are step-by-step instructions for enabling pose estimation for the out-of-box **Queuing** scene.
+Below are step-by-step instructions for enabling pose estimation for the out-of-box **Queuing** scene:
 
 1. **Install the required models** with `make -C model_download install-models`. The `yolo11n-pose` model and the `mars-small128` ReID model (used by [queuing-config-pose.json](../sample_data/demo_scenes/Queuing/queuing-config-pose.json) `qcam1`) are part of the default model set. Verify they are available in the models volume:
 
@@ -256,7 +258,7 @@ Following are step-by-step instructions for enabling pose estimation for the out
    To enable improved localization using pose keypoints, pass the `--pose-adjustment` flag or set the `CONTROLLER_ENABLE_POSE_ADJUSTMENT=true` environment variable on the `scene` service. This feature is disabled by default. See the [Scene Controller documentation](../docs/user-guide/microservices/controller/controller.md) for details.
 
 > [!NOTE]
-> Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g. `yolo11n-pose` + `mars-small128` for deep-sort tracking) must use `detectionPolicy` as the metadata generation policy — `reidPolicy` is not supported for these pipelines. Additionally, the `--pose-adjustment` controller flag cannot be used together with Extended ReID (cross-camera re-identification via the configured vector backend).
+> Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g., `yolo11n-pose` + `mars-small128` for deep-sort tracking) must use `detectionPolicy` as the metadata generation policy — `reidPolicy` is not supported for these pipelines. Additionally, the `--pose-adjustment` controller flag cannot be used together with Extended ReID (cross-camera re-identification via the configured vector backend).
 
 ## Enable Frame NTP Timestamp Extraction
 
@@ -278,19 +280,19 @@ synchronized to the same NTP source.
 2. Set `use_frame_ntp_timestamp` to `true` in your pipeline payload. In
    `queuing-config.json` this is the `payload.parameters` block:
 
-```json
-{
-  "use_frame_ntp_timestamp": true
-}
-```
+   ```json
+   {
+     "use_frame_ntp_timestamp": true
+   }
+   ```
 
 3. Restart the DL Streamer Pipeline Server service to apply the change:
 
-```sh
-docker compose restart queuing-video
-```
+   ```sh
+   docker compose restart queuing-video
+   ```
 
-If the NTP metadata is absent on a given frame, the pipeline falls back to the system clock automatically.
+   If the NTP metadata is absent on a given frame, the pipeline falls back to the system clock automatically.
 
 ## Creating a New Pipeline
 
@@ -316,6 +318,7 @@ To create a new pipeline, follow these steps:
 
 3. **Restart the Service:**
    After updating the compose file, restart the DL Streamer Pipeline Server service:
+
    ```sh
    docker-compose up -d dlstreamer-pipeline-server
    ```

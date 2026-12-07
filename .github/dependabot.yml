@@ -25,6 +25,8 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for Helm charts
   - package-ecosystem: "helm"
@@ -45,6 +47,8 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for Docker
   - package-ecosystem: "docker"
@@ -90,6 +94,8 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for Docker Compose
   - package-ecosystem: "docker-compose"
@@ -128,6 +134,8 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for Python pip
   - package-ecosystem: "pip"
@@ -184,6 +192,8 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
 
   # Enable version updates for NPM packages
   - package-ecosystem: "npm"
@@ -207,3 +217,5 @@ updates:
       - "saratpoluri"
       - "dmytroye"
       - "tdorauintc"
+    cooldown:
+      default-days: 7
