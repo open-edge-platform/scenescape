@@ -1708,6 +1708,32 @@ class TestAddEntryWithPersist:
   """Test addEntry stores persist attributes alongside reid vectors."""
 
   @patch('controller.vdms_adapter.vdms.vdms')
+  def test_descriptor_writes_append_sighting_history_with_retention(self, mock_vdms_class):
+    """Independent AddDescriptor records retain frame provenance under native TTL."""
+    db = VDMSDatabase(dimensions=2, descriptor_ttl_secs=86400)
+    db.sendQuery = Mock(return_value=([{"status": 0}], []))
+    for index in range(2):
+      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], persist={
+        "camera_id": f"cam-{index}",
+        "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+        "timestamp": 1796644800.0 + index,
+      })
+    for index, call in enumerate(db.sendQuery.call_args_list):
+      commands, blobs = call.args
+      properties = commands[0]["AddDescriptor"]["properties"]
+      assert properties["uuid"] == "gid-1"
+      assert json.loads(properties["persist"]) == {
+        "camera_id": f"cam-{index}",
+        "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+      }
+      assert properties["persist_timestamp"] == 1796644800.0 + index
+      assert properties[VDMS_EXPIRATION_KEY] == 86400
+      assert set(properties) == {"uuid", "rvid", "type", "persist", "persist_timestamp",
+                                 VDMS_EXPIRATION_KEY}
+      assert len(blobs) == 1
+      assert len(blobs[0]) == 2 * np.dtype(np.float32).itemsize
+
+  @patch('controller.vdms_adapter.vdms.vdms')
   def test_add_entry_stores_persist_as_json(self, mock_vdms_class):
     """Verify addEntry serializes persist dict as JSON in properties."""
     mock_vdms_instance = MagicMock()

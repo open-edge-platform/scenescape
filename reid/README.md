@@ -56,3 +56,24 @@ for request/response shapes, validation, and status codes.
 Tracker scene streams are currently ingested over MQTT, not gRPC. Controller
 migration, POI metadata management, gallery statistics, and trajectory
 APIs are follow-on work.
+
+## Trajectory Metadata Persistence
+
+With ingest writes enabled, enrolled descriptors retain the authoritative
+Tracker `reid_sighting.camera_id` and frame timestamp. Each descriptor stores
+`camera_id` and `sighting_timestamp` in its JSON `persist` property, with the
+frame's Unix epoch seconds in `persist_timestamp` for chronological ordering.
+VDMS and Qdrant append records rather than overwriting a GID's earlier sightings.
+These properties survive a Re-ID service restart when backend storage persists,
+and expire with the general-gallery descriptor TTL (default 24 hours).
+
+This is a best-effort diary of descriptor writes, not every video frame.
+Existing quality gates, duplicate suppression, exact-match skipping, feature
+slicing, and flush rules are unchanged. Missing embeddings produce no descriptor;
+legacy or malformed sightings do not fabricate camera/time provenance. Repeated
+embeddings retain their first valid sighting. Pending, unwritten data is in memory
+and does not survive a service restart.
+
+No images, frames, clips, or media URLs are stored. Scenescape and Tools trajectory
+read APIs remain follow-on work; video retrieval requires the separate media-plane
+integration with Stream Manager.

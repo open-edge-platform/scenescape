@@ -18,6 +18,32 @@ The Controller still uses compatible `controller.reid*` imports for its
 in-process path. Controller retirement, POI APIs, gallery management, and
 trajectory export are follow-on work.
 
+### Tracker Sighting Persistence
+
+When ingest writes are enabled, each enrolled descriptor with valid Tracker
+`reid_sighting` provenance stores the camera ID and the original frame timestamp,
+not the scene envelope or service write time. Both VDMS and Qdrant append descriptor
+records keyed by the ReID GID (`uuid`). Their JSON `persist` property includes
+`camera_id` and `sighting_timestamp` (timezone-qualified frame time);
+`persist_timestamp` holds the same time as Unix epoch seconds for ordering.
+Earlier records are retained rather than replaced by the latest sighting.
+
+Sighting properties share the general-gallery descriptor retention, default
+24 hours. Purging descriptors also removes their sightings; there is no independent
+longer-lived diary. Persisted records survive a Re-ID service restart when backend
+storage persists, but pending writes remain in memory until exit, stale flush, or
+graceful shutdown. Backend durability and persistent-volume configuration remain
+deployment responsibilities.
+
+This is best-effort descriptor history, not a complete frame archive. Existing
+quality filtering, duplicate suppression, exact-rematch skipping, feature sampling,
+and flush behavior are unchanged. A repeated embedding retains its first valid
+sighting; a missing embedding creates no descriptor. Missing or invalid camera/time
+provenance is omitted without stopping ingest, and is never inferred from visibility.
+Scenescape does not store or return images/video for this work. Trajectory read APIs
+for Scenescape and Tools are a separate story; media retrieval requires future
+Stream Manager integration.
+
 ## Baseline gRPC Contract
 
 The authoritative declaration is `reid/proto/reid.proto`, service

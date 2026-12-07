@@ -32,6 +32,24 @@ def make_ingest(adapter_results=None, **kw):
 
 class TestTrackIngest(unittest.TestCase):
 
+  def test_fresh_tracker_sighting_persists_frame_time_not_envelope_time(self):
+    """Tracker camera and frame timestamp reach the descriptor write unchanged."""
+    ingest, adapters = make_ingest(write_enabled=True)
+    for seed in range(3):
+      obj = _object("t1", seed=seed)
+      reid = obj["metadata"].pop("reid")
+      obj["reid_sighting"] = {
+        "camera_id": f"cam-{seed}",
+        "timestamp": f"2026-12-07T12:00:0{seed}Z",
+        "bounding_box_px": {"width": 100, "height": 100},
+        "reid": reid,
+      }
+      ingest.handle_message(TOPIC, scene_message([obj]))
+    ingest.handle_message(TOPIC, scene_message([]))
+    self.assertEqual(adapters[0].persisted[0]["camera_id"], "cam-0")
+    self.assertEqual(adapters[0].persisted[0]["sighting_timestamp"],
+                     "2026-12-07T12:00:00Z")
+
   def test_one_matcher_per_scene_and_category(self):
     ingest, adapters = make_ingest()
     ingest.handle_message(TOPIC, scene_message([_object("t1")]))
