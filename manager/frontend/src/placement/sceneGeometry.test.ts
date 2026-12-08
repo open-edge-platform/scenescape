@@ -7,7 +7,21 @@ import {
   mapPlaneSizeMeters,
   sceneGeometryFromRest,
   sceneHasPlaceableGeometry,
+  withCacheBust,
 } from "./sceneGeometry";
+
+describe("withCacheBust", () => {
+  it("leaves the URL alone until a reload was requested", () => {
+    expect(withCacheBust("/media/a.glb", 0)).toBe("/media/a.glb");
+    expect(withCacheBust(null, 3)).toBeNull();
+  });
+
+  it("adds a version query, keeping an existing query", () => {
+    expect(withCacheBust("/media/a.glb", 2)).toBe("/media/a.glb?v=2");
+    expect(withCacheBust("/media/a.glb?x=1", 2)).toBe("/media/a.glb?x=1&v=2");
+    expect(isGlbUrl(withCacheBust("/media/a.glb", 2))).toBe(true);
+  });
+});
 
 describe("sceneGeometry", () => {
   it("converts pixels-per-meter scale into floor meters", () => {

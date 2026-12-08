@@ -9,13 +9,14 @@ import { loadSceneObject } from "../placement/loadSceneObject";
 import {
   isGlbUrl,
   sceneGeometryFromRest,
+  withCacheBust,
   type SceneGeometrySpec,
 } from "../placement/sceneGeometry";
 import { IDENTITY_POSE } from "../placement/placementTypes";
 import { getPersistState } from "./persistStore";
 import { createProjectionPool } from "./projection/projectionPool";
 import type { ProjectionPool } from "./projection/projectionPool";
-import { getViewportState } from "./store";
+import { getViewportState, useViewportStore } from "./store";
 import type { MapEntity } from "./types";
 import { SCENE_MAP_ENTITY_ID } from "./types";
 import type { ViewportWorld } from "./world";
@@ -38,6 +39,7 @@ export function useSceneMap(
 ): { projectionReady: boolean } {
   const poolRef = useRef<ProjectionPool | null>(null);
   const readyRef = useRef(false);
+  const reloadToken = useViewportStore((s) => s.mapReloadToken);
 
   useEffect(() => {
     if (!world || !props.sceneId) {
@@ -183,6 +185,7 @@ export function useSceneMap(
       if (!spec?.mapUrl) {
         return;
       }
+      spec = { ...spec, mapUrl: withCacheBust(spec.mapUrl, reloadToken) };
       try {
         const object = await loadSceneObject(spec);
         if (cancelled) {
@@ -216,6 +219,7 @@ export function useSceneMap(
     props.mapUrl,
     props.mapScale,
     props.authToken,
+    reloadToken,
   ]);
 
   return { projectionReady: readyRef.current };

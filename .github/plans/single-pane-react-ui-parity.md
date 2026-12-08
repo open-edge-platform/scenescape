@@ -196,6 +196,7 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 | Date | Note |
 | --- | --- |
+| 2026-12-08 | **Geospatial retarget prep**: `reloadSceneMap()` (store) refetches the scene map file (cache-busted) and `trs_matrix` without a page reload and drops the Select-area box. Not wired to any trigger yet; use it after in-page map or GLB layer changes. Still open for retargeting `geospatial-glb-alignment`: backend layout move and migration renumbering (`0019`+), React layer/alignment UI (home depends on **#8**), rotation-support plan, `GLB_MAX_LAYERS` env pass-through |
 | 2026-12-08 | **#1 / #2 / #7**: viewport point editing (drag, add, remove, Ctrl+click merge across two regions); Select area works on non-geospatial scenes (meters box) and clears after Suggest or bulk delete; live occupancy fills (**ROI colors** overlay) and group-colored outlines tied to the Outliner |
 | 2026-12-08 | **#2 exception**: Generate > Suggest ROIs from OSM kept in single-pane; `OSM_MAX_ROI_FEATURES=200` set explicitly in `.env` (git-ignored; takes effect after `docker compose up -d --no-deps web`) |
 | 2026-12-08 | **#2 update**: Select Area (`Q`) re-added in single-pane; drag a lon/lat box, confirm with `Suggest ROIs in area`; posts `bbox` to `osm-roi-previews`; backend rejects spans over 0.05 degrees with 400. GenerateMenu disables OSM suggest while the scene map is loading or has no geo transform. Default `OSM_MAX_ROI_FEATURES` is 500; compose sample fallback aligned to 500 |

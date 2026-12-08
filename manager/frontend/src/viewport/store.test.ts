@@ -516,6 +516,17 @@ describe("useViewportStore", () => {
     });
   });
 
+  it("a scene map reload bumps the token and drops the stale area box", () => {
+    const s = useViewportStore.getState();
+    const before = useViewportStore.getState().mapReloadToken;
+    s.setAreaSelection({ kind: "local", min: [0, 0], max: [5, 5] });
+    s.reloadSceneMap();
+    expect(useViewportStore.getState()).toMatchObject({
+      mapReloadToken: before + 1,
+      areaSelection: null,
+    });
+  });
+
   it("stores merge picks and clears them only when there are some", () => {
     const s = useViewportStore.getState();
     s.setMergePicks([{ uuid: "a", index: 0 }]);

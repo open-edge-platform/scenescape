@@ -119,6 +119,8 @@ export interface ViewportUiState {
   geoTrs: number[][] | null;
   /** True once the scene fetch that supplies {@link geoTrs} has settled. */
   geoLoaded: boolean;
+  /** Bumped by reloadSceneMap; 0 until a reload was requested. */
+  mapReloadToken: number;
 }
 
 export const DEFAULT_PROJECT_OPACITY = 0.8;
@@ -332,6 +334,12 @@ interface ViewportStore extends ViewportUiState {
   setShowRoiColors: (on: boolean) => void;
   /** Record the scene geo transform once its fetch settles (null = none). */
   setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
+  /**
+   * Refetch the scene map file and geo transform without a page reload (after
+   * the map or its alignment changed). Drops the Select-area box, which was
+   * placed with the old transform.
+   */
+  reloadSceneMap: () => void;
   /** Set stored per-camera opacity (Properties; applies when Project-all is off). */
   setProjectOpacity: (cameraId: string, opacity: number) => void;
   /** Set the Project-all overlay override (does not change per-camera values). */
@@ -373,6 +381,7 @@ const initialUi: ViewportUiState = {
   showRoiColors: readRoiColorsPref(),
   geoTrs: null,
   geoLoaded: false,
+  mapReloadToken: 0,
 };
 
 const HISTORY_LIMIT = 50;
@@ -695,6 +704,11 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
 
   setGeoContext: (trs, loaded) =>
     set({ geoTrs: trs, geoLoaded: loaded }),
+  reloadSceneMap: () =>
+    set((s) => ({
+      mapReloadToken: s.mapReloadToken + 1,
+      areaSelection: null,
+    })),
   setProjectOpacity: (cameraId, opacity) =>
     set((s) => ({
       projectOpacityById: {

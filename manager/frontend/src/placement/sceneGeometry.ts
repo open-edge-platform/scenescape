@@ -59,6 +59,17 @@ export function isGlbUrl(url: string | null): boolean {
   return path.endsWith(".glb") || path.endsWith(".gltf");
 }
 
+/** Same map URL with a reload counter so the browser refetches a replaced file. */
+export function withCacheBust(
+  url: string | null,
+  token: number,
+): string | null {
+  if (!url || token <= 0) {
+    return url;
+  }
+  return `${url}${url.includes("?") ? "&" : "?"}v=${token}`;
+}
+
 function asFiniteNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
