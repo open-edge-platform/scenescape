@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import io
+import os
+import tempfile
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
@@ -25,6 +29,17 @@ def _pngUpload():
   return SimpleUploadedFile("map.png", buffer.getvalue(), content_type="image/png")
 
 
+def _postSceneCreate(client, **extra):
+  data = {
+    'name': 'video_map_scene',
+    'map_type': 'map_upload',
+    'scale': '1.0',
+    'output_lla': 'False',
+  }
+  data.update(extra)
+  return client.post(reverse('scene_create'), data=data)
+
+
 class ValidateMapFileVideoTestCase(TestCase):
   def test_rejects_every_video_extension(self):
     for ext in ALLOWED_VIDEO_EXTENSIONS | {".MP4"}:
@@ -41,17 +56,8 @@ class SceneCreateVideoMapTestCase(TestCase):
     user = User.objects.create_superuser('test_user', 'test_user@intel.com', 'testpassword')
     self.client.force_login(user)
 
-  def _post(self, upload):
-    return self.client.post(reverse('scene_create'), data={
-      'name': 'video_map_scene',
-      'map_type': 'map_upload',
-      'map': upload,
-      'scale': '1.0',
-      'output_lla': 'False',
-    })
-
   def test_create_with_video_map_is_rejected(self):
-    response = self._post(_videoUpload())
+    response = _postSceneCreate(self.client, map=_videoUpload())
 
     self.assertEqual(response.status_code, 200)
     self.assertContains(response, "Video files cannot be used as a scene map")
@@ -62,3 +68,74 @@ class SceneCreateVideoMapTestCase(TestCase):
 
     self.assertFalse(serializer.is_valid())
     self.assertIn('map', serializer.errors)
+
+
+class SceneCreateGeneratedMapTestCase(TestCase):
+  GENERATED = 'geospatial_map_20261207_120000.png'
+
+  def setUp(self):
+    user = User.objects.create_superuser('test_user', 'test_user@intel.com', 'testpassword')
+    self.client.force_login(user)
+    media = tempfile.TemporaryDirectory()
+    self.addCleanup(media.cleanup)
+    media_settings = self.settings(MEDIA_ROOT=media.name)
+    media_settings.enable()
+    self.addCleanup(media_settings.disable)
+    Image.new("RGB", (4, 4)).save(os.path.join(media.name, self.GENERATED))
+
+  def test_generated_map_replaces_stale_video_upload(self):
+    response = _postSceneCreate(self.client, map_type='geospatial_map', map=_videoUpload(),
+                                generated_map_filename=self.GENERATED)
+
+    self.assertEqual(response.status_code, 302)
+    self.assertEqual(Scene.objects.get(name='video_map_scene').map.name, self.GENERATED)
+
+  def test_unknown_generated_map_is_rejected(self):
+    for filename in ('../manager/settings.py', 'geospatial_map_20261207_120001.png'):
+      with self.subTest(filename=filename):
+        response = _postSceneCreate(self.client, map_type='geospatial_map',
+                                    generated_map_filename=filename)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Generated map not found")
+        self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
+
+  def test_update_generated_map_replaces_stale_video_upload(self):
+    scene = Scene.objects.create(name='video_map_scene')
+    response = self.client.post(reverse('scene_update', args=[scene.pk]), data={
+      'name': scene.name,
+      'map_type': 'geospatial_map',
+      'rotation_x': '0', 'rotation_y': '0', 'rotation_z': '0',
+      'translation_x': '0', 'translation_y': '0', 'translation_z': '0',
+      'scale_x': '1', 'scale_y': '1', 'scale_z': '1',
+      'output_lla': 'False',
+      'camera_calibration': 'Markerless',
+      'map': _videoUpload(),
+      'generated_map_filename': self.GENERATED,
+    })
+
+    self.assertEqual(response.status_code, 302)
+    scene.refresh_from_db()
+    self.assertEqual(scene.map.name, self.GENERATED)
+
+
+class ClearVideoMapsMigrationTestCase(TransactionTestCase):
+  def test_clears_only_video_maps(self):
+    old_target = [('manager', '0013_dlsps_pipeline_integration')]
+    new_target = [('manager', '0014_scene_map_formats')]
+    executor = MigrationExecutor(connection)
+    executor.migrate(old_target)
+    try:
+      old_scene = executor.loader.project_state(old_target).apps.get_model('manager', 'Scene')
+      video_scene = old_scene.objects.create(name='video_scene', map='clip.MP4')
+      image_scene = old_scene.objects.create(name='image_scene', map='map.png')
+
+      executor = MigrationExecutor(connection)
+      executor.migrate(new_target)
+
+      new_scene = executor.loader.project_state(new_target).apps.get_model('manager', 'Scene')
+      self.assertFalse(new_scene.objects.get(pk=video_scene.pk).map)
+      self.assertEqual(new_scene.objects.get(pk=image_scene.pk).map.name, 'map.png')
+    finally:
+      executor = MigrationExecutor(connection)
+      executor.migrate(executor.loader.graph.leaf_nodes())

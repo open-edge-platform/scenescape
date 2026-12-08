@@ -54,7 +54,7 @@ from manager.models import Scene, ChildScene, \
 from manager.forms import CamCalibrateForm, ROIForm, SingletonForm, SingletonDetailsForm, \
   SceneUpdateForm, SceneImportForm, CamCreateForm, CamUpdateForm, SingletonCreateForm, ChildSceneForm, PipelineForm, \
   PipelineSyncForm
-from manager.validators import add_form_error, validate_uuid
+from manager.validators import GENERATED_MAP_RE, add_form_error, validate_uuid
 
 
 def _is_number(v):
@@ -472,7 +472,28 @@ class CamUpdateView(SuperUserCheck, UpdateView):
     return reverse_lazy('cam_list')
 
 #Scene CRUD
-class SceneCreateView(SuperUserCheck, CreateView):
+class GeneratedMapMixin:
+  """Use a geospatial snapshot as the scene map in place of any uploaded map file."""
+
+  def get_form_kwargs(self):
+    kwargs = super().get_form_kwargs()
+    if self.request.POST.get('generated_map_filename') and kwargs.get('files') is not None:
+      files = kwargs['files'].copy()
+      files.pop('map', None)
+      kwargs['files'] = files
+    return kwargs
+
+  def form_valid(self, form):
+    generated_filename = self.request.POST.get('generated_map_filename')
+    if generated_filename:
+      if not (GENERATED_MAP_RE.fullmatch(generated_filename)
+              and default_storage.exists(generated_filename)):
+        form.add_error('map', "Generated map not found. Generate the geospatial map again.")
+        return self.form_invalid(form)
+      form.instance.map = generated_filename
+    return super().form_valid(form)
+
+class SceneCreateView(SuperUserCheck, GeneratedMapMixin, CreateView):
   model = Scene
   fields = ['name', 'map_type', 'map', 'scale', 'output_lla', 'map_corners_lla',
             'geospatial_provider', 'map_zoom', 'map_center_lat', 'map_center_lng', 'map_bearing']
@@ -484,14 +505,6 @@ class SceneCreateView(SuperUserCheck, CreateView):
     context['google_maps_api_key'] = settings.GOOGLE_MAPS_API_KEY
     context['mapbox_api_key'] = settings.MAPBOX_API_KEY
     return context
-
-  def form_valid(self, form):
-    # Check if a generated map filename was provided
-    generated_filename = self.request.POST.get('generated_map_filename')
-    if generated_filename:
-      # Set the map field to the generated file
-      form.instance.map = generated_filename
-    return super().form_valid(form)
 
 class SceneDeleteView(SuperUserCheck, DeleteView):
   model = Scene
@@ -515,7 +528,7 @@ class SceneListView(LoginRequiredMixin, ListView):
   model = Scene
   template_name = "scene/scene_list.html"
 
-class SceneUpdateView(SuperUserCheck, UpdateView):
+class SceneUpdateView(SuperUserCheck, GeneratedMapMixin, UpdateView):
   model = Scene
   form_class = SceneUpdateForm
   template_name = "scene/scene_update.html"
@@ -526,14 +539,6 @@ class SceneUpdateView(SuperUserCheck, UpdateView):
     context['google_maps_api_key'] = settings.GOOGLE_MAPS_API_KEY
     context['mapbox_api_key'] = settings.MAPBOX_API_KEY
     return context
-
-  def form_valid(self, form):
-    # Check if a generated map filename was provided
-    generated_filename = self.request.POST.get('generated_map_filename')
-    if generated_filename:
-      # Set the map field to the generated file
-      form.instance.map = generated_filename
-    return super().form_valid(form)
 
 class SceneImportView(SuperUserCheck, CreateView):
   model = SceneImport

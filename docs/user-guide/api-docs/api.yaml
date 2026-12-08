@@ -4590,8 +4590,11 @@ components:
           type: string
           format: uri
           nullable: true
-          title: Scene map as .glb or .ply or image or .zip or video
-          pattern: (?:glb|png|jpeg|jpg|zip|ply|mp4|mov|mkv|webm|avi)$
+          title: Scene map as .glb or .ply or image or .zip
+          description: |-
+            Video files are rejected. To build a map from video, use Generate Mesh
+            on the scene's edit page in the web UI.
+          pattern: (?:glb|png|jpeg|jpg|zip|ply)$
         thumbnail:
           type: string
           format: uri
@@ -5071,8 +5074,11 @@ components:
           type: string
           format: uri
           nullable: true
-          title: Scene map as .glb or .ply or image or .zip or video
-          pattern: (?:glb|png|jpeg|jpg|zip|ply|mp4|mov|mkv|webm|avi)$
+          title: Scene map as .glb or .ply or image or .zip
+          description: |-
+            Video files are rejected. To build a map from video, use Generate Mesh
+            on the scene's edit page in the web UI.
+          pattern: (?:glb|png|jpeg|jpg|zip|ply)$
         thumbnail:
           type: string
           format: uri
