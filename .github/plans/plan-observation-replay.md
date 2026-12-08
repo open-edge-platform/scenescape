@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: Tomasz Dorau
 - **Date**: 2026-11-25
-- **Status**: Phases 1–6 implemented; follow-ups F1–F3 open
+- **Status**: Phases 1–6 implemented; F2 root-caused, fixes B1–B3 planned; F1, F3 open
 - **Related**: [Probabilistic tracking plan](plan-probabilistic-tracking.md), [Tracker Evaluation Pipeline](../../docs/design/tracker-evaluation-pipeline.md), [Visualization](../../tools/tracker/evaluation/visualization/README.md), PR #2222 (Rolling Terrain dataset)
 
 ## Goal
@@ -187,8 +187,67 @@ tracker robust to single-camera depth (F3).
 | ID  | Issue                                                                                                                                                                                                                                                                            | Direction                                                                                                                                                                                            |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | F1  | Whether one person gets one track or two depends on the chunk boundary at birth: detections of several cameras in one `track()` are clustered by a Euclidean birth radius (2 m), so single-camera measurements far apart along their rays birth one track each, which never fuse | Fix in birth clustering (e.g. cluster by the measurements' R / ray geometry, or triangulate before birth) or in the frustum Gaussian estimation (F2); then drop `split_timestamps`                   |
-| F2  | The observation processor's single-camera estimates are ~2.5 m off along the ray for both cameras from t = 0 (`depth_source` amodal, depth 5–6 m ± ~3 m): investigate why                                                                                                        | Stage 1 output (`observation-data.jsonl`): along-ray error against `depth_est` / `depth_sigma`, frustum vs amodal depth, size prior, box centre vs centroid, GT z reference, calibration             |
+| F2  | The observation processor's single-camera estimates are ~2.5 m off along the ray for both cameras from t = 0 (`depth_source` amodal, depth 5–6 m ± ~3 m)                                                                                                                         | Root-caused in the frustum kernel: fixes B1–B3 in [F2 — Frustum depth bias](#f2--frustum-depth-bias)                                                                                                 |
 | F3  | A single camera's depth, biased by ~2 m and reported with σ ≈ 2 m, drags the track along the ray (Phase 6); tuning only slows it                                                                                                                                                 | Tracker: update a single-camera measurement only across its ray (bearing-only), or inflate its along-ray R, or estimate a depth bias; keep the two-camera fusion as is; verify with the replay sweep |
+
+Re-evaluate F1 and F3 once F2 is addressed with B1–B3: unbiased single-camera depths may remove the birth split
+(F1, F2 Verification 2) and the single-camera drift (F3, replay sweep), so either may shrink or become unnecessary.
+
+## F2 — Frustum depth bias
+
+**Findings** (Rolling Terrain; `cam_front_left`, single-camera 5.87–10.05 s; in brackets: all frames). The dataset and
+the height prior are right: the ground truth is the footprint (2–7 cm above `scene.glb`), and the boxes match an upright
+1.70 m person at it within 2–3 px (exact inversion of the box height: −0.12 to +0.06 m). The person is narrower than the
+pedestrian fallback prior (no `object_classes` in the config): 0.36 m against 0.55 m.
+
+The kernel ([frustum.cpp](../../spatial_performance_primitives/frustum_gaussian/cpp/src/frustum.cpp) Step 5,
+[\_pure.py](../../spatial_performance_primitives/frustum_gaussian/python/frustum_gaussian/_pure.py)) takes the depth
+per box axis as `d_k = size_k / (2·tan(α_k/2))`, `α_x = atan(xn_max) − atan(xn_min)` (likewise `α_y`), which holds only
+for an object on the image's central row or column whose height is image-vertical:
+
+| ID  | Cause                                                                                                                                                                                                                      | Error along the ray                                                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| B1  | Off-axis: the box's top and bottom planes meet in the camera x axis, so their gap at the object scales with the distance from that axis, `ρ = r·√(1+yn²)/√(1+xn²+yn²)`, not with the range r (width path: x and y swapped) | 1 m sphere, 1 m prior: −0.78 m (−0.30 m); independent of the object's orientation and of `axis_aware`    |
+| B2  | Upright objects in a camera pitched 19.4° look tilted off-centre (up to 15°) and are seen from above, so their axis-aligned box is larger than the prior's fronto-parallel projection                                      | Upright 1.70 × 0.55 m cylinder, B1 fixed, axis-aware: −0.91 m (−0.83 m)                                  |
+| B3  | The clients leave `axis_aware_sizing` unset: one averaged size, 1.15 m (σ 0.72 m), for both box axes                                                                                                                       | −0.63 m (−1.17 m); the tracker got −2.18 m (−2.55 m) in total, with σ 1.92 m, so NIS could not reveal it |
+
+**Fixes**
+
+| ID  | Applies                                                   | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1  | Always                                                    | Kernel, camera frame, no API change: scale each axis's depth, σ and depth bounds from the distance-to-axis to the range along the box-centre ray: `d_y·√(1+xn²+yn²)/√(1+yn²)`, `d_x·√(1+xn²+yn²)/√(1+xn²)` (xn, yn of the box centre)                                                                                                                                                                                                                                          |
+| B2  | `axis_aware_sizing = true` and a world-up direction given | Kernel: optional `up` (world up in the camera frame; default none, so B1 only). Model the prior as an upright cylinder (height `mu_z` along `up`, diameter `mu_x`); per box axis, project it at the current range on the box-centre ray and rescale that range and its σ by projected / observed box extent, 3 iterations from B1. Keep B1 for an axis whose ray is within 20° of `up` or whose factor leaves [0.5, 2]. The observation processor passes `up = R_cwᵀ·world_up` |
+| B3  | Optional: on by default only if Verification 4 holds      | `axis_aware_sizing` option next to `mode`, default off (needed for Verification 3): Tracker Service (`tracking.observation_processor`, env), Controller (env), harness `observation_processor` block                                                                                                                                                                                                                                                                           |
+
+Offline prototype on the Rolling Terrain boxes, single-camera interval (all frames): B1 alone, axis-aware off −1.26 m
+(−2.02 m); B1 + B2, axis-aware on +0.26 m (+0.14 m) with σ 0.5 m (0.7 m), and ≤ 0.04 m on ideal upright cylinders. The
+residual is the width prior: the width axis comes out ~1.8 m long, but the fusion weights it down.
+
+| Task                                                                                                                                                                                    | Location                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1, B2 in the C++ kernel (scalar and batch) and the numpy reference; `up` through the bindings and `project_frustum_batch`; `AGENTS.md` invariants (noexcept, PSD); ALGORITHM.md Step 5 | `spatial_performance_primitives/frustum_gaussian/`                                                                                                                                             |
+| Pass `up` from the camera pose                                                                                                                                                          | `observation_processor/src/observation_processor/conditioning.py` (`project_batch`)                                                                                                            |
+| B3 option, default off                                                                                                                                                                  | `tracker/src/{config_loader.cpp, grpc_observation_processor_client.cpp}`, `controller/src/controller/observation_processor.py`, `harnesses/black_box_harness/observation_processor_service.py` |
+| Single-camera along-ray error, σ and NEES columns                                                                                                                                       | `tools/tracker/evaluation/replay/summarize_variants.py`                                                                                                                                        |
+
+**Tests**
+
+- Kernel, gtest and pytest, native equal to numpy: a sphere with a matching prior, 0–40° off axis along both image axes,
+  is within 1 % of the range for both `axis_aware` values; on-axis outputs unchanged.
+- Kernel: an upright cylinder matching the prior, camera pitch 0–45°, up to 35° off axis, is within 2 % with
+  `axis_aware` and `up`; without either the output equals B1; a ray near `up` gives finite output, PSD Σ and B1.
+- Observation processor: `up` comes from the camera pose; an `axis_aware_sizing` request takes the B2 path.
+
+**Verification** (Rolling Terrain, images built from the branch)
+
+1. Replay `--split first --sweep replay/sweeps/q_r_grid.yaml`, with and without `--axis-aware-sizing`; per camera in
+   the single-camera interval: along-ray median error ≤ 1.3 m (B1, axis-aware off) and ≤ 0.3 m (B1 + B2, on), within
+   2σ in ≥ 95 % of the frames; NEES median in the χ²(3) band; Q/R sweep repeated to see whether tuning now helps.
+2. Replay without `--split first`: one track means the birth symptom of F1 is gone; then drop `split_timestamps`.
+3. `run_black_box_evaluation.py --dataset rolling_terrain --association both`, 3 runs each: main, B1, B1 + B2 with
+   axis-aware on; HOTA, MOTA, IDF1, horizontal and vertical RMS and max; B1 must not regress any of them.
+4. B3 gain criterion: with B1 + B2, axis-aware on lowers the single-camera peak horizontal error (replay, item 1) by
+   ≥ 25 % and the horizontal RMS (item 3), with HOTA, MOTA and IDF1 not lower (mean of 3 runs).
 
 ## Exit criteria
 
@@ -197,6 +256,7 @@ tracker robust to single-camera depth (F3).
 - [x] Replay of Rolling Terrain 0–12 s (first timestamp split) within the parity criterion of Phase 4
 - [x] New plots and video overlays rendered from the replay; visualizer unit tests pass; old recordings still load
 - [x] Analysis concluded with the sweep results
+- [ ] F2: B1 and B2 with their tests; Verification 1–3 done; B3 decided by Verification 4
 
 ## Open questions
 
