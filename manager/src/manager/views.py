@@ -475,23 +475,38 @@ class CamUpdateView(SuperUserCheck, UpdateView):
 class GeneratedMapMixin:
   """Use a geospatial snapshot as the scene map in place of any uploaded map file."""
 
+  def _generatedMap(self):
+    if self.request.POST.get('map_type') != 'geospatial_map':
+      return None
+    return self.request.POST.get('generated_map_filename') or None
+
+  def _generatedMapMissing(self):
+    generated_filename = self._generatedMap()
+    return bool(generated_filename) and not (GENERATED_MAP_RE.fullmatch(generated_filename)
+                                             and default_storage.exists(generated_filename))
+
   def get_form_kwargs(self):
     kwargs = super().get_form_kwargs()
-    if self.request.POST.get('generated_map_filename') and kwargs.get('files') is not None:
+    generated_filename = self._generatedMap()
+    if generated_filename and 'files' in kwargs:
       files = kwargs['files'].copy()
       files.pop('map', None)
       kwargs['files'] = files
+      if not self._generatedMapMissing():
+        # Set before form init so form.clean() sees the snapshot as the current map.
+        kwargs['instance'] = kwargs.get('instance') or self.model()
+        kwargs['instance'].map = generated_filename
     return kwargs
 
   def form_valid(self, form):
-    generated_filename = self.request.POST.get('generated_map_filename')
-    if generated_filename:
-      if not (GENERATED_MAP_RE.fullmatch(generated_filename)
-              and default_storage.exists(generated_filename)):
-        form.add_error('map', "Generated map not found. Generate the geospatial map again.")
-        return self.form_invalid(form)
-      form.instance.map = generated_filename
+    if self._generatedMapMissing():
+      return self.form_invalid(form)
     return super().form_valid(form)
+
+  def form_invalid(self, form):
+    if self._generatedMapMissing():
+      form.add_error('map', "Generated map not found. Generate the geospatial map again.")
+    return super().form_invalid(form)
 
 class SceneCreateView(SuperUserCheck, GeneratedMapMixin, CreateView):
   model = Scene

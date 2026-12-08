@@ -25,6 +25,16 @@ async function toggleMapFields() {
   document.getElementById("uploadFields").style.display =
     type === "upload" ? "" : "none";
 
+  if (type === "upload") {
+    // Drop any snapshot so it cannot override the file chosen for upload.
+    document.getElementById("generated-map-filename")?.remove();
+    document.getElementById("generated-map-display")?.remove();
+    const mapField = document.getElementById("id_map");
+    if (mapField) {
+      mapField.style.display = "";
+    }
+  }
+
   // Toggle geospatial fields - support both create and update page structures
   const geospatialFields = document.getElementById("geospatialFields");
   if (geospatialFields) {

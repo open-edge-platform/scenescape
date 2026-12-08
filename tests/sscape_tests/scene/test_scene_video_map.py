@@ -72,6 +72,7 @@ class SceneCreateVideoMapTestCase(TestCase):
 
 class SceneCreateGeneratedMapTestCase(TestCase):
   GENERATED = 'geospatial_map_20261207_120000.png'
+  CORNERS = '[[45.0, 7.0, 0], [45.1, 7.0, 0], [45.1, 7.1, 0], [45.0, 7.1, 0]]'
 
   def setUp(self):
     user = User.objects.create_superuser('test_user', 'test_user@intel.com', 'testpassword')
@@ -102,21 +103,60 @@ class SceneCreateGeneratedMapTestCase(TestCase):
 
   def test_update_generated_map_replaces_stale_video_upload(self):
     scene = Scene.objects.create(name='video_map_scene')
-    response = self.client.post(reverse('scene_update', args=[scene.pk]), data={
+    response = self._postSceneUpdate(scene, map_type='geospatial_map', map=_videoUpload(),
+                                     generated_map_filename=self.GENERATED)
+
+    self.assertEqual(response.status_code, 302)
+    scene.refresh_from_db()
+    self.assertEqual(scene.map.name, self.GENERATED)
+
+  def test_update_generated_map_with_output_lla_on_scene_without_map(self):
+    scene = Scene.objects.create(name='video_map_scene')
+    response = self._postSceneUpdate(scene, map_type='geospatial_map', output_lla='True',
+                                     map_corners_lla=self.CORNERS,
+                                     generated_map_filename=self.GENERATED)
+
+    self.assertEqual(response.status_code, 302)
+    scene.refresh_from_db()
+    self.assertEqual(scene.map.name, self.GENERATED)
+    self.assertTrue(scene.output_lla)
+
+  def test_update_unknown_generated_map_with_output_lla_is_rejected(self):
+    scene = Scene.objects.create(name='video_map_scene')
+    response = self._postSceneUpdate(scene, map_type='geospatial_map', output_lla='True',
+                                     map_corners_lla=self.CORNERS,
+                                     generated_map_filename='geospatial_map_20261207_120001.png')
+
+    self.assertEqual(response.status_code, 200)
+    self.assertContains(response, "Generated map not found")
+    scene.refresh_from_db()
+    self.assertFalse(scene.map)
+
+  def test_stale_generated_map_ignored_for_map_upload(self):
+    response = _postSceneCreate(self.client, map=_pngUpload(),
+                                generated_map_filename=self.GENERATED)
+    self.assertEqual(response.status_code, 302)
+    self.assertEqual(Scene.objects.get(name='video_map_scene').map.name, 'map.png')
+
+    scene = Scene.objects.create(name='update_scene')
+    response = self._postSceneUpdate(scene, map_type='map_upload', map=_pngUpload(),
+                                     generated_map_filename=self.GENERATED)
+    self.assertEqual(response.status_code, 302)
+    scene.refresh_from_db()
+    self.assertNotEqual(scene.map.name, self.GENERATED)
+    self.assertTrue(scene.map.name.startswith('map'))
+
+  def _postSceneUpdate(self, scene, **extra):
+    data = {
       'name': scene.name,
-      'map_type': 'geospatial_map',
       'rotation_x': '0', 'rotation_y': '0', 'rotation_z': '0',
       'translation_x': '0', 'translation_y': '0', 'translation_z': '0',
       'scale_x': '1', 'scale_y': '1', 'scale_z': '1',
       'output_lla': 'False',
       'camera_calibration': 'Markerless',
-      'map': _videoUpload(),
-      'generated_map_filename': self.GENERATED,
-    })
-
-    self.assertEqual(response.status_code, 302)
-    scene.refresh_from_db()
-    self.assertEqual(scene.map.name, self.GENERATED)
+    }
+    data.update(extra)
+    return self.client.post(reverse('scene_update', args=[scene.pk]), data=data)
 
 
 class ClearVideoMapsMigrationTestCase(TransactionTestCase):
