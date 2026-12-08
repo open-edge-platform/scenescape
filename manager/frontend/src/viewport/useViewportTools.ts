@@ -31,18 +31,14 @@ import {
   writeTripwireToModel,
 } from "./geometrySync";
 import { scenePoseFromObject } from "../placement/poseThree";
-import {
-  boundsOfLocalPoints,
-  boxCornersLocal,
-  invertMatrix4,
-} from "../lib/geoCoords";
-import type { GeoBounds } from "../lib/geoCoords";
+import { boxCornersLocal, invertMatrix4 } from "../lib/geoCoords";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
 import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
 import { DEFAULT_REGION_TYPE } from "./regionTypeGroups";
-import { entityIdsInArea } from "./areaEntities";
+import { areaFromDrag, entityIdsInSelection } from "./areaEntities";
 import type {
+  AreaSelection,
   CameraEntity,
   RegionEntity,
   SensorEntity,
@@ -63,8 +59,10 @@ import type { ViewportWorld } from "./world";
  *   persistence arrives with the Phase 2.3 calibration wizard.
  * - Creation tools: floor-plane raycast gestures (region/tripwire polylines,
  *   camera/sensor placement, measure).
- * - Select area (Q): drag a lon/lat box to select the regions and tripwires in it
- *   and suggest OSM ROIs; Esc or a tool change clears it.
+ * - Select area (Q): drag a box (lon/lat on geospatial scenes, scene meters
+ *   otherwise) to select the regions and tripwires in it, and on geospatial
+ *   scenes suggest OSM ROIs; Esc or a tool change clears it.
+ * - Region points (useRegionVertexEdit): drag, add, remove, and merge points.
  * - Keyboard: Q/W/E/R/G/T/C/S/M/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
  *   Esc (cancel), Enter (finish draft).
  */
@@ -86,7 +84,7 @@ const r2d = (r: number) => (r * 180) / Math.PI;
  * Floor hit under the cursor (z=0). Same NDC math as calibrate
  * `pickScenePoint` — keep them identical so tool clicks match wizard clicks.
  */
-function floorPoint(
+export function floorPoint(
   world: ViewportWorld,
   ev: PointerEvent,
 ): [number, number] | null {
@@ -260,11 +258,11 @@ export function useViewportTools(world: ViewportWorld | null): void {
   } | null>(null);
   /** What pointerdown hit: entity id, "gizmo", or null (empty space). */
   const downPickRef = useRef<string | null>(null);
-  /** Select-area drag in progress: ground start/current (local) and geo transform. */
+  /** Select-area drag in progress: ground start/current (local); `trs` null = meters box. */
   const areaDragRef = useRef<{
     start: [number, number];
     cur: [number, number];
-    trs: number[][];
+    trs: number[][] | null;
   } | null>(null);
   /** Group holding the Select-area box overlay. */
   const areaGroupRef = useRef<Group | null>(null);
@@ -639,11 +637,12 @@ export function useViewportTools(world: ViewportWorld | null): void {
       };
       const tool = getViewportState().activeTool;
       if (tool === "select") {
-        // Select-area drag starts on the ground plane and needs the geo transform.
-        const trs = getViewportState().geoTrs;
-        const start = trs ? floorPoint(world, ev) : null;
-        areaDragRef.current =
-          start && trs ? { start, cur: start, trs } : null;
+        // Select-area drag starts on the ground plane; the geo transform (when
+        // the scene has one) makes the box lon/lat, otherwise it is in meters.
+        const start = floorPoint(world, ev);
+        areaDragRef.current = start
+          ? { start, cur: start, trs: getViewportState().geoTrs }
+          : null;
         return;
       }
       // Sensor polygon drawing uses click (pointerup) so Ortho pan still works.
@@ -710,7 +709,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
         drawAreaOverlay(
           world,
           areaGroupRef,
-          boundsOfLocalPoints(area.trs, [area.start, pt]),
+          areaFromDrag(area.trs, area.start, pt),
           area.trs,
         );
       }
@@ -741,7 +740,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
         return;
       }
       if (down.tool === "select") {
-        // Drag commits the lon/lat box; a plain click clears the selection.
+        // Drag commits the box; a plain click clears the selection.
         const area = areaDragRef.current;
         areaDragRef.current = null;
         if (!area) {
@@ -749,14 +748,14 @@ export function useViewportTools(world: ViewportWorld | null): void {
         }
         const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
         const end = floorPoint(world, ev) ?? area.cur;
-        const bounds =
+        const picked =
           moved > CLICK_TOLERANCE_PX
-            ? boundsOfLocalPoints(area.trs, [area.start, end])
+            ? areaFromDrag(area.trs, area.start, end)
             : null;
         const st = getViewportState();
-        st.setAreaSelection(bounds);
+        st.setAreaSelection(picked);
         st.selectMany(
-          bounds ? entityIdsInArea(st.entities, area.trs, bounds) : [],
+          picked ? entityIdsInSelection(st.entities, picked, area.trs) : [],
         );
         syncAreaOverlay(world, areaGroupRef);
         return;
@@ -1034,6 +1033,8 @@ export function useViewportTools(world: ViewportWorld | null): void {
           measureRef.current.done
         ) {
           clearMeasureRef.current();
+        } else if (s.mergePicks.length > 0) {
+          s.clearMergePicks();
         } else if (s.areaSelection) {
           s.clearAreaSelection();
         } else {
@@ -1070,8 +1071,8 @@ export function useViewportTools(world: ViewportWorld | null): void {
         ) {
           return;
         }
-        // Select area needs the scene geo transform to place the box.
-        if (tool === "select" && !s.geoTrs) {
+        // Select area needs the scene map loaded to know which box to draw.
+        if (tool === "select" && !s.geoLoaded) {
           return;
         }
         // Cancel any in-progress draft when switching tools.
@@ -1096,14 +1097,15 @@ export function useViewportTools(world: ViewportWorld | null): void {
 const AREA_COLOR = 0xbf5af2;
 
 /**
- * Rebuild the Select-area overlay. The lon/lat box's ground corners are mapped
+ * Rebuild the Select-area overlay. A lon/lat box's ground corners are mapped
  * back to scene-local coordinates with the inverse geo transform, so a rotated
- * map shows a rotated quad. Passing null clears the overlay.
+ * map shows a rotated quad; a meters box is drawn as is. Passing null clears
+ * the overlay.
  */
 function drawAreaOverlay(
   world: ViewportWorld,
   holder: { current: Group | null },
-  bounds: GeoBounds | null,
+  area: AreaSelection | null,
   trs: number[][] | null,
 ): void {
   if (holder.current) {
@@ -1111,13 +1113,27 @@ function drawAreaOverlay(
     disposeGroup(holder.current);
     holder.current = null;
   }
-  const inv = bounds && trs ? invertMatrix4(trs) : null;
-  if (!bounds || !inv) {
+  if (!area) {
     return;
   }
-  const corners = boxCornersLocal(inv, bounds).map(
-    ([x, y]) => new Vector3(x, y, 0.2),
-  );
+  let ground: [number, number][];
+  if (area.kind === "local") {
+    const [x0, y0] = area.min;
+    const [x1, y1] = area.max;
+    ground = [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+  } else {
+    const inv = trs ? invertMatrix4(trs) : null;
+    if (!inv) {
+      return;
+    }
+    ground = boxCornersLocal(inv, area.bounds);
+  }
+  const corners = ground.map(([x, y]) => new Vector3(x, y, 0.2));
   const g = new Group();
   g.add(
     new Mesh(

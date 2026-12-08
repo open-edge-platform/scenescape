@@ -59,17 +59,17 @@ Status: **done** on this branch (post-merge follow-up).
 
 ## Decisions
 
-Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later, 8 Later, 9 Later`.
+Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Now, 8 Later, 9 Later`.
 
 | # | Topic | Decision | Status |
 | --- | --- | --- | --- |
-| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | done |
-| 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed; exception: Generate > Suggest ROIs from OSM kept in single-pane | partial |
+| 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; point editing in the viewport | done |
+| 2 | Automatic / OSM ROI | **B** — Generate > Suggest ROIs from OSM and Select area in the viewport; wider geospatial 3D design still open | partial |
 | 3 | Live marks association / source styling | **Later** | deferred |
 | 4 | PTZ in Calibrate wizard | **Later** | deferred |
 | 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
 | 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | done |
-| 7 | ROI occupancy live coloring | **Later** | deferred |
+| 7 | ROI occupancy live coloring | **Now** — fills tint by live count; outlines use the group color | done |
 | 8 | Properties modes (incl. scene manage) | **Later** — fold create/edit/`SceneManagePanel` into Properties | deferred |
 | 9 | Dead legacy cleanup | **Later** — only after capabilities fully transition (see below) | deferred |
 
@@ -80,11 +80,15 @@ Add to Properties (no 3D vertex reshape yet):
 - `roi_type` field
 - OSM badge when `osm_derived`
 - Occupancy color-range editor (reuse patterns from `SensorCalibratePanel`)
-- Keep create + transform gizmo; drop Select Area / vertex handles for now
+- Keep create + transform gizmo
+- Point editing on the selected region in the Live tool (`useRegionVertexEdit`):
+  drag a point, double-click an edge to add one, Shift+click a point to remove
+  it, Ctrl+click two points on each of two regions to merge them. Picks stay
+  marked across region selection and drop when no region is selected
 
 ### 2. Automatic / OSM ROI — **B** (partial)
 
-Exception (2026-12-08): Generate > Suggest ROIs from OSM stays in single-pane because it works on geospatial scenes and the legacy page has it. `osmRoi.ts` is in use. `areaSelect.ts` (meters-based) stays orphaned. Select Area (`Q`) is re-added as a lon/lat box; its bounds are sent to the API as `bbox` (max 0.05 degrees per side). Full geospatial 3D design is still pending.
+In single-pane: Generate > Suggest ROIs from OSM (whole map) and Select area (`Q`). Select area is a lon/lat box on geospatial scenes (sent to the API as `bbox`, max 0.05 degrees per side) and a scene-meters box otherwise; either selects the regions and tripwires inside for bulk delete, and the box clears after Suggest or Delete. OSM suggest still needs a geospatial scene. `osmRoi.ts` is in use; `areaSelect.ts` (old meters helper) stays orphaned. Open: the wider geospatial 3D design.
 
 ### 3. Live marks association / source — **Later**
 
@@ -123,10 +127,13 @@ Landed in `manager/frontend/src/viewport/pointCloud/`:
 - Legacy `static/js/pointcloud*.{js,mjs}` kept until the legacy 3D page is
   removed
 
-### 7. ROI occupancy coloring — **Later**
+### 7. ROI occupancy coloring — **done**
 
-Defer tinting 3D region meshes from MQTT occupancy. Dead SVG path can stay
-until a later cleanup.
+With the **ROI colors** overlay on (same `visualize_rois` key as the legacy
+switch), region fills tint green / yellow / red from the live count in scene
+MQTT region events (`ss-roi-occupancy` → `regionCounts`) using the region's
+occupancy bands. Outlines and the Outliner swatch / row icon use the region's
+type-group color (`regionGroupColor`), so a line on the map ties to its group.
 
 ### 8. Properties modes (incl. scene manage) — **Later**
 
@@ -148,7 +155,7 @@ Do **not** treat K8s Models Open-menu page nav as parity debt in this plan.
 
 Do **not** delete broad legacy surfaces while any capability still depends on
 them. After Open-menu / Properties (**#8**, including scene manage) /
-calibrate transitions are done (and deferred items **#2–#4, #7** resolved or
+calibrate transitions are done (and deferred items **#2–#4** resolved or
 explicitly retired), purge dead code in one pass. Seed inventory (expand then):
 
 - **Standalone browse URLs** — `/cam/list/`, `/cameras/`, `/sensors/`,
@@ -168,6 +175,7 @@ explicitly retired), purge dead code in one pass. Seed inventory (expand then):
 - [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
 - [x] **#6** Point-cloud layer + opacity/size controls
 - [x] **#1C** Properties: `roi_type`, OSM badge, occupancy range
+- [x] **#7** Live occupancy fills + group-colored outlines
 - [ ] **#8** Properties modes — create/edit sheets + scene manage → Properties
 - [ ] **#9** Dead legacy cleanup — standalone browse URLs + leftover surfaces
 
@@ -177,16 +185,18 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 - `scene/map/{ChildOverlaysLayer,MarksLayer,SensorLayer}.tsx` (and deleted
   `ReactSceneMap` already gone)
-- `scene/map/{roiEdit,areaSelect,polygonGeometry}.ts` (reshape deferred — may
-  delete if never used)
+- `scene/map/areaSelect.ts` (meters helper, unused; `roiEdit` and
+  `polygonGeometry` are now used by the viewport point editing)
 - `scene/editors/RoiGroupBox.tsx` (**#1C** done — delete when unused)
-- `lib/osmRoi.ts` (keep while **#2** deferred)
-- `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts` (**#7**)
+- `lib/osmRoi.ts` (in use by Generate / Select area)
+- `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts` (the
+  `ss-roi-occupancy` event bridge there is in use)
 
 ## Progress log
 
 | Date | Note |
 | --- | --- |
+| 2026-12-08 | **#1 / #2 / #7**: viewport point editing (drag, add, remove, Ctrl+click merge across two regions); Select area works on non-geospatial scenes (meters box) and clears after Suggest or bulk delete; live occupancy fills (**ROI colors** overlay) and group-colored outlines tied to the Outliner |
 | 2026-12-08 | **#2 exception**: Generate > Suggest ROIs from OSM kept in single-pane; `OSM_MAX_ROI_FEATURES=200` set explicitly in `.env` (git-ignored; takes effect after `docker compose up -d --no-deps web`) |
 | 2026-12-08 | **#2 update**: Select Area (`Q`) re-added in single-pane; drag a lon/lat box, confirm with `Suggest ROIs in area`; posts `bbox` to `osm-roi-previews`; backend rejects spans over 0.05 degrees with 400. GenerateMenu disables OSM suggest while the scene map is loading or has no geo transform. Default `OSM_MAX_ROI_FEATURES` is 500; compose sample fallback aligned to 500 |
 | 2026-12-08 | Standalone browse URLs no longer justified as product UX; retire under **#9** after tests leave `/cam/list/`, `/pipelines/`, etc. |

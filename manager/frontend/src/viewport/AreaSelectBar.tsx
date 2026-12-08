@@ -18,8 +18,10 @@ interface AreaSelectBarProps {
 }
 
 /**
- * Confirm bar shown after a Select-area drag. "Suggest ROIs in area" requests
- * OSM ROI previews for the selected lon/lat box; Cancel or Esc clears it.
+ * Bar shown after a Select-area drag. On a geospatial scene, "Suggest ROIs in
+ * area" requests OSM ROI previews for the lon/lat box; on any scene the regions
+ * and tripwires inside are selected (Delete removes them). Cancel or Esc clears
+ * the box, and it clears itself once the action is done.
  */
 export function AreaSelectBar({
   sceneId,
@@ -28,6 +30,7 @@ export function AreaSelectBar({
 }: AreaSelectBarProps) {
   const toast = useAppToast();
   const area = useViewportStore((s) => s.areaSelection);
+  const selectedCount = useViewportStore((s) => s.selectedIds.length);
   const clearAreaSelection = useViewportStore((s) => s.clearAreaSelection);
   const [busy, setBusy] = useState(false);
 
@@ -35,9 +38,30 @@ export function AreaSelectBar({
     return null;
   }
 
-  const tooLarge = isOsmBboxTooLarge(area);
-  const latSpan = (area.north - area.south).toFixed(4);
-  const lngSpan = (area.east - area.west).toFixed(4);
+  const picked = `${selectedCount} selected`;
+  if (area.kind === "local") {
+    const w = (area.max[0] - area.min[0]).toFixed(1);
+    const h = (area.max[1] - area.min[1]).toFixed(1);
+    return (
+      <div className="ss-area-bar" role="region" aria-label="Selected area">
+        <span className="ss-area-bar-note">
+          {`Area ${w} m × ${h} m · ${picked}`}
+        </span>
+        <button
+          type="button"
+          className="ss-area-bar-btn"
+          onClick={() => clearAreaSelection()}
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  const bounds = area.bounds;
+  const tooLarge = isOsmBboxTooLarge(bounds);
+  const latSpan = (bounds.north - bounds.south).toFixed(4);
+  const lngSpan = (bounds.east - bounds.west).toFixed(4);
   const reason = osmRoiDisabledReason || (!authToken ? "Sign in required" : null);
   const blockedMessage = tooLarge
     ? `Area is larger than ${MAX_OSM_BBOX_SPAN_DEG}° per side. Select a smaller area.`
@@ -49,7 +73,7 @@ export function AreaSelectBar({
     }
     setBusy(true);
     try {
-      const result = await suggestOsmRois(authToken, sceneId, area);
+      const result = await suggestOsmRois(authToken, sceneId, bounds);
       toast.show(result.message, result.ok ? "ok" : "bad");
       if (result.ok) {
         clearAreaSelection();
@@ -62,7 +86,7 @@ export function AreaSelectBar({
   return (
     <div className="ss-area-bar" role="region" aria-label="Selected area">
       <span className={`ss-area-bar-note${tooLarge ? " is-error" : ""}`}>
-        {blockedMessage ?? `Area ${latSpan}° × ${lngSpan}°`}
+        {blockedMessage ?? `Area ${latSpan}° × ${lngSpan}° · ${picked}`}
       </span>
       <button
         type="button"

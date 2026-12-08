@@ -16,6 +16,35 @@ export const DEFAULT_OCCUPANCY: RegionOccupancy = {
 
 export type OccupancySector = { color: string; color_min: number };
 
+const OCCUPANCY_HEX = {
+  green: "#30d158",
+  yellow: "#ffd60a",
+  red: "#ff453a",
+  none: "#ffffff",
+} as const;
+
+/**
+ * Fill color for a live count: the highest band whose minimum is at or below
+ * the count; white when the count is below green or above the max. Same rule
+ * as the legacy ROI coloring.
+ */
+export function occupancyColor(count: number, o: RegionOccupancy): string {
+  if (!Number.isFinite(count) || count > o.rangeMax) {
+    return OCCUPANCY_HEX.none;
+  }
+  let color: string = OCCUPANCY_HEX.none;
+  if (count >= o.greenMin) {
+    color = OCCUPANCY_HEX.green;
+  }
+  if (count >= o.yellowMin) {
+    color = OCCUPANCY_HEX.yellow;
+  }
+  if (count >= o.redMin) {
+    color = OCCUPANCY_HEX.red;
+  }
+  return color;
+}
+
 function finiteOrNull(raw: unknown): number | null {
   if (typeof raw === "number") {
     return Number.isFinite(raw) ? raw : null;

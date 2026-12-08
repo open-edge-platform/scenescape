@@ -4,7 +4,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_REGION_TYPE,
+  UNGROUPED_REGION_COLOR,
   groupRegionsByType,
+  regionGroupColor,
   regionTypeOf,
   ungroupedRegions,
 } from "./regionTypeGroups";
@@ -13,6 +15,25 @@ import type { RegionEntity, ViewportEntity } from "./types";
 function region(id: string, roiType: string): RegionEntity {
   return { id, type: "region", roiType } as unknown as RegionEntity;
 }
+
+describe("regionGroupColor", () => {
+  it("uses the neutral color for the default type", () => {
+    expect(regionGroupColor("")).toBe(UNGROUPED_REGION_COLOR);
+    expect(regionGroupColor(null)).toBe(UNGROUPED_REGION_COLOR);
+    expect(regionGroupColor(DEFAULT_REGION_TYPE)).toBe(UNGROUPED_REGION_COLOR);
+  });
+
+  it("is a stable hex color per type, ignoring case and padding", () => {
+    const color = regionGroupColor("Checkout");
+    expect(color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(regionGroupColor(" checkout ")).toBe(color);
+    expect(color).not.toBe(UNGROUPED_REGION_COLOR);
+  });
+
+  it("gives different types different colors", () => {
+    expect(regionGroupColor("footway")).not.toBe(regionGroupColor("secondary"));
+  });
+});
 
 describe("regionTypeOf", () => {
   it("falls back to the default type when blank", () => {

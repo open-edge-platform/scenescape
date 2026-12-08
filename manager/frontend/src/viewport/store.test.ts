@@ -430,7 +430,10 @@ describe("useViewportStore", () => {
   });
 
   it("a box selection is discarded by a tool change, select, or clear", () => {
-    const area = { south: 1, west: 2, north: 3, east: 4 };
+    const area = {
+      kind: "geo" as const,
+      bounds: { south: 1, west: 2, north: 3, east: 4 },
+    };
     const s = useViewportStore.getState();
     s.setTool("select");
     s.setAreaSelection(area);
@@ -495,6 +498,44 @@ describe("useViewportStore", () => {
       ortho: false,
       viewPreset: "persp",
     });
+  });
+
+  it("keeps a local meters area and clears it with its selection", () => {
+    const s = useViewportStore.getState();
+    s.setAreaSelection({ kind: "local", min: [0, 0], max: [5, 5] });
+    s.selectMany(["reg-a"]);
+    expect(useViewportStore.getState().areaSelection).toEqual({
+      kind: "local",
+      min: [0, 0],
+      max: [5, 5],
+    });
+    s.clearAreaSelection();
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedIds: [],
+    });
+  });
+
+  it("stores merge picks and clears them only when there are some", () => {
+    const s = useViewportStore.getState();
+    s.setMergePicks([{ uuid: "a", index: 0 }]);
+    expect(useViewportStore.getState().mergePicks).toHaveLength(1);
+    s.clearMergePicks();
+    const cleared = useViewportStore.getState().mergePicks;
+    expect(cleared).toEqual([]);
+    s.clearMergePicks();
+    expect(useViewportStore.getState().mergePicks).toBe(cleared);
+  });
+
+  it("tracks live region counts without notifying on a repeat count", () => {
+    const s = useViewportStore.getState();
+    s.setRegionCount("reg-a", 3);
+    const before = useViewportStore.getState().regionCounts;
+    expect(before["reg-a"]).toBe(3);
+    s.setRegionCount("reg-a", 3);
+    expect(useViewportStore.getState().regionCounts).toBe(before);
+    s.setRegionCount("reg-a", 4);
+    expect(useViewportStore.getState().regionCounts["reg-a"]).toBe(4);
   });
 });
 

@@ -21,7 +21,9 @@ import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
 import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
 import { attachMarkRenderer } from "./renderMarks";
+import { RegionMergeBar } from "./RegionMergeBar";
 import { useLiveCameraProjection } from "./useLiveCameraProjection";
+import { useRegionVertexEdit } from "./useRegionVertexEdit";
 import { useSceneMap } from "./useSceneMap";
 import { getViewportState, useViewportStore } from "./store";
 import { TOOLS, entityCanScale } from "./tools";
@@ -132,9 +134,9 @@ function ToolHeader({
     s.selectedId ? s.entities[s.selectedId] : undefined,
   );
   const scaleEnabled = entityCanScale(selected);
-  const geoTrs = useViewportStore((s) => s.geoTrs);
   const geoLoaded = useViewportStore((s) => s.geoLoaded);
-  const selectEnabled = Boolean(geoTrs);
+  // The box is lon/lat on geospatial scenes and scene meters otherwise.
+  const selectEnabled = geoLoaded;
   const baselines = usePersistStore((s) => s.baselines);
   const [roiDirty, setRoiDirty] = useState(false);
   const [tripDirty, setTripDirty] = useState(false);
@@ -243,9 +245,7 @@ function ToolHeader({
           if (t.id === "scale" && !scaleEnabled) {
             tip = "Scale applies to regions and tripwires";
           } else if (t.id === "select" && !selectEnabled) {
-            tip = geoLoaded
-              ? "Select area needs a scene with a geospatial position"
-              : "Scene map is still loading";
+            tip = "Scene map is still loading";
           }
           return (
             <button
@@ -408,6 +408,8 @@ export function SceneViewport({
     children: emptyScene ? [] : children,
     authToken: emptyScene ? "" : authToken,
   });
+  // Before useViewportTools: its capture listeners must see a press on a region point first.
+  useRegionVertexEdit(world);
   useViewportTools(world);
   useCalibrateSession(world, emptyScene ? "" : authToken);
   useLiveCameraProjection(world, emptyScene ? [] : cameras);
@@ -535,6 +537,7 @@ export function SceneViewport({
                 osmRoiDisabledReason={osmRoiDisabledReason}
               />
             ) : null}
+            {sceneId ? <RegionMergeBar /> : null}
           </div>
           {calibrating ? <CalibrateFeedPane /> : null}
           {visualizing && !calibrating ? <VisualizeFeedPane /> : null}

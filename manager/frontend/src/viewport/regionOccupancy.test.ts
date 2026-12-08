@@ -4,10 +4,32 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_OCCUPANCY,
+  occupancyColor,
   occupancyError,
   occupancyFromSectors,
   sectorsFromOccupancy,
 } from "./regionOccupancy";
+
+describe("occupancyColor", () => {
+  const o = { greenMin: 1, yellowMin: 3, redMin: 6, rangeMax: 9 };
+
+  it("picks the highest band at or below the count", () => {
+    expect(occupancyColor(1, o)).toBe("#30d158");
+    expect(occupancyColor(3, o)).toBe("#ffd60a");
+    expect(occupancyColor(6, o)).toBe("#ff453a");
+    expect(occupancyColor(9, o)).toBe("#ff453a");
+  });
+
+  it("is white below green and above the max", () => {
+    expect(occupancyColor(0, o)).toBe("#ffffff");
+    expect(occupancyColor(10, o)).toBe("#ffffff");
+    expect(occupancyColor(Number.NaN, o)).toBe("#ffffff");
+  });
+
+  it("is green for an empty region with the default bands", () => {
+    expect(occupancyColor(0, DEFAULT_OCCUPANCY)).toBe("#30d158");
+  });
+});
 
 describe("occupancyFromSectors / sectorsFromOccupancy", () => {
   it("round-trips bands written in green, yellow, red order", () => {

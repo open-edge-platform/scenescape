@@ -10,6 +10,8 @@
  * SceneEulerPose convention in src/placement (XYZ degrees, Z-up).
  */
 
+import type { GeoBounds } from "../lib/geoCoords";
+
 export type ViewportEntityType =
   | "region"
   | "tripwire"
@@ -172,6 +174,14 @@ export type ViewportEntity =
 export const SCENE_MAP_ENTITY_ID = "scene-map";
 
 export type ViewPreset = "persp" | "top" | "front" | "side";
+
+/**
+ * Select-area box: lon/lat on scenes with a geospatial transform, otherwise an
+ * axis-aligned box in scene meters.
+ */
+export type AreaSelection =
+  | { kind: "geo"; bounds: GeoBounds }
+  | { kind: "local"; min: [number, number]; max: [number, number] };
 
 /** Phase 1.2 tool ids. `live` is the default navigate + click-to-select tool. */
 export type ToolId =

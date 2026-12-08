@@ -47,8 +47,8 @@ Status: `todo` / `wip` / `done` / `n/a` / `partial`.
 | 4 | Per-method scene maps | **done** | API + SceneManagePanel / bootstrap |
 | 5 | Map origin + GLB thumbnails | **done** | coords / map layers |
 | 6 | Scene name validator | **done** | |
-| 7 | OSM ROI + Select Area | **done** | React area-select, rect ROI from selection, Backspace bulk delete; dblclick single-ROI vertex edit |
-| 8 | ROI grouping | **done** | Group boxes by `roi_type` |
+| 7 | OSM ROI + Select Area | **done** | Single-pane: Generate > Suggest ROIs from OSM; Select area (lon/lat on geospatial scenes, meters otherwise) selects regions/tripwires for bulk delete or OSM suggest; point drag / add / remove / merge in the 3D viewport |
+| 8 | ROI grouping | **done** | Outliner groups regions by `roi_type`; group color matches the region outlines in 3D |
 | 9 | Scene archive / QR / import | **done** | Export auth fixed; nested export context; import error flattening |
 | 10 | Point cloud (3D) | **n/a** | Stays legacy 3D |
 | 11 | Platform frustums / marks | **partial** | 2D association/source marks; frustums stay 3D |

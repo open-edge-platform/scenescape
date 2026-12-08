@@ -29,6 +29,7 @@ import {
 import { ProjectionOpacitySlider } from "../viewport/ProjectionOpacitySlider";
 import {
   groupRegionsByType,
+  regionGroupColor,
   regionTypeOf,
   ungroupedRegions,
 } from "../viewport/regionTypeGroups";
@@ -299,6 +300,11 @@ function OutlinerRow({
       </button>
       <i
         className={`bi ${TYPE_ICON[entity.type]} ss-outliner-icon`}
+        style={
+          entity.type === "region"
+            ? { color: regionGroupColor(entity.roiType) }
+            : undefined
+        }
         aria-hidden="true"
       />
       <span className="ss-outliner-name" title={entity.name}>
@@ -442,6 +448,12 @@ function RegionTypeSubgroup({
             aria-hidden="true"
           />
         </button>
+        <span
+          className="ss-outliner-swatch"
+          style={{ background: regionGroupColor(typeKey) }}
+          title={`${typeKey} outline color`}
+          aria-hidden="true"
+        />
         <button
           type="button"
           className="ss-outliner-subgroup-name"
@@ -737,6 +749,8 @@ export function Outliner({
       }
     }
     store.removeEntities(ids);
+    // The box that picked these is spent once they are gone.
+    store.clearAreaSelection();
     toast.show(
       `Deleted ${ids.length} ${ids.length === 1 ? "item" : "items"}`,
       "ok",

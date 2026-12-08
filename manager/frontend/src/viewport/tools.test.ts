@@ -34,7 +34,7 @@ describe("TOOLS", () => {
     }
   });
 
-  it("offers the geo Select area tool on Q, not a legacy box tool", () => {
+  it("offers the Select area tool on Q, not a legacy box tool", () => {
     expect(TOOLS.map((t) => t.id)).not.toContain("box");
     expect(() => toolDef("box" as ToolId)).toThrow();
     expect(toolDef("select").shortcut).toBe("Q");

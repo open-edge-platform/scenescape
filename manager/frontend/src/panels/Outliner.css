@@ -176,6 +176,15 @@
   background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
 }
 
+/* Same color as the group's region outlines in the 3D view. */
+.ss-outliner-swatch {
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  border-radius: 3px;
+  flex: none;
+}
+
 .ss-outliner-subgroup-name {
   font-weight: 600;
 }

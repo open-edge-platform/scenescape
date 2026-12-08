@@ -227,6 +227,12 @@
   white-space: nowrap;
 }
 
+/* Merge progress sits at the top so it never stacks on the area bar. */
+.ss-area-bar--top {
+  top: 12px;
+  bottom: auto;
+}
+
 .ss-area-bar-note.is-error {
   color: var(--ss-danger, #ff6b6b);
 }

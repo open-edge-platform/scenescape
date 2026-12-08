@@ -97,6 +97,8 @@ export function ViewportOptionsBar({
   const showTrails = useViewportStore((s) => s.showTrails);
   const showPointClouds = useViewportStore((s) => s.showPointClouds);
   const setShowPointClouds = useViewportStore((s) => s.setShowPointClouds);
+  const showRoiColors = useViewportStore((s) => s.showRoiColors);
+  const setShowRoiColors = useViewportStore((s) => s.setShowRoiColors);
   const setOrtho = useViewportStore((s) => s.setOrtho);
   const toggleOverlay = useViewportStore((s) => s.toggleOverlay);
   const [showTelemetry, toggleTelemetry] = useShowTelemetry();
@@ -238,6 +240,12 @@ export function ViewportOptionsBar({
               onChange={() => setShowPointClouds(!showPointClouds)}
               label="Clouds"
               title="Show live lidar point clouds"
+            />
+            <OverlayCheck
+              checked={showRoiColors}
+              onChange={() => setShowRoiColors(!showRoiColors)}
+              label="ROI colors"
+              title="Tint regions by live occupancy (green, yellow, red bands from Properties)"
             />
             <OverlayCheck
               checked={showTelemetry}

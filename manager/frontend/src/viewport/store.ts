@@ -7,9 +7,33 @@ import {
   snapshotGeometry,
   type GeometrySnapshot,
 } from "./geometrySync";
-import type { GeoBounds } from "../lib/geoCoords";
+import type { MergePick } from "../scene/map/roiEdit";
 import { getPersistState } from "./persistStore";
-import type { ToolId, ViewportEntity, ViewPreset } from "./types";
+import type {
+  AreaSelection,
+  ToolId,
+  ViewportEntity,
+  ViewPreset,
+} from "./types";
+
+/** localStorage key shared with the legacy "Visualize ROIs" switch. */
+const ROI_COLORS_KEY = "visualize_rois";
+
+function readRoiColorsPref(): boolean {
+  try {
+    return localStorage.getItem(ROI_COLORS_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeRoiColorsPref(on: boolean): void {
+  try {
+    localStorage.setItem(ROI_COLORS_KEY, on ? "true" : "false");
+  } catch {
+    /* private mode / quota */
+  }
+}
 
 /** Selection slice shared by pruning helpers. */
 type SelectionSlice = Pick<ViewportUiState, "selectedId" | "selectedIds">;
@@ -74,10 +98,20 @@ export interface ViewportUiState {
   /** Global "Clouds" overlay toggle (hides without dropping enabled ids). */
   showPointClouds: boolean;
   /**
-   * Lon/lat box picked with the Select tool, or null. Feeds the OSM ROI
-   * confirm bar; cleared with Escape or after a successful suggest.
+   * Box picked with the Select tool (lon/lat on geospatial scenes, scene meters
+   * otherwise), or null. Feeds the confirm bar; cleared with Escape or after a
+   * successful suggest or delete.
    */
-  areaSelection: GeoBounds | null;
+  areaSelection: AreaSelection | null;
+  /**
+   * Ctrl+clicked region points waiting to be merged: two on one region, then
+   * two on another. Dropped once no region is selected.
+   */
+  mergePicks: MergePick[];
+  /** Live occupancy count per region uuid (from scene MQTT region events). */
+  regionCounts: Record<string, number>;
+  /** Tint region fills by live occupancy ("Visualize ROIs"). */
+  showRoiColors: boolean;
   /**
    * Scene `trs_matrix` (local XYZ to ECEF, row-major 4x4) once loaded, or
    * null when the scene has no geospatial transform.
@@ -288,10 +322,14 @@ interface ViewportStore extends ViewportUiState {
   setPointCloudOpacity: (cameraId: string, opacity: number) => void;
   setPointCloudSize: (cameraId: string, size: number) => void;
   setShowPointClouds: (show: boolean) => void;
-  /** Set or clear the Select-tool lon/lat area. */
-  setAreaSelection: (area: GeoBounds | null) => void;
+  /** Set or clear the Select-tool area. */
+  setAreaSelection: (area: AreaSelection | null) => void;
   /** Drops the box and the entities it selected. */
   clearAreaSelection: () => void;
+  setMergePicks: (picks: MergePick[]) => void;
+  clearMergePicks: () => void;
+  setRegionCount: (regionId: string, count: number) => void;
+  setShowRoiColors: (on: boolean) => void;
   /** Record the scene geo transform once its fetch settles (null = none). */
   setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
   /** Set stored per-camera opacity (Properties; applies when Project-all is off). */
@@ -330,6 +368,9 @@ const initialUi: ViewportUiState = {
   pointCloudSizeById: {},
   showPointClouds: true,
   areaSelection: null,
+  mergePicks: [],
+  regionCounts: {},
+  showRoiColors: readRoiColorsPref(),
   geoTrs: null,
   geoLoaded: false,
 };
@@ -638,6 +679,19 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   setAreaSelection: (areaSelection) => set({ areaSelection }),
   clearAreaSelection: () =>
     set({ areaSelection: null, selectedId: null, selectedIds: [] }),
+  setMergePicks: (mergePicks) => set({ mergePicks }),
+  clearMergePicks: () =>
+    set((s) => (s.mergePicks.length === 0 ? s : { mergePicks: [] })),
+  setRegionCount: (regionId, count) =>
+    set((s) =>
+      s.regionCounts[regionId] === count
+        ? s
+        : { regionCounts: { ...s.regionCounts, [regionId]: count } },
+    ),
+  setShowRoiColors: (showRoiColors) => {
+    writeRoiColorsPref(showRoiColors);
+    set({ showRoiColors });
+  },
 
   setGeoContext: (trs, loaded) =>
     set({ geoTrs: trs, geoLoaded: loaded }),

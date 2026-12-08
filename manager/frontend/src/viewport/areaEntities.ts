@@ -1,21 +1,26 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { localToLatLng } from "../lib/geoCoords";
+import { boundsOfLocalPoints, localToLatLng } from "../lib/geoCoords";
 import type { GeoBounds } from "../lib/geoCoords";
-import type { ViewportEntity } from "./types";
+import type { AreaSelection, ViewportEntity } from "./types";
+
+type Trs = readonly (readonly number[])[];
+
+function areaCandidates(entities: Record<string, ViewportEntity>) {
+  return Object.values(entities).filter(
+    (e) => e.type === "region" || e.type === "tripwire",
+  ) as Extract<ViewportEntity, { type: "region" | "tripwire" }>[];
+}
 
 /** Region and tripwire ids with at least one vertex inside the lon/lat box. */
 export function entityIdsInArea(
   entities: Record<string, ViewportEntity>,
-  trs: readonly (readonly number[])[],
+  trs: Trs,
   area: GeoBounds,
 ): string[] {
   const ids: string[] = [];
-  for (const e of Object.values(entities)) {
-    if (e.type !== "region" && e.type !== "tripwire") {
-      continue;
-    }
+  for (const e of areaCandidates(entities)) {
     const inside = e.points.some(([x, y]) => {
       const { lat, lng } = localToLatLng(trs, x, y);
       return (
@@ -30,4 +35,47 @@ export function entityIdsInArea(
     }
   }
   return ids;
+}
+
+/** Region and tripwire ids with at least one vertex inside the scene-meters box. */
+export function entityIdsInLocalArea(
+  entities: Record<string, ViewportEntity>,
+  min: readonly [number, number],
+  max: readonly [number, number],
+): string[] {
+  return areaCandidates(entities)
+    .filter((e) =>
+      e.points.some(
+        ([x, y]) => x >= min[0] && x <= max[0] && y >= min[1] && y <= max[1],
+      ),
+    )
+    .map((e) => e.id);
+}
+
+/** Ids selected by an area; a geo area with no transform selects nothing. */
+export function entityIdsInSelection(
+  entities: Record<string, ViewportEntity>,
+  area: AreaSelection,
+  trs: Trs | null,
+): string[] {
+  if (area.kind === "local") {
+    return entityIdsInLocalArea(entities, area.min, area.max);
+  }
+  return trs ? entityIdsInArea(entities, trs, area.bounds) : [];
+}
+
+/** Box dragged between two ground points: lon/lat when `trs` is set, else meters. */
+export function areaFromDrag(
+  trs: Trs | null,
+  a: readonly [number, number],
+  b: readonly [number, number],
+): AreaSelection {
+  if (trs) {
+    return { kind: "geo", bounds: boundsOfLocalPoints(trs, [a, b]) };
+  }
+  return {
+    kind: "local",
+    min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+    max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+  };
 }

@@ -4,7 +4,12 @@
 import { describe, expect, it } from "vitest";
 import { latLngAltToEcef } from "../lib/geoCoords";
 import type { GeoBounds } from "../lib/geoCoords";
-import { entityIdsInArea } from "./areaEntities";
+import {
+  areaFromDrag,
+  entityIdsInArea,
+  entityIdsInLocalArea,
+  entityIdsInSelection,
+} from "./areaEntities";
 import type { ViewportEntity } from "./types";
 
 const LAT0 = 45;
@@ -89,5 +94,64 @@ describe("entityIdsInArea", () => {
   it("skips entities without points", () => {
     const entities = { "reg-empty": region("reg-empty", []) };
     expect(entityIdsInArea(entities, trs, BOX)).toEqual([]);
+  });
+});
+
+describe("entityIdsInLocalArea", () => {
+  it("selects regions and tripwires with a vertex inside the meters box", () => {
+    const entities = {
+      "reg-in": region("reg-in", [
+        [1, 1],
+        [50, 50],
+      ]),
+      "tw-edge": tripwire("tw-edge", [[10, 10]]),
+      "reg-out": region("reg-out", [[11, 11]]),
+    };
+    expect(
+      entityIdsInLocalArea(entities, [0, 0], [10, 10]).sort(),
+    ).toEqual(["reg-in", "tw-edge"]);
+  });
+});
+
+describe("entityIdsInSelection", () => {
+  const trs = enuTrs();
+  const entities = { "reg-in": region("reg-in", [[0, 0]]) };
+
+  it("dispatches on the area kind", () => {
+    expect(
+      entityIdsInSelection(entities, { kind: "geo", bounds: BOX }, trs),
+    ).toEqual(["reg-in"]);
+    expect(
+      entityIdsInSelection(
+        entities,
+        { kind: "local", min: [-1, -1], max: [1, 1] },
+        null,
+      ),
+    ).toEqual(["reg-in"]);
+  });
+
+  it("selects nothing for a geo area without a transform", () => {
+    expect(
+      entityIdsInSelection(entities, { kind: "geo", bounds: BOX }, null),
+    ).toEqual([]);
+  });
+});
+
+describe("areaFromDrag", () => {
+  it("builds a meters box in any drag direction without a transform", () => {
+    expect(areaFromDrag(null, [5, -2], [1, 4])).toEqual({
+      kind: "local",
+      min: [1, -2],
+      max: [5, 4],
+    });
+  });
+
+  it("builds a lon/lat box with a transform", () => {
+    const area = areaFromDrag(enuTrs(), [-50, -50], [50, 50]);
+    expect(area.kind).toBe("geo");
+    if (area.kind === "geo") {
+      expect(area.bounds.south).toBeLessThan(LAT0);
+      expect(area.bounds.north).toBeGreaterThan(LAT0);
+    }
   });
 });
