@@ -38,6 +38,7 @@ python/observation_conditioning/
   _native.py                    — native backend: the same API on the C++ extension
   __init__.py                   — lazy exports, backend selection (OBSERVATION_CONDITIONING_BACKEND)
 cpp/                            — C++20 library (namespace oc), design: docs/design/observation-conditioning-cpp.md
+  cmake/                        — pinned Embree build (embree.cmake); embree/ builds only it (OP image stage)
   include/observation_conditioning/  public API (pimpl; no Embree/TBB headers)
   src/, src/detail/             — implementation; detail/stages.* holds one function per MVP stage
   python/                       — pybind11 extension _observation_conditioning_cpp (embeds the core)
@@ -175,12 +176,15 @@ OBSERVATION_CONDITIONING_BACKEND=native PYTHONPATH=python python -m pytest tests
 
 # Install the package with the extension (wheel) into an environment:
 make build-python PYTHON=/path/to/venv/bin/python
+# Only the extension, next to the sources, without gtest (as setup-pytest does for tests/.venv):
+make build-extension PYTHON=/path/to/venv/bin/python
 
 # Reference environment (Debian 12, GCC 12, Python 3.11; Python, OP and C++ suites):
 make test-in-container
 
-# Or via the Observation Processor unit suite (also exercises integration):
-make run_sscape_unit_suite
+# Or via the repository unit suite (from the repo root; native backend, then the OP and library
+# suites again with the python one; includes the service harness test_conditioning_harness.py):
+make setup-pytest && make run_sscape_unit_suite
 ```
 
 Dependencies: Python ≥ 3.11 and `numpy`; the reference backend also needs `open3d` (> 0.19) and

@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: Tomasz Dorau
 - **Date**: 2026-11-26
-- **Status**: Phase 4 in progress (WP 4.0–4.6 done; review corrections of 2026-11-30 applied)
+- **Status**: Phase 4 in progress (WP 4.0–4.7 done; review corrections of 2026-11-30 applied)
 - **Epic**: ITEP-98710 — probabilistic tracking ([plan](plan-probabilistic-tracking.md), [ADR-0019](../../docs/adr/0019-probabilistic-tracking-association.md), [design](../../docs/design/probabilistic-tracking-association.md))
 - **Service context**: [Observation Processor design](../../docs/design/observation-processor-service.md)
 - **Design (C++)**: [docs/design/observation-conditioning-cpp.md](../../docs/design/observation-conditioning-cpp.md)
@@ -19,7 +19,7 @@ Each phase ends with a review checkpoint.
 1. [x] **MVP analysis**: features, limitations, issues, test coverage, dependencies → [MVP](#mvp)
 2. [x] **Porting challenges**: Python dependencies with no C++ equivalent, test gaps, parity risks → [Porting challenges](#porting-challenges)
 3. [x] **Design and plan**: C++ design that meets the acceptance criteria and scales on HW → [Porting plan](#porting-plan) + design doc
-4. [ ] **Implementation** (in progress, WP 4.0–4.6 done): C++ library, Python bindings, unit, regression and parity tests, reference baselines
+4. [ ] **Implementation** (in progress, WP 4.0–4.7 done): C++ library, Python bindings, unit, regression and parity tests, reference baselines
 5. [ ] **Evaluation**: parity and performance against the Python MVP → [Evaluation](#evaluation)
 
 ### Acceptance criteria (ITEP-98737)
@@ -319,6 +319,7 @@ The design is in [docs/design/observation-conditioning-cpp.md](../../docs/design
 | 4.4 | `detail::truncnorm_mv` on the vendored xsf subset (`cpp/third_party/xsf/`, MIT + BSD-3-Clause). It matches the SciPy grid (`tests/data/truncnorm-grid.ocb`, 3123 rows) within rtol 1e-12, 94.5% bit-equal. |
 | 4.5 | `AmodalReasoner::condition`, one `detail::` function per MVP stage, `DecisionTrace`, `constants.hpp`, the TBB path and `max_threads` arenas. Against `mvp-original.ocb`: decisions identical on all 764 objects, 694 bit-exact in depth and variance, max relative difference 2.7e-15 (depth) and 2.6e-10 (variance, the β = −22 tail). The 6 objects with β < −100 in `total_occlusion_deep` are bit-exact too. Results do not depend on the thread count or the number of concurrent callers. Same numbers with GCC 12.2 (container) and GCC 13.3. |
 | 4.6 | `cpp/python/bindings.cpp` (`_observation_conditioning_cpp`, pybind11 3.0.4; it embeds the core and exports only its init symbol), `_native.py` drop-in wrappers, backend selection (`OBSERVATION_CONDITIONING_BACKEND`, `backend()`), `pyproject.toml` (scikit-build-core 1.1.2, `make build-python`). The library suite and the OP unit suite run once per backend (`make test-python`, `make test-service`). Through Python the native backend reproduces the C++ corpus results (694/764 objects bit-exact, decisions identical) and matches the reference on 8 seeded fuzz scenes (1280 objects, maps identical, decisions identical). **Finding:** the OP scales camera poses by the camera's `scale` (`pose_mat_from_pose`), which the MVP handles but the C++ rejected as non-rigid; the core now accepts any invertible affine pose (adjugate inverse), and the fuzz scenes include scaled poses. `SceneGeometry::cast` was added so `cast_np` works before `populate()`, as in the MVP. |
+| 4.7 | The OP image builds Embree in its own cached stage (`cpp/cmake/embree`, `OC_EMBREE_PREFIX`; 3.5 min once, then the wheel in 10 s), installs the wheel into `/opt/venv` (no package sources in `/app`; +30 MB), checks that the native backend loads and sets `OBSERVATION_CONDITIONING_BACKEND=native`. `server.main()` resolves and logs the backend before serving. `DEFAULT_NUM_LAYERS = 1` had come with WP 4.2. Harness (`test_conditioning_harness.py`): 9 gRPC requests, 144 terrain detections on 3 cameras (one scaled), FULL / AUTO / FRUSTUM_ONLY with `project_to_map`; statuses and depth sources identical, 10 374 of 10 464 numbers bit-equal, max relative difference 4.5e-16, all 96 amodal depths equal; 4 concurrent workers reproduce the sequential responses. It also passes against the installed wheel in the built image. `make setup-pytest` builds the extension in place for `tests/.venv` (stamp, `make build-extension`); `make run_sscape_unit_suite` runs everything with the native backend, then the OP and library suites with the python one: 4928 and 413 passed. Container: library 177/177 and OP 138/138 per backend, gtest 107/107. **Finding:** `OBSERVATION_CONDITIONING_BACKEND=native` without the extension used to raise in the readiness worker at the first warm and leave the service `NOT_SERVING`; it now stops the service at startup. |
 | 4.8 (early) | `make coverage-cpp` (gcovr gates line ≥ 90%, branch ≥ 50%, with atomic gcov counters for the TBB threads): 97.4% lines, 86.6% branches. |
 
 **Phase 5 (Evaluation)** reports three things:

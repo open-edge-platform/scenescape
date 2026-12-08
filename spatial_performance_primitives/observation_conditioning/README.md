@@ -29,9 +29,14 @@ CMake ≥ 3.24, GCC ≥ 12 and oneTBB, `libtbb-dev`, are needed):
 make build-python PYTHON=/path/to/venv/bin/python      # pip install . (scikit-build-core)
 ```
 
-For development, `make build-cpp PYTHON=...` puts the extension next to the sources instead; then
-put `spatial_performance_primitives/observation_conditioning/python/` on `PYTHONPATH` (the
-Observation Processor image and unit suite do this) and import the package:
+The Observation Processor image installs the wheel this way, with Embree from its own cached build
+stage (`OC_EMBREE_PREFIX`).
+
+For development, `make build-cpp PYTHON=...` (with gtest) or `make build-extension PYTHON=...`
+(the extension only) puts the extension next to the sources instead; then put
+`spatial_performance_primitives/observation_conditioning/python/` on `PYTHONPATH` (the repository
+unit suite does this, and `make setup-pytest` builds the extension for `tests/.venv`) and import
+the package:
 
 ```python
 from observation_conditioning import AmodalReasoner
@@ -199,7 +204,84 @@ under `tests/` and the Observation Processor loopback tests for regression cover
 
 ---
 
-## 7. Where to look next
+## 7. Commands: build, test, evaluate
+
+Run from this directory unless noted. `PY` is a Python with `tests/requirements.txt` installed;
+`make venv` creates one in `.venv` (the Observation Processor's pinned versions).
+
+```bash
+make venv
+PY=$PWD/.venv/bin/python
+
+# Build. The first build includes the pinned Embree (3-5 min); later builds are incremental.
+make build-cpp PYTHON=$PY                  # C++ library, gtest suites, extension next to the sources
+make build-extension PYTHON=$PY            # only the extension (no gtest needed)
+make build-python PYTHON=/path/to/venv/bin/python   # install as a wheel (no PYTHONPATH afterwards)
+
+# Pick a backend for any script (auto: native when built, else python with a warning).
+OBSERVATION_CONDITIONING_BACKEND=python PYTHONPATH=python $PY -c \
+  "import observation_conditioning as oc; print(oc.backend())"
+OBSERVATION_CONDITIONING_BACKEND=native PYTHONPATH=python $PY your_script.py
+
+# Tests.
+make test-python PYTHON=$PY                # library suite, once per backend
+make test-python PYTHON=$PY BACKENDS=native
+make test-cpp                              # gtest: unit, stages, corpus regression, concurrency
+OBSERVATION_CONDITIONING_BACKEND=native PYTHONPATH=python $PY -m pytest tests/test_native_parity.py -q
+make test-in-container                     # authoritative: Debian 12, GCC 12, Python 3.11; library
+                                           # and Observation Processor suites (with the service
+                                           # harness) per backend, and gtest
+(cd ../.. && make setup-pytest && make run_sscape_unit_suite)   # repository unit suite, both backends
+
+# Coverage gates.
+make coverage-python PYTHON=$PY            # Python >= 90 % over both backends
+make coverage-cpp                          # C++ lines >= 90 %, branches >= 50 % (or -in-container)
+
+# Regenerate the frozen fixtures, only for an intended behaviour change (container, full git history).
+make baseline-original-in-container        # tests/data/mvp-original.ocb from the original MVP
+make truncnorm-grid-in-container           # tests/data/truncnorm-grid.ocb from SciPy
+
+# Observation Processor image with the wheel, and its backend.
+make -C ../../observation_processor
+docker run --rm --entrypoint python3 intel/scenescape-observation-processor:latest -c \
+  "import observation_conditioning as oc; print(oc.backend())"
+```
+
+Both backends side by side on a corpus scene: bake and `generate` times, and how far the native
+results are from the reference (rough numbers; benchmarks come with WP 4.8):
+
+```bash
+PYTHONPATH=python:tests $PY - <<'EOF'
+import time
+import numpy as np
+from observation_conditioning import _native
+from observation_conditioning.amodal_reasoner import AmodalReasoner as Reference
+from oc_corpus import baseline
+from oc_corpus.capture import build_reasoner
+from oc_corpus.ocb import read_ocb
+
+arrays, meta = read_ocb("tests/data/mvp-original.ocb")
+scenario = baseline.load_scenario(arrays, meta, "terrain_cam_front_left")
+results = {}
+for cls in (Reference, _native.AmodalReasoner):
+    start = time.perf_counter()
+    reasoner = build_reasoner(scenario, cls)
+    baked = time.perf_counter()
+    with np.errstate(all="ignore"):
+        results[cls] = reasoner.generate({k: v.copy() for k, v in scenario.observations.items()})
+    print(f"{cls.__module__:40s} bake {1e3 * (baked - start):6.1f} ms  "
+          f"generate {1e3 * (time.perf_counter() - baked):6.2f} ms")
+(depth, var), (ref_depth, ref_var) = results[_native.AmodalReasoner], results[Reference]
+print(f"{len(depth)} objects: max |depth diff| {np.max(np.abs(depth - ref_depth)):.1e} m, "
+      f"max variance rel. diff {np.max(np.abs(var - ref_var) / ref_var):.1e}")
+EOF
+```
+
+The corpus scenario names are in `tests/oc_corpus/scenarios.py` (`build_corpus`).
+
+---
+
+## 8. Where to look next
 
 - [`amodal_reasoner_algorithm.md`](amodal_reasoner_algorithm.md) — full algorithm (Steps 0–10) and the **Future Work** list.
 - `python/observation_conditioning/amodal_reasoner.py` — `AmodalReasoner` (the pipeline).
