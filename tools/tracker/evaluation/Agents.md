@@ -44,6 +44,7 @@ SPDX-License-Identifier: Apache-2.0
   - `visualization/tests/` - unit tests, recorded fixtures (incl. an observation replay) and a copy of the 3D camera-data schema
 - `replay/` – observation replay: Stage 1 through the observation processor service (`process_observations.py`, `client/` runs in its container), Stage 2 driver (`run_replay.py`), parity (`compare_runs.py`), sweeps (`sweeps/`, `summarize_variants.py`)
   - `replay/tests/` - unit tests
+  - `replay/experimental/` - in development: prototypes of the measurement fixes of the observation replay plan; not part of the replay tool
 
 ## Datasets
 

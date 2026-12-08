@@ -320,6 +320,11 @@ Output: `output/replay/<run>/` with `replay_input/` (observation data, ground tr
 distinct timestamp, while the live scheduler chunks by arrival time, so parity is approximate; the report lists the
 live run's split chunks and merged timestamps.
 
+[replay/experimental/](replay/experimental/) holds prototypes of the measurement fixes proposed in the plan (initial
+draft, in development): `python -m replay.experimental.inject_measurements --output DIR` replays prototype
+measurements of the Rolling Terrain dataset, `python -m replay.experimental.summarize_prototypes DIR` summarizes
+them.
+
 ## Directory Structure
 
 ```
