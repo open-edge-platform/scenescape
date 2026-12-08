@@ -69,7 +69,7 @@ Example `pose-adjustment-route.json`:
 
 Resolution order is: exact label, then configured route labels. Routes are flattened at startup so message-time dispatch remains a direct lookup.
 
-`--experimental-observation-processor`: Experimental. Processes camera detections with the observation processor service at `CONTROLLER_OBSERVATION_PROCESSOR_HOST` and `CONTROLLER_OBSERVATION_PROCESSOR_PORT` and gives the tracker its measurement noise covariance. Disabled by default; can also be enabled with the `CONTROLLER_EXPERIMENTAL_OBSERVATION_PROCESSOR` environment variable set to `true`. Detections without a valid remote measurement keep the local processing. See [Experimental Observation Processor](./how-to-configure-tracker.md#experimental-observation-processor).
+`--experimental-observation-processor`: Experimental. Processes camera detections with the observation processor service at `CONTROLLER_OBSERVATION_PROCESSOR_HOST` and `CONTROLLER_OBSERVATION_PROCESSOR_PORT` and gives the tracker its measurement noise covariance. Disabled by default; can also be enabled with the `CONTROLLER_EXPERIMENTAL_OBSERVATION_PROCESSOR` environment variable set to `true`. Detections without a valid remote measurement keep the local processing. See [Experimental Observation Processor](../../how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 `--ptz` / `--ptz-shadow`: Consume the Positioning service's resolved PTZ poses. `--ptz` drops PTZ camera detections the dwell contract rejects and projects the rest with the camera's pose; `--ptz-shadow` only observes and records. Both are disabled by default, can also be set with `CONTROLLER_PTZ_ENABLED` / `CONTROLLER_PTZ_SHADOW_MODE`, and are mutually exclusive. They cannot be combined with `--rewriteAllTime` or `--rewriteBadTime`, and they require `--ntp`.
 
@@ -99,7 +99,7 @@ for details and guidance on choosing a `source_id`/`id`.
 
 For detailed configuration guidance:
 
-- Tracker configuration: See [How to Configure the Tracker](./how-to-configure-tracker.md)
+- Tracker configuration: See [How to Configure the Tracker](../../how-to-guides/configure-tracker.md)
 - Re-ID configuration: See [Extended Re-ID](./Extended-ReID.md)
 - Observability (experimental): See [How to Enable Observability](../../other-topics/how-to-enable-observability.md)
 
@@ -112,6 +112,7 @@ by default and are toggled with the `CONTROLLER_ENABLE_METRICS` and
 `CONTROLLER_ENABLE_TRACING` environment variables (endpoints are configured
 via `CONTROLLER_METRICS_ENDPOINT` and `CONTROLLER_TRACING_ENDPOINT`).
 
+> [!CAUTION]
 > **⚠️ Experimental.** Metric names, span names, attributes, and
 > configuration keys may change between releases, and the current
 > implementation supports only insecure OTLP export. Do not enable on
@@ -142,7 +143,7 @@ _Figure 2: Scene Controller Sequence diagram_
 ## Supporting Resources
 
 - [Get Started Guide](./get-started.md)
-- [How to Configure the Tracker](./how-to-configure-tracker.md)
+- [How to Configure the Tracker](../../how-to-guides/configure-tracker.md)
 - [2-Tier Hybrid Search Implementation](./Extended-ReID.md)
 - [Data Formats](./data_formats.md)
 - [Publish Observations from an External Source Adapter](../../how-to-guides/publish-external-source-adapter.md)
@@ -155,7 +156,6 @@ _Figure 2: Scene Controller Sequence diagram_
 :hidden:
 
 Get Started <./get-started.md>
-Configure the Tracker <./how-to-configure-tracker.md>
 Extended-ReID.md
 Pose Adjustment <./pose_adjustment.md>
 PTZ Pose Consumption <./ptz-pose-consumption.md>

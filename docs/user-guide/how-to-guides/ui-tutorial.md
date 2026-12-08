@@ -18,7 +18,10 @@ Complete the steps in [Deploy the Demo](./deployment/deploy-demo.md).
 
 On local desktop, open browser and connect to `https://localhost`. If running remotely, connect using `https://<ip_address>` or `https://<hostname>`, using the correct IP address or hostname of the remote Scenescape system. Upon first connection a certificate warning is expected, click the prompts to continue to the site. For example, in Chrome click "Advanced" and then "Proceed to &lt;ip_address> (unsafe)".
 
-> **Note:** These certificate warnings are expected due to the use of a self-signed certificate for initial deployment purposes. This certificate is generated at deploy time and is unique to the instance.
+> [!NOTE]
+> These certificate warnings are expected due to the use of a self-signed certificate for
+> initial deployment purposes. This certificate is generated at deploy time and is unique to
+> the instance.
 
 - Navigate through the scenes and view the system configuration. For example, clicking on the “3D” icon on the “Queueing” scene shows the 3D rendering of that scene with green boxes representing the detected position of people moving in the scene.
   ![Scenescape WebUI Homepage](../_assets/ui/homepage.png)
@@ -44,7 +47,10 @@ Complete the steps in [Deploy the Demo](./deployment/deploy-demo.md).
 
 On local desktop, open browser and connect to `https://localhost`. If running remotely, connect using `https://<ip_address>` or `https://<hostname>`, using the correct IP address or hostname of the remote Scenescape system. Upon first connection a certificate warning is expected, click the prompts to continue to the site. For example, in Chrome click "Advanced" and then "Proceed to &lt;ip_address> (unsafe)".
 
-> **Note:** These certificate warnings are expected due to the use of a self-signed certificate for initial deployment purposes. This certificate is generated at deploy time and is unique to the instance.
+> [!NOTE]
+> These certificate warnings are expected due to the use of a self-signed certificate
+> for initial deployment purposes. This certificate is generated at deploy time and is unique
+> to the instance.
 
 - Click on the Documentation menu link at the top, explore the left side contents menu. For example, try selecting Learn More and using the links to
   additional information:

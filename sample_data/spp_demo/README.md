@@ -19,7 +19,7 @@ The Observation
 Processor projects each pixel box with a frustum Gaussian and conditions it on the scene mesh
 (amodal reasoning); the Tracker service tracks the returned 3D position with its measurement noise
 covariance. See
-[Experimental Observation Processor](../../docs/user-guide/microservices/controller/how-to-configure-tracker.md#experimental-observation-processor).
+[Experimental Observation Processor](../../docs/user-guide/how-to-guides/configure-tracker.md#experimental-observation-processor).
 
 ## Run
 

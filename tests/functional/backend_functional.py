@@ -8,6 +8,7 @@ import numpy as np
 from tests.functional import FunctionalTest
 from tests.functional.reid_backend import (
   REID_DATABASE,
+  configure_host_reid_certs,
   connect_reid_database,
   create_reid_database,
 )
@@ -18,6 +19,7 @@ log = get_logger(__name__)
 
 class BackendFunctionalTest(FunctionalTest):
   def reid_connect(self, use_tls=True):
+    configure_host_reid_certs()
     self.vdb = create_reid_database()
     connect_reid_database(self.vdb, use_tls=use_tls)
     return
@@ -25,7 +27,7 @@ class BackendFunctionalTest(FunctionalTest):
   def generate_random_vector(self, floor=-1, ceiling=1, vsize=256):
     return [random.uniform(floor, ceiling) for _ in range(vsize)]
 
-  def get_similarity_comparison(self, reid_vectors=1, set_name="reid_vector"):
+  def get_similarity_comparison(self, reid_vectors=1, set_name="reid_vector", vsize=256):
     """Get similarity comparison results for the configured ReID backend."""
     assert isinstance(reid_vectors, list) or isinstance(reid_vectors, int), \
       log.error("reid_vectors is neither a list nor an integer!")
@@ -34,7 +36,7 @@ class BackendFunctionalTest(FunctionalTest):
       iterations = reid_vectors
       reid_vectors = []
       for _ in range(iterations):
-        values = [random.uniform(-1, 1) for _ in range(256)]
+        values = [random.uniform(-1, 1) for _ in range(vsize)]
         reid_vectors.append(values)
 
     if REID_DATABASE == "QDRANT":

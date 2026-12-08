@@ -1,5 +1,6 @@
 # How to Enable Observability for the Scene Controller and Tracker Service
 
+> [!CAUTION]
 > **⚠️ Experimental feature.** OpenTelemetry-based observability for the Scene
 > Controller and Tracker Service is an **experimental** capability. Metric
 > names, span names, attributes, configuration keys, and environment variables
@@ -49,9 +50,10 @@ Before you begin, ensure the following:
   [`tracker/test/load/config/otel-collector.yaml`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/test/load/config/otel-collector.yaml)
   and can be used as a starting point.
 
-> **Note:** The collector endpoint must be reachable over **plaintext
-> gRPC** — the current instrumentation does not support TLS to the
-> collector. Place the collector on a trusted network (for example the
+> [!IMPORTANT]
+> The collector endpoint must be reachable over **plaintext gRPC** — the current
+> instrumentation does not support TLS to the collector.
+> Place the collector on a trusted network (for example the
 > same Docker Compose network as the services) and use the collector
 > itself to forward telemetry to any TLS-secured backend.
 
@@ -64,14 +66,14 @@ variables at startup. Metrics and tracing are **disabled by default**.
 
 ### Environment Variables
 
-| Variable                               | Applies to | Default          | Description                                                                                                      |
-| -------------------------------------- | ---------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `CONTROLLER_ENABLE_METRICS`            | metrics    | `false`          | Set to `true` (or `1`/`yes`) to enable OpenTelemetry metrics export.                                             |
-| `CONTROLLER_METRICS_ENDPOINT`          | metrics    | _(none)_         | OTLP/gRPC endpoint for metrics, e.g. `otel-collector:4317`. Required when `CONTROLLER_ENABLE_METRICS` is `true`. |
-| `CONTROLLER_METRICS_EXPORT_INTERVAL_S` | metrics    | `60`             | Metrics export interval in seconds. Must be a positive integer.                                                  |
-| `CONTROLLER_ENABLE_TRACING`            | tracing    | `false`          | Set to `true` to enable OpenTelemetry distributed tracing.                                                       |
-| `CONTROLLER_TRACING_ENDPOINT`          | tracing    | `localhost:4317` | OTLP/gRPC endpoint for traces, e.g. `otel-collector:4317`.                                                       |
-| `CONTROLLER_TRACING_SAMPLE_RATIO`      | tracing    | `1.0`            | Trace sampling ratio (`0.0`–`1.0`). Use e.g. `0.1` for 10 % or `0.01` for 1 % sampling.                          |
+| Variable                               | Applies to | Default          | Description                                                                                                       |
+| -------------------------------------- | ---------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `CONTROLLER_ENABLE_METRICS`            | metrics    | `false`          | Set to `true` (or `1`/`yes`) to enable OpenTelemetry metrics export.                                              |
+| `CONTROLLER_METRICS_ENDPOINT`          | metrics    | _(none)_         | OTLP/gRPC endpoint for metrics, e.g., `otel-collector:4317`. Required when `CONTROLLER_ENABLE_METRICS` is `true`. |
+| `CONTROLLER_METRICS_EXPORT_INTERVAL_S` | metrics    | `60`             | Metrics export interval in seconds. Must be a positive integer.                                                   |
+| `CONTROLLER_ENABLE_TRACING`            | tracing    | `false`          | Set to `true` to enable OpenTelemetry distributed tracing.                                                        |
+| `CONTROLLER_TRACING_ENDPOINT`          | tracing    | `localhost:4317` | OTLP/gRPC endpoint for traces, e.g., `otel-collector:4317`.                                                       |
+| `CONTROLLER_TRACING_SAMPLE_RATIO`      | tracing    | `1.0`            | Trace sampling ratio (`0.0`–`1.0`). E.g., use `0.1` for 10 % or `0.01` for 1 % sampling.                          |
 
 If `CONTROLLER_ENABLE_METRICS=true` is set but `CONTROLLER_METRICS_ENDPOINT`
 is empty, the controller logs a warning and disables metrics. Invalid values
@@ -124,7 +126,7 @@ The Scene Controller emits the following OpenTelemetry instruments under the
 - `scenescape_controller_mqtt_messages` (counter) — MQTT messages received
   and processed.
 - `scenescape_controller_mqtt_messages_dropped` (counter) — MQTT messages
-  dropped: once per message dropped before tracking (e.g. lag), and once per
+  dropped: once per message dropped before tracking (e.g., lag), and once per
   message and category when that category's tracker is busy, also when a time
   chunk is skipped.
 - `scenescape_controller_mqtt_handler_duration` (histogram, ms) — MQTT
@@ -146,7 +148,7 @@ The Scene Controller emits the following OpenTelemetry instruments under the
 
 **Time-chunking counters** (emitted only when `time_chunking_enabled: true`
 in the tracker configuration — see
-[How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md)):
+[How to Configure the Tracker](../how-to-guides/configure-tracker.md)):
 
 - `scenescape_controller_time_chunking_duplicated_cameras` — buffered
   camera frames overwritten before dispatch.
@@ -159,7 +161,7 @@ in the tracker configuration — see
 
 **Observation processor counter** (emitted only with the experimental observation
 processor — see
-[How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md#experimental-observation-processor)):
+[How to Configure the Tracker](../how-to-guides/configure-tracker.md#experimental-observation-processor)):
 
 - `scenescape_controller_observation_processor_failed_calls` — camera frames
   whose observation processor call failed or returned an invalid response,
@@ -229,7 +231,7 @@ configuration file. The service uses these variables (defined in
 
 | Variable                            | Description                                         |
 | ----------------------------------- | --------------------------------------------------- |
-| `TRACKER_OTLP_ENDPOINT`             | OTLP/gRPC endpoint, e.g. `otel-collector:4317`.     |
+| `TRACKER_OTLP_ENDPOINT`             | OTLP/gRPC endpoint, e.g., `otel-collector:4317`.    |
 | `TRACKER_METRICS_ENABLED`           | `true`/`false` — enable metrics export.             |
 | `TRACKER_TRACING_ENABLED`           | `true`/`false` — enable distributed tracing.        |
 | `TRACKER_METRICS_EXPORT_INTERVAL_S` | Metrics export interval (seconds, ≥ 1).             |
@@ -352,6 +354,6 @@ After enabling either signal, restart the affected service and check:
 - ADR: [0002 Adopt OpenTelemetry in Controller Microservice](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0002-controller-otel.md)
 - Design: [Tracker Service — Observability](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/design/tracker-service.md#observability)
 - [Scene Controller Service](../microservices/controller/controller.md)
-- [How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md)
+- [How to Configure the Tracker](../how-to-guides/configure-tracker.md)
 - Tracker service source: [`tracker/`](https://github.com/open-edge-platform/scenescape/tree/release-2026.3.0/tracker)
 - Example collector configuration: [`tracker/test/load/config/otel-collector.yaml`](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/tracker/test/load/config/otel-collector.yaml)

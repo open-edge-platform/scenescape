@@ -2,21 +2,19 @@
 
 Algorithms for sensor fusion, environment perception, object detection and tracking in C++ with Python interface
 
-[![Build](https://github.com/intel-innersource/applications.robotics.mobile.robot-vision/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/intel-innersource/applications.robotics.mobile.robot-vision/actions/workflows/ci.yml)
-
-# Build Dependencies
+## Build Dependencies
 
 ```bash
 sudo apt install build-essential pkg-config python3 python3-setuptools python3-wheel cmake python3-dev googletest libpython3-dev
 ```
 
-# Install Dependencies
+## Install Dependencies
 
 ```bash
 sudo apt install pybind11-dev libopencv-dev libeigen3-dev libpcl-dev libtbb-dev libomp-dev libgoogle-glog-dev libgflags-dev libatlas-base-dev libsuitesparse-dev
 ```
 
-# Installation
+## Installation
 
 ```bash
 python3 -m pip install build
@@ -24,7 +22,7 @@ python3 -m build --wheel
 pip3 install dist/robot_vision-X.X.X-cpXX-cpXXm-linux_x86_64.whl
 ```
 
-## Kalman filter settings
+### Kalman filter settings
 
 `TrackManagerConfig` passes three settings to `MultiModelKalmanEstimator.initialize()` for every new track. The Scene
 Controller and the Tracker service do not read them from their configuration files: both use the production values
@@ -79,7 +77,7 @@ fast.
 Earlier versions added `q` times the identity to all twelve states at every predict, independent of `dt`, and started
 from `p` times the identity. Values tuned for them do not carry over.
 
-## Test scenario recordings
+### Test scenario recordings
 
 Tests that use `ScenarioRecorder` ([test/support/ScenarioRecorder.hpp](test/support/ScenarioRecorder.hpp)) write the
 ground truth, detections, tracks and estimator steps of their runs as JSONL files when `RV_SCENARIO_DIR` is set, and
@@ -118,7 +116,7 @@ Tracker-level steps (`TrackerRun`) also record whether the track was measured, t
 corrected with (`TrackManager::mMeasurementMap`), and per motion model the filter's x, P, z_pred, Pyy, S and, after an
 update, its gain K, innovation and the prior x, P rebuilt from them.
 
-### Observation replay
+#### Observation replay
 
 `ReplayScenarioTest.ReplaysObservations` ([test/ReplayScenarioTests.cpp](test/ReplayScenarioTests.cpp)) replays
 canonical observation data (`tracker/schema/observation-data.schema.json`) through `MultipleObjectTracker` with the
@@ -133,7 +131,7 @@ RV_REPLAY_DIR=<run>/replay_input RV_SCENARIO_DIR=<run>/scenarios \
   ./build-debug/robot_vision/test/RobotVisionTests --gtest_filter='ReplayScenarioTest.*'
 ```
 
-### Vertical motion and paired runs
+#### Vertical motion and paired runs
 
 `Trajectory::climb(vz, seconds)` and `segment(acceleration, yawRate, vz, seconds)` add a constant vertical rate per
 segment (`speed` stays the horizontal speed), and `Sensor::zNoise` adds z noise without changing the x/y noise. A planar
@@ -151,7 +149,7 @@ const auto metrics = climbing.metrics();             // horizontal/vertical max 
 const auto diff = maxDifference(flat, climbing);     // largest |x|, |y|, |z|, |vx|, |vy|, |vz|, |yaw|, |probability|
 ```
 
-### Measurement noise R
+#### Measurement noise R
 
 `Sensor::positionCovariance` draws each detection's position error from a covariance and attaches a per-detection R
 (`measurementNoiseCov`) to the detection. It replaces `positionNoise` and `zNoise`, which must stay 0. The covariance
@@ -193,11 +191,11 @@ const auto legacy = runScenario(truth, withoutR);              // same positions
 const auto miscalibrated = runScenario(truth, overconfident);  // same positions, R too small
 ```
 
-### Plots and videos
+#### Plots and videos
 
 See [Scenario Visualization](../../../tools/tracker/evaluation/visualization/README.md).
 
-### Tracking metrics
+#### Tracking metrics
 
 HOTA, MOTA, IDF1 and the other TrackEval metrics can be computed for a recording with the TrackEval command line; see
 [TrackEvalEvaluator](../../../tools/tracker/evaluation/evaluators/README.md#trackevalevaluator).
