@@ -219,7 +219,7 @@ class SceneImportAPITest(FunctionalTest):
 
     log.info(f"Scene '{scene['name']}' ({scene_uid}) components validated.")
 
-@pytest.mark.test_name("NEX-T13967")
+@pytest.mark.test_name(TEST_NAME)
 @pytest.mark.parametrize(
   "zipFile, expected",
   [
