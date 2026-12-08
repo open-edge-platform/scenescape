@@ -13,7 +13,8 @@
   git clone https://github.com/open-edge-platform/scenescape.git -b main
   ```
 
-> **Note:** Adjust the repository link appropriately in case of a forked repository.
+> [!TIP]
+> Adjust the repository link appropriately in case of a forked repository.
 
 - **Navigate to the Directory**:
 

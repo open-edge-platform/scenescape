@@ -18,7 +18,7 @@ edge for multiple use cases.
 
 The Scene Controller Microservice answers the fundamental question of `What, When and Where`. It receives object detections from multimodal inputs (primarily multiple cameras), contextualizes them in a common reference frame, fuses them and tracks objects over time.
 
-The Scene Controller's output provides various insights for the tracked objects in a scene, including location, object visibility across cameras, velocity, rotation, center of mass. The Analytics microservice consumes this output to add region-of-interest, tripwire, and sensor-correlation analytics on top of it — see [Analytics Service](../analytics/analytics.md) for details.
+The Scene Controller's output provides various insights for the tracked objects in a scene, including location, object visibility across cameras, velocity and rotation. The Analytics microservice consumes this output to add region-of-interest, tripwire, and sensor-correlation analytics on top of it — see [Analytics Service](../analytics/analytics.md) for details.
 
 To deploy the scene controller service, refer to the [Get Started](./get-started.md) guide. The service supports configuration through specific arguments and flags, which default to predefined values unless explicitly modified.
 
@@ -112,6 +112,7 @@ by default and are toggled with the `CONTROLLER_ENABLE_METRICS` and
 `CONTROLLER_ENABLE_TRACING` environment variables (endpoints are configured
 via `CONTROLLER_METRICS_ENDPOINT` and `CONTROLLER_TRACING_ENDPOINT`).
 
+> [!CAUTION]
 > **⚠️ Experimental.** Metric names, span names, attributes, and
 > configuration keys may change between releases, and the current
 > implementation supports only insecure OTLP export. Do not enable on
