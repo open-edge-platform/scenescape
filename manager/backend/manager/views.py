@@ -1169,6 +1169,15 @@ def _invalid_bounds(bounds):
   )
 
 
+def _parse_geo_bbox(raw):
+  """Return a validated lon/lat BoundingBox, None when absent; raises OsmQueryError if malformed."""
+  if raw is None:
+    return None
+  if not isinstance(raw, dict) or not all(k in raw for k in ('south', 'west', 'north', 'east')):
+    raise osm_query.OsmQueryError('bbox must have south, west, north, east')
+  return osm_query.validate_bbox(raw['south'], raw['west'], raw['north'], raw['east'])
+
+
 def _bearing_pivot(scene):
   """Scene-local (x, y) pivot for the bearing rotation, in the same frame as ROI points.
 
@@ -1197,6 +1206,9 @@ class OsmRoiPreviews(APIView):
   preview to a sub-region, keeping any polygon that at least partially overlaps
   it (full, unclipped shape) - equivalent to dragging a selection box in the
   Regions tab UI.
+
+  Optional "bbox" ({south, west, north, east} in WGS84 degrees) queries OSM only
+  for that area (span capped at 0.05 degrees); it is not cached on the scene.
   """
   authentication_classes = [SessionAuthentication, TokenAuthentication]
   permission_classes = [IsAdminOrReadOnly]
@@ -1206,6 +1218,10 @@ class OsmRoiPreviews(APIView):
       bounds = request.data.get('bounds')
       if _invalid_bounds(bounds):
         return JsonResponse({'error': 'bounds must have numeric minX, minY, maxX, maxY'}, status=400)
+      try:
+        bbox = _parse_geo_bbox(request.data.get('bbox'))
+      except osm_query.OsmQueryError as e:
+        return JsonResponse({'error': str(e)}, status=400)
 
       # Get the scene; 404 if not found or invalid UUID
       try:
@@ -1219,7 +1235,7 @@ class OsmRoiPreviews(APIView):
                    'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
         }, status=400)
 
-      previews = osm_roi.build_roi_previews(scene)
+      previews = osm_roi.build_roi_previews(scene, bbox)
       if bounds is not None:
         previews = osm_roi.filter_by_bounds(previews, bounds)
 
@@ -1389,6 +1405,42 @@ class SceneGeometryBatch(APIView):
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
 
     return JsonResponse({'roi_ids': roi_ids, 'trip_ids': trip_ids})
+
+
+class SceneRegionSave(APIView):
+  """Upsert one region in a scene; other regions and tripwires are left untouched."""
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  def post(self, request, scene_uid):
+    try:
+      scene = Scene.objects.get(pk=scene_uid)
+    except (Scene.DoesNotExist, ValueError):
+      return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
+
+    try:
+      roi = _roi_from_dict(request.data)
+      if not _valid_points(roi.points, MIN_REGION_POINTS):
+        raise ValueError(
+          f'Each roi needs at least {MIN_REGION_POINTS} numeric, finite [x, y] points')
+      # Seed names from the scene's other regions so this save cannot clash with them.
+      others = Region.objects.filter(scene=scene)
+      if validate_uuid(roi.uuid):
+        others = others.exclude(uuid=roi.uuid)
+      seen_names = {name: 1 for name in others.values_list('name', flat=True)}
+      with transaction.atomic():
+        region = _save_one_region(scene, roi, seen_names)
+      transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))
+    except ValueError as e:
+      return JsonResponse({'error': str(e)}, status=400)
+    except Exception as e:
+      log.error(f"Error saving scene region: {e}")
+      log.error(f"Traceback: {traceback.format_exc()}")
+      return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+
+    client_uuid = str(request.data.get('uuid') or '')
+    roi_ids = {client_uuid: str(region.uuid)} if client_uuid else {}
+    return JsonResponse({'roi_ids': roi_ids})
 
 
 @superuser_required

@@ -252,7 +252,7 @@ export async function persistRegionEntity(
   e: RegionEntity,
 ): Promise<PersistGeometryResult | undefined> {
   writeRegionToModel(e);
-  const geo = await Promise.resolve(persistGeometry());
+  const geo = await Promise.resolve(persistGeometry({ onlyRegionId: e.id }));
   const result = applyGeometryPersistResult(geo || undefined);
   const newId = result?.roiIds?.[e.id] ?? e.id;
   markEntityPersistClean(newId);

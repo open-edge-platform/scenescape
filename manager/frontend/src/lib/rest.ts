@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { tokenAuthHeaders } from "./session";
+import { getCsrfToken, tokenAuthHeaders } from "./session";
 
 export type RestError = {
   status: number;
@@ -322,9 +322,29 @@ export const api = {
     token: string,
     sceneId: string,
     data: { rois: unknown[]; tripwires: unknown[] },
-  ) =>
-    restJson<{
+  ) => {
+    // Browser sessions take precedence over the Token header on this view, so CSRF must be sent.
+    const csrf = getCsrfToken();
+    return restJson<{
       roi_ids?: Record<string, string>;
       trip_ids?: Record<string, string>;
-    }>("POST", `/scene/${encodeURIComponent(sceneId)}/geometry`, token, data),
+    }>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneId)}/geometry`,
+      token,
+      data,
+      csrf ? { "X-CSRFToken": csrf } : {},
+    );
+  },
+  /** Upsert one region; other regions and tripwires are not touched. */
+  saveSceneRegion: (token: string, sceneId: string, roi: unknown) => {
+    const csrf = getCsrfToken();
+    return restJson<{ roi_ids?: Record<string, string> }>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneId)}/region`,
+      token,
+      roi,
+      csrf ? { "X-CSRFToken": csrf } : {},
+    );
+  },
 };

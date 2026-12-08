@@ -163,6 +163,36 @@ describe("region roi_type, OSM flag, and occupancy round trip", () => {
     ]);
   });
 
+  it("keeps a manually created region typed 'other' through save and reload", () => {
+    const drawn: RegionEntity = {
+      id: "uuid-4",
+      type: "region",
+      name: "Region 1",
+      visible: true,
+      points: [
+        [0, 0],
+        [2, 0],
+        [2, 2],
+      ],
+      min: [0, 0],
+      max: [2, 2],
+      height: 1,
+      color: "#30d158",
+      volumetric: false,
+      bufferSize: 0,
+      roiType: "other",
+      osmDerived: false,
+      occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
+    };
+    writeRegionToModel(drawn);
+    const [roi] = snapshotGeometry().rois;
+    expect(roi.roi_type).toBe("other");
+    expect(roi.osm_derived).toBe(false);
+
+    const [reloaded] = seedEntitiesFromGeometry().regions;
+    expect(reloaded.roiType).toBe("other");
+  });
+
   it("falls back to defaults when a region has no sectors yet", () => {
     upsertRoiMeta("uuid-3", {
       title: "Bare",

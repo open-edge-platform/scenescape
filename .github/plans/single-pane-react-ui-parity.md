@@ -84,7 +84,7 @@ Add to Properties (no 3D vertex reshape yet):
 
 ### 2. Automatic / OSM ROI — **B** (partial)
 
-Exception (2026-12-08): Generate > Suggest ROIs from OSM stays in single-pane because it works on geospatial scenes and the legacy page has it. `osmRoi.ts` is in use. `areaSelect.ts` stays orphaned. Drag-select bounds are not sent (Select Area dropped under #1C). Full geospatial 3D design is still pending.
+Exception (2026-12-08): Generate > Suggest ROIs from OSM stays in single-pane because it works on geospatial scenes and the legacy page has it. `osmRoi.ts` is in use. `areaSelect.ts` (meters-based) stays orphaned. Select Area (`Q`) is re-added as a lon/lat box; its bounds are sent to the API as `bbox` (max 0.05 degrees per side). Full geospatial 3D design is still pending.
 
 ### 3. Live marks association / source — **Later**
 
@@ -188,6 +188,7 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 | Date | Note |
 | --- | --- |
 | 2026-12-08 | **#2 exception**: Generate > Suggest ROIs from OSM kept in single-pane; `OSM_MAX_ROI_FEATURES=200` set explicitly in `.env` (git-ignored; takes effect after `docker compose up -d --no-deps web`) |
+| 2026-12-08 | **#2 update**: Select Area (`Q`) re-added in single-pane; drag a lon/lat box, confirm with `Suggest ROIs in area`; posts `bbox` to `osm-roi-previews`; backend rejects spans over 0.05 degrees with 400. GenerateMenu disables OSM suggest while the scene map is loading or has no geo transform. Default `OSM_MAX_ROI_FEATURES` is 500; compose sample fallback aligned to 500 |
 | 2026-12-08 | Standalone browse URLs no longer justified as product UX; retire under **#9** after tests leave `/cam/list/`, `/pipelines/`, etc. |
 | 2026-12-08 | **#8** clarified: scene manage (options-bar pencil / `SceneManagePanel`) is part of Properties modes, not separate |
 | 2026-12-08 | **#9** Dead legacy cleanup deferred until all capabilities transition; orphan backlog feeds that pass |

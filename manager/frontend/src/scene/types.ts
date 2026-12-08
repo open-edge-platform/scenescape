@@ -133,7 +133,7 @@ declare global {
     ssReactOwnsMqtt?: boolean;
     ssReactOwnsCameraStrip?: boolean;
     ssPersistGeometry?: (
-      options?: { preferHidden?: boolean } | string[],
+      options?: { preferHidden?: boolean; onlyRegionId?: string } | string[],
     ) => void | Promise<
       import("../lib/roiPersist").PersistGeometryResult | void
     >;

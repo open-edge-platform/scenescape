@@ -96,10 +96,11 @@ export function upsertRoiMeta(
   notify();
 }
 
-/** Called after a successful save: suggestions are now stored regions. */
-export function clearOsmDerivedFlags(): void {
+/** Called after a successful save: the saved suggestions are now stored regions. */
+export function clearOsmDerivedFlags(uuids: string[]): void {
+  const saved = new Set(uuids);
   rois.forEach((roi, uuid) => {
-    if (roi.osm_derived) {
+    if (roi.osm_derived && saved.has(uuid)) {
       rois.set(uuid, { ...roi, osm_derived: false });
     }
   });

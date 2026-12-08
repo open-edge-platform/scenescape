@@ -1265,9 +1265,11 @@ export function useViewportEntities(
         }
       }
       getViewportState().upsertEntities([...regions, ...tripwires]);
-      // Only seed baselines for new ids — don't clear dirty in-progress edits.
+      // Unsaved drafts keep no baseline so they stay dirty until saved.
       getPersistState().captureBaselines(
-        [...regions, ...tripwires].map((e) => e.id),
+        [...regions, ...tripwires]
+          .map((e) => e.id)
+          .filter((id) => !id.startsWith("draft-")),
         { onlyMissing: true },
       );
     };

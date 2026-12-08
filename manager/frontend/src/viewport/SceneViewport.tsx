@@ -14,6 +14,7 @@ import { CalibrateFeedPane } from "./calibrate/CalibrateFeedPane";
 import { CalibrateWizard } from "./calibrate/CalibrateWizard";
 import { useCalibrateStore } from "./calibrate/calibrateStore";
 import { useCalibrateSession } from "./calibrate/useCalibrateSession";
+import { AreaSelectBar } from "./AreaSelectBar";
 import { useViewportEntities } from "./entities";
 import { GenerateMenu } from "./GenerateMenu";
 import { useViewportMarks } from "./marks";
@@ -131,6 +132,9 @@ function ToolHeader({
     s.selectedId ? s.entities[s.selectedId] : undefined,
   );
   const scaleEnabled = entityCanScale(selected);
+  const geoTrs = useViewportStore((s) => s.geoTrs);
+  const geoLoaded = useViewportStore((s) => s.geoLoaded);
+  const selectEnabled = Boolean(geoTrs);
   const baselines = usePersistStore((s) => s.baselines);
   const [roiDirty, setRoiDirty] = useState(false);
   const [tripDirty, setTripDirty] = useState(false);
@@ -217,6 +221,9 @@ function ToolHeader({
     if (id === "scale" && !scaleEnabled) {
       return;
     }
+    if (id === "select" && !selectEnabled) {
+      return;
+    }
     setTool(id);
   };
 
@@ -229,10 +236,17 @@ function ToolHeader({
     >
       <div className="ss-tools-group" role="group" aria-label="Tools">
         {TOOLS.map((t) => {
-          const disabled = t.id === "scale" && !scaleEnabled;
-          const tip = disabled
-            ? "Scale applies to regions and tripwires"
-            : `${t.label} (${t.shortcut})`;
+          const disabled =
+            (t.id === "scale" && !scaleEnabled) ||
+            (t.id === "select" && !selectEnabled);
+          let tip = `${t.label} (${t.shortcut})`;
+          if (t.id === "scale" && !scaleEnabled) {
+            tip = "Scale applies to regions and tripwires";
+          } else if (t.id === "select" && !selectEnabled) {
+            tip = geoLoaded
+              ? "Select area needs a scene with a geospatial position"
+              : "Scene map is still loading";
+          }
           return (
             <button
               key={t.id}
@@ -514,6 +528,13 @@ export function SceneViewport({
               aria-hidden="true"
             />
             <ViewportPoweredBy />
+            {sceneId ? (
+              <AreaSelectBar
+                sceneId={sceneId}
+                authToken={authToken}
+                osmRoiDisabledReason={osmRoiDisabledReason}
+              />
+            ) : null}
           </div>
           {calibrating ? <CalibrateFeedPane /> : null}
           {visualizing && !calibrating ? <VisualizeFeedPane /> : null}

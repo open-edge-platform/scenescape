@@ -3,7 +3,8 @@
 
 import { useState } from "react";
 import { useAppToast } from "../components/ToastProvider";
-import { addOsmRoiPreviews, fetchOsmRoiPreviews } from "../lib/osmRoi";
+import { suggestOsmRois } from "../lib/osmRoi";
+import { useViewportStore } from "./store";
 
 type GenerateResult = { ok: boolean; message: string };
 
@@ -23,6 +24,11 @@ type Props = {
   osmRoiDisabledReason?: string | null;
 };
 
+type BuildArgs = Props & {
+  geoLoaded: boolean;
+  geoTrs: number[][] | null;
+};
+
 /**
  * Whole-map automatic setup actions. Add future generators as more entries
  * here; the flyout renders whatever this list returns.
@@ -31,24 +37,24 @@ function buildGenerateItems({
   sceneId,
   authToken,
   osmRoiDisabledReason,
-}: Props): GenerateItem[] {
+  geoLoaded,
+  geoTrs,
+}: BuildArgs): GenerateItem[] {
   const notReady = !sceneId || !authToken ? "Scene is not ready" : null;
+  // OSM ways are placed through the scene's geo transform, so the map must be
+  // loaded and georeferenced before suggestions can be placed correctly.
+  const geoReason = !geoLoaded
+    ? "Scene map is still loading"
+    : !geoTrs
+      ? "Scene has no geospatial transform"
+      : null;
   return [
     {
       id: "osm-rois",
       label: "Suggest ROIs from OSM",
       icon: "bi-map",
-      disabledReason: osmRoiDisabledReason || notReady,
-      run: async () => {
-        const response = await fetchOsmRoiPreviews(authToken, sceneId);
-        const count = addOsmRoiPreviews(response);
-        return count > 0
-          ? {
-              ok: true,
-              message: `Added ${count} OSM ROI${count === 1 ? "" : "s"}`,
-            }
-          : { ok: false, message: "No OSM ROIs found for this map" };
-      },
+      disabledReason: osmRoiDisabledReason || notReady || geoReason,
+      run: () => suggestOsmRois(authToken, sceneId),
     },
   ];
 }
@@ -60,7 +66,9 @@ function buildGenerateItems({
 export function GenerateMenu(props: Props) {
   const toast = useAppToast();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const items = buildGenerateItems(props);
+  const geoLoaded = useViewportStore((s) => s.geoLoaded);
+  const geoTrs = useViewportStore((s) => s.geoTrs);
+  const items = buildGenerateItems({ ...props, geoLoaded, geoTrs });
 
   const runItem = async (item: GenerateItem) => {
     if (busyId || item.disabledReason) {

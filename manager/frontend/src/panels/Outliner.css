@@ -100,6 +100,86 @@
   display: none;
 }
 
+/* Region type sub-groups inside the Regions group. */
+/* Region type mini table: one bordered card per type, regions as rows. */
+.ss-outliner-subgroup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  border-radius: 6px;
+  background: var(--ss-fill-quaternary, rgba(120, 120, 128, 0.06));
+}
+
+.ss-outliner-subgroup + .ss-outliner-subgroup {
+  margin-top: 6px;
+}
+
+.ss-outliner-subgroup-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 2px 6px 2px 4px;
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.16));
+  border-bottom: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+}
+
+.ss-outliner-subgroup > .ss-outliner-group-body {
+  gap: 0;
+}
+
+.ss-outliner-subgroup .ss-outliner-row {
+  border-radius: 0;
+}
+
+.ss-outliner-subgroup .ss-outliner-row + .ss-outliner-row {
+  border-top: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+}
+
+.ss-outliner-subgroup-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.ss-outliner-subgroup-name {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text, #f5f5f7);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-outliner-subgroup-chevron:hover,
+.ss-outliner-subgroup-name:hover {
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
+}
+
+.ss-outliner-subgroup-name {
+  font-weight: 600;
+}
+
 .ss-outliner-row {
   display: flex;
   align-items: center;

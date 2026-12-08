@@ -4,9 +4,11 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -25,10 +27,16 @@ import {
   removeTripwireFromModel,
 } from "../viewport/geometrySync";
 import { ProjectionOpacitySlider } from "../viewport/ProjectionOpacitySlider";
+import {
+  groupRegionsByType,
+  regionTypeOf,
+  ungroupedRegions,
+} from "../viewport/regionTypeGroups";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
   ChildSceneEntity,
+  RegionEntity,
   ToolId,
   ViewportEntity,
   ViewportEntityType,
@@ -401,6 +409,85 @@ function OutlinerRow({
   );
 }
 
+/** Regions of one type inside the Regions group: collapsible, selectable, and shown or hidden as a set. */
+function RegionTypeSubgroup({
+  typeKey,
+  regions,
+  collapsed,
+  onToggle,
+  renderRow,
+}: {
+  typeKey: string;
+  regions: RegionEntity[];
+  collapsed: boolean;
+  onToggle: (key: string) => void;
+  renderRow: (entity: RegionEntity, revealed: boolean) => ReactNode;
+}) {
+  const bodyId = useId();
+  const allVisible = regions.every((r) => r.visible);
+  const ids = regions.map((r) => r.id);
+  return (
+    <div className="ss-outliner-subgroup">
+      <div className="ss-outliner-subgroup-head">
+        <button
+          type="button"
+          className="ss-outliner-subgroup-chevron"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${typeKey}`}
+          onClick={() => onToggle(typeKey)}
+        >
+          <i
+            className={`bi ${collapsed ? "bi-chevron-right" : "bi-chevron-down"}`}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          className="ss-outliner-subgroup-name"
+          title={`Select all ${typeKey} regions`}
+          onClick={() => getViewportState().selectMany(ids)}
+        >
+          {typeKey}
+        </button>
+        <span className="ss-outliner-badge">{regions.length}</span>
+        <div className="ss-outliner-group-actions">
+          <button
+            type="button"
+            className="ss-outliner-eye"
+            aria-label={
+              allVisible
+                ? `Hide all ${typeKey} regions`
+                : `Show all ${typeKey} regions`
+            }
+            aria-pressed={allVisible}
+            onClick={() => {
+              const store = getViewportState();
+              for (const r of regions) {
+                store.updateEntity(r.id, { visible: !allVisible });
+              }
+            }}
+          >
+            <i
+              className={`bi ${allVisible ? "bi-eye" : "bi-eye-slash"}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+      <div
+        id={bodyId}
+        className="ss-outliner-group-body"
+        hidden={collapsed}
+        role="group"
+        aria-label={typeKey}
+      >
+        {regions.map((r) => renderRow(r, !collapsed))}
+      </div>
+    </div>
+  );
+}
+
 export type OutlinerProps = {
   isSuperuser?: boolean;
   authToken?: string;
@@ -457,6 +544,39 @@ export function Outliner({
     useState<Set<ViewportEntityType>>(readCollapsed);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[] | null>(null);
+  const [collapsedRegionTypes, setCollapsedRegionTypes] = useState<
+    Set<string>
+  >(new Set());
+  const selectedRegionType = useViewportStore((s) => {
+    const sel = s.selectedId ? s.entities[s.selectedId] : undefined;
+    return sel?.type === "region" ? regionTypeOf(sel.roiType) : null;
+  });
+  // Expand the type sub-group of the selected region.
+  useEffect(() => {
+    if (!selectedRegionType) {
+      return;
+    }
+    setCollapsedRegionTypes((prev) => {
+      if (!prev.has(selectedRegionType)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(selectedRegionType);
+      return next;
+    });
+  }, [selectedRegionType]);
+  const toggleRegionType = useCallback((key: string) => {
+    setCollapsedRegionTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!selectedType) {
@@ -513,7 +633,12 @@ export function Outliner({
   // Keyboard Delete / Backspace (from useViewportTools) and any other caller.
   useEffect(() => {
     const onRequest = (ev: Event) => {
-      const id = (ev as CustomEvent<{ id?: string }>).detail?.id;
+      const ids = (ev as CustomEvent<{ ids?: string[] }>).detail?.ids ?? [];
+      if (ids.length > 1) {
+        setBulkDeleteIds(ids);
+        return;
+      }
+      const id = ids[0];
       if (!id) {
         return;
       }
@@ -596,6 +721,29 @@ export function Outliner({
     toast,
   ]);
 
+  const confirmBulkDelete = useCallback(() => {
+    if (!bulkDeleteIds) {
+      return;
+    }
+    const store = getViewportState();
+    const ids = bulkDeleteIds.filter((id) => store.entities[id]);
+    store.commitHistory();
+    for (const id of ids) {
+      const type = store.entities[id].type;
+      if (type === "region") {
+        removeRegionFromModel(id);
+      } else if (type === "tripwire") {
+        removeTripwireFromModel(id);
+      }
+    }
+    store.removeEntities(ids);
+    toast.show(
+      `Deleted ${ids.length} ${ids.length === 1 ? "item" : "items"}`,
+      "ok",
+    );
+    setBulkDeleteIds(null);
+  }, [bulkDeleteIds, toast]);
+
   const deleteTitle =
     deleteTarget?.type === "child"
       ? "Unlink child scene?"
@@ -609,6 +757,8 @@ export function Outliner({
     <div className="ss-outliner" role="listbox" aria-label="Scene outliner">
       {GROUPS.map(({ type, label, addTool, addHref, addLabel }) => {
         const items = Object.values(entities).filter((e) => e.type === type);
+        const rows: ViewportEntity[] =
+          type === "region" ? ungroupedRegions(items) : items;
         const showSheetAdd = Boolean(isSuperuser && addHref);
         const showToolAdd = Boolean(addTool);
         if (items.length === 0 && !showSheetAdd && !showToolAdd) {
@@ -739,27 +889,54 @@ export function Outliner({
               role="group"
               aria-label={label}
             >
-              {items.map((e) => (
-                <OutlinerRow
-                  key={e.id}
-                  entity={e}
-                  revealed={!isCollapsed}
-                  deletable={canDeleteEntity(
-                    e,
-                    cameras,
-                    sensors,
-                    children,
-                    isSuperuser,
-                  )}
-                  onDelete={requestDelete}
-                  cameraCard={
-                    e.type === "camera"
-                      ? cameras.find((c) => c.id === e.id) ?? null
-                      : null
-                  }
-                  isSuperuser={isSuperuser}
-                />
-              ))}
+              {type === "region"
+                ? groupRegionsByType(items).map(({ key, regions }) => (
+                    <RegionTypeSubgroup
+                      key={key}
+                      typeKey={key}
+                      regions={regions}
+                      collapsed={collapsedRegionTypes.has(key)}
+                      onToggle={toggleRegionType}
+                      renderRow={(e, revealed) => (
+                        <OutlinerRow
+                          key={e.id}
+                          entity={e}
+                          revealed={revealed && !isCollapsed}
+                          deletable={canDeleteEntity(
+                            e,
+                            cameras,
+                            sensors,
+                            children,
+                            isSuperuser,
+                          )}
+                          onDelete={requestDelete}
+                          isSuperuser={isSuperuser}
+                        />
+                      )}
+                    />
+                  ))
+                : null}
+              {rows.map((e) => (
+                    <OutlinerRow
+                      key={e.id}
+                      entity={e}
+                      revealed={!isCollapsed}
+                      deletable={canDeleteEntity(
+                        e,
+                        cameras,
+                        sensors,
+                        children,
+                        isSuperuser,
+                      )}
+                      onDelete={requestDelete}
+                      cameraCard={
+                        e.type === "camera"
+                          ? cameras.find((c) => c.id === e.id) ?? null
+                          : null
+                      }
+                      isSuperuser={isSuperuser}
+                    />
+                  ))}
             </div>
           </div>
         );
@@ -796,6 +973,20 @@ export function Outliner({
             ) : null}
           </>
         )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={bulkDeleteIds != null}
+        title={`Delete ${bulkDeleteIds?.length ?? 0} items?`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={confirmBulkDelete}
+        onCancel={() => setBulkDeleteIds(null)}
+      >
+        <p>
+          Are you sure you want to delete the{" "}
+          <strong>{bulkDeleteIds?.length ?? 0}</strong> selected regions and
+          tripwires?
+        </p>
       </ConfirmDialog>
     </div>
   );

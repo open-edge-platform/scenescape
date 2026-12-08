@@ -61,6 +61,10 @@ import {
   REGION_TYPE_MAX_LENGTH,
   occupancyError,
 } from "../viewport/regionOccupancy";
+import {
+  DEFAULT_REGION_TYPE,
+  regionTypeOf,
+} from "../viewport/regionTypeGroups";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
@@ -458,7 +462,7 @@ function useEntityDirty(entity: ViewportEntity): boolean {
   return baseline === undefined || baseline !== entityPersistKey(entity);
 }
 
-/** Free-text region type, with suggestions from the other regions in the scene. */
+/** Optional region type; blank saves as the default type. Suggests existing types. */
 function RegionTypeRow({
   e,
   onCommit,
@@ -486,12 +490,12 @@ function RegionTypeRow({
         type="text"
         list={listId}
         maxLength={REGION_TYPE_MAX_LENGTH}
-        placeholder="e.g. Checkout"
-        value={text ?? e.roiType}
+        placeholder={DEFAULT_REGION_TYPE}
+        value={text ?? regionTypeOf(e.roiType)}
         onChange={(ev) => setText(ev.target.value)}
         onBlur={() => {
           if (text !== null) {
-            const next = text.trim().slice(0, REGION_TYPE_MAX_LENGTH);
+            const next = regionTypeOf(text).slice(0, REGION_TYPE_MAX_LENGTH);
             if (next !== e.roiType) {
               onCommit(next);
             }

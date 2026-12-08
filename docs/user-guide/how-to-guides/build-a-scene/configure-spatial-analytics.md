@@ -54,15 +54,13 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 **Steps:**
 
 1. In the scene setup view, hover over the `Generate` button (magic wand icon) on the left tool rail to open its menu.
-2. Click `Suggest ROIs from OSM`. If the item is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
-3. Scenescape queries OpenStreetMap for roads and footways across the whole map, buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
+2. Click `Suggest ROIs from OSM`. If the item is disabled, hover over it to see why (scene is not geospatial, the scene map is still loading, or no OSM API key is configured).
+3. Scenescape queries OpenStreetMap for roads and footways across the whole map, buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 500), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
 4. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
 5. Click `Save all` to persist the proposed regions. They are not saved until you do.
 
 > [!TIP]
-> With a selection box active, `Select Area` also lets you press `Backspace` to delete all
-> ROIs whose centers fall inside the box, or click `+ New Region` to create a single rectangular
-> ROI matching the box.
+> To limit suggestions to part of the map, use the Select Area tool (`Q`) in the tool rail. Drag a box on the map to select it; the box is in longitude and latitude, so it stays aligned with the map. Regions and tripwires with a point inside the box are selected too. Then click `Suggest ROIs in area` in the bar at the bottom of the viewport. To delete the selected regions and tripwires, press `Backspace` or `Delete` and confirm. Press `Esc`, click `Cancel`, or pick another tool from the toolbar to discard the box and the selection. Press `Esc` with any other tool active to return to the Live tool. Each side of the box may span at most 0.05 degrees; a larger box is rejected with a message. Select Area is available only for scenes with a geospatial position, and the `Generate` menu's `Suggest ROIs from OSM` item uses the whole map.
 
 #### Set 3D Visibility
 

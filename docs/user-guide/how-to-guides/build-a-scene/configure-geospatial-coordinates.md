@@ -35,6 +35,7 @@ To ensure reliability of converting the local coordinates to geospatial ones (ac
      center, zoom, and heading), not the on-screen map widget.
    - "Pixels per meter" field is autopopulated with the scale of the scene.
    - A scene previously saved with a rotated Mapbox map is reset to north-up.
+   - Map tile size is set per provider: Mapbox maps use 512 px tiles and Google Maps uses 256 px. At the same zoom, a Mapbox scene's "Pixels per meter" is twice the Google value. Scenes already saved with either provider keep their current scale and corners; no re-save is needed.
 1. Click "Save Scene".
 1. For additional details on configuring a scene, follow the [new scene guide](./create-new-scene.md)
 

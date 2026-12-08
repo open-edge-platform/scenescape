@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import {
   BufferGeometry,
+  DoubleSide,
   Euler,
   Group,
   Line,
@@ -30,9 +31,17 @@ import {
   writeTripwireToModel,
 } from "./geometrySync";
 import { scenePoseFromObject } from "../placement/poseThree";
+import {
+  boundsOfLocalPoints,
+  boxCornersLocal,
+  invertMatrix4,
+} from "../lib/geoCoords";
+import type { GeoBounds } from "../lib/geoCoords";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
 import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
+import { DEFAULT_REGION_TYPE } from "./regionTypeGroups";
+import { entityIdsInArea } from "./areaEntities";
 import type {
   CameraEntity,
   RegionEntity,
@@ -54,7 +63,9 @@ import type { ViewportWorld } from "./world";
  *   persistence arrives with the Phase 2.3 calibration wizard.
  * - Creation tools: floor-plane raycast gestures (region/tripwire polylines,
  *   camera/sensor placement, measure).
- * - Keyboard: Q/W/E/R/G/T/C/S/M/B/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
+ * - Select area (Q): drag a lon/lat box to select the regions and tripwires in it
+ *   and suggest OSM ROIs; Esc or a tool change clears it.
+ * - Keyboard: Q/W/E/R/G/T/C/S/M/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
  *   Esc (cancel), Enter (finish draft).
  */
 
@@ -149,6 +160,10 @@ function pickTarget(world: ViewportWorld, ev: PointerEvent): string | null {
   const id = pickEntity(world, ev);
   if (id) {
     return id;
+  }
+  // Detached helper stays in the scene and raycast ignores visibility; test only while shown.
+  if (!world.gizmo.getHelper().visible) {
+    return null;
   }
   // Gizmo handles live outside entityRoot — raycast the helper too.
   const rect = world.host.getBoundingClientRect();
@@ -245,6 +260,14 @@ export function useViewportTools(world: ViewportWorld | null): void {
   } | null>(null);
   /** What pointerdown hit: entity id, "gizmo", or null (empty space). */
   const downPickRef = useRef<string | null>(null);
+  /** Select-area drag in progress: ground start/current (local) and geo transform. */
+  const areaDragRef = useRef<{
+    start: [number, number];
+    cur: [number, number];
+    trs: number[][];
+  } | null>(null);
+  /** Group holding the Select-area box overlay. */
+  const areaGroupRef = useRef<Group | null>(null);
 
   /* ---------------- creation + selection pointer handling --------------- */
   useEffect(() => {
@@ -393,7 +416,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
           color: "#30d158",
           volumetric: false,
           bufferSize: 0,
-          roiType: "",
+          roiType: DEFAULT_REGION_TYPE,
           osmDerived: false,
           occupancy: { ...DEFAULT_OCCUPANCY },
         };
@@ -615,6 +638,14 @@ export function useViewportTools(world: ViewportWorld | null): void {
         tool: getViewportState().activeTool,
       };
       const tool = getViewportState().activeTool;
+      if (tool === "select") {
+        // Select-area drag starts on the ground plane and needs the geo transform.
+        const trs = getViewportState().geoTrs;
+        const start = trs ? floorPoint(world, ev) : null;
+        areaDragRef.current =
+          start && trs ? { start, cur: start, trs } : null;
+        return;
+      }
       // Sensor polygon drawing uses click (pointerup) so Ortho pan still works.
       if (sensorNeedsPolyDraw() && !CREATION_TOOLS.includes(tool)) {
         downPickRef.current = pickTarget(world, ev);
@@ -673,6 +704,16 @@ export function useViewportTools(world: ViewportWorld | null): void {
     const onPointerMove = (ev: PointerEvent) => {
       const draft = draftRef.current;
       const pt = floorPoint(world, ev);
+      const area = areaDragRef.current;
+      if (area && pt) {
+        area.cur = pt;
+        drawAreaOverlay(
+          world,
+          areaGroupRef,
+          boundsOfLocalPoints(area.trs, [area.start, pt]),
+          area.trs,
+        );
+      }
       if (draft && pt) {
         draft.cursor = pt;
         refreshPreview();
@@ -684,7 +725,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
         refreshMeasure();
       }
       const tool = getViewportState().activeTool;
-      if (tool === "region" || tool === "tripwire") {
+      if (tool === "region" || tool === "tripwire" || tool === "select") {
         world.host.style.cursor = "crosshair";
       } else if (world.host.style.cursor) {
         world.host.style.cursor = "";
@@ -697,6 +738,27 @@ export function useViewportTools(world: ViewportWorld | null): void {
       downRef.current = null;
       downPickRef.current = null;
       if (!down || ev.button !== 0) {
+        return;
+      }
+      if (down.tool === "select") {
+        // Drag commits the lon/lat box; a plain click clears the selection.
+        const area = areaDragRef.current;
+        areaDragRef.current = null;
+        if (!area) {
+          return;
+        }
+        const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
+        const end = floorPoint(world, ev) ?? area.cur;
+        const bounds =
+          moved > CLICK_TOLERANCE_PX
+            ? boundsOfLocalPoints(area.trs, [area.start, end])
+            : null;
+        const st = getViewportState();
+        st.setAreaSelection(bounds);
+        st.selectMany(
+          bounds ? entityIdsInArea(st.entities, area.trs, bounds) : [],
+        );
+        syncAreaOverlay(world, areaGroupRef);
         return;
       }
       const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y);
@@ -758,6 +820,24 @@ export function useViewportTools(world: ViewportWorld | null): void {
     };
   }, [world]);
 
+  /* ---------------- select-area overlay -------------------------------- */
+  const areaSelection = useViewportStore((s) => s.areaSelection);
+  const geoTrs = useViewportStore((s) => s.geoTrs);
+  // Declared before the render effect so unmount/world-change clears the box.
+  useEffect(() => {
+    if (!world) {
+      return;
+    }
+    return () => drawAreaOverlay(world, areaGroupRef, null, null);
+  }, [world]);
+
+  useEffect(() => {
+    if (!world) {
+      return;
+    }
+    drawAreaOverlay(world, areaGroupRef, areaSelection, geoTrs);
+  }, [world, areaSelection, geoTrs]);
+
   /* ---------------- gizmo attach + transform baking -------------------- */
   const activeTool = useViewportStore((s) => s.activeTool);
   const selectedId = useViewportStore((s) => s.selectedId);
@@ -806,7 +886,8 @@ export function useViewportTools(world: ViewportWorld | null): void {
     // or Persp orbit cannot move the camera before the floor pick — that was
     // shifting ROI/tripwire/measure points off the click (calibrate avoids
     // this via capture + no left-drag on markers). Middle/right still navigate.
-    const drawingFloor = drawingSensorPoly || CREATION_TOOLS.includes(tool);
+    const drawingFloor =
+      drawingSensorPoly || CREATION_TOOLS.includes(tool) || tool === "select";
     const orbitLeftDrag =
       !drawingFloor &&
       (calActive ||
@@ -896,8 +977,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
       return;
     }
     const toolKeys: Record<string, ToolId> = {
-      // Q kept as alias for Live (former Select tool merged into Live).
-      q: "live",
+      q: "select",
       w: "move",
       e: "rotate",
       r: "scale",
@@ -939,18 +1019,29 @@ export function useViewportTools(world: ViewportWorld | null): void {
       }
       const key = ev.key.toLowerCase();
       if (key === "escape") {
+        let unwound = true;
         if (draftRef.current) {
           const draft = draftRef.current;
           world.scene.remove(draft.preview);
           disposeGroup(draft.preview);
           draftRef.current = null;
+        } else if (areaDragRef.current) {
+          areaDragRef.current = null;
+          syncAreaOverlay(world, areaGroupRef);
         } else if (
           measureRef.current.a ||
           measureRef.current.visuals ||
           measureRef.current.done
         ) {
           clearMeasureRef.current();
+        } else if (s.areaSelection) {
+          s.clearAreaSelection();
         } else {
+          unwound = false;
+        }
+        if (s.activeTool !== "live") {
+          s.setTool("live");
+        } else if (!unwound) {
           s.select(null);
         }
         return;
@@ -979,6 +1070,10 @@ export function useViewportTools(world: ViewportWorld | null): void {
         ) {
           return;
         }
+        // Select area needs the scene geo transform to place the box.
+        if (tool === "select" && !s.geoTrs) {
+          return;
+        }
         // Cancel any in-progress draft when switching tools.
         if (draftRef.current) {
           const draft = draftRef.current;
@@ -995,6 +1090,71 @@ export function useViewportTools(world: ViewportWorld | null): void {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [world]);
+}
+
+/** Fill and outline colour for the Select-area box. */
+const AREA_COLOR = 0xbf5af2;
+
+/**
+ * Rebuild the Select-area overlay. The lon/lat box's ground corners are mapped
+ * back to scene-local coordinates with the inverse geo transform, so a rotated
+ * map shows a rotated quad. Passing null clears the overlay.
+ */
+function drawAreaOverlay(
+  world: ViewportWorld,
+  holder: { current: Group | null },
+  bounds: GeoBounds | null,
+  trs: number[][] | null,
+): void {
+  if (holder.current) {
+    world.scene.remove(holder.current);
+    disposeGroup(holder.current);
+    holder.current = null;
+  }
+  const inv = bounds && trs ? invertMatrix4(trs) : null;
+  if (!bounds || !inv) {
+    return;
+  }
+  const corners = boxCornersLocal(inv, bounds).map(
+    ([x, y]) => new Vector3(x, y, 0.2),
+  );
+  const g = new Group();
+  g.add(
+    new Mesh(
+      new BufferGeometry().setFromPoints([
+        corners[0],
+        corners[1],
+        corners[2],
+        corners[0],
+        corners[2],
+        corners[3],
+      ]),
+      new MeshBasicMaterial({
+        color: AREA_COLOR,
+        transparent: true,
+        opacity: 0.18,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+  );
+  g.add(
+    new Line(
+      new BufferGeometry().setFromPoints([...corners, corners[0]]),
+      new LineBasicMaterial({ color: AREA_COLOR }),
+    ),
+  );
+  world.scene.add(g);
+  holder.current = g;
+}
+
+/** Redraw the Select-area overlay from the committed store selection. */
+function syncAreaOverlay(
+  world: ViewportWorld,
+  holder: { current: Group | null },
+): void {
+  const s = getViewportState();
+  drawAreaOverlay(world, holder, s.areaSelection, s.geoTrs);
 }
 
 /** Bake a finished gizmo drag into the entity + geometry model. */
@@ -1114,26 +1274,40 @@ function bakeTransform(world: ViewportWorld, id: string, tool: ToolId): void {
  * Ask the Outliner (or any listener) to run the shared delete confirm flow.
  * Keyboard Delete/Backspace and Outliner row trash use the same path.
  */
-function requestEntityDelete(id: string): void {
+function requestEntitiesDelete(ids: string[]): void {
   window.dispatchEvent(
-    new CustomEvent("ss-request-entity-delete", { detail: { id } }),
+    new CustomEvent("ss-request-entity-delete", { detail: { ids } }),
   );
 }
 
-/** Delete key: open the shared delete flow for the current selection. */
+/**
+ * Delete/Backspace: delete the single selected entity, or bulk-delete a
+ * multi-selection of regions and tripwires (e.g. from a box selection).
+ */
 function deleteSelection(): void {
-  const id = getViewportState().selectedId;
+  const s = getViewportState();
+  if (s.selectedIds.length > 1) {
+    const ids = s.selectedIds.filter((id) => {
+      const e = s.entities[id];
+      return e?.type === "region" || e?.type === "tripwire";
+    });
+    if (ids.length > 0) {
+      requestEntitiesDelete(ids);
+    }
+    return;
+  }
+  const id = s.selectedId;
   if (!id) {
     return;
   }
-  const e = getViewportState().entities[id];
+  const e = s.entities[id];
   if (!e) {
     return;
   }
   if (e.type === "mark") {
     return;
   }
-  requestEntityDelete(id);
+  requestEntitiesDelete([id]);
 }
 
 function disposeGroup(root: Group): void {

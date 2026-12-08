@@ -4,6 +4,7 @@
 import { api } from "./rest";
 import { isDroppedOnSave } from "../scene/editors/roiGroups";
 import {
+  clearOsmDerivedFlags,
   getRoiList,
   getTripwireList,
   publishGeometry,
@@ -103,6 +104,8 @@ function tripBatchPayload(trip: TripDraft): Record<string, unknown> {
 export type PersistGeometryOptions = {
   /** When true, load hidden `#id_rois` / `#tripwires` into the model first (test inject). */
   preferHidden?: boolean;
+  /** Save only this region; other regions and tripwires are not written. */
+  onlyRegionId?: string;
 };
 
 export type PersistIdMap = Record<string, string>;
@@ -111,6 +114,47 @@ export type PersistGeometryResult = {
   roiIds: PersistIdMap;
   tripIds: PersistIdMap;
 };
+
+type ModelRoi = ReturnType<typeof getRoiList>[number];
+
+function roiDraftFromModel(r: ModelRoi): RoiDraft {
+  return {
+    uuid: r.uuid,
+    title: r.title,
+    points: r.points,
+    volumetric: r.volumetric,
+    height: r.height,
+    buffer_size: r.buffer_size,
+    roi_type: r.roi_type,
+    osm_derived: r.osm_derived,
+    range_max: r.range_max,
+    sectors: r.sectors,
+  };
+}
+
+/** Upsert one region through the single-region endpoint; other geometry is not written. */
+async function persistSingleRegion(
+  authToken: string,
+  sceneId: string,
+  regionId: string,
+): Promise<PersistGeometryResult> {
+  const roi = getRoiList().find((r) => r.uuid === regionId);
+  if (!roi) {
+    return { roiIds: {}, tripIds: {} };
+  }
+  const result = await api.saveSceneRegion(
+    authToken,
+    sceneId,
+    regionBatchPayload(roiDraftFromModel(roi)),
+  );
+  const roiIds: PersistIdMap = { ...(result.roi_ids || {}) };
+  clearOsmDerivedFlags([regionId]);
+  const newId = roiIds[regionId];
+  if (newId && rekeyRoi(regionId, newId)) {
+    publishGeometry();
+  }
+  return { roiIds, tripIds: {} };
+}
 
 /**
  * Atomically sync ROI / tripwire geometry via the scene geometry batch endpoint.
@@ -121,6 +165,9 @@ export async function persistSceneGeometry(
   sceneId: string,
   options?: PersistGeometryOptions,
 ): Promise<PersistGeometryResult> {
+  if (options?.onlyRegionId) {
+    return persistSingleRegion(authToken, sceneId, options.onlyRegionId);
+  }
   let rois: RoiDraft[];
   let trips: TripDraft[];
 
@@ -131,18 +178,7 @@ export async function persistSceneGeometry(
     // The typed geometry model is the source of truth (3D viewport / editors).
     rois = getRoiList()
       .filter((r) => !isDroppedOnSave(r))
-      .map((r) => ({
-        uuid: r.uuid,
-        title: r.title,
-        points: r.points,
-        volumetric: r.volumetric,
-        height: r.height,
-        buffer_size: r.buffer_size,
-        roi_type: r.roi_type,
-        osm_derived: r.osm_derived,
-        range_max: r.range_max,
-        sectors: r.sectors,
-      }));
+      .map(roiDraftFromModel);
     trips = getTripwireList().map((t) => ({
       uuid: t.uuid,
       title: t.title,
@@ -157,6 +193,12 @@ export async function persistSceneGeometry(
 
   const roiIds: PersistIdMap = { ...(result.roi_ids || {}) };
   const tripIds: PersistIdMap = { ...(result.trip_ids || {}) };
+
+  // Saved suggestions must stop being treated as unsaved, or a later batch
+  // with their group unchecked would delete them on the server.
+  clearOsmDerivedFlags(
+    rois.map((r) => r.uuid).filter((u): u is string => Boolean(u)),
+  );
 
   let remapped = false;
   for (const [oldId, newId] of Object.entries(roiIds)) {

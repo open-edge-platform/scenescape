@@ -77,6 +77,13 @@ export const TOOLS: ToolDef[] = [
     shortcut: "M",
     hint: "Click start, drag to extend, click end · Esc clears",
   },
+  {
+    id: "select",
+    label: "Select area",
+    icon: "bi-crop",
+    shortcut: "Q",
+    hint: "Drag to select an area for OSM ROI suggestions (Esc clears)",
+  },
 ];
 
 /** Tools that attach the TransformControls gizmo to the selection. */

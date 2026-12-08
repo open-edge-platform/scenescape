@@ -14,6 +14,12 @@ class GoogleMapsPlugin extends MapInterface {
     this.ORTHO_ZOOM_THRESHOLD = 18;
   }
 
+  // Google JS map tiles are 256px (Mapbox uses 512px). Explicit so the
+  // scale math does not depend on the base-class default.
+  _tileSizePx() {
+    return 256;
+  }
+
   getGoogleMapsApiKey() {
     // Then try to get from JSON script block (CSP-compliant)
     const scriptElement = document.getElementById("google-maps-api-key");

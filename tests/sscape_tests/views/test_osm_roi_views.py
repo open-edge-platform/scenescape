@@ -15,7 +15,7 @@ from django.contrib.auth.models import User
 
 from manager.models import Scene, Region, RegionPoint
 from manager.osm_query import API_KEY_ENV_VAR
-from manager.osm_roi import STANDARD_LANE_WIDTH_M
+from manager.osm_roi import STANDARD_LANE_WIDTH_M, bbox_from_map_corners
 from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints
 
 
@@ -429,6 +429,104 @@ class TestOsmRoiPreviewsBounds(TestCase):
 
     self.assertEqual(response.status_code, 400)
     self.assertIn("error", json.loads(response.content))
+
+
+class TestOsmRoiPreviewsBbox(TestCase):
+  """Verifies the lon/lat "bbox" param: scopes the OSM query and bypasses the scene cache."""
+
+  BBOX = {"south": 37.38685, "west": -121.964139, "north": 37.38693, "east": -121.964081}
+
+  def setUp(self):
+    self.user = User.objects.create_superuser("test_user", "test_user@intel.com", "testpassword")
+    self.scene = Scene.objects.create(
+      name="test_scene_geospatial",
+      map_type="geospatial_map",
+      output_lla=True,
+      map_corners_lla=MAP_CORNERS_LLA,
+    )
+    trs_matrix = calculateTRSLocal2LLAFromSurfacePoints(MAP_XYZ_CORNERS, MAP_CORNERS_LLA)
+    self.scene.trs_matrix = trs_matrix.tolist() if hasattr(trs_matrix, "tolist") else list(trs_matrix)
+    self.scene.save()
+    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+    self.fake_ways = [
+      {
+        "type": "residential",
+        "coords": [[MAP_CORNERS_LLA[0][0], MAP_CORNERS_LLA[0][1]],
+                   [MAP_CORNERS_LLA[1][0], MAP_CORNERS_LLA[1][1]]],
+        "tags": {"highway": "residential"},
+      },
+    ]
+
+  def test_valid_bbox_queries_exact_area(self):
+    """A valid bbox is passed to the OSM query as south, west, north, east."""
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways) as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": self.BBOX})
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(len(json.loads(response.content)["rois"]), 1)
+    query.assert_called_once_with(
+      self.BBOX["south"], self.BBOX["west"], self.BBOX["north"], self.BBOX["east"])
+
+  def test_bbox_does_not_write_scene_ways_cache(self):
+    """An ad-hoc bbox must not overwrite the map-corners OSM cache on the scene."""
+    before = Scene.objects.get(pk=self.scene.id)
+    cache_before, cache_bbox_before = before.osm_ways_cache, before.osm_ways_cache_bbox
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways):
+      _post_previews(self.client, self.scene.id, {"bbox": self.BBOX})
+
+    after = Scene.objects.get(pk=self.scene.id)
+    self.assertEqual(after.osm_ways_cache, cache_before)
+    self.assertEqual(after.osm_ways_cache_bbox, cache_bbox_before)
+
+  def test_bbox_span_over_limit_returns_400(self):
+    """A bbox wider than 0.05 degrees is rejected before any OSM request."""
+    wide = {"south": 37.0, "west": -122.0, "north": 37.1, "east": -121.9}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": wide})
+
+    self.assertEqual(response.status_code, 400)
+    self.assertIn("error", json.loads(response.content))
+    query.assert_not_called()
+
+  def test_bbox_inverted_latitudes_returns_400(self):
+    """A bbox with south >= north is rejected."""
+    inverted = {**self.BBOX, "south": self.BBOX["north"], "north": self.BBOX["south"]}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": inverted})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_bbox_non_numeric_returns_400(self):
+    """A bbox with a non-numeric value is rejected."""
+    bad = {**self.BBOX, "west": "oops"}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": bad})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_bbox_missing_key_returns_400(self):
+    """A bbox missing a required edge is rejected."""
+    partial = {"south": self.BBOX["south"], "west": self.BBOX["west"], "north": self.BBOX["north"]}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": partial})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_no_bbox_keeps_map_corners_query(self):
+    """Without bbox the query still derives its area from map_corners_lla."""
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways) as query:
+      response = _post_previews(self.client, self.scene.id)
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(query.call_args.args, tuple(bbox_from_map_corners(MAP_CORNERS_LLA)))
 
 
 class TestSceneDetailOsmRoiState(TestCase):

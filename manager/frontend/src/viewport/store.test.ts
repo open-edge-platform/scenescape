@@ -429,6 +429,46 @@ describe("useViewportStore", () => {
     });
   });
 
+  it("a box selection is discarded by a tool change, select, or clear", () => {
+    const area = { south: 1, west: 2, north: 3, east: 4 };
+    const s = useViewportStore.getState();
+    s.setTool("select");
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a", "reg-b"]);
+
+    s.setTool("select");
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: area,
+      selectedIds: ["reg-a", "reg-b"],
+    });
+
+    s.setTool("move");
+    expect(useViewportStore.getState()).toMatchObject({
+      activeTool: "move",
+      areaSelection: null,
+      selectedId: null,
+      selectedIds: [],
+    });
+
+    s.setTool("select");
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a"]);
+    s.select("cam-a");
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedIds: ["cam-a"],
+    });
+
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a", "reg-b"]);
+    s.clearAreaSelection();
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedId: null,
+      selectedIds: [],
+    });
+  });
+
   it("removing a selected entity prunes it from the selection", () => {
     const s = useViewportStore.getState();
     s.upsertEntities([

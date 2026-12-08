@@ -6,12 +6,19 @@ export const SNAPSHOT_SIZE_PX = 1280;
 
 export type LlaCorner = [number, number, number];
 
-/** Mapbox static and GL tiles are 512px; Google and the default base use 256px. */
+/** Mapbox static and GL tiles are 512px. */
 export const MAPBOX_TILE_SIZE_PX = 512;
-export const DEFAULT_TILE_SIZE_PX = 256;
+/** Google Maps JS tiles are 256px. Also the fallback for unknown providers. */
+export const GOOGLE_TILE_SIZE_PX = 256;
+export const DEFAULT_TILE_SIZE_PX = GOOGLE_TILE_SIZE_PX;
+
+const TILE_SIZE_PX_BY_PROVIDER: Partial<Record<string, number>> = {
+  mapbox: MAPBOX_TILE_SIZE_PX,
+  google: GOOGLE_TILE_SIZE_PX,
+};
 
 export function tileSizeForProvider(provider: string): number {
-  return provider === "mapbox" ? MAPBOX_TILE_SIZE_PX : DEFAULT_TILE_SIZE_PX;
+  return TILE_SIZE_PX_BY_PROVIDER[provider] ?? DEFAULT_TILE_SIZE_PX;
 }
 
 export function scaleFromView(

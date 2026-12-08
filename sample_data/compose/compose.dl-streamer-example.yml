@@ -215,7 +215,7 @@ services:
       - MAPBOX_API_KEY=${MAPBOX_API_KEY}
       - PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
       - OHSOME_API_KEY=${OHSOME_API_KEY}
-      - OSM_MAX_ROI_FEATURES=${OSM_MAX_ROI_FEATURES:-200}
+      - OSM_MAX_ROI_FEATURES=${OSM_MAX_ROI_FEATURES:-500}
       # Per-request timeout (seconds) for the Manager's internal REST calls while
       # importing a scene. Raise if imports of scenes with large .glb maps time out.
       - SCENE_IMPORT_REST_TIMEOUT_S=${SCENE_IMPORT_REST_TIMEOUT_S:-300}

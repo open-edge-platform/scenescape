@@ -183,6 +183,7 @@ export type ToolId =
   | "camera"
   | "sensor"
   | "measure"
+  | "select"
   | "live";
 
 export function isMark(e: ViewportEntity): e is MarkEntity {

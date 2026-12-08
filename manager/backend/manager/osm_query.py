@@ -59,7 +59,7 @@ RETRY_BACKOFF_S = 2.0
 MAX_BBOX_SPAN_DEG = 0.05  # ~5.5km at the equator; keeps queries/responses small
 # Safety cap on raw ways processed for geometry extraction; override via OSM_MAX_ROI_FEATURES.
 MAX_ROI_FEATURES_ENV_VAR = "OSM_MAX_ROI_FEATURES"
-DEFAULT_MAX_ROI_FEATURES = 200
+DEFAULT_MAX_ROI_FEATURES = 500
 MAX_ROI_FEATURES_LIMIT = 1000
 
 _last_request_time = 0.0

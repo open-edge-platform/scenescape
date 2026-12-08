@@ -7,6 +7,7 @@ import {
   snapshotGeometry,
   type GeometrySnapshot,
 } from "./geometrySync";
+import type { GeoBounds } from "../lib/geoCoords";
 import { getPersistState } from "./persistStore";
 import type { ToolId, ViewportEntity, ViewPreset } from "./types";
 
@@ -72,6 +73,18 @@ export interface ViewportUiState {
   pointCloudSizeById: Record<string, number>;
   /** Global "Clouds" overlay toggle (hides without dropping enabled ids). */
   showPointClouds: boolean;
+  /**
+   * Lon/lat box picked with the Select tool, or null. Feeds the OSM ROI
+   * confirm bar; cleared with Escape or after a successful suggest.
+   */
+  areaSelection: GeoBounds | null;
+  /**
+   * Scene `trs_matrix` (local XYZ to ECEF, row-major 4x4) once loaded, or
+   * null when the scene has no geospatial transform.
+   */
+  geoTrs: number[][] | null;
+  /** True once the scene fetch that supplies {@link geoTrs} has settled. */
+  geoLoaded: boolean;
 }
 
 export const DEFAULT_PROJECT_OPACITY = 0.8;
@@ -275,6 +288,12 @@ interface ViewportStore extends ViewportUiState {
   setPointCloudOpacity: (cameraId: string, opacity: number) => void;
   setPointCloudSize: (cameraId: string, size: number) => void;
   setShowPointClouds: (show: boolean) => void;
+  /** Set or clear the Select-tool lon/lat area. */
+  setAreaSelection: (area: GeoBounds | null) => void;
+  /** Drops the box and the entities it selected. */
+  clearAreaSelection: () => void;
+  /** Record the scene geo transform once its fetch settles (null = none). */
+  setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
   /** Set stored per-camera opacity (Properties; applies when Project-all is off). */
   setProjectOpacity: (cameraId: string, opacity: number) => void;
   /** Set the Project-all overlay override (does not change per-camera values). */
@@ -310,6 +329,9 @@ const initialUi: ViewportUiState = {
   pointCloudOpacityById: {},
   pointCloudSizeById: {},
   showPointClouds: true,
+  areaSelection: null,
+  geoTrs: null,
+  geoLoaded: false,
 };
 
 const HISTORY_LIMIT = 50;
@@ -474,14 +496,29 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       if (id === s.selectedId) {
         return { selectedId: id, selectedIds };
       }
-      return { selectedId: id, selectedIds, activeTool: "live" };
+      return {
+        selectedId: id,
+        selectedIds,
+        activeTool: "live",
+        areaSelection: null,
+      };
     }),
   selectMany: (ids) =>
     set({
       selectedId: ids[0] ?? null,
       selectedIds: ids,
     }),
-  setTool: (activeTool) => set({ activeTool }),
+  setTool: (activeTool) =>
+    set((s) =>
+      activeTool === "select" || !s.areaSelection
+        ? { activeTool }
+        : {
+            activeTool,
+            areaSelection: null,
+            selectedId: null,
+            selectedIds: [],
+          },
+    ),
   beginEditing: (id) =>
     set((s) => ({
       selectedId: id,
@@ -597,6 +634,13 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       },
     })),
   setShowPointClouds: (showPointClouds) => set({ showPointClouds }),
+
+  setAreaSelection: (areaSelection) => set({ areaSelection }),
+  clearAreaSelection: () =>
+    set({ areaSelection: null, selectedId: null, selectedIds: [] }),
+
+  setGeoContext: (trs, loaded) =>
+    set({ geoTrs: trs, geoLoaded: loaded }),
   setProjectOpacity: (cameraId, opacity) =>
     set((s) => ({
       projectOpacityById: {

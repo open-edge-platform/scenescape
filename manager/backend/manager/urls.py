@@ -57,6 +57,7 @@ urlpatterns = [
   path('api/v1/scene/<uuid:scene_uid>/osm-roi-previews', views.OsmRoiPreviews.as_view(), name='osm_roi_previews'),
   path('api/v1/scene/<uuid:scene_uid>/osm-rois', views.OsmRois.as_view(), name='osm_rois'),
   path('api/v1/scene/<uuid:scene_uid>/geometry', views.SceneGeometryBatch.as_view(), name='scene_geometry_batch'),
+  path('api/v1/scene/<uuid:scene_uid>/region', views.SceneRegionSave.as_view(), name='scene_region_save'),
   re_path(r'^%s(?P<path>.*)$' % settings.MEDIA_URL[1:],
           views.protected_media,
           {'media_root': settings.MEDIA_ROOT}),

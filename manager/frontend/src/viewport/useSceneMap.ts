@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Box3, Vector3 } from "three";
 import { api } from "../lib/rest";
+import { parseTrsMatrix } from "../lib/geoCoords";
 import { loadSceneObject } from "../placement/loadSceneObject";
 import {
   isGlbUrl,
@@ -146,7 +147,9 @@ export function useSceneMap(
 
     (async () => {
       clearMap();
+      getViewportState().setGeoContext(null, false);
       let spec = bootstrapSpec();
+      let geoTrs: number[][] | null = null;
       // Prefer REST for authoritative pixels-per-meter scale and GLB mesh pose.
       if (props.authToken) {
         try {
@@ -154,6 +157,9 @@ export function useSceneMap(
           if (cancelled) {
             return;
           }
+          geoTrs = parseTrsMatrix(
+            (row as { trs_matrix?: unknown } | undefined)?.trs_matrix ?? null,
+          );
           const fromRest = sceneGeometryFromRest(row ?? {});
           if (fromRest.mapUrl) {
             spec = {
@@ -170,7 +176,11 @@ export function useSceneMap(
           console.warn("Scene map REST fetch failed", err);
         }
       }
-      if (!spec?.mapUrl || cancelled) {
+      if (cancelled) {
+        return;
+      }
+      getViewportState().setGeoContext(geoTrs, true);
+      if (!spec?.mapUrl) {
         return;
       }
       try {
@@ -197,6 +207,7 @@ export function useSceneMap(
     return () => {
       cancelled = true;
       clearMap();
+      getViewportState().setGeoContext(null, false);
     };
   }, [
     world,

@@ -203,6 +203,56 @@
   overflow: hidden;
 }
 
+/* Select-area confirm bar: bottom-centre over the 3D canvas. */
+.ss-area-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ss-panel-bg, var(--ss-card-bg));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  color: var(--ss-text);
+  font-size: 12px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+.ss-area-bar-note {
+  color: var(--ss-text-muted);
+  white-space: nowrap;
+}
+
+.ss-area-bar-note.is-error {
+  color: var(--ss-danger, #ff6b6b);
+}
+
+.ss-area-bar-btn {
+  height: var(--ss-bar-control-h);
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  background: var(--ss-fill-secondary, var(--ss-input-bg));
+  color: var(--ss-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-area-bar-btn.is-primary {
+  background: var(--ss-brand);
+  border-color: var(--ss-brand);
+  color: #fff;
+}
+
+.ss-area-bar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .ss-vlabel {
   position: absolute;
   left: 0;
