@@ -3,9 +3,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  MAPBOX_TILE_SIZE_PX,
   SNAPSHOT_SIZE_PX,
   scaleFromView,
   snapshotCornersLla,
+  tileSizeForProvider,
 } from "./geospatialSnapshot";
 
 describe("geospatialSnapshot", () => {
@@ -30,5 +32,19 @@ describe("geospatialSnapshot", () => {
     const heightPx = SNAPSHOT_SIZE_PX;
     expect(widthM * ppm).toBeCloseTo(heightPx, 0);
     expect(ne[0]).toBeGreaterThan(sw[0]);
+  });
+
+  it("uses 512px tiles for mapbox and halves the covered ground", () => {
+    const lat = 37.4;
+    const zoom = 17;
+    expect(tileSizeForProvider("mapbox")).toBe(MAPBOX_TILE_SIZE_PX);
+    expect(tileSizeForProvider("google")).toBe(256);
+    expect(scaleFromView(lat, zoom, 512)).toBeCloseTo(
+      2 * scaleFromView(lat, zoom, 256),
+      8,
+    );
+    const [sw256, , ne256] = snapshotCornersLla(lat, -121.96, zoom, 0, 0, 256);
+    const [sw512, , ne512] = snapshotCornersLla(lat, -121.96, zoom, 0, 0, 512);
+    expect(ne512[1] - sw512[1]).toBeCloseTo((ne256[1] - sw256[1]) / 2, 8);
   });
 });

@@ -412,6 +412,86 @@
   opacity: 1;
 }
 
+/* Generate flyout on the vertical tool rail (setup only). */
+.ss-viewport-tools.is-vertical .ss-gen {
+  position: relative;
+}
+
+.ss-viewport-tools.is-vertical .ss-gen-trigger::after {
+  content: none;
+}
+
+.ss-gen-panel {
+  display: none;
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--ss-panel-bg, #1e1e21);
+  color: var(--ss-text, #f5f5f7);
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  z-index: 20;
+}
+
+/* Invisible bridge so the pointer can cross the gap without closing the menu. */
+.ss-gen-panel::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+}
+
+.ss-gen:hover .ss-gen-panel,
+.ss-gen:focus-within .ss-gen-panel {
+  display: flex;
+}
+
+.ss-gen-title {
+  padding: 2px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ss-text-muted);
+}
+
+.ss-gen-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ss-gen-item:hover:not([aria-disabled="true"]) {
+  background: var(--ss-hover-bg);
+}
+
+.ss-gen-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ss-gen-item .bi {
+  font-size: 14px;
+}
+
 .ss-vlabel--entity {
   background: rgb(20 22 26 / 0.7);
   font-weight: 500;

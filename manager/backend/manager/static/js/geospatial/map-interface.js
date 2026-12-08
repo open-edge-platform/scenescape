@@ -55,8 +55,8 @@ class MapInterface {
     // Earth's circumference at equator in meters
     const EARTH_CIRCUMFERENCE = 40075016.686;
 
-    // At zoom level 0, the entire world (360 degrees) fits in 256 pixels
-    const pixelsPerDegree = (256 * Math.pow(2, zoom)) / 360;
+    // At zoom level 0, the entire world (360 degrees) fits in one base tile
+    const pixelsPerDegree = (this._tileSizePx() * Math.pow(2, zoom)) / 360;
 
     // Convert longitude degrees to meters at the given latitude
     const metersPerDegreeLng =
@@ -68,8 +68,13 @@ class MapInterface {
     return pixelsPerMeter;
   }
 
+  // Base tile size in pixels; providers override (Mapbox uses 512)
+  _tileSizePx() {
+    return 256;
+  }
+
   _mercatorWorldSize(zoom) {
-    return 256 * Math.pow(2, zoom);
+    return this._tileSizePx() * Math.pow(2, zoom);
   }
 
   _lngToMercatorX(lng, zoom) {

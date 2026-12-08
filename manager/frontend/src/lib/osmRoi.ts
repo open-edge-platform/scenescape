@@ -4,6 +4,7 @@
 /** "Suggest ROIs with OSM": fetch previews and add them as editable, unsaved regions. */
 
 import { restJson } from "./rest";
+import { getCsrfToken } from "./session";
 import { upsertRoiMeta } from "../scene/map/geometryModel";
 import type { SelectionBounds } from "../scene/map/areaSelect";
 
@@ -47,11 +48,14 @@ export function fetchOsmRoiPreviews(
   sceneId: string,
   bounds?: SelectionBounds | null,
 ): Promise<OsmRoiPreviewResponse> {
+  // The view also accepts browser sessions, which DRF checks for CSRF on POST.
+  const csrf = getCsrfToken();
   return restJson<OsmRoiPreviewResponse>(
     "POST",
     `/scene/${encodeURIComponent(sceneId)}/osm-roi-previews`,
     authToken,
     bounds ? { bounds } : {},
+    csrf ? { "X-CSRFToken": csrf } : {},
   );
 }
 
@@ -90,6 +94,10 @@ export function addOsmRoiPreviews(response: OsmRoiPreviewResponse): number {
         },
       }),
     );
+  }
+  if (response.rois.length > 0) {
+    // upsertRoiMeta does not flag dirty state; Save all relies on this event.
+    window.dispatchEvent(new CustomEvent("ss-roi-dirty", { detail: true }));
   }
   return response.rois.length;
 }

@@ -64,7 +64,7 @@ Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later, 8 Later, 9 Later`.
 | # | Topic | Decision | Status |
 | --- | --- | --- | --- |
 | 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; reshape deferred | done |
-| 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed | deferred |
+| 2 | Automatic / OSM ROI | **B** — Defer until geospatial 3D story is designed; exception: Generate > Suggest ROIs from OSM kept in single-pane | partial |
 | 3 | Live marks association / source styling | **Later** | deferred |
 | 4 | PTZ in Calibrate wizard | **Later** | deferred |
 | 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
@@ -82,10 +82,9 @@ Add to Properties (no 3D vertex reshape yet):
 - Occupancy color-range editor (reuse patterns from `SensorCalibratePanel`)
 - Keep create + transform gizmo; drop Select Area / vertex handles for now
 
-### 2. Automatic / OSM ROI — **B** (deferred)
+### 2. Automatic / OSM ROI — **B** (partial)
 
-Leave `osmRoi.ts` / `areaSelect.ts` orphaned until a geospatial 3D design exists.
-Do not add Suggest ROIs UI in this pass.
+Exception (2026-12-08): Generate > Suggest ROIs from OSM stays in single-pane because it works on geospatial scenes and the legacy page has it. `osmRoi.ts` is in use. `areaSelect.ts` stays orphaned. Drag-select bounds are not sent (Select Area dropped under #1C). Full geospatial 3D design is still pending.
 
 ### 3. Live marks association / source — **Later**
 
@@ -188,6 +187,7 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 | Date | Note |
 | --- | --- |
+| 2026-12-08 | **#2 exception**: Generate > Suggest ROIs from OSM kept in single-pane; `OSM_MAX_ROI_FEATURES=200` set explicitly in `.env` (git-ignored; takes effect after `docker compose up -d --no-deps web`) |
 | 2026-12-08 | Standalone browse URLs no longer justified as product UX; retire under **#9** after tests leave `/cam/list/`, `/pipelines/`, etc. |
 | 2026-12-08 | **#8** clarified: scene manage (options-bar pencil / `SceneManagePanel`) is part of Properties modes, not separate |
 | 2026-12-08 | **#9** Dead legacy cleanup deferred until all capabilities transition; orphan backlog feeds that pass |

@@ -118,6 +118,7 @@ function SceneDetailInner({ bootstrap }: Props) {
           sceneName={scene.name}
           mapUrl={scene.mapUrl}
           mapScale={scene.scale}
+          osmRoiDisabledReason={scene.osmRoiDisabledReason}
           assetMarkColors={bootstrap.assetMarkColors}
           cameras={cameras}
           sensors={sensors}

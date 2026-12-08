@@ -98,12 +98,14 @@ export async function restJson<T>(
   path: string,
   token: string,
   body?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: "same-origin",
     headers: {
       ...tokenAuthHeaders(token),
+      ...extraHeaders,
       Accept: "application/json",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
     },

@@ -53,12 +53,11 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 
 **Steps:**
 
-1. Click on the `Regions` tab below the scene map view.
-2. **Optional**: Click `Select Area` and drag a box over part of the map to limit suggestions to that area.
-3. Click `Suggest ROIs with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
-4. Scenescape queries OpenStreetMap for roads and footways in view (or in the selected area), buffers each one into a polygon, and draws the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the area contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), select a smaller area and try again.
-5. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
-6. Click `Save` to persist the proposed regions — they are not saved until you do.
+1. In the scene setup view, hover over the `Generate` button (magic wand icon) on the left tool rail to open its menu.
+2. Click `Suggest ROIs from OSM`. If the item is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
+3. Scenescape queries OpenStreetMap for roads and footways across the whole map, buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
+4. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
+5. Click `Save all` to persist the proposed regions. They are not saved until you do.
 
 > [!TIP]
 > With a selection box active, `Select Area` also lets you press `Backspace` to delete all

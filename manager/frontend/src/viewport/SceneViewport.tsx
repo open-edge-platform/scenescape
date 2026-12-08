@@ -15,6 +15,7 @@ import { CalibrateWizard } from "./calibrate/CalibrateWizard";
 import { useCalibrateStore } from "./calibrate/calibrateStore";
 import { useCalibrateSession } from "./calibrate/useCalibrateSession";
 import { useViewportEntities } from "./entities";
+import { GenerateMenu } from "./GenerateMenu";
 import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
 import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
@@ -84,6 +85,8 @@ interface SceneViewportProps {
   showTopChrome?: boolean;
   /** Show Calibrate on the Live visualize bar. */
   isSuperuser?: boolean;
+  /** Set when OSM ROI suggestions are unavailable; disables Generate > OSM. */
+  osmRoiDisabledReason?: string | null;
 }
 
 function readTheme(): ViewportTheme {
@@ -108,11 +111,13 @@ function ToolHeader({
   authToken,
   cameras,
   sensors,
+  osmRoiDisabledReason,
 }: {
   sceneId: string;
   authToken: string;
   cameras: SceneCameraBootstrap[];
   sensors: SceneSensorBootstrap[];
+  osmRoiDisabledReason?: string | null;
 }) {
   const toast = useAppToast();
   const activeTool = useViewportStore((s) => s.activeTool);
@@ -245,6 +250,12 @@ function ToolHeader({
         })}
       </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
+      <GenerateMenu
+        sceneId={sceneId}
+        authToken={authToken}
+        osmRoiDisabledReason={osmRoiDisabledReason}
+      />
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-tools-group" role="group" aria-label="History">
         <button
           type="button"
@@ -312,6 +323,7 @@ export function SceneViewport({
   sceneChrome = null,
   showTopChrome = true,
   isSuperuser = false,
+  osmRoiDisabledReason = null,
 }: SceneViewportProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const labelLayerRef = useRef<HTMLDivElement>(null);
@@ -475,6 +487,7 @@ export function SceneViewport({
             authToken={authToken}
             cameras={cameras}
             sensors={sensors}
+            osmRoiDisabledReason={osmRoiDisabledReason}
           />
         ) : null}
         <div className={splitActive ? "ss-viewport-split" : "ss-viewport-main"}>

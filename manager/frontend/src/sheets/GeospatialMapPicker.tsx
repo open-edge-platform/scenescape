@@ -11,7 +11,11 @@ import {
   loadGeospatialScripts,
   type GeospatialApplyResult,
 } from "../lib/geospatialLoader";
-import { scaleFromView, snapshotCornersJson } from "../lib/geospatialSnapshot";
+import {
+  scaleFromView,
+  snapshotCornersJson,
+  tileSizeForProvider,
+} from "../lib/geospatialSnapshot";
 import "./GeospatialMapPicker.css";
 
 const GEO_MAP_ID = "ss-geo-map";
@@ -92,6 +96,10 @@ function readLiveMap(): {
   const lngN = Number(parts.lng);
   const ready =
     Number.isFinite(latN) && Number.isFinite(lngN) && Number.isFinite(zoomN);
+  const tileSize = tileSizeForProvider(
+    (document.getElementById("id_geospatial_provider") as HTMLInputElement | null)
+      ?.value ?? "",
+  );
   return {
     corners: ready
       ? snapshotCornersJson(
@@ -99,13 +107,14 @@ function readLiveMap(): {
           lngN,
           zoomN,
           Number.isFinite(bearingN) ? bearingN : 0,
+          tileSize,
         )
       : null,
     lat: parts.lat,
     lng: parts.lng,
     zoom: Number.isFinite(zoomN) ? String(zoomN) : "",
     bearing: Number.isFinite(bearingN) ? String(bearingN) : "0",
-    scale: ready ? scaleFromView(latN, zoomN).toFixed(2) : "",
+    scale: ready ? scaleFromView(latN, zoomN, tileSize).toFixed(2) : "",
   };
 }
 

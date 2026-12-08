@@ -12,6 +12,11 @@ class MapboxPlugin extends MapInterface {
     // Note: Don't show modal in constructor - wait for initialize()
   }
 
+  // Mapbox static and GL tiles are 512px
+  _tileSizePx() {
+    return 512;
+  }
+
   getMapboxApiKey() {
     // Then try to get from JSON script block (CSP-compliant)
     const scriptElement = document.getElementById("mapbox-api-key");

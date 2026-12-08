@@ -139,6 +139,8 @@ export interface SinglePaneViewProps {
   /** Bootstrap WSS broker URL for Telemetry connect details. */
   wssConnection?: string;
   sceneChrome?: SceneChromeActions | null;
+  /** Set when OSM ROI suggestions are unavailable for this scene. */
+  osmRoiDisabledReason?: string | null;
   /** Bump when a camera/sensor is created via sheet so the Open gallery reloads. */
   directoryRefreshToken?: number;
   /** Banner when the scene has no map yet (upload / geospatial / reconstruct). */
@@ -173,6 +175,7 @@ export function SinglePaneView({
   mqttConnected = null,
   wssConnection = "",
   sceneChrome = null,
+  osmRoiDisabledReason = null,
   directoryRefreshToken = 0,
   setupHelper = null,
 }: SinglePaneViewProps) {
@@ -455,6 +458,7 @@ export function SinglePaneView({
               authToken={authToken}
               showTopChrome={false}
               isSuperuser={isSuperuser}
+              osmRoiDisabledReason={osmRoiDisabledReason}
               onOpenLibrary={() => setLibraryOpen(true)}
               onOpenScene={openSceneDialog}
               onOpenCameras={openCameras}
