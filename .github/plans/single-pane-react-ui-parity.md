@@ -34,11 +34,15 @@ Related: [single-pane design](../../docs/design/single-pane-ui.md),
 
 | Capability | Notes |
 | --- | --- |
-| Pipelines page + REST | `PipelinesApp`, `/pipelines/`, camera sheet pipeline select |
+| Pipelines REST + camera sheet select | Library CRUD via API; Open → Pipelines modal in workspace |
 | Scene import options | Reuse existing, restore IDs, remote credentials |
-| Admin list SPA | Cameras / sensors / assets / models (+ single-pane search) |
-| List-page calibrate fx/fy + pose lock | `CameraCalibratePanel` / `CameraSheet` |
+| Cameras / Sensors / Library in workspace | Open modals / Library drawer (not destination pages) |
+| List-page calibrate fx/fy + pose lock | Still on `CameraCalibratePanel` / sheets until **#8** / wizard owns all paths |
 | MQTT broker details | Telemetry panel |
+
+Standalone browse URLs (`/cam/list/`, `/cameras/`, `/sensors/`,
+`/pipelines/`, `/asset/list/`, …) are **not** the product surface anymore;
+keep only until UI tests / deep links move off them (**#9**).
 
 ## Clean cutovers (done)
 
@@ -148,6 +152,12 @@ them. After Open-menu / Properties (**#8**, including scene manage) /
 calibrate transitions are done (and deferred items **#2–#4, #7** resolved or
 explicitly retired), purge dead code in one pass. Seed inventory (expand then):
 
+- **Standalone browse URLs** — `/cam/list/`, `/cameras/`, `/sensors/`,
+  `/pipelines/`, `/asset/list/` (and spa-shell mounts for them). Workspace
+  Open already uses modals/drawers; pages remain mainly for Selenium /
+  bookmarks. Retire routes + `spa-main` list mounts once tests open the
+  workspace dialogs instead. (K8s `/models/` can follow the same pass if
+  still unused from Open.)
 - Orphaned react-ui map leftovers under `scene/map/` (see backlog below)
 - Legacy calibrate iframe / `cam_calibrate` Three path once wizard owns PTZ
 - Django browse shells / dual mounts no longer reached from the workspace
@@ -160,7 +170,7 @@ explicitly retired), purge dead code in one pass. Seed inventory (expand then):
 - [x] **#6** Point-cloud layer + opacity/size controls
 - [x] **#1C** Properties: `roi_type`, OSM badge, occupancy range
 - [ ] **#8** Properties modes — create/edit sheets + scene manage → Properties
-- [ ] **#9** Dead legacy cleanup — only after capabilities fully transitioned
+- [ ] **#9** Dead legacy cleanup — standalone browse URLs + leftover surfaces
 
 ## Orphan / cleanup backlog (feeds **#9**; non-blocking until then)
 
@@ -178,6 +188,7 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 | Date | Note |
 | --- | --- |
+| 2026-12-08 | Standalone browse URLs no longer justified as product UX; retire under **#9** after tests leave `/cam/list/`, `/pipelines/`, etc. |
 | 2026-12-08 | **#8** clarified: scene manage (options-bar pencil / `SceneManagePanel`) is part of Properties modes, not separate |
 | 2026-12-08 | **#9** Dead legacy cleanup deferred until all capabilities transition; orphan backlog feeds that pass |
 | 2026-12-08 | Ethos audit: Models Open-menu page **not** tracked; **#8** Properties modes deferred; Cameras-modal Calibrate already hits single-pane wizard — dismiss floating list on `?ss=` actions |
