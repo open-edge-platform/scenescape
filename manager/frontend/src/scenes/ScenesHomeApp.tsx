@@ -12,6 +12,7 @@ import {
   OpenAdminListDialog,
   type OpenAdminListKind,
 } from "../panels/OpenAdminListDialog";
+import { OpenPipelinesDialog } from "../panels/OpenPipelinesDialog";
 import {
   OpenSceneDialog,
   useOpenSceneHotkey,
@@ -94,6 +95,7 @@ function ScenesHomeInner({ bootstrap }: Props) {
   const [adminListKind, setAdminListKind] = useState<OpenAdminListKind | null>(
     null,
   );
+  const [pipelinesOpen, setPipelinesOpen] = useState(false);
   const [adminListRefresh, setAdminListRefresh] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryRefresh, setLibraryRefresh] = useState(0);
@@ -215,18 +217,31 @@ function ScenesHomeInner({ bootstrap }: Props) {
         <div className="ss-sp-viewport">
           <SceneViewport
             authToken={bootstrap.authToken}
+            isSuperuser={bootstrap.isSuperuser}
             onOpenScene={() => {
               setAdminListKind(null);
+              setPipelinesOpen(false);
               setSceneDialogOpen(true);
             }}
             onOpenCameras={() => {
               setSceneDialogOpen(false);
+              setPipelinesOpen(false);
               setAdminListKind("cameras");
             }}
             onOpenSensors={() => {
               setSceneDialogOpen(false);
+              setPipelinesOpen(false);
               setAdminListKind("sensors");
             }}
+            onOpenPipelines={
+              bootstrap.isSuperuser
+                ? () => {
+                    setSceneDialogOpen(false);
+                    setAdminListKind(null);
+                    setPipelinesOpen(true);
+                  }
+                : undefined
+            }
             onOpenLibrary={() => setLibraryOpen(true)}
           />
         </div>
@@ -277,6 +292,12 @@ function ScenesHomeInner({ bootstrap }: Props) {
           setAdminListRefresh((n) => n + 1);
         }}
         refreshToken={adminListRefresh}
+      />
+      <OpenPipelinesDialog
+        open={pipelinesOpen}
+        authToken={bootstrap.authToken}
+        isSuperuser={bootstrap.isSuperuser}
+        onClose={() => setPipelinesOpen(false)}
       />
 
       {bootstrap.isSuperuser ? (

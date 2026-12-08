@@ -12,6 +12,7 @@ type Props = {
   onOpenScene?: () => void;
   onOpenCameras?: () => void;
   onOpenSensors?: () => void;
+  onOpenPipelines?: () => void;
   onOpenLibrary?: () => void;
   /** Scene-agnostic broker status (hard-contract #mqtt_status). */
   mqttConnected?: boolean | null;
@@ -22,9 +23,7 @@ declare global {
     ssTheme?: {
       initThemeToggle?: () => void;
     };
-    jQuery?: (
-      el: Element,
-    ) => {
+    jQuery?: (el: Element) => {
       modal: (action: string) => void;
     };
   }
@@ -42,6 +41,7 @@ export function ViewportMenuBar({
   onOpenScene,
   onOpenCameras,
   onOpenSensors,
+  onOpenPipelines,
   onOpenLibrary,
   mqttConnected = null,
 }: Props) {
@@ -66,8 +66,7 @@ export function ViewportMenuBar({
     window.ssTheme?.initThemeToggle?.();
   }, [chrome]);
 
-  const toggle = (id: MenuId) =>
-    setMenu((prev) => (prev === id ? null : id));
+  const toggle = (id: MenuId) => setMenu((prev) => (prev === id ? null : id));
 
   const openAbout = (ev: React.MouseEvent) => {
     ev.preventDefault();
@@ -107,11 +106,7 @@ export function ViewportMenuBar({
           />
         </button>
         {urls ? (
-          <div
-            className="ss-vmenu-panel"
-            role="menu"
-            hidden={menu !== "open"}
-          >
+          <div className="ss-vmenu-panel" role="menu" hidden={menu !== "open"}>
             <a
               className={navClass("scenes")}
               id="nav-scenes"
@@ -173,6 +168,13 @@ export function ViewportMenuBar({
                 id="nav-pipelines"
                 href={urls.pipelines}
                 role="menuitem"
+                onClick={(ev) => {
+                  if (onOpenPipelines) {
+                    ev.preventDefault();
+                    setMenu(null);
+                    onOpenPipelines();
+                  }
+                }}
               >
                 Pipelines
               </a>
@@ -360,11 +362,7 @@ export function ViewportPoweredBy() {
       title="Powered by Intel"
     >
       <span className="powered-by-label">Powered by</span>
-      <img
-        className="intel-logo"
-        src={chrome.urls.intelLogo}
-        alt="Intel"
-      />
+      <img className="intel-logo" src={chrome.urls.intelLogo} alt="Intel" />
     </a>
   );
 }

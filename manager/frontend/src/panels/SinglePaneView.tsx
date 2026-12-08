@@ -35,6 +35,7 @@ import {
   OpenAdminListDialog,
   type OpenAdminListKind,
 } from "./OpenAdminListDialog";
+import { OpenPipelinesDialog } from "./OpenPipelinesDialog";
 import { OpenSceneDialog, useOpenSceneHotkey } from "./OpenSceneDialog";
 import { LivePreviewPane, ProjectionFeedHost } from "./LivePreviewPane";
 import { Outliner } from "./Outliner";
@@ -189,9 +190,10 @@ export function SinglePaneView({
   previewHeightRef.current = previewHeightPx;
   const editorRef = useRef<HTMLDivElement>(null);
   const dockMainRef = useRef<HTMLDivElement>(null);
-  const splitDrag = useRef<{ pointerId: number; kind: "props" | "preview" } | null>(
-    null,
-  );
+  const splitDrag = useRef<{
+    pointerId: number;
+    kind: "props" | "preview";
+  } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMaximized, setPreviewMaximized] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -212,6 +214,7 @@ export function SinglePaneView({
   const [adminListKind, setAdminListKind] = useState<OpenAdminListKind | null>(
     null,
   );
+  const [pipelinesOpen, setPipelinesOpen] = useState(false);
   const [adminListRefresh, setAdminListRefresh] = useState(0);
   // Parent token (sheet create/edit) + local bumps (dialog close) both reload.
   const directoryRefresh = directoryRefreshToken + adminListRefresh;
@@ -223,8 +226,7 @@ export function SinglePaneView({
   const editFocus = useViewportStore((s) => s.editFocus);
   // Properties and Preview share the dock bottom — never both at once.
   // Live visualize keeps Preview open and suppresses Properties.
-  const propertiesOpen =
-    selectedId != null && !previewOpen && !visualizing;
+  const propertiesOpen = selectedId != null && !previewOpen && !visualizing;
 
   useOpenSceneHotkey(() => {
     setAdminListKind(null);
@@ -395,15 +397,23 @@ export function SinglePaneView({
 
   const openSceneDialog = useCallback(() => {
     setAdminListKind(null);
+    setPipelinesOpen(false);
     setSceneDialogOpen(true);
   }, []);
   const openCameras = useCallback(() => {
     setSceneDialogOpen(false);
+    setPipelinesOpen(false);
     setAdminListKind("cameras");
   }, []);
   const openSensors = useCallback(() => {
     setSceneDialogOpen(false);
+    setPipelinesOpen(false);
     setAdminListKind("sensors");
+  }, []);
+  const openPipelines = useCallback(() => {
+    setSceneDialogOpen(false);
+    setAdminListKind(null);
+    setPipelinesOpen(true);
   }, []);
 
   return (
@@ -413,6 +423,7 @@ export function SinglePaneView({
           onOpenScene={openSceneDialog}
           onOpenCameras={openCameras}
           onOpenSensors={openSensors}
+          onOpenPipelines={isSuperuser ? openPipelines : undefined}
           onOpenLibrary={() => setLibraryOpen(true)}
           mqttConnected={mqttConnected}
         />
@@ -448,6 +459,7 @@ export function SinglePaneView({
               onOpenScene={openSceneDialog}
               onOpenCameras={openCameras}
               onOpenSensors={openSensors}
+              onOpenPipelines={isSuperuser ? openPipelines : undefined}
               mode="live"
               onModeChange={(m) => setReplayMode(m === "replay")}
             />
@@ -711,6 +723,12 @@ export function SinglePaneView({
           setAdminListRefresh((n) => n + 1);
         }}
         refreshToken={directoryRefresh}
+      />
+      <OpenPipelinesDialog
+        open={pipelinesOpen}
+        authToken={authToken}
+        isSuperuser={isSuperuser}
+        onClose={() => setPipelinesOpen(false)}
       />
     </div>
   );

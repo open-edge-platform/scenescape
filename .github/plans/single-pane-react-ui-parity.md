@@ -48,14 +48,14 @@ Status: **done** on this branch (post-merge follow-up).
 | --- | --- | --- |
 | C1 | Scene export | `bindSceneExport(scene.id)` from `SceneDetailPage` |
 | C2 | Scene QR / pairing | `#scene-qr` + `SceneQrModal` on options bar |
-| C3 | Pipelines nav in workspace | Open menu → Pipelines (superuser) |
+| C3 | Pipelines in workspace | Open menu → Pipelines modal (superuser); same ethos as Cameras/Sensors |
 | C4 | Snap / sscape ownership | Scene detail always `ssUseReactMap` / owns MQTT; never loads Snap |
 | C5 | Post-create map setup | Restored `SceneMapSetupHelper` for no-map / `?setup=reconstruct` |
 | C6 | Map API keys | `ui-bootstrap` → `ensureGeospatialApiKeyScripts`; `sceneDetail` URL fix |
 
 ## Decisions
 
-Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
+Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later, 8 Later, 9 Later`.
 
 | # | Topic | Decision | Status |
 | --- | --- | --- | --- |
@@ -66,6 +66,8 @@ Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later`.
 | 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
 | 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | done |
 | 7 | ROI occupancy live coloring | **Later** | deferred |
+| 8 | Properties modes (incl. scene manage) | **Later** — fold create/edit/`SceneManagePanel` into Properties | deferred |
+| 9 | Dead legacy cleanup | **Later** — only after capabilities fully transition (see below) | deferred |
 
 ### 1. ROI / tripwire editing — **C**
 
@@ -123,22 +125,52 @@ Landed in `manager/frontend/src/viewport/pointCloud/`:
 Defer tinting 3D region meshes from MQTT occupancy. Dead SVG path can stay
 until a later cleanup.
 
+### 8. Properties modes (incl. scene manage) — **Later**
+
+Design target: scene content mutations live in **Properties**, not separate
+full-page forms or long-lived `?ss=` sheets / panels. **Scene manage is in
+this item**, not a separate track: options-bar pencil (`#scene-edit` →
+`?ss=scene-manage` / `SceneManagePanel`) becomes Properties with nothing
+selected (scene-level fields). Same pass folds:
+
+- `CameraSheet` / `SensorSheet` / `ChildSheet` create/edit into selection modes
+- `SceneManagePanel` into empty-selection / scene Properties mode
+
+Calibrate from Open Cameras/Sensors already enters the in-viewport wizard
+(OK); floating list should dismiss when those `?ss=` actions fire.
+
+Do **not** treat K8s Models Open-menu page nav as parity debt in this plan.
+
+### 9. Dead legacy cleanup — **Later**
+
+Do **not** delete broad legacy surfaces while any capability still depends on
+them. After Open-menu / Properties (**#8**, including scene manage) /
+calibrate transitions are done (and deferred items **#2–#4, #7** resolved or
+explicitly retired), purge dead code in one pass. Seed inventory (expand then):
+
+- Orphaned react-ui map leftovers under `scene/map/` (see backlog below)
+- Legacy calibrate iframe / `cam_calibrate` Three path once wizard owns PTZ
+- Django browse shells / dual mounts no longer reached from the workspace
+- `static/js` 3D/calibrate helpers superseded by the single-pane viewport
+- Point-cloud legacy `static/js/pointcloud*.{js,mjs}` once legacy 3D is gone
+
 ## Follow-up checklist
 
 - [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
 - [x] **#6** Point-cloud layer + opacity/size controls
 - [x] **#1C** Properties: `roi_type`, OSM badge, occupancy range
-- [ ] Orphan cleanup after deferred items resolve (see below)
+- [ ] **#8** Properties modes — create/edit sheets + scene manage → Properties
+- [ ] **#9** Dead legacy cleanup — only after capabilities fully transitioned
 
-## Orphan / cleanup backlog (non-blocking)
+## Orphan / cleanup backlog (feeds **#9**; non-blocking until then)
 
-After deferred work resolves, delete or rewire unused react-ui leftovers:
+Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 - `scene/map/{ChildOverlaysLayer,MarksLayer,SensorLayer}.tsx` (and deleted
   `ReactSceneMap` already gone)
 - `scene/map/{roiEdit,areaSelect,polygonGeometry}.ts` (reshape deferred — may
   delete if never used)
-- `scene/editors/RoiGroupBox.tsx` (keep until **#1C** lands)
+- `scene/editors/RoiGroupBox.tsx` (**#1C** done — delete when unused)
 - `lib/osmRoi.ts` (keep while **#2** deferred)
 - `scene/mapChrome.ts`, dead SVG paths in `roiOccupancy.ts` (**#7**)
 
@@ -146,6 +178,10 @@ After deferred work resolves, delete or rewire unused react-ui leftovers:
 
 | Date | Note |
 | --- | --- |
+| 2026-12-08 | **#8** clarified: scene manage (options-bar pencil / `SceneManagePanel`) is part of Properties modes, not separate |
+| 2026-12-08 | **#9** Dead legacy cleanup deferred until all capabilities transition; orphan backlog feeds that pass |
+| 2026-12-08 | Ethos audit: Models Open-menu page **not** tracked; **#8** Properties modes deferred; Cameras-modal Calibrate already hits single-pane wizard — dismiss floating list on `?ss=` actions |
+| 2026-12-08 | **C3 fix:** Pipelines Open-menu item opens `OpenPipelinesDialog` (no `/pipelines/` page nav); legacy top navbar stays off on workspace |
 | 2026-12-07 | Inventory after merge; clean cutovers C1–C6; opens 1–7 documented |
 | 2026-12-07 | Decisions: 1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Later |
 | 2026-12-07 | **#5 done**: wizard Lock fx/fy, Pose locked + origin; Properties pose lock; refine respects locks |

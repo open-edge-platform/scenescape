@@ -70,6 +70,7 @@ interface SceneViewportProps {
   onOpenScene?: () => void;
   onOpenCameras?: () => void;
   onOpenSensors?: () => void;
+  onOpenPipelines?: () => void;
   mode?: "live" | "replay";
   onModeChange?: (mode: "live" | "replay") => void;
   /** Scene-agnostic MQTT pill on the app menu bar. */
@@ -304,6 +305,7 @@ export function SceneViewport({
   onOpenScene,
   onOpenCameras,
   onOpenSensors,
+  onOpenPipelines,
   mode = "live",
   onModeChange,
   mqttConnected = null,
@@ -443,6 +445,7 @@ export function SceneViewport({
             onOpenScene={onOpenScene}
             onOpenCameras={onOpenCameras}
             onOpenSensors={onOpenSensors}
+            onOpenPipelines={onOpenPipelines}
             onOpenLibrary={onOpenLibrary}
             mqttConnected={mqttConnected}
           />
