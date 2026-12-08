@@ -28,18 +28,27 @@ The plan covers five changes. The first four close parity gaps with the Scene Co
    - Migration of the Tracker and robot_vision from OpenMP to oneTBB.
    - In-process use of the libraries in the Tracker, followed by removal of the remote path.
 
-The plan also covers moving robot_vision out of the Controller source tree.
+The plan also covers:
+
+- Moving robot_vision out of the Controller source tree.
+- The follow-ups of the [probabilistic tracking plan](plan-probabilistic-tracking.md) that are needed to make the probabilistic tracking pipeline the default.
 
 ### Out of scope
 
 - Removal of the Scene Controller itself.
-- Open items of the [probabilistic tracking plan](plan-probabilistic-tracking.md).
+- Open items of the probabilistic tracking plan that are not needed to make that pipeline the default.
 - Future-work items of [ADR 16](../../docs/adr/0016-unified-external-source-ingestion.md) and [ADR 18](../../docs/adr/0018-camera-pose-provenance.md). They may inform design decisions here but are not planned.
 - Parity gaps outside the five changes, for example track `visibility`, which has [its own plan](tracker-analytics-parity-visibility-and-transport.md).
 
 ## 2. Assumptions
 
-_To be filled: release assumptions and what may slip._
+- **Controller.** The Scene Controller is removed in 2027.0. The plan adds no features to it.
+- **Target and order.** All five changes target 2027.0, in this order: PTZ support, scene hierarchy, external agents and handheld support, SPP libraries integration.
+- **Stretch goal.** In-process use of the SPP libraries is a stretch goal for 2027.0. It is in scope but may slip, because it improves performance only. If it slips, the work it needs slips with it (the C++ ports, the oneTBB migration, the removal of the remote path), and the Observation Processor ships as a remote service.
+- **Needed either way.** Two parts are needed in 2027.0 whether or not the stretch goal is met:
+  - Moving-camera support in the remote Observation Processor. The service projects with the static Manager calibration, so without it the service misplaces the detections of a camera that has moved.
+  - The robot_vision move, which is tied to the Controller's removal.
+- **Default pipeline.** The probabilistic tracking pipeline, which the Observation Processor feeds, becomes the default instead of the legacy pipeline if its accuracy and performance are proven on diverse datasets. Every parity feature therefore has to work on both pipelines.
 
 ## 3. Design Guardrails
 
@@ -63,7 +72,7 @@ _To be filled per phase: goal, work items, dependencies, exit criteria._
 
 ## 6. Cross-Cutting Work
 
-_To be filled: parity validation before Controller removal, robot_vision move, documentation._
+_To be filled: parity validation before Controller removal, probabilistic pipeline as the default, robot_vision move, documentation._
 
 ## 7. Risks and Open Questions
 
