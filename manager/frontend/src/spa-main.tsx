@@ -54,7 +54,7 @@ function listKindFromPath():
   return null;
 }
 
-async function mountChrome(): Promise<void> {
+async function mountChrome(showNav: boolean): Promise<void> {
   const bootstrap = await loadUiBootstrap<ChromeBootstrap>(
     "ss-chrome-bootstrap",
     "chrome",
@@ -65,7 +65,7 @@ async function mountChrome(): Promise<void> {
   }
   createRoot(host).render(
     <StrictMode>
-      <AppChrome bootstrap={bootstrap} />
+      <AppChrome bootstrap={bootstrap} showNav={showNav} />
     </StrictMode>,
   );
 }
@@ -206,7 +206,14 @@ async function mountPage(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await mountChrome();
+  // Scene home + scene detail use ViewportMenuBar; skip the legacy top navbar
+  // so hard-contract nav ids are not duplicated. Browse lists keep AppChrome.
+  const workspaceChrome = !listKindFromPath();
+  if (workspaceChrome) {
+    document.documentElement.classList.add("ss-workspace-chrome");
+    document.body.classList.add("ss-workspace-chrome");
+  }
+  await mountChrome(!workspaceChrome);
   await mountPage();
 }
 

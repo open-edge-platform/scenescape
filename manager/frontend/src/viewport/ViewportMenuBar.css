@@ -234,8 +234,19 @@
   position: static !important;
 }
 
-/* Workspace shell: no top navbar — reclaim the fixed-nav body padding. */
+/* Workspace shell: no Bootstrap top navbar — ViewportMenuBar owns nav ids. */
 body.ss-workspace-chrome {
   padding-top: 0;
   padding-bottom: 0;
+}
+
+body.ss-workspace-chrome #ss-chrome-root > .navbar {
+  display: none !important;
+}
+
+/* About modal stays in #ss-chrome-root; do not reserve navbar flex space. */
+body.ss-workspace-chrome > #ss-chrome-root {
+  flex: 0 0 0;
+  height: 0;
+  overflow: visible;
 }
