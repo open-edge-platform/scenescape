@@ -52,7 +52,30 @@ The plan also covers:
 
 ## 3. Design Guardrails
 
-_To be filled: input kinds, pipelines, common structures, generic rules._
+### Two kinds of input
+
+- **Observations** are sensor detections tagged with a source ID. The sensor is static, moving (a PTZ camera, for example), or mounted on an external agent such as a robot or a drone. An observation is a 2D bounding box, or a 3D location with an optional 3D box in sensor-egocentric or relative coordinates.
+- **Tracks** are objects that are already tracked in 3D and carry an object ID. They come from child scenes, whose pose is static, or from moving agents, whose pose is dynamic. Their coordinates are geographic or relative.
+
+### Two pipelines
+
+- Observations and tracks are processed in separate pipelines, which may branch at message handling.
+- The pipelines may merge after multi-object tracking, for track post-processing and optional deduplication.
+
+### Common structures
+
+- Observation structures are common to all detection types and sources.
+- Track structures are common to external agents and child scenes.
+- The pose of a source, static or moving, is resolved per chunk. A dynamic pose is stored in a lightweight pose context together with the batched detections.
+- The pose context is generic enough for any moving camera, not only PTZ.
+
+### General rules
+
+- Prefer the simplest design that works.
+- Extend and reuse existing structures instead of duplicating them.
+- Group related parameters and fields into context structures, so that function signatures and structures stay uncluttered.
+- Keep related changes self-contained, focused and co-located.
+- Do not change robot_vision unless absolutely necessary.
 
 ## 4. Target Architecture
 
