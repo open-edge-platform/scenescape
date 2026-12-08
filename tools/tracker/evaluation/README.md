@@ -309,7 +309,7 @@ python visualization/render_video.py <variant dir> --zoom <object id> --uncertai
 | Option                | Effect                                                                                                                                                                       |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--black-box RUN_DIR` | Parity of the `baseline` variant with that run ([compare_runs.py](replay/compare_runs.py)): same tracks, accuracy within 10 %, difference RMS ≤ 0.2 m; exit code 1 otherwise |
-| `--split TIMESTAMP`   | Feeds the cameras of that timestamp (or `first`) in separate `track()` calls, as a live split chunk; temporary, see the plan's Phase 4                                       |
+| `--split TIMESTAMP`   | Feeds the cameras of that timestamp (or `first`) in separate `track()` calls, as a live split chunk; temporary, see the plan's Replay tool section                           |
 | `--sweep FILE`        | Variants: partial `tracking` overrides and an R scale ([replay_config.py](replay/replay_config.py))                                                                          |
 | `--observations FILE` | Reuses an `observation-data.jsonl` instead of running Stage 1                                                                                                                |
 | `--axis-aware-sizing` | Stage 1 sets `axis_aware_sizing` on every detection (the Tracker Service leaves it unset); an experiment, no parity                                                          |

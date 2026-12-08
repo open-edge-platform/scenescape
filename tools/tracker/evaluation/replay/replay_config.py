@@ -14,7 +14,7 @@ use are dropped.  A sweep adds variants, each a partial ``tracking`` override an
     - name: r_x4
       measurement_noise_scale: 4
 
-``split_timestamps`` (temporary, see Phase 4 of .github/plans/plan-observation-replay.md) lists
+``split_timestamps`` (temporary, see the Replay tool section of .github/plans/plan-observation-replay.md) lists
 timestamps whose cameras the replay feeds in separate track() calls, in ``camera_order`` (the
 harness's ``camera_order``) and then in file order, as when the live scheduler split them into
 consecutive chunks.

@@ -16,7 +16,7 @@ Usage (from tools/tracker/evaluation):
                               [--black-box RUN_DIR] [--skip S] [--stage1-only] [--axis-aware-sizing]
 
 --split feeds the cameras of a timestamp in separate track() calls, as a live split chunk
-(temporary, see Phase 4 of .github/plans/plan-observation-replay.md); ``first`` is the first frame.
+(temporary, see the Replay tool section of .github/plans/plan-observation-replay.md); ``first`` is the first frame.
 
 With --black-box the "baseline" variant (else the first) is checked for parity with that run
 (replay/compare_runs.py); the exit code is 1 when it fails.

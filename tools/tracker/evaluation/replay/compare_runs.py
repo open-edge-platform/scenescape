@@ -19,7 +19,7 @@ cameras of a timestamp, whose other cameras follow in the next chunk; a merged t
 chunk with the next one, so it was never published. Since the replay cannot know the live chunks,
 parity is approximate: both runs have the same number of tracks, all paired, each accuracy metric of
 the replay is within --accuracy-tolerance of the black box's (at least ACCURACY_FLOOR_M), and the
-difference RMS is within --max-rms; the exit code is 1 otherwise. See Phase 4 of
+difference RMS is within --max-rms; the exit code is 1 otherwise. See the Replay tool section of
 .github/plans/plan-observation-replay.md.
 """
 
