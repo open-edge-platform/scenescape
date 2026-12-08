@@ -40,7 +40,7 @@ IMPORT_TIMEOUT = 30
 
 class SceneImportCalibration(FunctionalTest):
   def __init__(self, request, repo_root):
-    super().__init__(TEST_NAME, request, None)
+    super().__init__(TEST_NAME, request)
     self.rest = RESTClient(self.params["resturl"], rootcert=self.params["rootcert"],
                            timeout=IMPORT_TIMEOUT)
     assert self.rest.authenticate(self.params["user"], self.params["password"])

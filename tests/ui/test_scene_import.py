@@ -45,7 +45,7 @@ ORPHANED_CAMERA = '4'
 
 class SceneImportTest(UserInterfaceTest):
   def __init__(self, testName, request, zipFile, expected, waitTime):
-    super().__init__(testName, request, None)
+    super().__init__(testName, request)
     self.sceneName = self.params['scene']
     self.sceneUID = self.params['scene_id']
     self.waitTime = waitTime

@@ -6,14 +6,10 @@ import pytest
 from openapi_spec_validator import validate
 from openapi_spec_validator.readers import read_from_filename
 
-TEST_NAME = "NEX-T10572"
-
 @pytest.mark.test_name("NEX-T10572")
 @pytest.mark.basic_acceptance
-def test_validate_openapi(record_xml_attribute):
+def test_validate_openapi(result_recorder):
   """Validate the OpenAPI schema using openapi-spec-validator."""
-  record_xml_attribute("name", TEST_NAME)
-
   api_path = os.path.join(os.path.dirname(__file__), "../../docs/user-guide/api-docs/api.yaml")
   spec_dict = read_from_filename(api_path)[0]
 
@@ -21,3 +17,4 @@ def test_validate_openapi(record_xml_attribute):
     validate(spec_dict)
   except Exception as e:
     pytest.fail(f"OpenAPI validation failed: {e}")
+  result_recorder.success()

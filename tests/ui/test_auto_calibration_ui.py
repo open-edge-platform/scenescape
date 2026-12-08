@@ -92,7 +92,7 @@ class AprilTagCalibrationTest(UserInterfaceTest):
   BROWSER_WEBGL = True
 
   def __init__(self, testName, request):
-    super().__init__(testName, request, None)
+    super().__init__(testName, request)
     self.sceneName = self.params['scene']
     return
 

@@ -658,17 +658,15 @@ def on_message(mqttc, obj, msg):
   return
 
 @pytest.mark.test_name("NEX-T10411")
-def test_sscape_stability(params, record_xml_attribute, scenescape_env):
+def test_sscape_stability(params, scenescape_env):
   """! Checks that scenescape performs as expected over a given time period.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @param    scenescape_env          Fixture providing the Compose stack context.
   @return   result                  Int 0 if test passed otherwise 1.
   """
   global connected
   global objects_detected
   global model_list
-  record_xml_attribute("name", TEST_NAME)
   print("Executing: " + TEST_NAME)
   mqtt_params = MQTTParams(params)
   state = TestState(params)

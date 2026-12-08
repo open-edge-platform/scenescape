@@ -84,7 +84,7 @@ def getSensorUid(rest, sensor_name):
   return res["results"][0]['uid']
 
 @pytest.mark.test_name("NEX-T10432")
-def test_sensor_delete_mqtt(demo_scene, params, record_xml_attribute):
+def test_sensor_delete_mqtt(demo_scene, params):
   '''! This function creates a sensor from the UI and then deletes
   the sensor. After the sensor deletion, the MQTT server should not
   give any response, else the test fails.
