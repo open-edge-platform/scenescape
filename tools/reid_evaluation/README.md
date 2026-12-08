@@ -67,7 +67,7 @@ Run from the repository root after installing the tools in step 1:
 
 ```bash
 DATA_DIR=tools/reid_evaluation/output/physicalai-lab-data
-BASE_URL=https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces/resolve/main/MTMC_Tracking_2025/val/Lab_000
+BASE_URL=https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces/tree/main/MTMC_Tracking_2025/val/Lab_000
 mkdir -p "$DATA_DIR"
 for FILE in videos/Camera_0000.mp4 videos/Camera_0001.mp4 ground_truth.json; do
   curl --fail --location --retry 3 --continue-at - \
