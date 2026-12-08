@@ -8,10 +8,11 @@
 #   make test               C++ build (pinned Embree source build) with the Python extension, then
 #                           the library and Observation Processor suites once per backend, and gtest
 #   make build-python       install the package with the native extension (wheel) into $(PYTHON)
+#   make build-extension    only the extension, next to the sources, for $(PYTHON) (no gtest needed)
 
 PYTHON ?= python3
 VENV ?= .venv
-VERSION ?= $(shell cat ../../version.txt)
+VERSION ?= $(shell cat ../../version.txt 2>/dev/null)
 BASE_IMAGE ?= intel/scenescape-common-base:$(VERSION)
 TEST_IMAGE ?= intel/scenescape-observation-conditioning-test:$(VERSION)
 # Import root of the Python package.
@@ -35,12 +36,18 @@ JOBS ?= $(shell nproc)
 # one needs the extension, which build-cpp puts next to the package sources for $(PYTHON).
 BACKENDS ?= python native
 OC_BUILD_PYTHON ?= $(if $(filter native,$(BACKENDS)),ON,OFF)
+PYTHON_INTERPRETER_ARGS = -DPython_EXECUTABLE=$(shell command -v $(PYTHON)) \
+  -Dpybind11_DIR=$(shell $(PYTHON) -m pybind11 --cmakedir)
 PYTHON_EXTENSION_ARGS = -DOC_BUILD_PYTHON=$(OC_BUILD_PYTHON) \
-  $(if $(filter ON,$(OC_BUILD_PYTHON)),-DPython_EXECUTABLE=$(shell command -v $(PYTHON)) \
-    -Dpybind11_DIR=$(shell $(PYTHON) -m pybind11 --cmakedir))
+  $(if $(filter ON,$(OC_BUILD_PYTHON)),$(PYTHON_INTERPRETER_ARGS))
 NATIVE_BUILD = $(if $(filter native,$(BACKENDS)),build-cpp)
+# Install prefix of a prebuilt pinned Embree (cpp/cmake/embree, as the Observation Processor image
+# builds it); empty builds Embree in each build tree.
+OC_EMBREE_PREFIX ?=
+EMBREE_ARGS = $(if $(OC_EMBREE_PREFIX),-DOC_EMBREE_PREFIX=$(OC_EMBREE_PREFIX))
 # Wheel builds keep their CMake tree here, so a reinstall does not rebuild Embree.
 WHEEL_BUILD_DIR ?= build-wheel
+EXTENSION_BUILD_DIR ?= build-extension
 # Reference numerics (design §5.9): NumPy's float64 `@` runs through OpenBLAS, whose kernel is
 # chosen per CPU (FMA or not), and NumPy dispatches some float64 math to AVX-512 on Xeon. Both
 # change the MVP's last bits, so the bit-exact baseline checks and the baseline generator pin
@@ -54,7 +61,7 @@ PYTHON_COVERAGE_FILE ?= $(abspath $(CPP_BUILD_DIR))/.coverage
 
 .PHONY: venv test-container test-in-container test test-python test-service configure-cpp build-cpp \
 	test-cpp coverage-cpp coverage-cpp-in-container coverage-python coverage-python-in-container \
-	build-python baseline-original baseline-original-in-container truncnorm-grid \
+	build-python build-extension baseline-original baseline-original-in-container truncnorm-grid \
 	truncnorm-grid-in-container
 
 venv: $(VENV)/.stamp
@@ -127,7 +134,7 @@ ifeq ($(USE_CONAN),1)
 	$(CONAN) install . --output-folder=$(CPP_BUILD_DIR) --build=missing -s build_type=$(CPP_BUILD_TYPE)
 endif
 	$(CMAKE) -S cpp -B $(CPP_BUILD_DIR) -DCMAKE_BUILD_TYPE=$(CPP_BUILD_TYPE) -DOC_BUILD_TESTS=ON \
-	  $(PYTHON_EXTENSION_ARGS) $(CMAKE_GENERATOR_ARGS) \
+	  $(PYTHON_EXTENSION_ARGS) $(EMBREE_ARGS) $(CMAKE_GENERATOR_ARGS) \
 	  $(if $(filter 1,$(USE_CONAN)),-DCMAKE_TOOLCHAIN_FILE=$(abspath $(CPP_BUILD_DIR))/conan_toolchain.cmake)
 
 build-cpp: configure-cpp
@@ -157,7 +164,16 @@ coverage-cpp-in-container: test-container
 # Install the package (Python sources and the native extension, built by scikit-build-core from
 # pyproject.toml) into $(PYTHON)'s environment, as frustum_gaussian's `make build`.
 build-python:
-	$(PYTHON) -m pip install . --config-settings=build-dir=$(WHEEL_BUILD_DIR)/{wheel_tag}
+	$(PYTHON) -m pip install . --config-settings=build-dir=$(WHEEL_BUILD_DIR)/{wheel_tag} \
+	  $(if $(OC_EMBREE_PREFIX),--config-settings=cmake.define.OC_EMBREE_PREFIX=$(OC_EMBREE_PREFIX))
+
+# Only the extension (Release, no gtest), next to the package sources for $(PYTHON): for a venv
+# that runs the Python suites from the sources, such as the repository test venv (root Makefile,
+# setup-pytest). Needs CMake, a compiler, oneTBB and pybind11 in $(PYTHON).
+build-extension:
+	$(CMAKE) -S cpp -B $(EXTENSION_BUILD_DIR) -DCMAKE_BUILD_TYPE=Release -DOC_BUILD_TESTS=OFF \
+	  -DOC_BUILD_PYTHON=ON $(PYTHON_INTERPRETER_ARGS) $(EMBREE_ARGS) $(CMAKE_GENERATOR_ARGS)
+	$(CMAKE) --build $(EXTENSION_BUILD_DIR) --parallel $(JOBS)
 
 # Regenerate the frozen baseline from the original MVP (run in the container).
 baseline-original:
