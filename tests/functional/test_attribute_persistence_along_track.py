@@ -59,6 +59,10 @@ class SceneOutput:
     with self._lock:
       return [obj for frame in self._frames for obj in frame]
 
+  def frames(self):
+    with self._lock:
+      return list(self._frames)
+
   def clear(self):
     with self._lock:
       self._frames.clear()
@@ -166,18 +170,26 @@ def check_persistence(client, params, scene_factory):
     if dropout_frame is None:
       return ("no scene output from the no-plate phase was observed "
               f"original track {track_id[:8]}, id sets seen: {output.distinct_id_sets()}")
-    objects = dropout_frame
+    marker_track_id = next(obj["id"] for obj in dropout_frame
+                           if obj.get("id") not in tracks_with_plate)
+    marker_frames = [frame for frame in output.frames()
+                     if any(obj.get("id") == marker_track_id for obj in frame)]
 
-  first = [obj for obj in objects if obj["id"] == track_id]
-  if not first:
-    return f"track {track_id} was lost once the license plate stopped being reported"
-  if any(persisted_plate(obj) != {"text": PLATE} for obj in first):
-    return f"the license plate did not persist along the track: {[persisted_plate(o) for o in first]}"
-  others = [obj for obj in objects if obj["id"] != track_id]
-  if len(others) < 2:
-    return "the second car or dropout-phase marker car was not tracked"
-  if any(persisted_plate(obj) is not None for obj in others):
-    return f"the license plate leaked to another track: {[persisted_plate(o) for o in others]}"
+  if not marker_frames:
+    return "the dropout-phase marker track was not retained in collected scene output"
+  for frame in marker_frames:
+    tracked_objects = [obj for obj in frame if obj.get("id") == track_id]
+    if not tracked_objects:
+      return f"track {track_id} was lost in a frame containing the marker track"
+    if any(persisted_plate(obj) != {"text": PLATE} for obj in tracked_objects):
+      return ("the license plate did not persist along the track in a frame containing "
+              f"the marker: {[persisted_plate(obj) for obj in tracked_objects]}")
+    others = [obj for obj in frame if obj.get("id") != track_id]
+    if len(others) < 2:
+      return "the second car or dropout-phase marker car was not tracked"
+    if any(persisted_plate(obj) is not None for obj in others):
+      return ("the license plate leaked to another track in a frame containing the marker: "
+              f"{[persisted_plate(obj) for obj in others]}")
   return None
 
 
@@ -204,9 +216,10 @@ def test_attribute_persistence_along_track(mqtt_client, params, scene_factory, r
   3. Publish detections of two cars, only the first with metadata.license_plate OCR.
   4. Assert the first car's scene output carries persistent_data.license_plate.text and no other license plate field.
   5. Keep publishing both cars without any license plate result, plus a third marker car.
-  6. Wait for a scene frame that includes the original track and the new marker track.
-  7. Assert the first car keeps the same track and the license plate text in persistent_data.
-  8. Assert the other tracks never have a license plate in persistent_data.
+  6. Wait for scene output that includes the original track and the new marker track.
+  7. In every collected frame containing the marker, assert the first car keeps the same
+    track and the license plate text in persistent_data.
+  8. In those frames, assert the other tracks never have a license plate in persistent_data.
   """
   problem = check_persistence(mqtt_client, params, scene_factory)
   assert problem is None, f"The license plate did not persist: {problem}"
