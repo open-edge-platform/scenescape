@@ -5,19 +5,23 @@
 whitespace and no DOS newlines.
 
 Run from anywhere with:
-  pytest tests/scripts/test_check_indent.py --confcutdir=tests/scripts
+  pytest tests/non_functional/test_check_indent.py
 """
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from check_common import checkNewline, readFile, stripTrailingWhitespace
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from check_common import checkNewline, readFile, stripTrailingWhitespace  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-REINDENT = Path(__file__).resolve().parent / "reindent"
+REINDENT = SCRIPTS_DIR / "reindent"
 
 INDENT_CORRECT = 0
 INDENT_WRONG = 1
