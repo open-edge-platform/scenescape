@@ -79,7 +79,40 @@ The plan also covers:
 
 ## 4. Target Architecture
 
-_To be filled: data flow and the core structures (observation, track, pose context)._
+```mermaid
+flowchart LR
+    MH[Message handling]
+    PR[Pose resolution]
+
+    subgraph "Observation pipeline"
+        OB[Time-chunk batching] --> OP[Observation processing]
+        OP --> MOT[Multi-object tracking]
+    end
+
+    subgraph "Track pipeline"
+        TR["Rate regulation, transform to scene frame"]
+    end
+
+    MH -->|observations| OB
+    MH -->|tracks| TR
+    PR --> OB
+    PR --> TR
+    MOT --> PP["Track post-processing, optional deduplication"]
+    TR --> PP
+    PP --> PUB[Publish]
+```
+
+- **Message handling.** Each input is classified as observations or tracks and routed to its pipeline. A message from an external agent can feed both.
+- **Pose resolution.** The pose of each source is resolved per chunk, whatever its origin: stored calibration, the Positioning service, or the message itself. Both pipelines use it.
+- **Observation pipeline.** Observations are batched into time chunks together with their pose context, converted into world-space measurements, and passed to multi-object tracking. The conversion is the local projection (legacy pipeline) or the Observation Processor (probabilistic pipeline), behind the existing interface.
+- **Track pipeline.** Incoming tracks are regulated in rate and transformed into the scene frame. They skip multi-object tracking.
+- **Merge.** Tracks from both pipelines share post-processing, optional deduplication and publishing.
+
+### Core structures
+
+- **Observation batch.** The detections of one source with their pose context. It extends the existing detection batch.
+- **Pose context.** The resolved pose of the source for that batch.
+- **Track.** A tracked object with its ID in scene coordinates. Incoming tracks reuse the structure of the Tracker's own output tracks.
 
 ## 5. Phases
 
