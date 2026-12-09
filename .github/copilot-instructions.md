@@ -4,6 +4,12 @@ Scenescape is a microservice-based spatial awareness framework for multimodal se
 
 **Current Version**: Read from `version.txt` at repository root
 
+## Product Name and Casing (Always-On)
+
+The product name is **Scenescape** (not `SceneScape`). Use this exact casing in newly generated
+code, identifiers, comments, documentation, examples, and user-facing text. Preserve existing
+compatibility-sensitive external names only when required; do not use `SceneScape` as the default.
+
 ## Licensing Requirements (Critical - All Files)
 
 **CRITICAL - All files must include:**
