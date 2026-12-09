@@ -26,6 +26,8 @@ Consult these based on the code you're working with:
   - **CRITICAL**: 2 spaces for indentation (checked by `make indent-check`)
 - **JavaScript** (`.github/skills/javascript/SKILL.md`): Frontend conventions
 - **Shell** (`.github/skills/shell/SKILL.md`): Bash scripting guidelines
+- **C++** (`.github/skills/cpp/SKILL.md`): Tracker and robot_vision coding standards
+  - **Performance** (`.github/skills/cpp-performance/SKILL.md`): Tracker hot-path rules
 - **Makefile** (`.github/skills/makefile/SKILL.md`): Build system conventions
 - **Testing** (`.github/skills/testing/SKILL.md`): Test creation frameworks
 - **External-source adapters** (`.github/skills/external-source-adapter/SKILL.md`): Converter scripts for the Scene Controller `external_source` MQTT contract (read the skill before writing publishers)
