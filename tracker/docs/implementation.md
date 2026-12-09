@@ -376,6 +376,12 @@ struct Detection {
 All detections from a single camera frame. This is the unit stored in `TimeChunkBuffer`.
 
 ```cpp
+struct PtzContext {
+    std::shared_ptr<const ptz::PoseSnapshot> pose;  // admitting PoseContext (PTZ only)
+    bool preserve = false;  // PTZ enforcing mode: multi-batch slot semantics
+    bool gated = false;     // rejected PTZ batch: detection-less heartbeat
+};
+
 struct DetectionBatch {
     std::string camera_id;
     std::chrono::steady_clock::time_point receive_time;
@@ -383,15 +389,13 @@ struct DetectionBatch {
     std::chrono::system_clock::time_point timestamp;  // Parsed acquisition time
     std::vector<Detection> detections;
     ObservabilityContext obs_ctx;
-    std::shared_ptr<const ptz::PoseSnapshot> ptz_pose;  // admitting PoseContext (PTZ only)
-    bool ptz_preserve = false;  // PTZ enforcing mode: multi-batch slot semantics
-    bool ptz_gated = false;     // rejected PTZ batch: detection-less heartbeat
+    PtzContext ptz;  // PTZ pose-consumption state (default for static cameras)
 };
 ```
 
 `TrackingWorker` projects each batch with
 `transformDetections(batch.detections, pose)`, where `pose` is the batch's PoseContext
-view when `ptz_pose` is set and the transformer's static pose otherwise. The view is
+view when `ptz.pose` is set and the transformer's static pose otherwise. The view is
 precomputed once per PoseContext. See [PTZ Pose Consumption](ptz-pose-consumption.md).
 
 ### Chunk
@@ -427,6 +431,12 @@ struct Chunk {
     bool is_sentinel() const { return scene_id.empty(); }
 };
 ```
+
+`TrackingWorker` runs one tracking update per wave: the chunk's batches are split so that a
+camera appears at most once per wave (frames of one camera are right-aligned in capture
+order). Chunks with at most one frame per camera form a single wave. Tracks are published
+once per chunk after the last wave. See
+[Multiple batches of one camera in a chunk](ptz-pose-consumption.md#multiple-batches-of-one-camera-in-a-chunk).
 
 ### Track (Output)
 

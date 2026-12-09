@@ -114,6 +114,14 @@ carries its own dwell decision and pose, so a later batch can never apply its de
 pose to another batch's detections. A rejected heartbeat never displaces a buffered batch
 that has detections.
 
+The tracking worker never fuses frames of one camera as simultaneous views. It splits the
+chunk into sequential tracking updates ("waves") in which each camera appears at most once.
+A camera's frames are right-aligned across the waves in capture order, so the newest frame
+of every camera, static cameras included, is fused in the last wave, which carries the
+chunk's canonical timestamp. Earlier waves run at their frames' own capture times, never
+later than the following wave. A chunk with at most one frame per camera is a single wave,
+as before. The tracks are published once per chunk, after the last wave.
+
 ## Shadow mode
 
 Shadow mode never modifies detections, batches, or track state. It records every decision

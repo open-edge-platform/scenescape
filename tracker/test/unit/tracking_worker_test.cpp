@@ -2080,6 +2080,101 @@ TEST_F(TrackingWorkerTest, InjectedProcessor_ExceptionDropsTheChunkAndKeepsTheWo
     EXPECT_EQ(worker.dropped_count(), 1);
 }
 
+// Geometry from the detection itself: the object stands at x = bounding_box_px.x metres.
+std::unique_ptr<ObservationProcessor> make_positional_processor() {
+    return std::make_unique<CallbackProcessor>([](std::span<const DetectionBatch> batches) {
+        std::vector<std::optional<ProcessedObservations>> processed;
+        for (const auto& batch : batches) {
+            ProcessedObservations geometry{
+                std::vector<rv::tracking::TrackedObject>(batch.detections.size()),
+                std::vector<uint8_t>(batch.detections.size(), 1)};
+            for (size_t i = 0; i < batch.detections.size(); ++i) {
+                auto& object = geometry.objects[i];
+                object.x = static_cast<double>(batch.detections[i].bounding_box_px.x);
+                object.length = object.width = 0.5;
+                object.height = 1.7;
+            }
+            processed.emplace_back(std::move(geometry));
+        }
+        return processed;
+    });
+}
+
+DetectionBatch make_frame(const std::string& camera_id, double x, int64_t timestamp_ms) {
+    DetectionBatch batch;
+    batch.camera_id = camera_id;
+    batch.detections.push_back(
+        Detection{.id = 0, .bounding_box_px = {static_cast<float>(x), 0, 10, 10}});
+    batch.timestamp =
+        std::chrono::system_clock::time_point(std::chrono::milliseconds(timestamp_ms));
+    batch.timestamp_iso = std::format("2026-01-27T12:00:00.{:03d}Z", timestamp_ms % 1000);
+    batch.receive_time =
+        std::chrono::steady_clock::time_point(std::chrono::milliseconds(timestamp_ms));
+    return batch;
+}
+
+// Two frames of one camera in a chunk are two sequential updates, not simultaneous views: the
+// track follows the newer frame instead of averaging the two.
+TEST_F(TrackingWorkerTest, SameCameraFramesInOneChunkAreTrackedSequentially) {
+    TrackingConfig config = make_test_tracking_config();
+    config.max_unreliable_time_s = 0.0;
+    config.association.method = AssociationMethod::Euclidean;
+    config.association.max_radius_m = 3.0;
+    PublishedFrames published;
+    TrackingWorker worker({"scene-1", "person"}, "Test Scene", 10, published.callback(), config,
+                          make_positional_processor(), false, ZReference::FootprintBase);
+
+    // Object moves 1 m per 100 ms; each 200 ms chunk holds two frames of the PTZ camera.
+    constexpr int kChunks = 30;
+    for (int i = 0; i < kChunks; ++i) {
+        const int64_t base = 1000 + i * 200;
+        Chunk chunk;
+        chunk.scene_id = "scene-1";
+        chunk.category = "person";
+        chunk.chunk_time = std::chrono::steady_clock::now();
+        chunk.camera_batches = {make_frame("ptz", i * 2.0, base),
+                                make_frame("ptz", i * 2.0 + 1.0, base + 100)};
+        ASSERT_TRUE(worker.try_enqueue(std::move(chunk)));
+        published.wait_for(static_cast<size_t>(i) + 1);
+    }
+
+    const auto frames = published.wait_for(kChunks);
+    ASSERT_EQ(frames.size(), static_cast<size_t>(kChunks));
+    ASSERT_EQ(frames.back().size(), 1u);
+    EXPECT_NEAR(frames.back()[0].translation[0], (kChunks - 1) * 2.0 + 1.0, 0.3);
+    EXPECT_NEAR(frames.back()[0].velocity[0], 10.0, 1.0);
+}
+
+// The newest frame of every camera, static ones included, is fused in the last update.
+TEST_F(TrackingWorkerTest, StaticCameraFusesWithNewestFrameOfPtzCamera) {
+    TrackingConfig config = make_test_tracking_config();
+    config.max_unreliable_time_s = 0.0;
+    config.association.method = AssociationMethod::Euclidean;
+    config.association.max_radius_m = 3.0;
+    PublishedFrames published;
+    TrackingWorker worker({"scene-1", "person"}, "Test Scene", 10, published.callback(), config,
+                          make_positional_processor(), false, ZReference::FootprintBase);
+
+    constexpr int kChunks = 20;
+    for (int i = 0; i < kChunks; ++i) {
+        const int64_t base = 1000 + i * 200;
+        Chunk chunk;
+        chunk.scene_id = "scene-1";
+        chunk.category = "person";
+        chunk.chunk_time = std::chrono::steady_clock::now();
+        chunk.camera_batches = {make_frame("ptz", i * 2.0, base),
+                                make_frame("ptz", i * 2.0 + 1.0, base + 100),
+                                make_frame("static", i * 2.0 + 1.0, base + 100)};
+        ASSERT_TRUE(worker.try_enqueue(std::move(chunk)));
+        published.wait_for(static_cast<size_t>(i) + 1);
+    }
+
+    const auto frames = published.wait_for(kChunks);
+    ASSERT_EQ(frames.size(), static_cast<size_t>(kChunks));
+    ASSERT_EQ(frames.back().size(), 1u);
+    EXPECT_NEAR(frames.back()[0].translation[0], (kChunks - 1) * 2.0 + 1.0, 0.3);
+}
+
 TEST_F(TrackingWorkerTest, InjectedProcessor_NullIsRejected) {
     PublishCallback callback = [](const std::string&, const std::string&, const std::string&,
                                   const std::string&, const std::vector<Track>&) {};

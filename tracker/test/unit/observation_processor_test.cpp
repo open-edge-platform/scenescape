@@ -128,10 +128,10 @@ TEST(CameraModelProcessorTest, PtzBatchProjectsWithItsPoseAndNeverWithHomeWithou
     for (auto& batch : batches) {
         batch.camera_id = "atag-qcam1";
         batch.detections = {detection};
-        batch.ptz_preserve = true;
+        batch.ptz.preserve = true;
     }
-    batches[0].ptz_pose = pose;
-    batches[2].ptz_gated = true;
+    batches[0].ptz.pose = pose;
+    batches[2].ptz.gated = true;
 
     const auto processed = processor.process(batches);
 

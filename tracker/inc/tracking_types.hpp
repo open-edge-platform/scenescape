@@ -66,6 +66,22 @@ struct TrackingScope {
 };
 
 /**
+ * @brief PTZ pose-consumption state carried by a DetectionBatch.
+ *
+ * Default-constructed for static cameras and shadow mode.
+ */
+struct PtzContext {
+    /// PoseContext that admitted the batch; projection uses it instead of the static
+    /// extrinsics. Null for static cameras, shadow mode, and gated batches.
+    std::shared_ptr<const ptz::PoseSnapshot> pose;
+    /// PTZ batch (enforcing mode): kept alongside earlier same-camera batches with distinct
+    /// timestamps in one chunk, because each carries its own dwell decision and pose.
+    bool preserve = false;
+    /// Detection-less heartbeat for a rejected PTZ batch: ages tracks, never displaces data.
+    bool gated = false;
+};
+
+/**
  * @brief All detections from a single camera frame.
  *
  * This is the unit stored in TimeChunkBuffer per camera within a scope.
@@ -77,15 +93,7 @@ struct DetectionBatch {
     std::chrono::system_clock::time_point timestamp; ///< Parsed UTC timestamp
     std::vector<Detection> detections;
     ObservabilityContext obs_ctx; ///< Pipeline observability context
-
-    /// PoseContext that admitted this PTZ batch; projection uses it instead of the static
-    /// extrinsics. Null for static cameras, shadow mode, and gated batches.
-    std::shared_ptr<const ptz::PoseSnapshot> ptz_pose;
-    /// PTZ batch (enforcing mode): kept alongside earlier same-camera batches with distinct
-    /// timestamps in one chunk, because each carries its own dwell decision and pose.
-    bool ptz_preserve = false;
-    /// Detection-less heartbeat for a rejected PTZ batch: ages tracks, never displaces data.
-    bool ptz_gated = false;
+    PtzContext ptz;               ///< PTZ pose-consumption state
 };
 
 /**
@@ -136,8 +144,8 @@ struct Track {
     std::array<double, 3> translation; ///< World position [x, y, z] meters
     std::array<double, 3> velocity;    ///< Velocity [vx, vy, vz] m/s
     std::array<double, 3>
-        angular_velocity;           ///< Angular velocity [ωx, ωy, ωz] rad/s (only ωz from filter)
-    std::array<double, 3> size;     ///< Object size [length, width, height] meters
+        angular_velocity;       ///< Angular velocity [ωx, ωy, ωz] rad/s (only ωz from filter)
+    std::array<double, 3> size; ///< Object size [length, width, height] meters
     std::array<double, 4> rotation; ///< Orientation quaternion [x, y, z, w]
     std::string
         metadata_json; ///< Raw JSON string of the detection's metadata object (empty if absent)

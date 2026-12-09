@@ -391,9 +391,7 @@ void MessageHandler::handleCameraMessage(const std::string& topic, const std::st
             batch.detections = std::move(det_it->second);
         }
         if (ptz_gate.action != ptz::GateAction::Static) {
-            batch.ptz_preserve = true;
-            batch.ptz_gated = ptz_gated;
-            batch.ptz_pose = ptz_gate.pose;
+            batch.ptz = {ptz_gate.pose, true, ptz_gated};
         }
 
         buffer_.add(scope, camera_id, std::move(batch));

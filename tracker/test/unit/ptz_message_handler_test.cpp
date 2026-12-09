@@ -164,8 +164,8 @@ TEST_F(PtzMessageHandlerTest, OffModeAddsNoSubscriptionsAndKeepsStaticBatches) {
     const auto* ptz_slot = slot(snapshot, "ptz-cam");
     ASSERT_NE(ptz_slot, nullptr);
     EXPECT_EQ(ptz_slot->latest.detections.size(), 1u);
-    EXPECT_FALSE(ptz_slot->latest.ptz_preserve);
-    EXPECT_EQ(ptz_slot->latest.ptz_pose, nullptr);
+    EXPECT_FALSE(ptz_slot->latest.ptz.preserve);
+    EXPECT_EQ(ptz_slot->latest.ptz.pose, nullptr);
 }
 
 TEST_F(PtzMessageHandlerTest, SubscribesOnlyToAssignedSourcesAndTheirResolvers) {
@@ -196,9 +196,9 @@ TEST_F(PtzMessageHandlerTest, EnforceGatesRejectedBatchesAsHeartbeats) {
     auto snapshot = buffer_.pop_all();
     const auto* gated = slot(snapshot, "ptz-cam");
     ASSERT_NE(gated, nullptr);
-    EXPECT_TRUE(gated->latest.ptz_gated);
+    EXPECT_TRUE(gated->latest.ptz.gated);
     EXPECT_TRUE(gated->latest.detections.empty());
-    EXPECT_EQ(gated->latest.ptz_pose, nullptr);
+    EXPECT_EQ(gated->latest.ptz.pose, nullptr);
 }
 
 TEST_F(PtzMessageHandlerTest, EnforceAdmitsAfterDwellWithThePose) {
@@ -216,14 +216,14 @@ TEST_F(PtzMessageHandlerTest, EnforceAdmitsAfterDwellWithThePose) {
     auto snapshot = buffer_.pop_all();
     const auto* admitted = slot(snapshot, "ptz-cam");
     ASSERT_NE(admitted, nullptr);
-    ASSERT_NE(admitted->latest.ptz_pose, nullptr);
-    EXPECT_EQ(admitted->latest.ptz_pose->sequence, 4);
-    EXPECT_TRUE(admitted->latest.ptz_preserve);
+    ASSERT_NE(admitted->latest.ptz.pose, nullptr);
+    EXPECT_EQ(admitted->latest.ptz.pose->sequence, 4);
+    EXPECT_TRUE(admitted->latest.ptz.preserve);
     EXPECT_EQ(admitted->latest.detections.size(), 1u);
     const auto* static_slot = slot(snapshot, "static-cam");
     ASSERT_NE(static_slot, nullptr);
-    EXPECT_FALSE(static_slot->latest.ptz_preserve);
-    EXPECT_EQ(static_slot->latest.ptz_pose, nullptr);
+    EXPECT_FALSE(static_slot->latest.ptz.preserve);
+    EXPECT_EQ(static_slot->latest.ptz.pose, nullptr);
 }
 
 TEST_F(PtzMessageHandlerTest, ObservationTimeIsTheAcquisitionTimestampNotArrival) {
@@ -253,9 +253,9 @@ TEST_F(PtzMessageHandlerTest, SameCameraBatchesWithDistinctTimestampsKeepTheirOw
     ASSERT_EQ(batches->earlier.size(), 1u);
     EXPECT_EQ(batches->earlier[0].detections.size(), 1u);
     EXPECT_EQ(batches->latest.detections.size(), 2u);
-    EXPECT_NE(batches->earlier[0].ptz_pose, nullptr);
-    EXPECT_NE(batches->latest.ptz_pose, nullptr);
-    EXPECT_FALSE(batches->latest.ptz_gated);
+    EXPECT_NE(batches->earlier[0].ptz.pose, nullptr);
+    EXPECT_NE(batches->latest.ptz.pose, nullptr);
+    EXPECT_FALSE(batches->latest.ptz.gated);
 }
 
 TEST_F(PtzMessageHandlerTest, ShadowNeverChangesBatchesAndComputesResiduals) {
@@ -281,9 +281,9 @@ TEST_F(PtzMessageHandlerTest, ShadowNeverChangesBatchesAndComputesResiduals) {
     ASSERT_NE(batches, nullptr);
     EXPECT_TRUE(batches->earlier.empty()); // keep-latest, as with PTZ off
     EXPECT_EQ(batches->latest.detections.size(), 3u);
-    EXPECT_FALSE(batches->latest.ptz_preserve);
-    EXPECT_FALSE(batches->latest.ptz_gated);
-    EXPECT_EQ(batches->latest.ptz_pose, nullptr);
+    EXPECT_FALSE(batches->latest.ptz.preserve);
+    EXPECT_FALSE(batches->latest.ptz.gated);
+    EXPECT_EQ(batches->latest.ptz.pose, nullptr);
 }
 
 TEST_F(PtzMessageHandlerTest, UnassignedPtzCameraIsGatedInEnforceMode) {

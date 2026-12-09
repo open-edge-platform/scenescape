@@ -123,8 +123,8 @@ DetectionBatch ptzBatch(int64_t offset_ms, size_t detection_count, bool gated = 
         std::chrono::system_clock::time_point(std::chrono::nanoseconds(kBaseNs + ms(offset_ms)));
     batch.timestamp_iso = ptz::test::iso(kBaseNs + ms(offset_ms));
     batch.detections.resize(detection_count);
-    batch.ptz_preserve = true;
-    batch.ptz_gated = gated;
+    batch.ptz.preserve = true;
+    batch.ptz.gated = gated;
     return batch;
 }
 
@@ -157,7 +157,7 @@ TEST_F(PtzBufferTest, GatedHeartbeatNeverDisplacesAndIsReplacedByData) {
     buffer_.add(scope_, "ptz", ptzBatch(0, 0, true));
     buffer_.add(scope_, "ptz", ptzBatch(33, 4));
     auto second = buffer_.pop_all();
-    EXPECT_FALSE(second[scope_]["ptz"].latest.ptz_gated);
+    EXPECT_FALSE(second[scope_]["ptz"].latest.ptz.gated);
     EXPECT_EQ(second[scope_]["ptz"].latest.detections.size(), 4u);
     EXPECT_TRUE(second[scope_]["ptz"].earlier.empty());
 }
@@ -251,8 +251,8 @@ TEST_F(PtzWorkerTest, AdmittedBatchProjectsWithItsOwnPose) {
     const auto pose_tracks = run(
         [&shifted](int i) {
             auto batch = timedBatch(i);
-            batch.ptz_pose = shifted;
-            batch.ptz_preserve = true;
+            batch.ptz.pose = shifted;
+            batch.ptz.preserve = true;
             return batch;
         },
         20);
@@ -267,8 +267,8 @@ TEST_F(PtzWorkerTest, GatedBatchesNeverInitiateTracks) {
         [](int i) {
             auto batch = timedBatch(i);
             batch.detections.clear();
-            batch.ptz_gated = true;
-            batch.ptz_preserve = true;
+            batch.ptz.gated = true;
+            batch.ptz.preserve = true;
             return batch;
         },
         10);
@@ -282,8 +282,8 @@ TEST_F(PtzWorkerTest, GatedBatchesLetExistingTracksAge) {
             auto batch = timedBatch(i);
             if (i >= switch_at) {
                 batch.detections.clear();
-                batch.ptz_gated = true;
-                batch.ptz_preserve = true;
+                batch.ptz.gated = true;
+                batch.ptz.preserve = true;
             }
             return batch;
         },

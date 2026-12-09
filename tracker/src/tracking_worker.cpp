@@ -6,7 +6,6 @@
 #include "json_utils.hpp"
 #include "logger.hpp"
 #include "metrics.hpp"
-#include "ptz_dwell.hpp"
 #include "time_utils.hpp"
 
 #include <rv/tracking/MetadataFusion.hpp>
@@ -301,14 +300,16 @@ void TrackingWorker::process_chunk(Chunk chunk) {
 
     // Transform pixel detections to world coordinates (camera intrinsics + extrinsics)
     reid_sightings_.reset(std::to_string(++chunk_sequence_));
-    auto objects_per_camera = transform_detections(chunk);
+    auto waves = transform_detections(chunk, track_timestamp);
     if (z_reference_ == ZReference::CentreOfMass) {
-        toCentreOfMass(objects_per_camera);
+        for (auto& wave : waves) {
+            toCentreOfMass(wave.objects_per_camera);
+        }
     }
     chunk.obs_ctx.captureTransformTime();
 
     // Run Hungarian matching, Kalman filter, and ID conversion
-    auto tracks = match_and_convert(std::move(objects_per_camera), chunk, track_timestamp);
+    auto tracks = match_and_convert(std::move(waves), chunk);
     reid_sightings_.clear();
     chunk.obs_ctx.captureTrackTime();
 
@@ -327,21 +328,35 @@ void TrackingWorker::process_chunk(Chunk chunk) {
     processed_count_.fetch_add(1);
 }
 
-std::vector<std::vector<rv::tracking::TrackedObject>>
-TrackingWorker::transform_detections(const Chunk& chunk) {
+std::vector<TrackingWorker::TrackingWave>
+TrackingWorker::transform_detections(const Chunk& chunk,
+                                     std::chrono::system_clock::time_point timestamp) {
     const auto& batches = chunk.camera_batches;
     auto processed = processor_->process(batches);
     if (processed.size() != batches.size()) {
         LOG_ERROR("Processor returned {} results for {} camera batches, skipping all",
                   processed.size(), batches.size());
-        return {};
+        return {TrackingWave{timestamp, {}}};
     }
 
-    std::vector<std::vector<rv::tracking::TrackedObject>> objects_per_camera;
-    objects_per_camera.reserve(batches.size());
+    // Right-align the frames of each camera across the waves, in capture order.
+    std::unordered_map<std::string, size_t> frames_per_camera;
+    size_t wave_count = 1;
+    for (const auto& batch : batches) {
+        wave_count = std::max(wave_count, ++frames_per_camera[batch.camera_id]);
+    }
+    std::vector<TrackingWave> waves(wave_count);
+    for (auto& wave : waves) {
+        wave.timestamp = std::chrono::system_clock::time_point::min();
+        wave.objects_per_camera.reserve(frames_per_camera.size());
+    }
+    std::unordered_map<std::string, size_t> seen_frames;
 
     for (size_t i = 0; i < batches.size(); ++i) {
         const auto& batch = batches[i];
+        auto& wave =
+            waves[wave_count - frames_per_camera[batch.camera_id] + seen_frames[batch.camera_id]++];
+        wave.timestamp = std::max(wave.timestamp, batch.timestamp);
         auto& geometry = processed[i];
         if (!geometry) {
             LOG_WARN("Unknown camera '{}' in detection batch, skipping", batch.camera_id);
@@ -355,11 +370,16 @@ TrackingWorker::transform_detections(const Chunk& chunk) {
             continue;
         }
         const auto sightings = reid_sightings_.add_batch(batch);
-        objects_per_camera.push_back(
+        wave.objects_per_camera.push_back(
             toTrackerInputs(batch.detections, std::move(*geometry), sightings));
     }
 
-    return objects_per_camera;
+    // The last wave carries the canonical chunk time; earlier waves never run past it.
+    waves.back().timestamp = timestamp;
+    for (size_t w = wave_count - 1; w-- > 0;) {
+        waves[w].timestamp = std::min(waves[w].timestamp, waves[w + 1].timestamp);
+    }
+    return waves;
 }
 
 std::vector<Track>
@@ -432,13 +452,16 @@ TrackingWorker::convert_tracks(std::vector<rv::tracking::TrackedObject>&& rv_tra
     return tracks;
 }
 
-std::vector<Track> TrackingWorker::match_and_convert(
-    std::vector<std::vector<rv::tracking::TrackedObject>>&& objects_per_camera, const Chunk& chunk,
-    std::chrono::system_clock::time_point timestamp) {
-    const auto transformed_detections = std::accumulate(
-        objects_per_camera.begin(), objects_per_camera.end(), size_t{0},
-        [](size_t sum, const auto& camera_objects) { return sum + camera_objects.size(); });
-    // Feed all cameras as a batch — MOT performs Hungarian matching across cameras,
+std::vector<Track> TrackingWorker::match_and_convert(std::vector<TrackingWave>&& waves,
+                                                     const Chunk& chunk) {
+    size_t transformed_detections = 0;
+    const auto wave_count = waves.size();
+    for (const auto& wave : waves) {
+        transformed_detections += std::accumulate(
+            wave.objects_per_camera.begin(), wave.objects_per_camera.end(), size_t{0},
+            [](size_t sum, const auto& camera_objects) { return sum + camera_objects.size(); });
+    }
+    // Feed all cameras of a wave as a batch — MOT performs Hungarian matching across cameras,
     // deduplicates objects seen by multiple cameras, and runs Kalman filter update.
     // When no detections are present, track() still advances the Kalman filter and
     // increments non-measurement counters so tracks can age and expire.
@@ -448,13 +471,16 @@ std::vector<Track> TrackingWorker::match_and_convert(
                                       ? 1
                                       : omp_get_max_threads();
         ScopedOpenMpThreadLimit openmp_thread_limit(thread_limit);
-        tracker_.track(std::move(objects_per_camera), timestamp, association_config_.distanceType(),
-                       association_config_.costThreshold(), 0.5, association_config_.max_radius_m,
-                       association_config_.birth_cluster_radius_m);
-        if (const auto rejected = tracker_.getRejectedDetectionCount(); rejected > 0) {
-            LOG_WARN(
-                "Dropped {} detection(s) with an invalid measurement noise covariance for {}/{}",
-                rejected, scope_.scene_id, scope_.category);
+        for (auto& wave : waves) {
+            tracker_.track(std::move(wave.objects_per_camera), wave.timestamp,
+                           association_config_.distanceType(), association_config_.costThreshold(),
+                           0.5, association_config_.max_radius_m,
+                           association_config_.birth_cluster_radius_m);
+            if (const auto rejected = tracker_.getRejectedDetectionCount(); rejected > 0) {
+                LOG_WARN("Dropped {} detection(s) with an invalid measurement noise covariance "
+                         "for {}/{}",
+                         rejected, scope_.scene_id, scope_.category);
+            }
         }
 
         // Get reliable tracks and map RobotVision int IDs to UUID strings
@@ -465,10 +491,10 @@ std::vector<Track> TrackingWorker::match_and_convert(
     const auto input_detections = std::accumulate(
         chunk.camera_batches.begin(), chunk.camera_batches.end(), size_t{0},
         [](size_t sum, const auto& batch) { return sum + batch.detections.size(); });
-    LOG_DEBUG("Processed chunk for {}/{}: input_detections={} transformed_detections={} "
+    LOG_DEBUG("Processed chunk for {}/{}: waves={} input_detections={} transformed_detections={} "
               "reliable_tracks={}",
-              scope_.scene_id, scope_.category, input_detections, transformed_detections,
-              tracks.size());
+              scope_.scene_id, scope_.category, wave_count, input_detections,
+              transformed_detections, tracks.size());
 
     return tracks;
 }

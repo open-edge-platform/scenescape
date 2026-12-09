@@ -89,10 +89,10 @@ CameraModelProcessor::process(std::span<const DetectionBatch> batches) {
         // An admitted PTZ batch projects with the PoseContext that admitted it; the
         // transformer keeps the camera's static intrinsics. A PTZ batch without a pose is
         // never projected with the home pose: it has no geometry and only ages tracks.
-        if (batch.ptz_pose && batch.ptz_pose->view) {
+        if (batch.ptz.pose && batch.ptz.pose->view) {
             processed.emplace_back(transformer_for_camera.transformDetections(
-                batch.detections, *batch.ptz_pose->view));
-        } else if (batch.ptz_preserve && !batch.ptz_gated) {
+                batch.detections, *batch.ptz.pose->view));
+        } else if (batch.ptz.preserve && !batch.ptz.gated) {
             LOG_ERROR("Admitted PTZ batch for camera '{}' has no pose, treating as gated",
                       batch.camera_id);
             const auto n = batch.detections.size();

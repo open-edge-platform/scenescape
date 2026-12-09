@@ -19,7 +19,7 @@ void TimeChunkBuffer::add(const TrackingScope& scope, const std::string& camera_
         slot.latest = std::move(batch);
         return;
     }
-    if (batch.ptz_preserve) {
+    if (batch.ptz.preserve) {
         addPtzBatch(scope, slot, std::move(batch));
         return;
     }
@@ -31,11 +31,11 @@ void TimeChunkBuffer::add(const TrackingScope& scope, const std::string& camera_
 
 void TimeChunkBuffer::addPtzBatch(const TrackingScope& scope, CameraSlot& slot,
                                   DetectionBatch&& batch) {
-    if (batch.ptz_gated) {
+    if (batch.ptz.gated) {
         return; // The slot already keeps the scope's tracks aging
     }
-    if (slot.latest.ptz_gated || slot.latest.timestamp == batch.timestamp) {
-        if (!slot.latest.ptz_gated) {
+    if (slot.latest.ptz.gated || slot.latest.timestamp == batch.timestamp) {
+        if (!slot.latest.ptz.gated) {
             Metrics::inc_time_chunking_duplicated_cameras(
                 {{kAttrScene, scope.scene_id}, {kAttrCategory, scope.category}});
         }

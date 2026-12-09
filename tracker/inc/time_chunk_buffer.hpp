@@ -19,7 +19,7 @@ constexpr size_t kMaxPtzBatchesPerCameraPerChunk = 8;
  * the most recent detection batch. When multiple frames arrive from the same
  * camera before a chunk is dispatched, only the latest is retained.
  *
- * PTZ batches (DetectionBatch::ptz_preserve) are the exception: batches with distinct
+ * PTZ batches (PtzContext::preserve) are the exception: batches with distinct
  * timestamps are all kept (up to kMaxPtzBatchesPerCameraPerChunk), because each one
  * carries its own dwell decision and pose. A gated (rejected) PTZ heartbeat never
  * displaces a buffered batch, and is replaced by any batch with data.
