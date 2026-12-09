@@ -115,3 +115,20 @@ def shutdown_uuid_managers(monkeypatch):
   yield managers
   for manager in managers:
     manager.shutdown()
+
+# Unit-test directories tracked in Zephyr (geometry: NEX-T10454, scenescape: NEX-T10450).
+_TRACKED_UNIT_DIRS = {"geometry", "scenescape"}
+
+def pytest_configure(config):
+  config.addinivalue_line(
+    "markers",
+    "tracked_unit_test: unit test selected for the innersource daily run (pytest -m tracked_unit_test)",
+  )
+
+def pytest_collection_modifyitems(items):
+  """Mark every test under the tracked unit-test directories with tracked_unit_test."""
+  base = Path(__file__).resolve().parent
+  for item in items:
+    path = Path(str(item.fspath)).resolve()
+    if path.is_relative_to(base) and path.relative_to(base).parts[0] in _TRACKED_UNIT_DIRS:
+      item.add_marker(pytest.mark.tracked_unit_test)
