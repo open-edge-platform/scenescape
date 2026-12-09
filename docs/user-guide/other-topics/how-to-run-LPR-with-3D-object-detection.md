@@ -29,7 +29,7 @@ cp /path/to/your/utils ./deepscenario_utils.py
 
 ### 2. Download Required Models
 
-Create the `scenescape/models` folder and download there the required models for License Plate Detection and Optical Character Recognition. For more information, refer to [DL Streamer documentation](https://github.com/open-edge-platform/dlstreamer/tree/main/samples/gstreamer/gst_launch/license_plate_recognition#models).
+Create the `scenescape/models` folder and download there the required models for License Plate Detection and Optical Character Recognition. For more information, refer to [DL Streamer documentation](https://github.com/open-edge-platform/dlstreamer/tree/v2026.3.0/samples/gstreamer/gst_launch/license_plate_recognition#models).
 
 ### 3. Build the extended Docker container based on the DL Streamer Pipeline Server docker image
 
