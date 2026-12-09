@@ -625,6 +625,21 @@ INFERENCE_PERF = ServiceProfile(
   },
 )
 
+# One DLStreamer camera pipeline that loops a still atag-qcam1 frame. Docker only;
+# on Kubernetes test_apriltag_detection_dlstreamer_frame.py deploys the pipeline itself.
+DLSTREAMER_STILL_FRAME = ServiceProfile(
+  name="dlstreamer_still_frame",
+  compose_files=(
+    f"{DLS}/compose.broker.yml",
+    f"{COMPOSE}/compose.ntp.yml",
+    f"{DLS}/compose.still-frame-video.yml",
+  ),
+  wait_for={
+    "broker": _BROKER,
+    "still-frame-video": WaitConfig(),
+  },
+)
+
 FULL_STACK_AUTOCALIBRATION_NO_APRILTAGS = ServiceProfile(
   name="full_stack_autocalibration_no_apriltags",
   compose_files=(
@@ -727,6 +742,7 @@ PROFILE_REGISTRY: dict = {
     SCENE_PERSIST_SUB_ATTR,
     MARKERLESS,
     INFERENCE_PERF,
+    DLSTREAMER_STILL_FRAME,
     STABILITY,
     ANALYTICS_MQTT,
   ]
