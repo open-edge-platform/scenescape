@@ -122,14 +122,14 @@ int replay(const rapidjson::Value& vector) {
     return checked;
 }
 
-TEST(PtzConformanceTest, FixtureIsVersionOneAndNonEmpty) {
+TEST(PtzPoseRegistryConformanceTest, FixtureIsVersionOneAndNonEmpty) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject()) << "cannot read " << TRACKER_PTZ_CONFORMANCE_FILE;
     EXPECT_EQ(doc["fixture_version"].GetInt(), 1);
     EXPECT_GT(doc["vectors"].Size(), 0u);
 }
 
-TEST(PtzConformanceTest, TrackerMatchesEveryVector) {
+TEST(PtzPoseRegistryConformanceTest, TrackerMatchesEveryVector) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject());
     for (const auto& vector : doc["vectors"].GetArray()) {
@@ -138,7 +138,7 @@ TEST(PtzConformanceTest, TrackerMatchesEveryVector) {
     }
 }
 
-TEST(PtzConformanceTest, FixtureCoversEveryReasonDetail) {
+TEST(PtzPoseRegistryConformanceTest, FixtureCoversEveryReasonDetail) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject());
     std::set<std::string> seen;

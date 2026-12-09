@@ -20,7 +20,9 @@
 #include <chrono>
 #include <cmath>
 #include <numeric>
+#include <ranges>
 #include <rapidjson/document.h>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -31,6 +33,42 @@
 namespace tracker {
 
 namespace {
+
+// Wave index of each batch, or empty when no camera repeats (everything is one wave). The frames
+// of a camera are right-aligned across the waves in capture order, so the newest frame of every
+// camera lands in the last wave. Chunks hold few batches, so the pairwise scan is cheaper than
+// hashing the camera ids.
+std::vector<size_t> waveAssignment(std::span<const DetectionBatch> batches) {
+    const auto n = batches.size();
+    const auto same_camera = [&](size_t a, size_t b) {
+        return batches[a].camera_id == batches[b].camera_id;
+    };
+    bool repeated = false;
+    for (size_t i = 0; i < n && !repeated; ++i) {
+        for (size_t j = i + 1; j < n && !repeated; ++j) {
+            repeated = same_camera(i, j);
+        }
+    }
+    if (!repeated) {
+        return {};
+    }
+    std::vector<size_t> rank(n, 0);  // earlier frames of the same camera
+    std::vector<size_t> later(n, 0); // later frames of the same camera
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = i + 1; j < n; ++j) {
+            if (same_camera(i, j)) {
+                ++rank[j];
+                ++later[i];
+            }
+        }
+    }
+    const auto wave_count = *std::ranges::max_element(rank) + 1;
+    std::vector<size_t> wave_of(n);
+    for (size_t i = 0; i < n; ++i) {
+        wave_of[i] = wave_count - 1 - later[i];
+    }
+    return wave_of;
+}
 
 constexpr size_t kMinDetectionsForMultiThreadedTracking = 32;
 constexpr std::string_view kMetadataPrefix = rv::tracking::metadata_fusion::ValuePrefix;
@@ -339,23 +377,19 @@ TrackingWorker::transform_detections(const Chunk& chunk,
         return {TrackingWave{timestamp, {}}};
     }
 
-    // Right-align the frames of each camera across the waves, in capture order.
-    std::unordered_map<std::string, size_t> frames_per_camera;
-    size_t wave_count = 1;
-    for (const auto& batch : batches) {
-        wave_count = std::max(wave_count, ++frames_per_camera[batch.camera_id]);
-    }
+    // Right-align the frames of each camera across the waves, in capture order. The common case
+    // (one frame per camera) is a single wave and needs no per-camera bookkeeping.
+    const auto wave_of = waveAssignment(batches);
+    const size_t wave_count = wave_of.empty() ? 1 : *std::ranges::max_element(wave_of) + 1;
     std::vector<TrackingWave> waves(wave_count);
     for (auto& wave : waves) {
         wave.timestamp = std::chrono::system_clock::time_point::min();
-        wave.objects_per_camera.reserve(frames_per_camera.size());
+        wave.objects_per_camera.reserve(batches.size());
     }
-    std::unordered_map<std::string, size_t> seen_frames;
 
     for (size_t i = 0; i < batches.size(); ++i) {
         const auto& batch = batches[i];
-        auto& wave =
-            waves[wave_count - frames_per_camera[batch.camera_id] + seen_frames[batch.camera_id]++];
+        auto& wave = waves[wave_of.empty() ? 0 : wave_of[i]];
         wave.timestamp = std::max(wave.timestamp, batch.timestamp);
         auto& geometry = processed[i];
         if (!geometry) {
@@ -471,16 +505,18 @@ std::vector<Track> TrackingWorker::match_and_convert(std::vector<TrackingWave>&&
                                       ? 1
                                       : omp_get_max_threads();
         ScopedOpenMpThreadLimit openmp_thread_limit(thread_limit);
+        size_t rejected = 0;
         for (auto& wave : waves) {
             tracker_.track(std::move(wave.objects_per_camera), wave.timestamp,
                            association_config_.distanceType(), association_config_.costThreshold(),
                            0.5, association_config_.max_radius_m,
                            association_config_.birth_cluster_radius_m);
-            if (const auto rejected = tracker_.getRejectedDetectionCount(); rejected > 0) {
-                LOG_WARN("Dropped {} detection(s) with an invalid measurement noise covariance "
-                         "for {}/{}",
-                         rejected, scope_.scene_id, scope_.category);
-            }
+            rejected += tracker_.getRejectedDetectionCount();
+        }
+        if (rejected > 0) {
+            LOG_WARN(
+                "Dropped {} detection(s) with an invalid measurement noise covariance for {}/{}",
+                rejected, scope_.scene_id, scope_.category);
         }
 
         // Get reliable tracks and map RobotVision int IDs to UUID strings

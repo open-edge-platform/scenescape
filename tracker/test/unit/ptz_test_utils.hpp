@@ -149,8 +149,8 @@ struct PoseJson {
 
 inline std::string statusJson(const std::string& resolver_id, const std::string& status,
                               int64_t session_ns) {
-    return R"({"resolver_id":")" + resolver_id + R"(","status":")" + status +
-           R"(","timestamp":")" + iso(session_ns) + R"("})";
+    return R"({"resolver_id":")" + resolver_id + R"(","status":")" + status + R"(","timestamp":")" +
+           iso(session_ns) + R"("})";
 }
 
 inline std::string poseTopic(const std::string& source_id = kSourceId) {

@@ -51,6 +51,7 @@ opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_queue_his
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_transform_histogram;
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_track_histogram;
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_publish_histogram;
+opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_ptz_gate_histogram;
 
 /**
  * @brief Get the histogram for a given metric name.
@@ -71,6 +72,8 @@ metrics_api::Histogram<double>& get_histogram(const char* metric_name) {
         return *stage_track_histogram;
     } else if (std::strcmp(metric_name, kMetricStagePublish) == 0) {
         return *stage_publish_histogram;
+    } else if (std::strcmp(metric_name, kMetricStagePtzGate) == 0) {
+        return *stage_ptz_gate_histogram;
     }
     throw std::invalid_argument("Invalid metric name: " + std::string(metric_name));
 }
@@ -142,6 +145,8 @@ void Metrics::ensure_initialized() {
             kMetricStageTrack, "Hungarian matching and Kalman filter duration", "ms");
         stage_publish_histogram = meter->CreateDoubleHistogram(
             kMetricStagePublish, "MQTT serialize and publish duration", "ms");
+        stage_ptz_gate_histogram = meter->CreateDoubleHistogram(
+            kMetricStagePtzGate, "PTZ dwell gate duration per PTZ camera message", "ms");
 
         active_tracks_gauge->AddCallback(
             [](metrics_api::ObserverResult result, void* /* state */) {
@@ -311,6 +316,7 @@ void Metrics::reset() {
     stage_queue_histogram = nullptr;
     stage_track_histogram = nullptr;
     stage_publish_histogram = nullptr;
+    stage_ptz_gate_histogram = nullptr;
 
     // Clear gauge state
     std::lock_guard<std::mutex> lock(gauge_mutex_);

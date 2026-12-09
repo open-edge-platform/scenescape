@@ -26,19 +26,30 @@ inline constexpr const char* kStatusTopicPrefix = "scenescape/positioning/status
 inline constexpr const char* kPoseTopicPattern = "scenescape/positioning/pose/{}";
 inline constexpr const char* kStatusTopicPattern = "scenescape/positioning/status/{}";
 
+/// Synchronized local time as seen by the PTZ dwell contract.
 struct PtzClockReading {
     int64_t now_ns = 0;        ///< Synchronized local time
     bool synchronized = false; ///< NTP synced and offset within max_clock_offset_s
 };
 
+/// Source of the synchronized local time; injected so tests control it.
 using PtzClock = std::function<PtzClockReading()>;
 
-/// PoseContext frame of a scene (`scene:{scene_uid}`), as published by Positioning.
+/**
+ * @brief PoseContext frame of a scene (`scene:{scene_uid}`), as published by Positioning.
+ * @param scene_uid Manager scene UID
+ */
 [[nodiscard]] std::string frameIdForScene(std::string_view scene_uid);
 
-/// Topic segment after @p prefix; empty when the topic does not match or has more levels.
+/**
+ * @brief Topic segment after @p prefix.
+ * @param topic Full MQTT topic
+ * @param prefix Topic prefix including the trailing slash
+ * @return The segment; empty when the topic does not match or has more levels
+ */
 [[nodiscard]] std::string_view topicSegment(std::string_view topic, std::string_view prefix);
 
+/// @brief Dwell limits (integer ns) from the service PTZ configuration.
 [[nodiscard]] DwellConfig dwellConfigFrom(const PtzConfig& config);
 
 /**
@@ -67,24 +78,46 @@ struct PtzAdmission {
  */
 class PtzPoseRegistry {
 public:
+    /**
+     * @param scenes Loaded scenes; their PTZ cameras define the managed sources
+     * @param assignments source_id -> resolver_id; PTZ cameras without an entry are unmanaged
+     * @param dwell_config Dwell limits
+     * @param parser Validator for PoseContext and status payloads
+     * @param clock Synchronized local time
+     */
     PtzPoseRegistry(const std::vector<Scene>& scenes, const Assignments& assignments,
                     DwellConfig dwell_config, PtzMessageParser parser, PtzClock clock);
 
+    /// @brief Whether @p camera_id is a PTZ camera of the loaded scenes. Lock-free.
     [[nodiscard]] bool isPtzCamera(const std::string& camera_id) const {
         return sources_.contains(camera_id);
     }
 
-    /// Apply a PoseContext; returns the rejection stage, or nullopt when applied.
+    /**
+     * @brief Apply a PoseContext.
+     * @param topic `scenescape/positioning/pose/{source_id}`
+     * @param payload Raw payload (untrusted)
+     * @return The rejection stage, or nullopt when applied
+     */
     std::optional<PoseRejectStage> onPoseMessage(std::string_view topic, std::string_view payload);
 
-    /// Apply a resolver status/LWT; returns the rejection stage, or nullopt when applied.
+    /**
+     * @brief Apply a resolver status/LWT.
+     * @param topic `scenescape/positioning/status/{resolver_id}`
+     * @param payload Raw payload (untrusted)
+     * @return The rejection stage, or nullopt when applied
+     */
     std::optional<PoseRejectStage> onStatusMessage(std::string_view topic,
                                                    std::string_view payload);
 
-    /// Dwell decision for a detection of a PTZ camera acquired at @p observation_ns.
+    /**
+     * @brief Dwell decision for a detection of a PTZ camera.
+     * @param camera_id PTZ camera UID
+     * @param observation_ns Acquisition time of the detection message
+     */
     [[nodiscard]] PtzAdmission admit(const std::string& camera_id, int64_t observation_ns);
 
-    /// Same as admit() with an explicit clock reading.
+    /// @brief Same as admit() with an explicit clock reading.
     [[nodiscard]] PtzAdmission admitAt(const std::string& camera_id, int64_t observation_ns,
                                        PtzClockReading clock);
 

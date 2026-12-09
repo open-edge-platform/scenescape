@@ -53,7 +53,7 @@ void expectSameObjects(const ProcessedObservations& a, const ProcessedObservatio
 
 // --- Transform passed as an argument ---
 
-TEST(PtzProjectionTest, DefaultTransformEqualsStaticPoseArgument) {
+TEST(CoordinateTransformerPtzTest, DefaultTransformEqualsStaticPoseArgument) {
     const auto camera = obliqueCamera();
     const CoordinateTransformer transformer(camera.intrinsics, camera.extrinsics,
                                             ObjectClassConfig::kShiftType2);
@@ -62,7 +62,7 @@ TEST(PtzProjectionTest, DefaultTransformEqualsStaticPoseArgument) {
                       transformer.transformDetections(dets, transformer.staticPose()), 0.0);
 }
 
-TEST(PtzProjectionTest, HomePoseAsPoseContextMatchesStaticProjection) {
+TEST(CoordinateTransformerPtzTest, HomePoseAsPoseContextMatchesStaticProjection) {
     const auto camera = obliqueCamera();
     const CoordinateTransformer transformer(camera.intrinsics, camera.extrinsics);
     const auto& home = transformer.staticPose().pose_matrix;
@@ -85,7 +85,7 @@ TEST(PtzProjectionTest, HomePoseAsPoseContextMatchesStaticProjection) {
     expectSameObjects(static_objects, pose_objects, 1e-9);
 }
 
-TEST(PtzProjectionTest, OffHomePoseMovesProjectionAndKeepsIntrinsics) {
+TEST(CoordinateTransformerPtzTest, OffHomePoseMovesProjectionAndKeepsIntrinsics) {
     const auto camera = ptz::test::camera("cam", true);
     const CoordinateTransformer transformer(camera.intrinsics, camera.extrinsics);
     const auto intrinsics_before = transformer.getIntrinsicsMatrix();
@@ -109,7 +109,7 @@ TEST(PtzProjectionTest, OffHomePoseMovesProjectionAndKeepsIntrinsics) {
     EXPECT_EQ(transformer.staticPose().pose_matrix, static_before);
 }
 
-TEST(PtzProjectionTest, PoseViewHorizonFallbackForLowCamera) {
+TEST(CoordinateTransformerPtzTest, PoseViewHorizonFallbackForLowCamera) {
     EXPECT_DOUBLE_EQ(PoseView::horizonDistanceFor(0.05), PoseView::kFallbackHorizonDistance);
     EXPECT_GT(PoseView::horizonDistanceFor(-3.0), PoseView::kFallbackHorizonDistance);
 }
@@ -128,7 +128,7 @@ DetectionBatch ptzBatch(int64_t offset_ms, size_t detection_count, bool gated = 
     return batch;
 }
 
-class PtzBufferTest : public ::testing::Test {
+class TimeChunkBufferPtzTest : public ::testing::Test {
 protected:
     void SetUp() override { Logger::init("warn"); }
     void TearDown() override { Logger::shutdown(); }
@@ -136,7 +136,7 @@ protected:
     TrackingScope scope_{"scene", "person"};
 };
 
-TEST_F(PtzBufferTest, KeepsDistinctTimestampsAndReplacesSameTimestamp) {
+TEST_F(TimeChunkBufferPtzTest, KeepsDistinctTimestampsAndReplacesSameTimestamp) {
     buffer_.add(scope_, "ptz", ptzBatch(0, 1));
     buffer_.add(scope_, "ptz", ptzBatch(33, 2));
     buffer_.add(scope_, "ptz", ptzBatch(33, 3));
@@ -147,7 +147,7 @@ TEST_F(PtzBufferTest, KeepsDistinctTimestampsAndReplacesSameTimestamp) {
     EXPECT_EQ(slot.latest.detections.size(), 3u);
 }
 
-TEST_F(PtzBufferTest, GatedHeartbeatNeverDisplacesAndIsReplacedByData) {
+TEST_F(TimeChunkBufferPtzTest, GatedHeartbeatNeverDisplacesAndIsReplacedByData) {
     buffer_.add(scope_, "ptz", ptzBatch(0, 2));
     buffer_.add(scope_, "ptz", ptzBatch(33, 0, true));
     auto first = buffer_.pop_all();
@@ -162,7 +162,7 @@ TEST_F(PtzBufferTest, GatedHeartbeatNeverDisplacesAndIsReplacedByData) {
     EXPECT_TRUE(second[scope_]["ptz"].earlier.empty());
 }
 
-TEST_F(PtzBufferTest, BoundsBatchesPerCameraPerChunk) {
+TEST_F(TimeChunkBufferPtzTest, BoundsBatchesPerCameraPerChunk) {
     for (int i = 0; i < 12; ++i) {
         buffer_.add(scope_, "ptz", ptzBatch(10 * i, static_cast<size_t>(i)));
     }
@@ -173,7 +173,7 @@ TEST_F(PtzBufferTest, BoundsBatchesPerCameraPerChunk) {
     EXPECT_EQ(slot.earlier.front().detections.size(), 12u - kMaxPtzBatchesPerCameraPerChunk);
 }
 
-TEST_F(PtzBufferTest, StaticCamerasKeepLatestOnly) {
+TEST_F(TimeChunkBufferPtzTest, StaticCamerasKeepLatestOnly) {
     DetectionBatch first;
     first.detections.resize(1);
     DetectionBatch second;
@@ -188,7 +188,7 @@ TEST_F(PtzBufferTest, StaticCamerasKeepLatestOnly) {
 
 // --- Worker: per-batch pose, gated batches ---
 
-class PtzWorkerTest : public ::testing::Test {
+class TrackingWorkerPtzTest : public ::testing::Test {
 protected:
     void SetUp() override {
         Logger::init("warn");
@@ -240,7 +240,7 @@ DetectionBatch timedBatch(int index) {
     return batch;
 }
 
-TEST_F(PtzWorkerTest, AdmittedBatchProjectsWithItsOwnPose) {
+TEST_F(TrackingWorkerPtzTest, AdmittedBatchProjectsWithItsOwnPose) {
     auto shifted = std::make_shared<ptz::PoseSnapshot>();
     auto matrix = ptz::test::lookDownMatrix(0.0);
     matrix[3] = 5.0; // camera moved 5 m along x
@@ -262,7 +262,7 @@ TEST_F(PtzWorkerTest, AdmittedBatchProjectsWithItsOwnPose) {
     EXPECT_NEAR(pose_tracks[0].translation[1], home_tracks[0].translation[1], 0.05);
 }
 
-TEST_F(PtzWorkerTest, GatedBatchesNeverInitiateTracks) {
+TEST_F(TrackingWorkerPtzTest, GatedBatchesNeverInitiateTracks) {
     const auto tracks = run(
         [](int i) {
             auto batch = timedBatch(i);
@@ -275,7 +275,7 @@ TEST_F(PtzWorkerTest, GatedBatchesNeverInitiateTracks) {
     EXPECT_TRUE(tracks.empty());
 }
 
-TEST_F(PtzWorkerTest, GatedBatchesLetExistingTracksAge) {
+TEST_F(TrackingWorkerPtzTest, GatedBatchesLetExistingTracksAge) {
     int switch_at = 15;
     const auto tracks = run(
         [switch_at](int i) {
@@ -293,7 +293,7 @@ TEST_F(PtzWorkerTest, GatedBatchesLetExistingTracksAge) {
 
 // --- Scene parsing ---
 
-TEST(PtzSceneParserTest, ParsesPtzCalibrationReference) {
+TEST(SceneParserPtzTest, ParsesPtzCalibrationReference) {
     rapidjson::Document doc;
     doc.Parse(R"({"uid": "s", "name": "S", "cameras": [
         {"uid": "a", "name": "a", "extrinsics": {"translation": [0,0,3], "rotation": [0,0,0],

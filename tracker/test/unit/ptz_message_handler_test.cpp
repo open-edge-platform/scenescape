@@ -3,12 +3,16 @@
 
 #include "logger.hpp"
 #include "message_handler.hpp"
+#include "metrics.hpp"
 #include "ptz_consumer.hpp"
 #include "ptz_test_utils.hpp"
 #include "scene_registry.hpp"
+#include "telemetry.hpp"
 #include "time_chunk_buffer.hpp"
+#include "utils/in_memory_metrics.hpp"
 
 #include <gtest/gtest.h>
+#include <opentelemetry/sdk/metrics/data/point_data.h>
 
 #include <algorithm>
 #include <memory>
@@ -85,7 +89,7 @@ std::string detectionMessage(const std::string& camera_id, int64_t timestamp_ns,
            R"(","objects":{")" + kCategory + R"(":[)" + detections + "]}}";
 }
 
-class PtzMessageHandlerTest : public ::testing::Test {
+class MessageHandlerPtzTest : public ::testing::Test {
 protected:
     void SetUp() override {
         Logger::init("warn");
@@ -154,7 +158,7 @@ protected:
     ptz::PtzClockReading clock_{kBaseNs, true};
 };
 
-TEST_F(PtzMessageHandlerTest, OffModeAddsNoSubscriptionsAndKeepsStaticBatches) {
+TEST_F(MessageHandlerPtzTest, OffModeAddsNoSubscriptionsAndKeepsStaticBatches) {
     start(PtzMode::Off);
     EXPECT_TRUE(
         std::none_of(client_->subscribed.begin(), client_->subscribed.end(),
@@ -168,7 +172,7 @@ TEST_F(PtzMessageHandlerTest, OffModeAddsNoSubscriptionsAndKeepsStaticBatches) {
     EXPECT_EQ(ptz_slot->latest.ptz.pose, nullptr);
 }
 
-TEST_F(PtzMessageHandlerTest, SubscribesOnlyToAssignedSourcesAndTheirResolvers) {
+TEST_F(MessageHandlerPtzTest, SubscribesOnlyToAssignedSourcesAndTheirResolvers) {
     start(PtzMode::Enforce);
     const auto& subs = client_->subscribed;
     EXPECT_NE(std::find(subs.begin(), subs.end(), "scenescape/positioning/pose/ptz-cam"),
@@ -186,7 +190,7 @@ TEST_F(PtzMessageHandlerTest, SubscribesOnlyToAssignedSourcesAndTheirResolvers) 
     handler_.reset();
 }
 
-TEST_F(PtzMessageHandlerTest, EnforceGatesRejectedBatchesAsHeartbeats) {
+TEST_F(MessageHandlerPtzTest, EnforceGatesRejectedBatchesAsHeartbeats) {
     start(PtzMode::Enforce);
     client_->deliver("scenescape/data/camera/ptz-cam", detectionMessage("ptz-cam", kBaseNs));
     EXPECT_EQ(handler_->getPtzGatedCount(), 1);
@@ -201,7 +205,7 @@ TEST_F(PtzMessageHandlerTest, EnforceGatesRejectedBatchesAsHeartbeats) {
     EXPECT_EQ(gated->latest.ptz.pose, nullptr);
 }
 
-TEST_F(PtzMessageHandlerTest, EnforceAdmitsAfterDwellWithThePose) {
+TEST_F(MessageHandlerPtzTest, EnforceAdmitsAfterDwellWithThePose) {
     start(PtzMode::Enforce);
     const auto last = parkCamera(4);
     clock_ = {last + ms(20), true};
@@ -226,7 +230,29 @@ TEST_F(PtzMessageHandlerTest, EnforceAdmitsAfterDwellWithThePose) {
     EXPECT_EQ(static_slot->latest.ptz.pose, nullptr);
 }
 
-TEST_F(PtzMessageHandlerTest, ObservationTimeIsTheAcquisitionTimestampNotArrival) {
+TEST_F(MessageHandlerPtzTest, GateDurationIsRecordedForPtzCamerasOnly) {
+    ServiceConfig service_config;
+    service_config.observability.metrics.enabled = true;
+    service_config.observability.metrics.export_interval_s = 1;
+    auto [exporter, data] = test::make_in_memory_exporter();
+    Metrics::reset();
+    Telemetry::init(service_config, std::move(exporter));
+
+    start(PtzMode::Enforce);
+    client_->deliver("scenescape/data/camera/ptz-cam", detectionMessage("ptz-cam", kBaseNs));
+    client_->deliver("scenescape/data/camera/static-cam", detectionMessage("static-cam", kBaseNs));
+    Telemetry::shutdown();
+
+    const auto& gate = data->Get(kMeterName, kMetricStagePtzGate);
+    ASSERT_EQ(gate.size(), 1u);
+    const auto* histogram =
+        std::get_if<opentelemetry::sdk::metrics::HistogramPointData>(&gate.begin()->second);
+    ASSERT_NE(histogram, nullptr);
+    EXPECT_EQ(histogram->count_, 1u) << "the static camera is not gated";
+    Metrics::reset();
+}
+
+TEST_F(MessageHandlerPtzTest, ObservationTimeIsTheAcquisitionTimestampNotArrival) {
     start(PtzMode::Enforce);
     const auto last = parkCamera(4);
     clock_ = {last + ms(20), true};
@@ -237,7 +263,7 @@ TEST_F(PtzMessageHandlerTest, ObservationTimeIsTheAcquisitionTimestampNotArrival
     EXPECT_EQ(handler_->getPtzGatedCount(), 1);
 }
 
-TEST_F(PtzMessageHandlerTest, SameCameraBatchesWithDistinctTimestampsKeepTheirOwnDecision) {
+TEST_F(MessageHandlerPtzTest, SameCameraBatchesWithDistinctTimestampsKeepTheirOwnDecision) {
     start(PtzMode::Enforce);
     const auto last = parkCamera(4);
     clock_ = {last + ms(20), true};
@@ -258,7 +284,7 @@ TEST_F(PtzMessageHandlerTest, SameCameraBatchesWithDistinctTimestampsKeepTheirOw
     EXPECT_FALSE(batches->latest.ptz.gated);
 }
 
-TEST_F(PtzMessageHandlerTest, ShadowNeverChangesBatchesAndComputesResiduals) {
+TEST_F(MessageHandlerPtzTest, ShadowNeverChangesBatchesAndComputesResiduals) {
     start(PtzMode::Shadow);
     client_->deliver("scenescape/data/camera/ptz-cam", detectionMessage("ptz-cam", kBaseNs));
     const auto last = parkCamera(4, kBaseNs + ms(10));
@@ -286,14 +312,14 @@ TEST_F(PtzMessageHandlerTest, ShadowNeverChangesBatchesAndComputesResiduals) {
     EXPECT_EQ(batches->latest.ptz.pose, nullptr);
 }
 
-TEST_F(PtzMessageHandlerTest, UnassignedPtzCameraIsGatedInEnforceMode) {
+TEST_F(MessageHandlerPtzTest, UnassignedPtzCameraIsGatedInEnforceMode) {
     start(PtzMode::Enforce);
     client_->deliver("scenescape/data/camera/unassigned-ptz",
                      detectionMessage("unassigned-ptz", kBaseNs));
     EXPECT_EQ(handler_->getPtzGatedCount(), 1);
 }
 
-TEST_F(PtzMessageHandlerTest, PositioningTopicsAreConsumedNotTreatedAsCameras) {
+TEST_F(MessageHandlerPtzTest, PositioningTopicsAreConsumedNotTreatedAsCameras) {
     start(PtzMode::Enforce);
     const int rejected_before = handler_->getRejectedCount();
     client_->deliver(ptz::test::statusTopic(),

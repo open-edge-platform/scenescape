@@ -7,6 +7,7 @@
 #include "metrics.hpp"
 #include "ptz_time.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <span>
@@ -74,6 +75,7 @@ PtzConsumer::PtzConsumer(PtzMode mode, std::shared_ptr<PtzPoseRegistry> registry
 GateResult PtzConsumer::gate(const Scene& scene, const std::string& camera_id,
                              const CameraMessage& message,
                              std::chrono::system_clock::time_point acquisition_time) {
+    const auto gate_start = std::chrono::steady_clock::now();
     const int64_t observation_ns =
         parseIsoTimestampNs(message.timestamp).value_or(toNs(acquisition_time));
     const auto admission = registry_->admit(camera_id, observation_ns);
@@ -109,6 +111,12 @@ GateResult PtzConsumer::gate(const Scene& scene, const std::string& camera_id,
             recorder_->record(context, admission, nullptr);
         }
     }
+
+    Metrics::record_stage_latency(
+        kMetricStagePtzGate,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gate_start)
+            .count(),
+        {{kAttrMode, mode}});
 
     if (mode_ != PtzMode::Enforce) {
         return {};

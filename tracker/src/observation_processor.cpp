@@ -93,8 +93,10 @@ CameraModelProcessor::process(std::span<const DetectionBatch> batches) {
             processed.emplace_back(transformer_for_camera.transformDetections(
                 batch.detections, *batch.ptz.pose->view));
         } else if (batch.ptz.preserve && !batch.ptz.gated) {
-            LOG_ERROR("Admitted PTZ batch for camera '{}' has no pose, treating as gated",
-                      batch.camera_id);
+            if (reported_poseless_.insert(batch.camera_id).second) {
+                LOG_ERROR("Admitted PTZ batch for camera '{}' has no pose, treating as gated",
+                          batch.camera_id);
+            }
             const auto n = batch.detections.size();
             processed.emplace_back(ProcessedObservations{
                 std::vector<rv::tracking::TrackedObject>(n), std::vector<uint8_t>(n, 0)});

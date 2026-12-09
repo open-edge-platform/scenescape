@@ -30,11 +30,13 @@ enum class GateAction {
     Project, ///< Admitted: buffered with the admitting pose
 };
 
+/// Outcome of PtzConsumer::gate().
 struct GateResult {
     GateAction action = GateAction::Static;
     PoseSnapshotPtr pose; ///< Admitting pose (Project only)
 };
 
+/// @brief Mode label used in metrics, logs, and shadow records. @return Static string
 [[nodiscard]] const char* toString(PtzMode mode);
 
 /**
@@ -48,12 +50,21 @@ struct GateResult {
  */
 class PtzConsumer {
 public:
+    /**
+     * @param mode Enforce gates batches; Shadow only observes and records
+     * @param registry Pose registry shared with the MQTT routing
+     * @param recorder Decision recorder; may be null
+     * @param scenes Loaded scenes (PTZ cameras give the home poses and shadow projections)
+     * @param object_classes Per-category projection settings for shadow residuals
+     */
     PtzConsumer(PtzMode mode, std::shared_ptr<PtzPoseRegistry> registry,
                 std::unique_ptr<DecisionRecorder> recorder, const std::vector<Scene>& scenes,
                 ObjectClassMap object_classes = {});
 
+    /// @brief Configured mode.
     [[nodiscard]] PtzMode mode() const { return mode_; }
 
+    /// @brief Whether @p camera_id is a PTZ camera that goes through the dwell gate.
     [[nodiscard]] bool isPtzCamera(const std::string& camera_id) const {
         return registry_->isPtzCamera(camera_id);
     }
@@ -63,18 +74,33 @@ public:
      *
      * The observation time is the message's acquisition timestamp (ns precision); the
      * parsed @p acquisition_time is used only when the text cannot be parsed exactly.
+     *
+     * @param scene Scene of the camera
+     * @param camera_id PTZ camera UID
+     * @param message Parsed detection message
+     * @param acquisition_time Parsed message timestamp
+     * @return What the message handler does with the batch
      */
     [[nodiscard]] GateResult gate(const Scene& scene, const std::string& camera_id,
                                   const CameraMessage& message,
                                   std::chrono::system_clock::time_point acquisition_time);
 
-    /// Route a scenescape/positioning/{pose,status}/... message to the registry.
+    /**
+     * @brief Route a scenescape/positioning/{pose,status}/... message to the registry.
+     * @param topic Full MQTT topic
+     * @param payload Raw payload (untrusted)
+     */
     void onPositioningMessage(std::string_view topic, std::string_view payload);
 
     /// Pose topics of the assigned PTZ sources and status topics of their resolvers.
     [[nodiscard]] std::vector<std::string> subscriptionTopics() const;
 
-    /// Candidate versus static projection of a message's detections (bounded).
+    /**
+     * @brief Candidate versus static projection of a message's detections (bounded).
+     * @param camera_id PTZ camera UID
+     * @param message Parsed detection message
+     * @param candidate Pose to compare with the static (home) pose
+     */
     [[nodiscard]] ShadowDetections residuals(const std::string& camera_id,
                                              const CameraMessage& message,
                                              const PoseView& candidate) const;

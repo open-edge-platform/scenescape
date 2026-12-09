@@ -70,7 +70,7 @@ DecisionContext context(const char* mode = "shadow", int64_t observation_ns = kB
         home};
 }
 
-TEST(PtzShadowRecorderTest, SamplesEveryNthPlusFirstDistinctDecisionPerWindow) {
+TEST(ShadowRecorderTest, SamplesEveryNthPlusFirstDistinctDecisionPerWindow) {
     std::vector<std::string> lines;
     ShadowRecorder recorder("run-1", 3, [&lines](std::string_view l) { lines.emplace_back(l); });
     const auto ctx = context();
@@ -90,7 +90,7 @@ TEST(PtzShadowRecorderTest, SamplesEveryNthPlusFirstDistinctDecisionPerWindow) {
     EXPECT_TRUE(recorder.record(other, rejected(ReasonDetail::Settling), nullptr));
 }
 
-TEST(PtzShadowRecorderTest, RecordHasControllerFieldsInOrderAndHarnessMarker) {
+TEST(ShadowRecorderTest, RecordHasControllerFieldsInOrderAndHarnessMarker) {
     std::vector<std::string> lines;
     ShadowRecorder recorder("run-1", 1, [&lines](std::string_view l) { lines.emplace_back(l); });
     FixedResiduals residuals(2);
@@ -134,7 +134,7 @@ TEST(PtzShadowRecorderTest, RecordHasControllerFieldsInOrderAndHarnessMarker) {
     EXPECT_DOUBLE_EQ(record["detections"][1]["residual_m"].GetDouble(), 1.5);
 }
 
-TEST(PtzShadowRecorderTest, RejectedRecordHasNullPoseFieldsAndCapsDetections) {
+TEST(ShadowRecorderTest, RejectedRecordHasNullPoseFieldsAndCapsDetections) {
     ShadowRecorder recorder("run-1", 1, [](std::string_view) {});
     auto unmanaged = rejected(ReasonDetail::NoSample, false);
     rapidjson::Document record;
@@ -151,7 +151,7 @@ TEST(PtzShadowRecorderTest, RejectedRecordHasNullPoseFieldsAndCapsDetections) {
     EXPECT_EQ(record["detections"].Size(), kMaxRecordDetections);
 }
 
-TEST(PtzShadowRecorderTest, ResidualsAreComputedOnlyForEmittedRecords) {
+TEST(ShadowRecorderTest, ResidualsAreComputedOnlyForEmittedRecords) {
     ShadowRecorder recorder("run-1", 10, [](std::string_view) {});
     FixedResiduals residuals(1);
     for (int i = 0; i < 10; ++i) {
@@ -160,7 +160,7 @@ TEST(PtzShadowRecorderTest, ResidualsAreComputedOnlyForEmittedRecords) {
     EXPECT_EQ(residuals.calls, 1);
 }
 
-TEST(PtzSummaryRecorderTest, LogsOncePerAppliedPoseWithPreviousPeriod) {
+TEST(SummaryRecorderTest, LogsOncePerAppliedPoseWithPreviousPeriod) {
     std::vector<std::string> lines;
     SummaryRecorder recorder(1, [&lines](std::string_view l) { lines.emplace_back(l); });
     const auto home = PoseView::fromRigidMatrix(cv::Matx44d(test::lookDownMatrix(0.0).data()));
@@ -190,7 +190,7 @@ TEST(PtzSummaryRecorderTest, LogsOncePerAppliedPoseWithPreviousPeriod) {
                         "max 1.50 m");
 }
 
-TEST(PtzSummaryRecorderTest, UnknownOffsetAndTranslation) {
+TEST(SummaryRecorderTest, UnknownOffsetAndTranslation) {
     std::vector<std::string> lines;
     SummaryRecorder recorder(1, [&lines](std::string_view l) { lines.emplace_back(l); });
     recorder.record(context("enforce"), admitted(kBaseNs), nullptr);
@@ -215,7 +215,7 @@ TEST(PtzShadowMathTest, OffsetAndPercentile) {
     EXPECT_DOUBLE_EQ(percentile({1.0, 2.0, 3.0, 4.0}, 0.95), 3.85);
 }
 
-TEST(PtzRawLineTest, RawLinesBypassTheJsonEnvelopeAndLogLevel) {
+TEST(LoggerRawLineTest, RawLinesBypassTheJsonEnvelopeAndLogLevel) {
     auto sink =
         quill::Frontend::create_or_get_sink<tracker::test::TestSink>("ptz_raw_line_test_sink");
     auto* test_sink = static_cast<tracker::test::TestSink*>(sink.get());
@@ -228,7 +228,7 @@ TEST(PtzRawLineTest, RawLinesBypassTheJsonEnvelopeAndLogLevel) {
     Logger::raw_line("ignored after shutdown");
 }
 
-TEST(PtzRawLineTest, DefaultSinksAreSafeWithoutLogger) {
+TEST(ShadowRecorderTest, DefaultSinkIsSafeWithoutLogger) {
     ShadowRecorder shadow("run", 1);
     EXPECT_TRUE(shadow.record(context(), rejected(ReasonDetail::Moving), nullptr));
 }

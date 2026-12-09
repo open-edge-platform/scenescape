@@ -24,7 +24,11 @@ using Assignments = std::unordered_map<std::string, std::string>;
  */
 [[nodiscard]] Assignments parseAssignments(std::string_view json_text);
 
-/// @throws std::runtime_error when the file is unreadable or invalid
+/**
+ * @brief Read and validate an assignment manifest file.
+ * @param path Manifest path (see parseAssignments for the format)
+ * @throws std::runtime_error when the file is unreadable or invalid
+ */
 [[nodiscard]] Assignments loadAssignments(const std::filesystem::path& path);
 
 } // namespace tracker::ptz

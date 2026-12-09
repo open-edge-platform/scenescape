@@ -50,6 +50,8 @@ inline constexpr const char* kMetricStageQueue = "tracker.stage.queue_duration";
 inline constexpr const char* kMetricStageTransform = "tracker.stage.transform_duration";
 inline constexpr const char* kMetricStageTrack = "tracker.stage.track_duration";
 inline constexpr const char* kMetricStagePublish = "tracker.stage.publish_duration";
+// PTZ dwell gate on the MQTT thread (PTZ cameras only; emitted when a PTZ mode is on)
+inline constexpr const char* kMetricStagePtzGate = "tracker.stage.ptz_gate_duration";
 
 // Time-chunking performance counters
 inline constexpr const char* kMetricTimeChunkingDuplicatedCameras =
@@ -109,7 +111,7 @@ public:
 
     /**
      * @brief Record a per-stage latency histogram.
-     * @param metric_name One of kMetricStage{Parse,Buffer,Queue,Track,Publish}
+     * @param metric_name One of kMetricStage{Parse,Buffer,Queue,Transform,Track,Publish,PtzGate}
      * @param ms Duration in milliseconds
      * @param attrs Attributes (scene, camera_id or category)
      */

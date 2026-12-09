@@ -129,7 +129,7 @@ void feed(DwellTracker& tracker, int last) {
     }
 }
 
-TEST(PtzDwellTest, AdmitsOnlyAfterFullDwellAndWithinBounds) {
+TEST(DwellTrackerTest, AdmitsOnlyAfterFullDwellAndWithinBounds) {
     auto tracker = makeTracker();
     feed(tracker, 1);
     auto early = tracker.evaluate(kBaseNs + ms(50), kBaseNs + ms(110));
@@ -152,7 +152,7 @@ TEST(PtzDwellTest, AdmitsOnlyAfterFullDwellAndWithinBounds) {
               ReasonDetail::ObservationBeforeDwell);
 }
 
-TEST(PtzDwellTest, ResetsOnGapTimestampAndInvalidPose) {
+TEST(DwellTrackerTest, ResetsOnGapTimestampAndInvalidPose) {
     auto tracker = makeTracker();
     feed(tracker, 3);
     tracker.onPose(stationary(10, kBaseNs + ms(400))); // sequence gap
@@ -168,7 +168,7 @@ TEST(PtzDwellTest, ResetsOnGapTimestampAndInvalidPose) {
     EXPECT_EQ(tracker.evaluate(kBaseNs, kBaseNs + ms(510)).reason_detail, ReasonDetail::Moving);
 }
 
-TEST(PtzDwellTest, InvalidPoseWithoutDetailReportsItsReason) {
+TEST(DwellTrackerTest, InvalidPoseWithoutDetailReportsItsReason) {
     auto tracker = makeTracker();
     auto invalid = std::make_shared<PoseSnapshot>(*stationary(1, kBaseNs));
     invalid->valid = false;
@@ -181,7 +181,7 @@ TEST(PtzDwellTest, InvalidPoseWithoutDetailReportsItsReason) {
     EXPECT_EQ(decision.reason_detail, ReasonDetail::None);
 }
 
-TEST(PtzDwellTest, CalibrationChangeAndUnknownMotion) {
+TEST(DwellTrackerTest, CalibrationChangeAndUnknownMotion) {
     auto tracker = makeTracker();
     feed(tracker, 3);
     tracker.setExpectedCalibrationVersion(std::string("cal-v2"));
@@ -196,7 +196,7 @@ TEST(PtzDwellTest, CalibrationChangeAndUnknownMotion) {
     EXPECT_EQ(tracker.evaluate(kBaseNs, kBaseNs + ms(410)).reason_detail, ReasonDetail::NoSample);
 }
 
-TEST(PtzDwellTest, StatusFromOtherResolverIsIgnoredAndNullPoseIsSafe) {
+TEST(DwellTrackerTest, StatusFromOtherResolverIsIgnoredAndNullPoseIsSafe) {
     auto tracker = makeTracker();
     tracker.onStatus(test::kResolverId, true, kBaseNs);
     feed(tracker, 3);

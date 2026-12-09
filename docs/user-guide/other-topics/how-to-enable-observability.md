@@ -285,6 +285,8 @@ pipeline:
 - `tracker.stage.transform_duration`
 - `tracker.stage.track_duration`
 - `tracker.stage.publish_duration`
+- `tracker.stage.ptz_gate_duration` (PTZ camera messages only, emitted when a Tracker
+  PTZ mode is on, by `mode`)
 
 **Time-chunking counters**:
 

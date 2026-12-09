@@ -27,6 +27,7 @@ struct PoseView {
 
     /**
      * @brief Horizon distance for the camera height (Earth curvature), or the fallback.
+     * @param camera_z Camera height above the ground plane (m; sign ignored)
      */
     static double horizonDistanceFor(double camera_z) {
         const double camera_height = std::abs(camera_z);
@@ -38,6 +39,7 @@ struct PoseView {
 
     /**
      * @brief View for a rigid, row-major scene_from_camera matrix (PoseContext).
+     * @param matrix Rigid transform; the caller has verified it is finite and rigid
      */
     static PoseView fromRigidMatrix(const cv::Matx44d& matrix) {
         PoseView view;

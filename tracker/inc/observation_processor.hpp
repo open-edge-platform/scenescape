@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <rv/tracking/TrackedObject.hpp>
@@ -60,6 +61,8 @@ public:
 
 private:
     std::unordered_map<std::string, CoordinateTransformer> transformers_;
+    /// Cameras already reported for an admitted PTZ batch without a pose (logged once each).
+    std::unordered_set<std::string> reported_poseless_;
 };
 
 /**

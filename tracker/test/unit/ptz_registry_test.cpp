@@ -16,7 +16,7 @@ using test::kBaseNs;
 using test::ms;
 using test::PoseJson;
 
-class PtzRegistryTest : public ::testing::Test {
+class PtzPoseRegistryTest : public ::testing::Test {
 protected:
     void SetUp() override {
         Logger::init("warn");
@@ -52,7 +52,7 @@ protected:
     std::unique_ptr<PtzPoseRegistry> registry_;
 };
 
-TEST_F(PtzRegistryTest, KnowsPtzCamerasAndSubscriptionScope) {
+TEST_F(PtzPoseRegistryTest, KnowsPtzCamerasAndSubscriptionScope) {
     EXPECT_TRUE(registry_->isPtzCamera(test::kSourceId));
     EXPECT_TRUE(registry_->isPtzCamera("unassigned-ptz"));
     EXPECT_FALSE(registry_->isPtzCamera("static"));
@@ -62,7 +62,7 @@ TEST_F(PtzRegistryTest, KnowsPtzCamerasAndSubscriptionScope) {
               (std::vector<std::string>{test::kResolverId, "resolver-b"}));
 }
 
-TEST_F(PtzRegistryTest, AdmitsAfterDwellWithPoseFieldsAndProjectionPose) {
+TEST_F(PtzPoseRegistryTest, AdmitsAfterDwellWithPoseFieldsAndProjectionPose) {
     const auto last = feedStationary(4);
     clock_ = {last + ms(10), true};
     const auto admission = registry_->admit(test::kSourceId, last - ms(50));
@@ -75,7 +75,7 @@ TEST_F(PtzRegistryTest, AdmitsAfterDwellWithPoseFieldsAndProjectionPose) {
     EXPECT_EQ(admission.stationary_since_ns, kBaseNs);
 }
 
-TEST_F(PtzRegistryTest, UnsynchronizedClockFailsClosedAsSampleStale) {
+TEST_F(PtzPoseRegistryTest, UnsynchronizedClockFailsClosedAsSampleStale) {
     const auto last = feedStationary(4);
     const auto admission =
         registry_->admitAt(test::kSourceId, last - ms(50), {last + ms(10), false});
@@ -85,7 +85,7 @@ TEST_F(PtzRegistryTest, UnsynchronizedClockFailsClosedAsSampleStale) {
     EXPECT_TRUE(admission.pose_age_s.has_value());
 }
 
-TEST_F(PtzRegistryTest, UnassignedPtzCameraIsRejectedAsUnmanaged) {
+TEST_F(PtzPoseRegistryTest, UnassignedPtzCameraIsRejectedAsUnmanaged) {
     const auto admission = registry_->admit("unassigned-ptz", kBaseNs);
     EXPECT_FALSE(admission.admitted);
     EXPECT_FALSE(admission.managed);
@@ -93,7 +93,7 @@ TEST_F(PtzRegistryTest, UnassignedPtzCameraIsRejectedAsUnmanaged) {
     EXPECT_FALSE(registry_->admit("unassigned-ptz", kBaseNs).admitted); // logged once
 }
 
-TEST_F(PtzRegistryTest, RoutesByTopicAndRejectsUnmanagedOrMalformedTopics) {
+TEST_F(PtzPoseRegistryTest, RoutesByTopicAndRejectsUnmanagedOrMalformedTopics) {
     PoseJson json;
     EXPECT_EQ(registry_->onPoseMessage("scenescape/positioning/pose/static", json.json()),
               PoseRejectStage::Unmanaged);
@@ -106,7 +106,7 @@ TEST_F(PtzRegistryTest, RoutesByTopicAndRejectsUnmanagedOrMalformedTopics) {
     EXPECT_EQ(registry_->onPoseMessage(test::poseTopic(), "{"), PoseRejectStage::Json);
 }
 
-TEST_F(PtzRegistryTest, PayloadNamingAnotherSourceResetsTheTopicSource) {
+TEST_F(PtzPoseRegistryTest, PayloadNamingAnotherSourceResetsTheTopicSource) {
     const auto last = feedStationary(4);
     PoseJson foreign;
     foreign.source_id = "other-ptz";
@@ -118,7 +118,7 @@ TEST_F(PtzRegistryTest, PayloadNamingAnotherSourceResetsTheTopicSource) {
     EXPECT_FALSE(admission.admitted);
 }
 
-TEST_F(PtzRegistryTest, ResolverSessionChangeResetsAndStatusTopicMustMatch) {
+TEST_F(PtzPoseRegistryTest, ResolverSessionChangeResetsAndStatusTopicMustMatch) {
     EXPECT_EQ(registry_->onStatusMessage(test::statusTopic(),
                                          test::statusJson(test::kResolverId, "online", kBaseNs)),
               std::nullopt);
@@ -139,7 +139,7 @@ TEST_F(PtzRegistryTest, ResolverSessionChangeResetsAndStatusTopicMustMatch) {
     EXPECT_EQ(after.reason_detail, ReasonDetail::DwellIncomplete);
 }
 
-TEST_F(PtzRegistryTest, FrameOfAnotherSceneFailsClosed) {
+TEST_F(PtzPoseRegistryTest, FrameOfAnotherSceneFailsClosed) {
     PoseJson child_frame;
     child_frame.frame_id = "scene:child-scene";
     EXPECT_EQ(registry_->onPoseMessage(test::poseTopic(), child_frame.json()), std::nullopt);
@@ -147,7 +147,7 @@ TEST_F(PtzRegistryTest, FrameOfAnotherSceneFailsClosed) {
     EXPECT_EQ(admission.reason_detail, ReasonDetail::FrameMismatch);
 }
 
-TEST_F(PtzRegistryTest, CalibrationVersionIsPinnedOnlyWhenKnown) {
+TEST_F(PtzPoseRegistryTest, CalibrationVersionIsPinnedOnlyWhenKnown) {
     PoseJson other_version;
     other_version.calibration_version = "cal-v2";
     EXPECT_EQ(registry_->onPoseMessage(test::poseTopic(), other_version.json()), std::nullopt);

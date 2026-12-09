@@ -32,19 +32,23 @@ enum class PoseRejectStage : uint8_t {
     Unmanaged
 };
 
+/// @brief Metric label of a rejection stage. @return Static string, never null
 [[nodiscard]] const char* toString(PoseRejectStage stage);
 
+/// Validated resolver status/LWT payload.
 struct ParsedStatus {
     std::string resolver_id;
     bool online = false;
     int64_t session_ns = 0;
 };
 
+/// Outcome of PtzMessageParser::parsePose(): exactly one of the two members is set.
 struct PoseParseResult {
     PoseSnapshotPtr pose;                 ///< Set when the payload passed every check
     std::optional<PoseRejectStage> stage; ///< Set when the payload was rejected
 };
 
+/// Outcome of PtzMessageParser::parseStatus(): exactly one of the two members is set.
 struct StatusParseResult {
     std::optional<ParsedStatus> status;
     std::optional<PoseRejectStage> stage;
@@ -59,10 +63,24 @@ struct StatusParseResult {
  */
 class PtzMessageParser {
 public:
-    /// @throws std::runtime_error when a schema file is missing or invalid
+    /**
+     * @param schema_dir Directory with pose-context.schema.json and positioning-status.schema.json
+     * @throws std::runtime_error when a schema file is missing or invalid
+     */
     explicit PtzMessageParser(const std::filesystem::path& schema_dir);
 
+    /**
+     * @brief Validate a PoseContext payload.
+     * @param payload Raw MQTT payload (untrusted)
+     * @return The snapshot, or the stage at which the payload was rejected
+     */
     [[nodiscard]] PoseParseResult parsePose(std::string_view payload) const;
+
+    /**
+     * @brief Validate a resolver status/LWT payload.
+     * @param payload Raw MQTT payload (untrusted)
+     * @return The parsed status, or the stage at which the payload was rejected
+     */
     [[nodiscard]] StatusParseResult parseStatus(std::string_view payload) const;
 
 private:

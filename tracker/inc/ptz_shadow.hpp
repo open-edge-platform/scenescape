@@ -54,14 +54,18 @@ struct DecisionContext {
     const PoseView* home_pose = nullptr; ///< Static camera pose, for the summary offset
 };
 
+/// Receives one finished output line; the recorders default to the service logger.
 using LineSink = std::function<void(std::string_view)>;
 
+/// Extension point: accounts for the dwell decisions of PTZ detection messages.
 class DecisionRecorder {
 public:
     virtual ~DecisionRecorder() = default;
 
     /**
      * @brief Account for one admission decision.
+     * @param context The detection message the decision refers to
+     * @param admission The dwell decision
      * @param residuals Candidate residual source (shadow mode, admitted), or nullptr
      * @return Whether a line was written
      */
@@ -78,11 +82,18 @@ public:
  */
 class ShadowRecorder : public DecisionRecorder {
 public:
+    /**
+     * @param run_id Identifier written into every record, for collecting a run from stdout
+     * @param sample_every_n Emit every Nth decision per source (plus first occurrences)
+     * @param sink Output for finished lines; a verbatim logger line (no JSON envelope) when empty
+     */
     ShadowRecorder(std::string run_id, int sample_every_n, LineSink sink = {});
 
+    /// @copydoc DecisionRecorder::record
     bool record(const DecisionContext& context, const PtzAdmission& admission,
                 const ResidualSource* residuals) override;
 
+    /// @brief Serialize one decision as a `ptz_shadow` JSON record (no trailing newline).
     [[nodiscard]] std::string formatRecord(const DecisionContext& context,
                                            const PtzAdmission& admission,
                                            const ShadowDetections& detections) const;
@@ -112,8 +123,13 @@ private:
  */
 class SummaryRecorder : public DecisionRecorder {
 public:
+    /**
+     * @param sample_every_n Compute residuals for every Nth admitted decision
+     * @param sink Output for finished lines; an INFO log line when empty
+     */
     explicit SummaryRecorder(int sample_every_n, LineSink sink = {});
 
+    /// @copydoc DecisionRecorder::record
     bool record(const DecisionContext& context, const PtzAdmission& admission,
                 const ResidualSource* residuals) override;
 
@@ -156,11 +172,18 @@ private:
     std::unordered_map<std::string, Source, StringHash, std::equal_to<>> sources_;
 };
 
-/// Rotation (deg) and translation (m) of @p applied relative to @p home.
+/**
+ * @brief Rotation (deg) and translation (m) of @p applied relative to @p home.
+ * @return {rotation_deg, translation_m}
+ */
 [[nodiscard]] std::pair<double, double> offsetFromHome(const PoseView& home,
                                                        const PoseView& applied);
 
-/// Linear-interpolated percentile of sorted values (numpy default), q in [0, 1].
+/**
+ * @brief Linear-interpolated percentile of sorted values (numpy default).
+ * @param sorted Ascending values
+ * @param q Quantile in [0, 1]
+ */
 [[nodiscard]] double percentile(const std::vector<double>& sorted, double q);
 
 } // namespace tracker::ptz

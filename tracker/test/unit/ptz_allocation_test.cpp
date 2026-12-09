@@ -53,7 +53,7 @@ namespace {
 using test::kBaseNs;
 using test::ms;
 
-TEST(PtzHotPathTest, AllocationCounterDetectsAllocations) {
+TEST(PtzPoseRegistryAllocationTest, AllocationCounterDetectsAllocations) {
     g_allocations = 0;
     g_counting = true;
     auto* probe = new std::string(64, 'x');
@@ -62,7 +62,7 @@ TEST(PtzHotPathTest, AllocationCounterDetectsAllocations) {
     EXPECT_GE(g_allocations, 1u);
 }
 
-TEST(PtzHotPathTest, AdmissionDoesNotAllocate) {
+TEST(PtzPoseRegistryAllocationTest, AdmissionDoesNotAllocate) {
     const std::vector<Scene> scenes = {
         test::scene({test::camera(test::kSourceId, true), test::camera("static", false)})};
     PtzPoseRegistry registry(scenes, {{test::kSourceId, test::kResolverId}}, test::dwellConfig(),
@@ -81,17 +81,19 @@ TEST(PtzHotPathTest, AdmissionDoesNotAllocate) {
     g_allocations = 0;
     g_counting = true;
     bool admitted = false;
+    bool rejected_admitted = true;
     bool static_is_ptz = true;
     for (int i = 0; i < 1000; ++i) {
         static_is_ptz = registry.isPtzCamera(static_camera);
         if (registry.isPtzCamera(ptz_camera)) {
             admitted = registry.admitAt(ptz_camera, kBaseNs + ms(250), clock).admitted;
         }
-        (void)registry.admitAt(ptz_camera, kBaseNs + ms(301), clock); // rejected path
+        rejected_admitted = registry.admitAt(ptz_camera, kBaseNs + ms(301), clock).admitted;
     }
     g_counting = false;
 
     EXPECT_TRUE(admitted);
+    EXPECT_FALSE(rejected_admitted);
     EXPECT_FALSE(static_is_ptz);
     EXPECT_EQ(g_allocations, 0u);
 }

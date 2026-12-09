@@ -181,6 +181,7 @@ All labels are bounded, with no camera or object identifiers.
 | `tracker.ptz.detections.admitted`    | `mode`                  | PTZ detection messages admitted                                                                              |
 | `tracker.ptz.detections.rejected`    | `mode`, `reason_detail` | PTZ detection messages rejected                                                                              |
 | `tracker.ptz.pose_messages.rejected` | `stage`                 | PoseContext or status payloads rejected before use (`size`, `json`, `schema`, `guard`, `topic`, `unmanaged`) |
+| `tracker.stage.ptz_gate_duration`    | `mode`                  | Dwell gate duration per PTZ camera message (ms histogram)                                                    |
 
 ## Performance
 
@@ -198,6 +199,13 @@ nothing when it is off and close to nothing for static cameras when it is on.
   horizon, is built once and shared by every batch it admits.
 - **Shadow residuals:** computed only for sampled admitted decisions, on at most 50
   detections, with cached static transformers. Tracking workers are never involved.
+- **Gate cost in production:** `tracker.stage.ptz_gate_duration` (histogram, ms, by `mode`)
+  times the dwell gate of every PTZ camera message, recorder and shadow residuals included.
+  Compare its p99 with the chunk period (66.7 ms at the default 15 FPS) under
+  `make -C tracker test-load` before enabling a PTZ mode on a busy deployment.
+- **Several frames of one camera in a chunk:** the worker assigns frames to waves with a
+  pairwise camera-id comparison. A chunk with one frame per camera takes a fast path with no
+  extra allocation.
 
 ## Deploy
 

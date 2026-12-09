@@ -17,12 +17,12 @@ namespace {
 
 using test::PoseJson;
 
-class PtzPoseParserTest : public ::testing::Test {
+class PtzMessageParserTest : public ::testing::Test {
 protected:
     PtzMessageParser parser_{TRACKER_SCHEMA_DIR};
 };
 
-TEST_F(PtzPoseParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
+TEST_F(PtzMessageParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
     PoseJson json;
     json.matrix = test::yawMatrix(90.0, {1.0, 2.0, 4.0});
     auto result = parser_.parsePose(json.json());
@@ -42,7 +42,7 @@ TEST_F(PtzPoseParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
     EXPECT_DOUBLE_EQ(pose.view->horizon_distance, PoseView::horizonDistanceFor(4.0));
 }
 
-TEST_F(PtzPoseParserTest, ParsesInvalidPoseReasons) {
+TEST_F(PtzMessageParserTest, ParsesInvalidPoseReasons) {
     PoseJson json;
     json.valid = false;
     json.motion_state = "slewing";
@@ -57,7 +57,7 @@ TEST_F(PtzPoseParserTest, ParsesInvalidPoseReasons) {
     EXPECT_FALSE(result.pose->frame_id.has_value());
 }
 
-TEST_F(PtzPoseParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) {
+TEST_F(PtzMessageParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) {
     EXPECT_EQ(parser_.parsePose(std::string(kMaxPoseContextBytes + 1, ' ')).stage,
               PoseRejectStage::Size);
     EXPECT_EQ(parser_.parsePose("{not json").stage, PoseRejectStage::Json);
@@ -79,7 +79,7 @@ TEST_F(PtzPoseParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) {
     EXPECT_EQ(parser_.parsePose(mixed).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzPoseParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
+TEST_F(PtzMessageParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("\"timestamp\":\"") + 13;
@@ -87,7 +87,7 @@ TEST_F(PtzPoseParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
     EXPECT_EQ(parser_.parsePose(text).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzPoseParserTest, RejectsNonRigidMatrices) {
+TEST_F(PtzMessageParserTest, RejectsNonRigidMatrices) {
     PoseJson scaled;
     scaled.matrix = test::yawMatrix(0.0);
     scaled.matrix[0] = 2.0;
@@ -109,7 +109,7 @@ TEST_F(PtzPoseParserTest, RejectsNonRigidMatrices) {
     EXPECT_FALSE(parser_.parsePose(within_tolerance.json()).stage.has_value());
 }
 
-TEST_F(PtzPoseParserTest, RejectsNonFiniteNumbersAsJson) {
+TEST_F(PtzMessageParserTest, RejectsNonFiniteNumbersAsJson) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("\"sample_age_s\":") + 15;
@@ -120,7 +120,7 @@ TEST_F(PtzPoseParserTest, RejectsNonFiniteNumbersAsJson) {
     EXPECT_EQ(parser_.parsePose(nan_text).stage, PoseRejectStage::Json);
 }
 
-TEST_F(PtzPoseParserTest, RejectsOversizedMatrixArrays) {
+TEST_F(PtzMessageParserTest, RejectsOversizedMatrixArrays) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("[[") + 1;
@@ -128,7 +128,7 @@ TEST_F(PtzPoseParserTest, RejectsOversizedMatrixArrays) {
     EXPECT_EQ(parser_.parsePose(text).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzPoseParserTest, ParsesStatusAndRejectsBadStatus) {
+TEST_F(PtzMessageParserTest, ParsesStatusAndRejectsBadStatus) {
     auto online = parser_.parseStatus(test::statusJson("positioning", "online", test::kBaseNs));
     ASSERT_TRUE(online.status.has_value());
     EXPECT_TRUE(online.status->online);
@@ -148,7 +148,7 @@ TEST_F(PtzPoseParserTest, ParsesStatusAndRejectsBadStatus) {
               PoseRejectStage::Schema);
 }
 
-TEST(PtzPoseParserSetupTest, MissingSchemaThrowsAndStagesHaveLabels) {
+TEST(PtzMessageParserSetupTest, MissingSchemaThrowsAndStagesHaveLabels) {
     EXPECT_THROW(PtzMessageParser("/nonexistent"), std::runtime_error);
     EXPECT_STREQ(toString(PoseRejectStage::Size), "size");
     EXPECT_STREQ(toString(PoseRejectStage::Json), "json");
