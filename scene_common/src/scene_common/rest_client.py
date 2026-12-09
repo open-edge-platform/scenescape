@@ -33,16 +33,17 @@ class RESTResult(dict):
 
 class RESTClient:
   def __init__(self, url=None, token=None, auth=None,
-               rootcert=None, verify_ssl=False, timeout=10):
+               rootcert=None, verify_ssl=True, timeout=10):
     self.url = url
 
     if self.url and not self.url.endswith("/"):
       self.url = self.url + "/"
 
-    # Handle SSL verification (support both bool and path)
-    self.verify_ssl = verify_ssl if verify_ssl is not False else False
-    if rootcert:
-      self.verify_ssl = rootcert
+    # TLS verification is on by default (system CAs, or `rootcert` when given).
+    # Disabling it requires an explicit verify_ssl=False.
+    self.verify_ssl = rootcert if rootcert else verify_ssl
+    if self.verify_ssl is not False and not self.verify_ssl:
+      self.verify_ssl = True
 
     self.timeout = timeout
     self.session = requests.session()
@@ -164,7 +165,7 @@ class RESTClient:
     auth_url = urljoin(self.url, "auth")
     try:
       reply = self.session.post(auth_url, data={'username': user, 'password': password},
-                                verify=self.verify_ssl)
+                                verify=self.verify_ssl, timeout=self.timeout)
     except requests.exceptions.ConnectionError as err:
       result = RESTResult(
           "ConnectionError", errors=(
@@ -209,7 +210,7 @@ class RESTClient:
     headers = {'Authorization': f"Token {self.token}"}
     data_args = self.prepareDataArgs(data, files)
     reply = self.session.post(full_path, **data_args, files=files,
-                              headers=headers, verify=self.verify_ssl)
+                              headers=headers, verify=self.verify_ssl, timeout=self.timeout)
     return self.decodeReply(reply, HTTPStatus.CREATED)
 
   def _get(self, endpoint, parameters):
@@ -226,8 +227,21 @@ class RESTClient:
                  endpoint, full_path, parameters)
     headers = {'Authorization': f"Token {self.token}"}
     reply = self.session.get(full_path, params=parameters, headers=headers,
-                             verify=self.verify_ssl)
-    return self.decodeReply(reply, HTTPStatus.OK)
+                             verify=self.verify_ssl, timeout=self.timeout)
+    response = self.decodeReply(reply, HTTPStatus.OK)
+    next_url = response.get('next')
+
+    while next_url:
+      reply = self.session.get(
+          next_url, headers=headers, verify=self.verify_ssl, timeout=self.timeout)
+      current_response = self.decodeReply(reply, HTTPStatus.OK)
+      if current_response.statusCode != HTTPStatus.OK:
+        return current_response
+      next_url = current_response.get('next')
+      if response.get('results'):
+        response.get('results').extend(current_response.get('results', []))
+
+    return response
 
   def _update(self, endpoint, data, files=None):
     """Private method to update an object, used by public object specific calls.
@@ -245,7 +259,7 @@ class RESTClient:
     headers = {'Authorization': f"Token {self.token}"}
     data_args = self.prepareDataArgs(data, files)
     reply = self.session.post(full_path, **data_args, files=files,
-                              headers=headers, verify=self.verify_ssl)
+                              headers=headers, verify=self.verify_ssl, timeout=self.timeout)
     return self.decodeReply(reply, HTTPStatus.OK)
 
   def _delete(self, endpoint):
@@ -262,7 +276,8 @@ class RESTClient:
     reply = self.session.delete(
         full_path,
         headers=headers,
-        verify=self.verify_ssl)
+        verify=self.verify_ssl,
+        timeout=self.timeout)
     return self.decodeReply(reply, HTTPStatus.OK)
 
   def _separateFiles(self, data, fields):
@@ -680,7 +695,7 @@ class RESTClient:
     full_path = urljoin(self.url, "aclcheck")
     headers = {'Authorization': f"Token {self.token}"} if hasattr(self, 'token') and self.token else {}
     reply = self.session.post(full_path, json=data, headers=headers,
-                              verify=self.verify_ssl)
+                              verify=self.verify_ssl, timeout=self.timeout)
     return self.decodeReply(reply, (HTTPStatus.OK, HTTPStatus.BAD_REQUEST, HTTPStatus.FORBIDDEN))
 
   # CalibrationMarker
@@ -737,4 +752,3 @@ class RESTClient:
     with open(zip_file_path, "rb") as f:
       files = {"zipFile": (os.path.basename(zip_file_path), f)}
       return self._create(endpoint, data={}, files=files)
-

@@ -75,12 +75,41 @@ graph LR
 
 | Topic                      | Description                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------- |
-| `scenescape/data/camera/+` | Detection messages from AI pipeline with bounding boxes in pixel coordinates |
+| `scenescape/data/camera/+` | Detection messages with pixel bounding boxes or sensor-frame 3D measurements |
 | `scenescape/cmd/database`  | Database change notifications from Manager API (dynamic mode only)           |
 
 **Detection Message:**
 
 See full schema: [`camera-data.schema.json`](../../tracker/schema/camera-data.schema.json)
+
+Each detection must use exactly one geometry form: `bounding_box_px`, or
+`translation` plus `size`. Pixel boxes are projected using the configured
+camera calibration. A 3D position is expressed in the sensor frame associated
+with the registered sensor ID in the topic, in metres; Tracker transforms it
+into world coordinates using that sensor's configured pose. `size` is `[length, width, height]` in
+metres. Optional `rotation` is a sensor-frame quaternion in `[x, y, z, w]`
+order. Tracker composes it with the sensor pose and supplies the resulting
+world Z-yaw to the tracking filter; pitch and roll are not tracked. A zero-norm
+quaternion is treated as absent orientation.
+
+Example sensor-frame 3D detection:
+
+```json
+{
+  "id": "atag-qcam1",
+  "timestamp": "2026-01-20T10:05:01.482Z",
+  "objects": {
+    "vehicle": [
+      {
+        "id": 1,
+        "translation": [1.25, -2.5, 0.75],
+        "size": [4.0, 1.8, 1.6],
+        "rotation": [0.0, -0.3429, 0.0, 0.9394]
+      }
+    ]
+  }
+}
+```
 
 ```json
 {
@@ -111,6 +140,11 @@ See full schema: [`camera-data.schema.json`](../../tracker/schema/camera-data.sc
 
 See full schema: [`scene-data.schema.json`](../../tracker/schema/scene-data.schema.json)
 
+Objects may omit ReID fields or carry either `reid_sighting` or legacy
+`metadata.reid`, but never both. The schema isolates this mutual-exclusion
+rule in `allOf` to support both JSON Schema contract validation and Analytics'
+`fastjsonschema` runtime validation.
+
 ```json
 {
   "id": "3bc091c7-e449-46a0-9540-29c499bca18c",
@@ -122,6 +156,7 @@ See full schema: [`scene-data.schema.json`](../../tracker/schema/scene-data.sche
       "category": "person",
       "translation": [-0.33, 2.48, 0.0],
       "velocity": [-0.04, 0.2, 0.0],
+      "angular_velocity": [0.0, 0.0, 0.1],
       "size": [0.5, 0.5, 1.85],
       "rotation": [0, 0, 0, 1],
       "metadata": { "reid": "...", "gender": "male" },
@@ -192,14 +227,49 @@ Scenes defined in external file:
 
 #### Dynamic Mode
 
-Scenes fetched from Manager API at startup:
+Scenes and object-class assets fetched from Manager API at startup:
 
 - Set `scenes.source: "api"` or omit `scenes` section (defaults to API mode)
 - Requires `infrastructure.manager` with API URL and credentials
+- Fetches `/api/v1/assets` for per-category projection (`shift_type`, `x_size`/`y_size`, `rotation_from_velocity`); if the request fails, all categories fall back to TYPE_1 with a footprint derived from the projected bounding box and rotation is not calculated from velocity
 - Subscribes to `scenescape/cmd/database` for change notifications
 - On notification: logs change, exits gracefully (Docker restarts the service which loads new config at startup)
-- Fires on any database change: scene create/update/delete, camera changes, region edits, etc.
+- Fires on any database change: scene create/update/delete, camera changes, region edits, asset edits, etc.
 - Suitable for multi-node deployments with centralized scene management
+
+#### Experimental Observation Processor
+
+Camera detections can be processed by an external observation processor service
+([`observation_processor.proto`](../../observation_processor/proto/observation_processor.proto)) that returns a
+world measurement with its measurement noise covariance R for each pixel box. The service is called
+only when both are set:
+
+- `tracking.experimental_observation_processor: true` (`TRACKER_EXPERIMENTAL_OBSERVATION_PROCESSOR`)
+- `infrastructure.observation_processor.host` and `.port` (`TRACKER_OBSERVATION_PROCESSOR_HOST`,
+  `TRACKER_OBSERVATION_PROCESSOR_PORT`)
+
+Optional settings: `tracking.observation_processor_mode` (`auto` (default): full conditioning when the
+scene has a mesh, frustum only otherwise; `full`; `frustum_only`), and in
+`infrastructure.observation_processor`: `timeout_ms` (deadline for the calls of one chunk, 1–100,
+default 50; a warning is logged when it exceeds the chunk interval), `insecure` (plaintext, default
+`false`) and `ca_cert_path`. The matching environment variables are
+`TRACKER_OBSERVATION_PROCESSOR_MODE`, `_TIMEOUT_MS`, `_INSECURE` and `_CA_CERT`.
+
+Each camera frame of a chunk is one call; the calls of a chunk run concurrently. Valid measurements
+replace the local processing of their detections; everything
+else keeps the local processing. A failed call or an invalid reply never stops the service: it is
+counted in `tracker.observation_processor.failed_calls` and logged as a rate-limited warning. The call
+time is part of `tracker.stage.transform_duration`. There is no retry backoff beyond gRPC's own
+reconnection backoff: an unreachable service fails fast, and an unresponsive one costs at most
+`timeout_ms` per chunk.
+
+The returned position and its R describe the object's centre of mass, so with an observation processor the
+workers track the centre of mass: remote measurements are used as returned, pixel boxes that keep
+the local processing are raised by half their height, and 3D `translation` detections are assumed
+to be the centre of mass. Published tracks report the footprint base (`translation[2]` is the
+tracked z minus half the tracked height). Without an observation processor nothing is converted. With it,
+pixel-box tracks publish a z that follows the per-frame box height instead of 0 (about 5–6 cm RMS
+in z and 3–5 cm/s RMS in `velocity[2]` in simulation).
 
 ### Observability
 
@@ -230,14 +300,14 @@ Fine-grained buckets enable accurate p95/p99 calculation for 100ms and 133ms SLI
 
 Detailed latency breakdown for bottleneck identification:
 
-| Metric                             | Type      | Attributes       | Unit | Description                               |
-| ---------------------------------- | --------- | ---------------- | ---- | ----------------------------------------- |
-| `tracker.stage.parse_duration`     | histogram | scene, camera_id | ms   | JSON parse & schema validation            |
-| `tracker.stage.buffer_duration`    | histogram | scene, camera_id | ms   | Scene lookup, lag check, buffer insertion |
-| `tracker.stage.queue_duration`     | histogram | scene, category  | ms   | Time waiting in chunk buffer              |
-| `tracker.stage.transform_duration` | histogram | scene, category  | ms   | Coordinate transformation                 |
-| `tracker.stage.track_duration`     | histogram | scene, category  | ms   | Hungarian matching & Kalman filter        |
-| `tracker.stage.publish_duration`   | histogram | scene, category  | ms   | MQTT serialize & publish                  |
+| Metric                             | Type      | Attributes       | Unit | Description                                  |
+| ---------------------------------- | --------- | ---------------- | ---- | -------------------------------------------- |
+| `tracker.stage.parse_duration`     | histogram | scene, camera_id | ms   | JSON parse & schema validation               |
+| `tracker.stage.buffer_duration`    | histogram | scene, camera_id | ms   | Scene lookup, lag check, buffer insertion    |
+| `tracker.stage.queue_duration`     | histogram | scene, category  | ms   | Time waiting in chunk buffer                 |
+| `tracker.stage.transform_duration` | histogram | scene, category  | ms   | Coordinate transform + observation processor |
+| `tracker.stage.track_duration`     | histogram | scene, category  | ms   | Hungarian matching & Kalman filter           |
+| `tracker.stage.publish_duration`   | histogram | scene, category  | ms   | MQTT serialize & publish                     |
 
 **Attribute Strategy**: Early-stage metrics (parse, buffer) use `camera_id` since category is not yet determined; late-stage metrics (queue, transform, track, publish) use `category` after detection classification.
 
@@ -251,6 +321,20 @@ Performance counters for the time-chunk buffer and scheduler:
 | `tracker.time_chunking.unique_cameras`     | counter | —               | {camera}  | Distinct cameras dispatched per non-empty chunk    |
 | `tracker.time_chunking.non_empty_chunks`   | counter | —               | {chunk}   | Dispatch intervals that had buffered data          |
 | `tracker.time_chunking.empty_chunks`       | counter | —               | {chunk}   | Dispatch intervals with no buffered data           |
+
+##### Observation Processor Metrics
+
+Emitted only with [experimental observation processor](#experimental-observation-processor):
+
+| Metric                                       | Type    | Attributes                         | Unit   | Description                                                     |
+| -------------------------------------------- | ------- | ---------------------------------- | ------ | --------------------------------------------------------------- |
+| `tracker.observation_processor.failed_calls` | counter | scene, category, camera_id, reason | {call} | Camera frames whose call failed or returned an invalid response |
+
+The `reason` is the gRPC status name of a failed call (for example `UNAVAILABLE`,
+`DEADLINE_EXCEEDED`, `FAILED_PRECONDITION`), `invalid_response` (wrong measurement count or
+order), `invalid_measurement` (a measurement that breaks the contract, including an `OK` entry
+without a measurement and an unspecified or unknown status; counted once per call) or
+`client_error`. An unobservable depth is not a failure.
 
 ##### Rejection/Drop Reasons
 
@@ -266,6 +350,7 @@ The `reason` attribute on `tracker.mqtt.messages` and `tracker.mqtt.dropped` use
 | `rejected_invalid_category` | buffer    | Unknown object category             |
 | `dropped_queue_full`        | scheduler | Worker queue saturated              |
 | `dropped_max_workers`       | scheduler | Maximum worker limit reached        |
+| `dropped_processing_error`  | worker    | Chunk processing threw an exception |
 
 #### Distributed Tracing
 
@@ -334,6 +419,10 @@ All MQTT connections require mTLS (mutual TLS):
 - **Server verification** — Validates broker certificate against CA
 - **Client authentication** — Presents client certificate to broker
 - **No plaintext** — TLS required; unencrypted connections rejected
+
+The experimental observation processor gRPC channel uses TLS by default, verified with
+`infrastructure.observation_processor.ca_cert_path` or the system roots. Plaintext requires
+`insecure: true` and is meant for development and tests. The channel bypasses HTTP proxies.
 
 ### Secrets Management
 
@@ -447,6 +536,9 @@ flowchart LR
 ```
 
 - Validate normal operation, broker outage recovery, backpressure handling, graceful shutdown
+- Validate experimental observation processor against a mock observation processor service
+  (`tracker/test/service/mocks/observation_processor`): remote measurements, failure fallback with the
+  failed-calls metric, and the latency cost of the calls
 - Multi-instance testing for scene partitioning validation
 - Doubles as load testing when configured with realistic message rates and object counts
 - Run in CI on every commit

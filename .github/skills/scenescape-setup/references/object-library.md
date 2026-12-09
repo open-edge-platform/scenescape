@@ -12,9 +12,9 @@ Read this when the user mentions specific object classes/sizes (e.g. "forklifts 
 
 The Object Library is the manager's `Asset3D` model — one entry per detected object class (name
 must match the pipeline's object type string, e.g. `person`, `vehicle`, or a custom class).
-Defining expected size (and optionally a `.glb` 3D model) lets SceneScape use more accurate models
+Defining expected size (and optionally a `.glb` 3D model) lets Scenescape use more accurate models
 for tracking and spatial analytics instead of a generic cuboid. See
-`docs/user-guide/other-topics/how-to-define-object-properties.md` in the SceneScape repo for the
+`docs/user-guide/other-topics/how-to-define-object-properties.md` in the Scenescape repo for the
 full field reference (rotation, physics properties like mass/damping/restitution, etc.).
 
 This is fully REST-scriptable via `POST /api/v1/asset` (create) and `PUT /api/v1/asset/{uid}`
@@ -59,6 +59,10 @@ python scripts/upload_object_asset.py \
 
 ## Notes
 
+- Unregistered classes still render: the web UI registers a generic green box for category
+  `"unknown"` before Object Library assets load, and unmatched categories fall back to that
+  geometry rather than being dropped. A library entry is only needed when you want a specific
+  size, color, or `.glb` — not merely for the class to appear.
 - `--name` must exactly match the object class string the detection pipeline publishes; a
   mismatched name creates an unused library entry rather than an error.
 - The script covers the commonly-needed fields (size, mark color, optional `.glb`, mass,

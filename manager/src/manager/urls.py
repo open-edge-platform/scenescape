@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: (C) 2021 - 2025 Intel Corporation
+# SPDX-FileCopyrightText: (C) 2021 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
 '''
@@ -21,6 +21,7 @@ urlpatterns = [
   path('admin/', admin.site.urls),
   path('', views.index, name='index'),
   path('<uuid:scene_id>/', views.sceneDetail, name='sceneDetail'),
+  path('<uuid:scene_id>/children/metadata/', views.child_scene_metadata, name='child_scene_metadata'),
   path('<uuid:scene_id>/roi', views.saveROI, name='save-roi'),
   path('scene/list/', views.SceneListView.as_view(), name='scene_list'),
   path('scene/create/', views.SceneCreateView.as_view(), name='scene_create'),
@@ -48,6 +49,11 @@ urlpatterns = [
   path('asset/create/', views.AssetCreateView.as_view(), name='asset_create'),
   path('asset/update/<int:pk>/', views.AssetUpdateView.as_view(), name='asset_update'),
   path('asset/delete/<int:pk>/', views.AssetDeleteView.as_view(), name='asset_delete'),
+  path('pipeline/list/', views.PipelineListView.as_view(), name='pipeline_list'),
+  path('pipeline/create/', views.PipelineCreateView.as_view(), name='pipeline_create'),
+  path('pipeline/update/<int:pk>/', views.PipelineUpdateView.as_view(), name='pipeline_update'),
+  path('pipeline/delete/<int:pk>/', views.PipelineDeleteView.as_view(), name='pipeline_delete'),
+  path('pipeline/sync/', views.PipelineSyncView.as_view(), name='pipeline_sync'),
   path('child/create/', views.ChildCreateView.as_view(), name='child_create'),
   path('child/update/<int:pk>/', views.ChildUpdateView.as_view(), name='child_update'),
   path('child/delete/<int:pk>/', views.ChildDeleteView.as_view(), name='child_delete'),
@@ -56,6 +62,8 @@ urlpatterns = [
   path('account_locked/', views.account_locked, name="account_locked"),
   path('media/list/<str:folder_name>/', views.list_resources, name='list_resources'),
   path('api/v1/save-geospatial-snapshot/', views.SaveGeospatialSnapshot.as_view(), name='save_geospatial_snapshot'),
+  path('api/v1/scene/<uuid:scene_uid>/osm-roi-previews', views.OsmRoiPreviews.as_view(), name='osm_roi_previews'),
+  path('api/v1/scene/<uuid:scene_uid>/osm-rois', views.OsmRois.as_view(), name='osm_rois'),
   re_path(r'^%s(?P<path>.*)$' % settings.MEDIA_URL[1:],
           views.protected_media,
           {'media_root': settings.MEDIA_ROOT}),
@@ -83,35 +91,58 @@ if settings.KUBERNETES_SERVICE_HOST:
 
 # REST API
 
+# Collection paths (e.g. api/v1/scene) only create. reading, updating and deleting need a UID.
+COLLECTION_METHODS = ['post', 'options']
+
 urlpatterns += [
   re_path(r'api/v1/(scenes)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(scene)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(scene)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(scene)/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$', api.ManageThing.as_view()),
+  re_path(
+      r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
+      r'mapping-artifacts$',
+      api.SceneMappingArtifactListView.as_view(), name='scene_mapping_artifacts'),
+  re_path(
+      r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
+      r'mapping-artifacts/(?P<method>[a-z][a-z0-9_-]{0,31})$',
+      api.SceneMappingArtifactView.as_view(), name='scene_mapping_artifact'),
+  re_path(
+      r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
+      r'maps$',
+      api.SceneSourceMapListView.as_view(), name='scene_source_maps'),
+  re_path(
+      r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
+      r'maps/(?P<method>[a-z][a-z0-9_-]{0,31})$',
+      api.SceneSourceMapView.as_view(), name='scene_source_map'),
+  re_path(
+      r'api/v1/scene/(?P<scene_id>[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/'
+      r'maps/(?P<method>[a-z][a-z0-9_-]{0,31})/activate$',
+      api.SceneSourceMapActivateView.as_view(), name='scene_source_map_activate'),
   re_path(r'api/v1/(cameras)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(camera)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(camera)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(camera)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(sensors)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(sensor)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(sensor)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(sensor)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(regions)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(region)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(region)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(region)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(tripwires)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(tripwire)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(tripwire)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(tripwire)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(users)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(user)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(user)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(user)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(frame)$', api.CameraManager.as_view()),
   re_path(r'api/v1/(video)$', api.CameraManager.as_view()),
   re_path(r'api/v1/(assets)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(asset)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(asset)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(asset)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/scenes/(child)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(child)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(child)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(child)/([^/]+)$', api.ManageThing.as_view()),
   re_path(r'api/v1/(calibrationmarkers)$', api.ListThings.as_view()),
-  re_path(r'api/v1/(calibrationmarker)$', api.ManageThing.as_view()),
+  re_path(r'api/v1/(calibrationmarker)$', api.ManageThing.as_view(http_method_names=COLLECTION_METHODS)),
   re_path(r'api/v1/(calibrationmarker)/([^/]+)$', api.ManageThing.as_view())
 ]
 
@@ -122,7 +153,8 @@ urlpatterns += [
   path('api/v1/database-ready', api.DatabaseReady.as_view()),
   path('api/v1/calculateintrinsics', CalculateCameraIntrinsics.as_view()),
   path('api/v1/aclcheck', api.ACLCheck.as_view()),
-  path("api/v1/import-scene/", api.SceneImportAPIView.as_view())
+  path("api/v1/import-scene/", api.SceneImportAPIView.as_view()),
+  path("api/v1/scene/<uuid:uid>/export", api.SceneExportAPIView.as_view())
 
 ]
 

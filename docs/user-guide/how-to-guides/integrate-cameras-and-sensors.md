@@ -22,7 +22,13 @@ Familiarity with MQTT, JSON formatting, and camera calibration is recommended. I
 
 ## Basic Data Flow
 
-All sensors, from cameras to microphones to environmental sensors like temperature or air quality, digitize something happening in the scene at a given moment in time.
+All sensors digitize something happening in the scene at a given moment in time.
+Scenescape currently supports three publish contracts: **detector** metadata on
+`scenescape/data/camera/{id}` for any Manager `Cam` (RGB, depth, LiDAR/radar
+detectors, and similar), **singleton** scalars on `scenescape/data/sensor/{id}`
+(environmental / attribute tagging), and **external source** observations on
+`scenescape/external/{publisher_id}/{thing_type}` (ADR 16). Microphone ingest is
+not a supported MQTT contract today.
 
 A sensor system must acquire data, provide a timestamp, attach a sensor ID, and then publish this data to Scenescape in a recognized format. It must also know where to publish each message. This flow is shown in the top box of Figure 1.
 
@@ -62,7 +68,7 @@ All sensor and camera messages share two properties: timestamp and ID.
 1. **Sensor ID**
    The ID is the key used to associate the published data with the camera or sensor as provisioned in Scenescape. Before its data can be analyzed, each camera or sensor must be added to an existing scene with a unique ID.
 
-   > **Notes:**
+   > [!NOTE]
    >
    > - Publishing data using an ID that has not been provisioned will result in a "Camera not in database" error and the data being discarded.
    > - If a scene with cameras or sensors is deleted, those sensors will be "orphaned." They can be added back to a scene by editing them from the camera or sensor lists.
@@ -70,7 +76,7 @@ All sensor and camera messages share two properties: timestamp and ID.
 2. **Timestamps**
    Timestamps are in ISO 8601 UTC format. Time synchronization is an entire discipline of its own, but since Scenescape scene controller must merge various sources of data the following two principles are paramount:
 
-   > **Notes:**
+   > [!NOTE]
    >
    > - Systems feeding data into Scenescape must be time synchronized with the scene controller.
    > - Data should be timestamped as close to acquisition as possible.
@@ -91,8 +97,11 @@ All sensor and camera messages share two properties: timestamp and ID.
 
 ## Object Detection Data
 
-1. **2D Detections from Cameras**
-   The most common method of indicating the location of an object in a camera frame is with a bounding box (a rectangle drawn around an object in an image). Here is an example of an array of bounding boxes from a person detector along with an ID and timestamp for an image frame:
+1. **2D Detections from Cameras (and other `Cam` detectors)**
+   Publish on `scenescape/data/camera/{id}` for a provisioned Manager `Cam`. The
+   most common method of indicating the location of an object in a frame is with
+   a bounding box. Here is an example of an array of bounding boxes from a person
+   detector along with an ID and timestamp for an image frame:
 
    ```json
    {
@@ -127,10 +136,19 @@ All sensor and camera messages share two properties: timestamp and ID.
    }
    ```
 
-   > **Note:** Bounding boxes are in normalized image space. For more information on how to transform pixel-based bounding boxes, see [how Scenescape converts Pixel-Based Bounding Boxes to Normalized Image Space](../additional-resources/convert-object-detections-to-normalized-image-space.md).
+   > [!NOTE]
+   > Bounding boxes are in normalized image space. For more information on how to transform
+   > pixel-based bounding boxes, see [how Scenescape converts Pixel-Based Bounding Boxes to Normalized Image Space](../additional-resources/convert-object-detections-to-normalized-image-space.md).
 
 2. **3D Detections from Cameras and Other Sensors**
-   Sometimes sensors and AI models provide 3D detections instead of 2D detections. 3D detections may be directly measured by sensors (e.g. GPS), inferred from 2D data (e.g. monocular images), and/or inferred from 3D data (e.g. point clouds). In those cases a 3D bounding box (i.e. cuboid) can be provided like in the example below:
+   LiDAR, radar, and similar detectors that emit object metadata also use the
+   same `Cam` + `scenescape/data/camera/{id}` contract (see
+   [Camera Input Message Format](../microservices/controller/data_formats.md#camera-input-message-format)).
+   Sometimes sensors and AI models provide 3D detections
+   instead of 2D detections. 3D detections may be directly measured by sensors
+   (e.g., GPS), inferred from 2D data (e.g., monocular images), and/or inferred from
+   3D data (e.g., point clouds). In those cases a 3D bounding box (i.e. cuboid) can
+   be provided like in the example below:
 
    ```json
    {
@@ -185,16 +203,20 @@ All sensor and camera messages share two properties: timestamp and ID.
    }
    ```
 
-   > **Note:** Translation and size currently need to be also provided in the bounding_box property.
-   > When providing 3d detection data, one of the key things to keep in mind is the Scenescape's coordinate system convention. 3D data in other conventions should be converted in order to ensure correct ingestion. Scenescape follows the same convention as OpenCV where the scene axes are oriented like below:
-
-   ```text
-   # Right-handed, z-UP
-   #    z
-   #    | y
-   #    |/
-   #    +---x
-   ```
+   > [!TIP]
+   > Translation and size currently need to be also provided in the bounding_box property.
+   > When providing 3d detection data, one of the key things to keep in mind is the
+   > Scenescape's coordinate system convention. 3D data in other conventions should be
+   > converted in order to ensure correct ingestion. Scenescape follows the same convention
+   > as OpenCV where the scene axes are oriented like below:
+   >
+   > ```text
+   > # Right-handed, z-UP
+   > #    z
+   > #    | y
+   > #    |/
+   > #    +---x
+   > ```
 
 It is also important to keep in mind the orientation of a camera with no translation or rotation with respect to the scene. Again, the convention is the same as the one used by OpenCV, where the right side of the image is in the x direction, the top of the image is in the -y direction, and the camera looks in the z direction.
 
@@ -239,7 +261,7 @@ Metadata for camera-based detections can be validated against the [Scenescape me
 
 Camera calibration can be performed using the following methods:
 
-1. **Manual Calibration**: Use the user interface to calibrate cameras by marking points on the camera view and matching them with corresponding points on the map view. This process determines the camera's pose. You can also optionally unlock intrinsic parameters and distortion values, which will automatically adjust based on the selected points to improve calibration accuracy.
+1. **Manual Calibration**: Use the user interface to calibrate cameras by marking points on the camera view and matching them with corresponding points on the map view. This process determines the camera's pose. You can also optionally unlock intrinsic parameters and distortion values, which will automatically adjust based on the selected points to improve calibration accuracy. Leave **Pose locked** checked for fixed sensors so MQTT messages cannot override stored calibration; uncheck it for handheld cameras, mobile depth/LiDAR detectors, or other `Cam`-registered perceptual sensors that publish live extrinsics and optics on `scenescape/data/camera/{id}`. See [Camera Pose Lock](../api-reference.md#camera-pose-lock).
 
 2. **Automatic Calibration**: For automated calibration, refer to the [Auto Camera Calibration Microservice](../microservices/auto-calibration/auto-calibration.md).
 
@@ -263,6 +285,15 @@ jpeg = base64.b64encode(jpeg).decode('utf-8')
 ```
 
 The command topic is `scenescape/cmd/camera/<sensorID>`. If the message "getimage" is published to this topic then the snapshot should be published to `scenescape/image/sensor/cam/<sensorID>`.
+
+The snapshot message is a JSON object with the following fields:
+
+- `id` (string, required): camera ID.
+- `timestamp` (string, required): time the frame was captured.
+- `image` (string, required): base64-encoded JPEG. For a "live" preview it may be downscaled and annotated, so its pixel size can be smaller than the camera frame.
+- `resolution` (array of two integers, optional): `[width, height]` in pixels of the **native** camera frame, not of `image`. Camera intrinsics (`fx`, `fy`, `cx`, `cy`) are calibrated in native pixels, so consumers must use `resolution` with them. If it is absent or invalid, the size of `image` is used.
+
+The DL Streamer `sscape_post_inference_data_publish` element scales the "live" preview (reply to "getimage") down to at most 960 pixels wide and always reports the native frame size in `resolution`. For camera calibration the user interface instead publishes "getcalibrationimage" to the same command topic. The element replies on `scenescape/image/calibration/camera/<sensorID>` with the native-resolution, unannotated frame.
 
 **Snapshot sample code**
 For a complete example with MQTT connectivity, see [snapshot.py](https://github.com/open-edge-platform/scenescape/blob/main/tools/snapshot.py). It can be run by providing the required arguments from within an Scenescape container or you can adapt it for your own code.
@@ -291,9 +322,11 @@ optional arguments:
 
 ## Singleton sensor data
 
-"Singleton" sensors publish a given value that varies in time. This could be a temperature reading, a light sensor, whatever. Currently, Scenescape tags a given object track with any singleton data received when the object is within the singleton measurement area.
+"Singleton" sensors publish a given value that varies in time. This could be a temperature reading, a light sensor, whatever. They are **not** detection publishers: they do not carry pose or optics, and they do not use `pose_locked`. Currently, Scenescape tags a given object track with any singleton data received when the object is within the singleton measurement area.
 
-> **Note:** For a complete guide on using light sensors to control 3D scene lighting in real-time, see [Controlling Scene Lighting with Physical Light Sensors](../other-topics/light-sensor-integration.md).
+> [!NOTE]
+> For a complete guide on using light sensors to control 3D scene lighting in real-time,
+> see [Controlling Scene Lighting with Physical Light Sensors](../other-topics/light-sensor-integration.md).
 
 Suppose a temperature sensor is configured to apply to an entire scene. Scenescape tags each object track in the scene with the latest temperature value and any changes to that temperature value that occurred while that object is tracked. The same thing applies when the measurement area is configured as a smaller portion of the scene (currently a circle or polygon area), except that objects are only tagged with the value if they are within the measurement area.
 
@@ -319,7 +352,8 @@ The "id" should match the topic, which in this case would be:
 **Singleton sample code**
 See [singleton.py](https://github.com/open-edge-platform/scenescape/blob/main/tools/singleton.py) for a sample of publishing random values to a singleton topic. You can run this sample by providing the required arguments from within an Scenescape container or adapt it to run in your own code.
 
-> **Note:** Ensure that the broker service is running.
+> [!IMPORTANT]
+> Ensure that the broker service is running.
 
 Here is its help output from inside a container:
 

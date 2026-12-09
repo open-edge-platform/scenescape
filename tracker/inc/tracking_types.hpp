@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include "association_window.hpp"
 #include "observability_context.hpp"
+#include "track_uncertainty.hpp"
 
 #include <array>
 #include <chrono>
@@ -20,15 +22,18 @@ namespace tracker {
 /**
  * @brief Single detection from camera frame.
  *
- * Represents one detected object in pixel coordinates before tracking.
- * bounding_box_px uses cv::Rect2f to match OpenCV conventions and avoid
- * manual conversion in the tracking pipeline.
+ * Represents one detected object before tracking. A detection has either a
+ * pixel-space bounding box or a sensor-frame translation and size.
  */
 struct Detection {
     std::optional<int32_t> id; ///< Frame-local detection ID (optional)
     cv::Rect2f bounding_box_px;
-    std::string
-        metadata_json; ///< Raw JSON string of the detection's metadata object (empty if absent)
+    std::optional<std::array<double, 3>> translation; ///< Sensor-frame position in metres
+    std::optional<std::array<double, 3>> size;        ///< Object dimensions [x, y, z] in metres
+    std::optional<std::array<double, 4>> rotation;    ///< Sensor-frame quaternion [x, y, z, w]
+    std::string metadata_json; ///< Semantic metadata, excluding ReID (empty if absent)
+    std::string reid_json;     ///< ReID payload, normalized to an object at the parse boundary
+    std::optional<double> reid_confidence;
     std::optional<double>
         confidence; ///< Detection confidence score in [0, 1] (absent if not provided)
 };
@@ -93,12 +98,18 @@ struct Track {
     std::string category; ///< Object category (e.g., person, vehicle)
     std::array<double, 3> translation; ///< World position [x, y, z] meters
     std::array<double, 3> velocity;    ///< Velocity [vx, vy, vz] m/s
-    std::array<double, 3> size;        ///< Object size [length, width, height] meters
-    std::array<double, 4> rotation;    ///< Orientation quaternion [x, y, z, w]
+    std::array<double, 3>
+        angular_velocity;           ///< Angular velocity [ωx, ωy, ωz] rad/s (only ωz from filter)
+    std::array<double, 3> size;     ///< Object size [length, width, height] meters
+    std::array<double, 4> rotation; ///< Orientation quaternion [x, y, z, w]
     std::string
         metadata_json; ///< Raw JSON string of the detection's metadata object (empty if absent)
     std::optional<double>
         confidence; ///< Detection confidence score in [0, 1] (absent if not available)
+    std::optional<AssociationWindow> association_window; ///< Gate geometry for UI visualization
+    std::string reid_sighting_json; ///< Current-chunk detection crop and embedding, if any
+    std::optional<TrackUncertainty>
+        uncertainty; ///< Covariance of the published state (experimental observation processor)
 };
 
 /**

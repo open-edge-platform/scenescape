@@ -26,21 +26,38 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: "Harden the runner (audit all outbound calls)"
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       - name: "Checkout code"
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: "Get token"
         id: get-github-app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.RENOVATE_APP_ID }}
+          # This secret must contain the GitHub App Client ID, not its numeric App ID.
+          client-id: ${{ secrets.RENOVATE_APP_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PEM }}
+          repositories: ${{ github.event.repository.name }}
+          owner: ${{ github.repository_owner }}
+          permission-checks: read
+          permission-statuses: read
+          permission-contents: write
+          permission-vulnerability-alerts: read
+          permission-metadata: read
+          permission-pull-requests: write
+          permission-workflows: write
 
       - name: "Self-hosted Renovate"
-        uses: renovatebot/github-action@b50d2ba2bd928235abdcc14d06dfafc217f1c565 # v46.1.18
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
+          # renovate: datasource=github-releases depName=renovatebot/renovate
+          renovate-version: 44.264.1
           configurationFile: .github/renovate.json5
           token: "${{ steps.get-github-app-token.outputs.token }}"
         env:
@@ -49,3 +66,5 @@ jobs:
           RENOVATE_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.dry-run == 'true') && 'full' || null }}
           RENOVATE_PLATFORM: github
           RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # Require manual merging for all dependency updates.
+          RENOVATE_AUTOMERGE: "false"

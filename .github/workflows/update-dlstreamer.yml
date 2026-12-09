@@ -20,7 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: "Get latest DLStreamer version from DockerHub"
         id: dockerhub
@@ -93,8 +95,8 @@ jobs:
       - name: "Compare versions"
         id: compare
         run: |
-          LATEST="${{ steps.dockerhub.outputs.latest_version }}"
-          CURRENT="${{ steps.current.outputs.current_version }}"
+          LATEST="${STEPS_DOCKERHUB_OUTPUTS_LATEST_VERSION}"
+          CURRENT="${STEPS_CURRENT_OUTPUTS_CURRENT_VERSION}"
 
           # Also scan all relevant YAML files for any DLStreamer version that isn't the latest
           # This catches new files or files with versions different from values.yaml
@@ -120,18 +122,21 @@ jobs:
             echo "update_needed=false" >> $GITHUB_OUTPUT
             echo "No update needed. Already on latest version: ${CURRENT}"
           fi
+        env:
+          STEPS_DOCKERHUB_OUTPUTS_LATEST_VERSION: ${{ steps.dockerhub.outputs.latest_version }}
+          STEPS_CURRENT_OUTPUTS_CURRENT_VERSION: ${{ steps.current.outputs.current_version }}
 
       - name: "Update all files"
         id: update
         if: steps.compare.outputs.update_needed == 'true'
         run: |
-          OLD_VERSION="${{ steps.current.outputs.current_version }}"
-          NEW_VERSION="${{ steps.dockerhub.outputs.latest_version }}"
+          OLD_VERSION="${STEPS_CURRENT_OUTPUTS_CURRENT_VERSION}"
+          NEW_VERSION="${STEPS_DOCKERHUB_OUTPUTS_LATEST_VERSION}"
 
           echo "Updating from ${OLD_VERSION} to ${NEW_VERSION}"
 
           # Update files already identified as outdated
-          echo "${{ steps.compare.outputs.outdated_files }}" | while read file; do
+          echo "${STEPS_COMPARE_OUTPUTS_OUTDATED_FILES}" | while read file; do
             if [ -n "$file" ]; then
               echo "Updating $file"
               sed -i -E "s|(docker\.io/)?intel/dlstreamer-pipeline-server:[^ \"']+|\1intel/dlstreamer-pipeline-server:${NEW_VERSION}|g" "$file"
@@ -164,13 +169,17 @@ jobs:
             echo "Warning: No files were changed"
             exit 1
           fi
+        env:
+          STEPS_CURRENT_OUTPUTS_CURRENT_VERSION: ${{ steps.current.outputs.current_version }}
+          STEPS_DOCKERHUB_OUTPUTS_LATEST_VERSION: ${{ steps.dockerhub.outputs.latest_version }}
+          STEPS_COMPARE_OUTPUTS_OUTDATED_FILES: ${{ steps.compare.outputs.outdated_files }}
 
       - name: "Create Pull Request"
         if: |
           steps.compare.outputs.update_needed == 'true' &&
           steps.update.outputs.success == 'true' &&
           steps.update.outputs.changed_files > 0
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ secrets.GH_PAT }}
           commit-message: "DLStreamer: Update intel/dlstreamer-pipeline-server to ${{ steps.dockerhub.outputs.latest_version }}"

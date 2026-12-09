@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - Phase 1 constraints:
   - only batch mode is supported (read/process/write all data at once), although class interfaces and I/O utilities may use streaming API underneath
-  - the only supported dataset is Unity dataset
+  - supported datasets: Unity (default), Wildtrack and Rolling Terrain
 
 ## Quick Links
 
@@ -22,15 +22,15 @@ SPDX-License-Identifier: Apache-2.0
 - Main tracker evaluation README (canonical formats, usage, CLI): [README.md](README.md)
 - ADR context: [docs/adr/0009-tracking-evaluation.md](../../../docs/adr/0009-tracking-evaluation.md)
 - Example configurations:
-  - Full tracker evaluation: [pipeline_configs/metric_test_evaluation.yaml](pipeline_configs/metric_test_evaluation.yaml)
+  - Black-box suite (default Unity dataset): [pipeline_configs/black_box_unity/](pipeline_configs/black_box_unity/); Wildtrack variant: [pipeline_configs/black_box_wildtrack/](pipeline_configs/black_box_wildtrack/); Rolling Terrain variant (observation processor enabled): [pipeline_configs/black_box_rolling_terrain/](pipeline_configs/black_box_rolling_terrain/)
+  - Association variants: euclidean baseline YAMLs plus `*_mahalanobis.yaml` companions (`run_black_box_evaluation.py --association mahalanobis|both`) exercise HPHt + R
   - Camera projection accuracy: [pipeline_configs/camera_projection_evaluation.yaml](pipeline_configs/camera_projection_evaluation.yaml)
-  - Black-box suite configs (default Unity dataset): [pipeline_configs/black_box_unity/](pipeline_configs/black_box_unity/); Wildtrack variant: [pipeline_configs/black_box_wildtrack/](pipeline_configs/black_box_wildtrack/)
 
 ## Folders structure
 
 - `.venv/` – local virtual environment for running pytest and CLI commands (never commit contents).
 - `base/` – shared abstractions wiring datasets, harnesses, and evaluators; reference here before extending component folders.
-- `datasets/` – dataset component group; hosts concrete dataset adapters
+- `datasets/` – dataset component group; hosts concrete dataset adapters (`canonical_dataset.py` is the base of the canonical-artifact datasets Wildtrack and Rolling Terrain)
   - `datasets/tests/` - component-specific unit tests
 - `harnesses/` – tracker harness component group; hosts concrete harness adapters with service-specific runners
   - `harnesses/tests/` - component-specific unit tests
@@ -38,7 +38,9 @@ SPDX-License-Identifier: Apache-2.0
   - `evaluators/tests/` - component-specific unit tests
 - `pipeline_configs/` – sample YAML pipelines used by `pipeline_engine.py` for smoke and regression tests.
 - `tests/` – pytest suites covering pipeline engine plus per-component integration tests.
-- `utils/` – reusable helpers (format converters, stream loaders) shared across component groups.
+- `utils/` – reusable helpers (format converters, stream loaders, timeline, track matching) shared across component groups.
+- `visualization/` – plots and videos of robot-vision scenario recordings and evaluation pipeline runs; see `visualization/README.md`
+  - `visualization/tests/` - unit tests, recorded fixture and a copy of the 3D camera-data schema
 
 ## Datasets
 
@@ -49,6 +51,13 @@ SPDX-License-Identifier: Apache-2.0
     - scene configuration in non-canonical format (however accepted by SceneControllerHarness implementation)
     - JSONL files with camera detections for 1, 10 and 30 FPS in canonical format
     - input camera videos (currently unused)
+- **RollingTerrainDataset**: `datasets/rolling_terrain_dataset.py`
+  - dataset location in the repository: `../../../tests/system/metric/rolling_terrain_dataset/`
+  - one person on a non-planar surface, two cameras (`cam_front_left`, `cam_back_right`), irregular timestamps (~13 Hz, ≥ 58 ms apart; evaluation grid at 20 fps, time chunking at 15 fps; some same-camera frames may still share a chunk because of arrival jitter), scene mesh `scene.glb`
+  - needs `position_mahalanobis` association and the observation processor in `full` mode (the mock Manager serves the mesh)
+- **WildtrackDataset**: `datasets/wildtrack_dataset.py`
+  - dataset location in the repository: `../../../tests/system/metric/wildtrack_dataset/` (preprocessed with `datasets/wildtrack/preprocess.py`)
+  - single scene, seven cameras (`cam0`–`cam6`), 2 FPS, 400 annotated frames, explicit camera calibration in the scene configuration
 
 Check `datasets/README.md` for more details
 
@@ -63,7 +72,7 @@ Check `datasets/README.md` for more details
   - Black-box harness that exercises the tracker end-to-end via live MQTT messages, with no dependency on internal Scenescape Python APIs.
   - Starts an `eclipse-mosquitto` broker container and the tracker container on an isolated Docker network (`black_box_harness_{run_id}`); both are removed after the run.
   - Publishes each input frame to `scenescape/data/camera/{camera_id}` and collects tracker outputs from `scenescape/data/scene/{scene_id}/+`.
-  - Frames are published as fast as possible. **Frames always carry original dataset timestamps**; no rewriting occurs. Both the Controller (`--maxlag 1e15`) and Tracker Service (`max_lag_s: 1e15` in config) are configured to accept historical timestamps.
+  - Frames are published paced by wall-clock delays derived from their dataset timestamps (original capture cadence). Frames that share a timestamp (one per camera) have no delay between them, so they arrive as a burst unless `same_timestamp_stagger_ms` spreads them. **Frames always carry original dataset timestamps**; no rewriting occurs. Both the Controller (`--maxlag 1e15`) and Tracker Service (`max_lag_s: 1e15` in config) are configured to accept historical timestamps.
   - Starts a **Mock Manager REST API** (`mock_manager.py`) as a thread on the Docker host. Both container types load scene configuration from it via HTTP on startup. The mock server computes camera extrinsics using the same logic as production (`PointCorrespondenceTransform._calculatePoseMat()` in `scene_common/transform.py`): `cv2.solvePnP` with coplanarity check, full 14-coefficient distortion array, and `_poseMatToPose()` scale extraction.
   - **Supports two container types** (must be specified explicitly via the required `container_type` config key):
     - `controller` (`intel/scenescape-controller`): Connects to mock Manager via `--resturl`; camera dicts include `camera points`/`map points` so `Camera.__init__` builds a `PointCorrespondenceTransform`. Time-chunking controlled by `time_chunking_enabled` in tracker-config.json.
@@ -74,12 +83,14 @@ Check `datasets/README.md` for more details
     - `container_type` (**required**): `'controller'` or `'tracker'`.
     - `drain_timeout` (default `5.0`): seconds to wait for final tracker outputs after the last frame.
     - `startup_wait_s` (default `2.0`): seconds to wait after container starts before publishing frames.
+    - `same_timestamp_stagger_ms` (default `0`): spread the frames of one timestamp over time; the k-th frame of a same-timestamp group is published no earlier than k × stagger after the first. The Controller without time chunking keeps one pending frame per category and drops the rest of a burst, so its configs (`black_box_controller_immediate.yaml`) set `30`. Keep (cameras − 1) × stagger below the frame interval.
     - `scene_id`: overrides the scene UID derived from `set_scene_config()`.
     - `enable_metrics` (default `false`): run an OTEL Collector sidecar to capture OTLP metrics. Requires `metrics_collector_image` (e.g. `"otel/opentelemetry-collector-contrib:0.155.0"`); optional `metrics_export_interval_s` (default `2`) and `metrics_otlp_port` (default `4317`).
-  - **Observability (optional)**: when `enable_metrics` is set, an OTEL Collector container is added to the run network. The controller (via `CONTROLLER_ENABLE_METRICS`/`CONTROLLER_METRICS_ENDPOINT` env) or tracker service (via `observability.metrics` + `infrastructure.otlp` config) push OTLP/gRPC metrics to it; the collector's `file` exporter writes them out, and `metrics_recorder.py` aggregates them into `metrics_summary.txt` (histograms: count/avg/min/max; counters: total + per-export delta stats; gauges: avg/min/max/median). It then verifies dropped frames (`scenescape_controller_mqtt_messages_dropped` + `tracker.mqtt.dropped`) and warns when the dropped/output-frame ratio exceeds 1%.
+  - **Observability (optional)**: when `enable_metrics` is set, an OTEL Collector container is added to the run network. The controller (via `CONTROLLER_ENABLE_METRICS`/`CONTROLLER_METRICS_ENDPOINT` env) or tracker service (via `observability.metrics` + `infrastructure.otlp` config) push OTLP/gRPC metrics to it; the collector's `file` exporter writes them out, and `metrics_recorder.py` aggregates them into `metrics_summary.txt` (histograms: count/avg/min/max; counters: total + per-export delta stats; gauges: avg/min/max/median). It then verifies dropped frames (`scenescape_controller_mqtt_messages_dropped` + `tracker.mqtt.dropped`) and warns when the loss of any object category exceeds 1% (each category has its own queue and drops independently, so the loss is judged per category against the messages it received and the worst category is used).
+  - **Observation processor (optional, experimental)**: `observation_processor` config block (`enabled` defaults to `false`; `image`, `mode`, `timeout_ms`, `ready_timeout_s`). When enabled, the service container starts after the broker/collector, the harness waits for its readiness service (`docker exec` probe) and only then starts the tracker/controller with `{CONTROLLER,TRACKER}_EXPERIMENTAL_OBSERVATION_PROCESSOR` and `…_OBSERVATION_PROCESSOR_{HOST,PORT,INSECURE,MODE,TIMEOUT_MS}` env vars (`_observation_processor_envs()`). The service loads scenes, cameras and assets from the mock Manager (`/api/v1/cameras?scene=<uid>` returns cameras with flat pose keys) and shares `manager_auth.json` (`_write_manager_auth()`) with the Tracker Service.
   - After the run, writes `inputs.json` and `outputs.json` to the output folder (if `set_output_folder()` was called), creating the directory automatically if it does not exist.
   - Also copies the source tracker configuration file into `<output_folder>/config/` (both container types), preserving the original filename. For the Tracker Service the effective `config.json` is derived from this file by the harness (MQTT/Manager endpoints, `max_lag_s=1e15`, optional OTLP/metrics), so the copy captures the source config, not the fully-resolved runtime config.
-  - Pair this harness with any evaluator (TrackEval, Diagnostic, Jitter) and configs under `pipeline_configs/black_box_unity/` (default) or `pipeline_configs/black_box_wildtrack/`.
+  - Pair this harness with any evaluator (TrackEval, Diagnostic, Jitter) and configs under `pipeline_configs/black_box_*/` (Unity is the default).
 
 - **CameraProjectionHarness**: `harnesses/camera_projection_harness/camera_projection_harness.py`
   - Bypasses the full tracker and only applies camera-pose projection to isolate per-camera calibration error.
@@ -102,7 +113,7 @@ Check `harnesses/README.md` for more details
   Wraps TrackEval library, provides tracker output format conversion and delivers state of the art tracking metrics.
 
 - **DiagnosticEvaluator**: `evaluators/diagnostic_evaluator.py`
-  Per-frame location and distance error analysis between bipartite-matched tracker output tracks and ground-truth tracks. Produces CSV and plot outputs alongside summary scalar metrics (`DIST_T_mean`, `LOC_T_X_mae`, `LOC_T_Y_mae`, `num_matches`).
+  Per-frame location and distance error analysis between bipartite-matched tracker output tracks and ground-truth tracks, over x, y and z (`set_space()` / `space` restricts it to the plane or the height). Produces CSV and plot outputs alongside summary scalar metrics (`DIST_T_mean`, `LOC_T_X_mae`, `LOC_T_Y_mae`, `LOC_T_Z_mae`, `num_matches`).
 
 - **JitterEvaluator**: `evaluators/jitter_evaluator.py`
   Measures trajectory smoothness via RMS jerk and acceleration variance, computed from both tracker outputs and ground-truth tracks. Supports GT and ratio variants to isolate tracker-added jitter from dataset-inherent jitter.
@@ -121,9 +132,9 @@ Check `evaluators/README.md` for more details
 
 ## Code Entry Points
 
-- **Black-box evaluation suite**: [run_black_box_evaluation.py](run_black_box_evaluation.py) — runs all three black-box configs (Controller-NO-TC, Controller-TC, Tracker-Service) in a single timestamped session. Usage: `python -m run_black_box_evaluation [--output <path>]`. Results land under `<output>/<YYYYMMDD_HHMMSS>/`; see [README.md](README.md) for full output structure.
-- **Mock Manager REST API**: [harnesses/black_box_harness/mock_manager.py](harnesses/black_box_harness/mock_manager.py) — minimal Manager REST server (`/api/v1/auth`, `/api/v1/scenes`, `/api/v1/camera/<uid>`) started by BlackBoxHarness on the Docker host. Computes camera extrinsics with production-identical math from `PointCorrespondenceTransform`.
-- **Metrics recorder**: [harnesses/black_box_harness/metrics_recorder.py](harnesses/black_box_harness/metrics_recorder.py) — parses the OTEL Collector `file` exporter output and writes `metrics_summary.txt` (per-metric min/max/avg, plus median for counters/gauges). Exposes `collect_metric_values()` (structured per-metric values) and `check_dropped_frames()` (dropped-frame count + ratio check).
+- **Black-box evaluation suite**: [run_black_box_evaluation.py](run_black_box_evaluation.py) — runs all three black-box configs (Controller-NO-TC, Controller-TC, Tracker-Service) in a single timestamped session. Usage: `python -m run_black_box_evaluation [--output <path>] [--dataset unity|wildtrack|rolling_terrain] [--observation-processor | --no-observation-processor]` (the flags override `observation_processor.enabled` of every config; without them each YAML decides). Results land under `<output>/<YYYYMMDD_HHMMSS>/`; see [README.md](README.md) for full output structure.
+- **Mock Manager REST API**: [harnesses/black_box_harness/mock_manager.py](harnesses/black_box_harness/mock_manager.py) — minimal Manager REST server (`/api/v1/auth`, `/api/v1/scenes`, `/api/v1/assets`, `/api/v1/cameras?scene=<uid>`, `/api/v1/camera/<uid>`, `/media/<name>.glb` scene mesh) started by BlackBoxHarness on the Docker host. Computes camera extrinsics with production-identical math from `PointCorrespondenceTransform`. `/api/v1/assets` serves the harness `object_classes` entries so per-category `shift_type` is applied.
+- **Metrics recorder**: [harnesses/black_box_harness/metrics_recorder.py](harnesses/black_box_harness/metrics_recorder.py) — parses the OTEL Collector `file` exporter output and writes `metrics_summary.txt` (per-metric min/max/avg, plus median for counters/gauges). Exposes `collect_metric_values()` (structured per-metric values) and `check_dropped_frames()` (dropped-frame count + worst-category loss ratio check).
 - **Pipeline orchestration**: [pipeline_engine.py](pipeline_engine.py) (methods `load_configuration()`, `run()`, `evaluate()`, CLI via `python -m pipeline_engine <config>`).
   - `_configure_harness()` forwards `object_classes` from the YAML `harness.config` block to the harness via `set_custom_config({'object_classes': ...})`.
   - `_configure_evaluators()` calls `set_scene_config(scene_config)` on each evaluator that exposes the method (checked via `hasattr`), passing the scene config returned by `dataset.get_scene_config()`.
@@ -132,11 +143,13 @@ Check `evaluators/README.md` for more details
   - Dataset: [base/tracking_dataset.py](base/tracking_dataset.py)
   - Harness: [base/tracker_harness.py](base/tracker_harness.py)
   - Evaluator: [base/tracker_evaluator.py](base/tracker_evaluator.py)
-- **TrackEval adapter & helpers**: [evaluators/trackeval_evaluator.py](evaluators/trackeval_evaluator.py), [utils/format_converters/](./utils/format_converters.py).
+- **TrackEval adapter & helpers**: [evaluators/trackeval_evaluator.py](evaluators/trackeval_evaluator.py) (also a CLI for a `tracks.jsonl` + `groundtruth.jsonl` directory, e.g. a robot-vision recording: `python evaluators/trackeval_evaluator.py <dir>`), [utils/format_converters/](./utils/format_converters.py).
 - **Jitter adapter**: [evaluators/jitter_evaluator.py](evaluators/jitter_evaluator.py).
 - **Diagnostic adapter**: [evaluators/diagnostic_evaluator.py](evaluators/diagnostic_evaluator.py).
 - **Camera projection harness**: [harnesses/camera_projection_harness/camera_projection_harness.py](harnesses/camera_projection_harness/camera_projection_harness.py), container script: [harnesses/camera_projection_harness/run_projection.py](harnesses/camera_projection_harness/run_projection.py).
 - **Camera accuracy evaluator**: [evaluators/camera_accuracy_evaluator.py](evaluators/camera_accuracy_evaluator.py).
+- **Track matching**: [utils/tracks.py](utils/tracks.py) (`match_tracks()` and `position_distance()`, over x, y and z by default or the `xy`/`z` space with `--xy-only`/`--z-only`; used by the diagnostic evaluator and the visualization tools).
+- **Scenario visualization**: [visualization/plot_scenario.py](visualization/plot_scenario.py) (PNG plots) and [visualization/render_video.py](visualization/render_video.py) (MP4/GIF videos), both on a scenario directory or pipeline run directory loaded by [visualization/scenario_data.py](visualization/scenario_data.py); workflow in [visualization/README.md](visualization/README.md).
 
 ## Guidelines for Adding New Component or Updating Existing One
 
@@ -166,6 +179,7 @@ Check `evaluators/README.md` for more details
 - `datasets/tests/` - component-specific unit tests
 - `harnesses/tests/` - component-specific unit tests
 - `evaluators/tests/` - component-specific unit tests
+- `visualization/tests/` - visualization unit tests
 - `tests/` – pytest suites covering format converters, pipeline engine plus per-component integration tests.
 
 ### Running tests
@@ -175,7 +189,7 @@ Check `evaluators/README.md` for more details
 - Integration tests: `pytest . -v -m "integration"`
 - Unit & integration: `pytest tests/ -q --tb=short`.
 - PipelineEngine test: `pytest tests/test_pipeline_engine.py -v`.
-- Full pipeline test via CLI `python pipeline_engine.py pipeline_configs/metric_test_evaluation.yaml` to ensure dataset → harness → evaluator flow succeeds.
+- Full pipeline test via CLI, e.g. `python pipeline_engine.py pipeline_configs/black_box_unity/black_box_controller_immediate.yaml`, to ensure dataset → harness → evaluator flow succeeds.
 
 ## I/O, Data Formats and Conversions
 

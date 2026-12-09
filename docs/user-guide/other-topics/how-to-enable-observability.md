@@ -1,5 +1,6 @@
 # How to Enable Observability for the Scene Controller and Tracker Service
 
+> [!CAUTION]
 > **⚠️ Experimental feature.** OpenTelemetry-based observability for the Scene
 > Controller and Tracker Service is an **experimental** capability. Metric
 > names, span names, attributes, configuration keys, and environment variables
@@ -38,10 +39,10 @@ By completing this guide, you will:
 
 Before you begin, ensure the following:
 
-- Scenescape is deployed and running (see the
-  [Installation Guide](../get-started/installation.md)).
+- Scenescape is deployed and running (see
+  [Deploy Scenescape](../how-to-guides/deployment/index.md)).
 - You are able to edit the Compose file used by your deployment (for example
-  `sample_data/compose/docker-compose-dl-streamer-example.yml`) and set environment
+  `sample_data/compose/compose.dl-streamer-example.yml`) and set environment
   variables for the affected containers.
 - You have an OpenTelemetry Collector reachable from the service containers.
   A minimal collector configuration used by the tracker load tests is
@@ -49,9 +50,10 @@ Before you begin, ensure the following:
   [`tracker/test/load/config/otel-collector.yaml`](https://github.com/open-edge-platform/scenescape/blob/main/tracker/test/load/config/otel-collector.yaml)
   and can be used as a starting point.
 
-> **Note:** The collector endpoint must be reachable over **plaintext
-> gRPC** — the current instrumentation does not support TLS to the
-> collector. Place the collector on a trusted network (for example the
+> [!IMPORTANT]
+> The collector endpoint must be reachable over **plaintext gRPC** — the current
+> instrumentation does not support TLS to the collector.
+> Place the collector on a trusted network (for example the
 > same Docker Compose network as the services) and use the collector
 > itself to forward telemetry to any TLS-secured backend.
 
@@ -64,14 +66,14 @@ variables at startup. Metrics and tracing are **disabled by default**.
 
 ### Environment Variables
 
-| Variable                               | Applies to | Default          | Description                                                                                                      |
-| -------------------------------------- | ---------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `CONTROLLER_ENABLE_METRICS`            | metrics    | `false`          | Set to `true` (or `1`/`yes`) to enable OpenTelemetry metrics export.                                             |
-| `CONTROLLER_METRICS_ENDPOINT`          | metrics    | _(none)_         | OTLP/gRPC endpoint for metrics, e.g. `otel-collector:4317`. Required when `CONTROLLER_ENABLE_METRICS` is `true`. |
-| `CONTROLLER_METRICS_EXPORT_INTERVAL_S` | metrics    | `60`             | Metrics export interval in seconds. Must be a positive integer.                                                  |
-| `CONTROLLER_ENABLE_TRACING`            | tracing    | `false`          | Set to `true` to enable OpenTelemetry distributed tracing.                                                       |
-| `CONTROLLER_TRACING_ENDPOINT`          | tracing    | `localhost:4317` | OTLP/gRPC endpoint for traces, e.g. `otel-collector:4317`.                                                       |
-| `CONTROLLER_TRACING_SAMPLE_RATIO`      | tracing    | `1.0`            | Trace sampling ratio (`0.0`–`1.0`). Use e.g. `0.1` for 10 % or `0.01` for 1 % sampling.                          |
+| Variable                               | Applies to | Default          | Description                                                                                                       |
+| -------------------------------------- | ---------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `CONTROLLER_ENABLE_METRICS`            | metrics    | `false`          | Set to `true` (or `1`/`yes`) to enable OpenTelemetry metrics export.                                              |
+| `CONTROLLER_METRICS_ENDPOINT`          | metrics    | _(none)_         | OTLP/gRPC endpoint for metrics, e.g., `otel-collector:4317`. Required when `CONTROLLER_ENABLE_METRICS` is `true`. |
+| `CONTROLLER_METRICS_EXPORT_INTERVAL_S` | metrics    | `60`             | Metrics export interval in seconds. Must be a positive integer.                                                   |
+| `CONTROLLER_ENABLE_TRACING`            | tracing    | `false`          | Set to `true` to enable OpenTelemetry distributed tracing.                                                        |
+| `CONTROLLER_TRACING_ENDPOINT`          | tracing    | `localhost:4317` | OTLP/gRPC endpoint for traces, e.g., `otel-collector:4317`.                                                       |
+| `CONTROLLER_TRACING_SAMPLE_RATIO`      | tracing    | `1.0`            | Trace sampling ratio (`0.0`–`1.0`). E.g., use `0.1` for 10 % or `0.01` for 1 % sampling.                          |
 
 If `CONTROLLER_ENABLE_METRICS=true` is set but `CONTROLLER_METRICS_ENDPOINT`
 is empty, the controller logs a warning and disables metrics. Invalid values
@@ -83,7 +85,7 @@ startup to fail with a `ValueError`.
 
 The provided Compose files already wire these variables through to the
 `scene` service. For example, in
-[`sample_data/compose/docker-compose-dl-streamer-example.yml`](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/compose/docker-compose-dl-streamer-example.yml)
+[`sample_data/compose/compose.dl-streamer-example.yml`](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/compose/compose.dl-streamer-example.yml)
 the controller declares:
 
 ```yaml
@@ -108,7 +110,7 @@ export CONTROLLER_ENABLE_TRACING=true
 export CONTROLLER_TRACING_ENDPOINT=otel-collector:4317
 export CONTROLLER_TRACING_SAMPLE_RATIO=1.0
 
-docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml up
+docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml up
 ```
 
 Make sure your OpenTelemetry Collector container is on the same network as
@@ -124,13 +126,25 @@ The Scene Controller emits the following OpenTelemetry instruments under the
 - `scenescape_controller_mqtt_messages` (counter) — MQTT messages received
   and processed.
 - `scenescape_controller_mqtt_messages_dropped` (counter) — MQTT messages
-  dropped.
+  dropped: once per message dropped before tracking (e.g., lag), and once per
+  message and category when that category's tracker is busy, also when a time
+  chunk is skipped.
 - `scenescape_controller_mqtt_handler_duration` (histogram, ms) — MQTT
   handler processing time.
 - `scenescape_controller_tracking_duration` (histogram, ms) — Tracking
   thread processing time.
 - `scenescape_controller_objects_in_mqtt_message` (histogram) — Object
   count per MQTT message.
+
+**PTZ pose consumption counters** (emitted only when a PTZ mode is on — see
+[PTZ Pose Consumption](../microservices/controller/ptz-pose-consumption.md#metrics)):
+
+- `scenescape_controller_ptz_detections_admitted` — PTZ camera messages
+  admitted, by `mode`.
+- `scenescape_controller_ptz_detections_rejected` — PTZ camera messages
+  rejected, by `mode` and `reason_detail`.
+- `scenescape_controller_ptz_pose_messages_rejected` — pose or status
+  messages dropped before use, by `stage`.
 
 **Time-chunking counters** (emitted only when `time_chunking_enabled: true`
 in the tracker configuration — see
@@ -144,6 +158,14 @@ in the tracker configuration — see
   intervals that had buffered data.
 - `scenescape_controller_time_chunking_empty_chunks` — dispatch intervals
   with no buffered data.
+
+**Observation processor counter** (emitted only with the experimental observation
+processor — see
+[How to Configure the Tracker](../microservices/controller/how-to-configure-tracker.md#experimental-observation-processor)):
+
+- `scenescape_controller_observation_processor_failed_calls` — camera frames
+  whose observation processor call failed or returned an invalid response,
+  attributed by `scene`, `category`, `camera`, and `reason`.
 
 **Tracing.** Spans are created for MQTT message handling, object tracking
 updates, coordinate transformations, and REST API requests. Trace context
@@ -209,7 +231,7 @@ configuration file. The service uses these variables (defined in
 
 | Variable                            | Description                                         |
 | ----------------------------------- | --------------------------------------------------- |
-| `TRACKER_OTLP_ENDPOINT`             | OTLP/gRPC endpoint, e.g. `otel-collector:4317`.     |
+| `TRACKER_OTLP_ENDPOINT`             | OTLP/gRPC endpoint, e.g., `otel-collector:4317`.    |
 | `TRACKER_METRICS_ENABLED`           | `true`/`false` — enable metrics export.             |
 | `TRACKER_TRACING_ENABLED`           | `true`/`false` — enable distributed tracing.        |
 | `TRACKER_METRICS_EXPORT_INTERVAL_S` | Metrics export interval (seconds, ≥ 1).             |
@@ -244,10 +266,13 @@ scope with the following instruments (see
 
 - `tracker.mqtt.latency` (histogram, ms) — end-to-end processing latency,
   attributed by `scene` and `category`.
-- `tracker.mqtt.messages` (counter) — messages received, attributed by
-  `scene`, `camera_id`, and `reason` (accepted / rejected).
-- `tracker.mqtt.dropped` (counter) — messages dropped, attributed by
-  `scene`, `camera_id`, and `reason`.
+- `tracker.mqtt.messages` (counter) — messages accepted, attributed by
+  `scene`, `camera_id`, and `reason` (`accepted`). Rejected messages are
+  counted in `tracker.mqtt.dropped`.
+- `tracker.mqtt.dropped` (counter) — messages rejected on arrival (`reason`
+  `rejected_*`, with `camera_id`, once per message) or dropped later
+  (`dropped_*`, with `category`, once per message and active category of the
+  scene), attributed by `scene` and `reason`.
 - `tracker.tracks.active` (gauge) — currently active tracks, attributed by
   `scene` and `category`.
 
@@ -267,6 +292,12 @@ pipeline:
 - `tracker.time_chunking.unique_cameras`
 - `tracker.time_chunking.non_empty_chunks`
 - `tracker.time_chunking.empty_chunks`
+
+**Observation processor counter** (experimental observation processor only):
+
+- `tracker.observation_processor.failed_calls` — camera frames whose observation
+  processor call failed or returned an invalid response, attributed by
+  `scene`, `category`, `camera_id`, and `reason`.
 
 **Tracing.** Spans are created for MQTT message handling
 (`tracker.mqtt_handler`), tracking (`tracker.tracking`), publishing

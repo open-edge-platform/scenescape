@@ -28,7 +28,7 @@ SRC_FILES := $(wildcard src/*.cpp) $(wildcard inc/*.hpp) $(wildcard test/unit/*.
 
 .PHONY: all dependencies dependencies-debug dependencies-relwithdebinfo \
         build build-debug build-relwithdebinfo run run-debug profile flamegraph \
-        test-unit test-unit-coverage test-service test-load clean install-tools install-deps \
+        test-unit test-unit-coverage test-robot-vision test-service test-load clean install-tools install-deps \
         run-image run-image-debug format-cpp lint-cpp format-python lint-python install-hooks \
         lint-dockerfile lint-trivy lint-all coverage-html coverage-xml coverage-report \
         mqtt-subscribe mqtt-publish broker-start broker-stop generate-certs
@@ -162,7 +162,7 @@ build: dependencies
 
 build-debug: dependencies-debug
 	@echo "Building debug..."
-	cmake --preset conan-debug -DBUILD_TESTS=ON -DGIT_COMMIT=$(GIT_COMMIT)
+	cmake --preset conan-debug -DBUILD_TESTS=ON -DBUILD_RV_TESTS=ON -DGIT_COMMIT=$(GIT_COMMIT)
 	cmake --build build-debug -j
 
 build-relwithdebinfo: dependencies-relwithdebinfo
@@ -233,7 +233,7 @@ flamegraph:
 
 test-unit: build-debug
 	@echo "Running unit tests..."
-	. build-debug/conanrun.sh && cd build-debug && ctest --output-on-failure
+	. build-debug/conanrun.sh && ctest --test-dir build-debug/test/unit --output-on-failure
 
 test-unit-coverage: build-debug
 	@echo "Running unit tests with coverage..."
@@ -242,11 +242,15 @@ test-unit-coverage: build-debug
 	@echo "Cleaning previous coverage data..."
 	@find build-debug -name "*.gcda" -delete
 	@echo "Running tests..."
-	. build-debug/conanrun.sh && cd build-debug && ctest --output-on-failure
+	. build-debug/conanrun.sh && ctest --test-dir build-debug/test/unit --output-on-failure
 	@echo "Generating coverage reports..."
 	$(MAKE) coverage-html
 	$(MAKE) coverage-xml
 	$(MAKE) coverage-report
+
+test-robot-vision: build-debug
+	@echo "Running RobotVision unit tests..."
+	. build-debug/conanrun.sh && ctest --test-dir build-debug/robot_vision --output-on-failure
 
 coverage-html:
 	@echo "Generating HTML coverage report with lcov..."
@@ -254,8 +258,8 @@ coverage-html:
 	@lcov --capture --directory build-debug \
 		--output-file build-debug/coverage/coverage.info \
 		--rc branch_coverage=1 \
-		--ignore-errors mismatch,gcov,unused \
-		--quiet 2>/dev/null
+		--ignore-errors mismatch,gcov,unused,inconsistent \
+		--quiet
 	@lcov --remove build-debug/coverage/coverage.info \
 		'/usr/*' \
 		'*/test/*' \
@@ -264,22 +268,23 @@ coverage-html:
 		'*/robot_vision/*' \
 		'*/controller/*' \
 		'*/build-debug/_deps/*' \
+		'*/build-debug/generated/*' \
 		'*/external/*' \
 		'*/third_party/*' \
 		'*/src/main.cpp' \
 		'*/src/mqtt_client.cpp' \
 		--output-file build-debug/coverage/coverage-filtered.info \
 		--rc branch_coverage=1 \
-		--ignore-errors unused \
-		--quiet 2>/dev/null
+		--ignore-errors unused,inconsistent \
+		--quiet
 	@genhtml build-debug/coverage/coverage-filtered.info \
 		--output-directory build-debug/coverage/html \
 		--title "Tracker Service Coverage" \
 		--branch-coverage \
 		--function-coverage \
 		--demangle-cpp \
-		--ignore-errors mismatch \
-		--quiet 2>/dev/null
+		--ignore-errors mismatch,inconsistent \
+		--quiet
 	@echo "✓ HTML coverage report: build-debug/coverage/html/index.html"
 
 coverage-xml:
@@ -289,6 +294,7 @@ coverage-xml:
 		--root . \
 		--exclude '.*test.*' \
 		--exclude '.*/build-debug/.*' \
+		--exclude '.*\.pb\.(cc|h)$$' \
 		--exclude '.*/usr/.*' \
 		--exclude '.*/.conan/.*' \
 		--exclude '.*/.conan2/.*' \
@@ -314,6 +320,7 @@ coverage-report:
 		--root . \
 		--exclude '.*test.*' \
 		--exclude '.*/build-debug/.*' \
+		--exclude '.*\.pb\.(cc|h)$$' \
 		--exclude '.*/usr/.*' \
 		--exclude '.*/.conan/.*' \
 		--exclude '.*/.conan2/.*' \
@@ -348,6 +355,9 @@ test-load: build-image
 	$(MAKE) -C test/load test VERSION=$(VERSION) \
 		NUM_CAMERAS=$${NUM_CAMERAS:-4} FPS=$${FPS:-15} \
 		NUM_OBJECTS=$${NUM_OBJECTS:-300} DURATION=$${DURATION:-1m} \
+		REID_EMBEDDING_DIMENSIONS=$${REID_EMBEDDING_DIMENSIONS:-0} \
+		REID_EMBEDDING_ENCODING=$${REID_EMBEDDING_ENCODING:-float_list} \
+		EXTRA_METADATA=$${EXTRA_METADATA:-none} \
 		METRICS_EXPORT_INTERVAL_S=$${METRICS_EXPORT_INTERVAL_S:-1}
 
 #####################################################################

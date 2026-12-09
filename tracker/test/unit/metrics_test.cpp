@@ -7,7 +7,10 @@
 
 #include "config_loader.hpp"
 #include "logger.hpp"
+#include "utils/in_memory_metrics.hpp"
 
+#include <map>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -20,7 +23,6 @@ namespace tracker {
 namespace {
 
 namespace metrics_sdk = opentelemetry::sdk::metrics;
-namespace memory = opentelemetry::exporter::memory;
 
 /**
  * @brief Helper to create metrics-enabled config for in-memory testing.
@@ -39,29 +41,18 @@ ServiceConfig make_metrics_config() {
 }
 
 /**
- * @brief Create an InMemoryMetricExporter and its backing data store.
- */
-std::pair<std::unique_ptr<metrics_sdk::PushMetricExporter>,
-          std::shared_ptr<memory::SimpleAggregateInMemoryMetricData>>
-make_in_memory_exporter() {
-    auto data = std::make_shared<memory::SimpleAggregateInMemoryMetricData>();
-    auto exporter = memory::InMemoryMetricExporterFactory::Create(data);
-    return {std::move(exporter), data};
-}
-
-/**
  * @brief Test fixture that initializes telemetry with in-memory exporter
  *        and resets Metrics state between tests.
  */
 class MetricsTest : public ::testing::Test {
 protected:
-    std::shared_ptr<memory::SimpleAggregateInMemoryMetricData> metric_data_;
+    std::shared_ptr<test::LatestInMemoryMetricData> metric_data_;
 
     void SetUp() override {
         Logger::init("warn");
         Metrics::reset();
 
-        auto [exporter, data] = make_in_memory_exporter();
+        auto [exporter, data] = test::make_in_memory_exporter();
         metric_data_ = data;
         auto config = make_metrics_config();
         Telemetry::init(config, std::move(exporter));
@@ -104,6 +95,7 @@ TEST_F(MetricsNoInitTest, NoOpBeforeTelemetryInit) {
     EXPECT_NO_THROW(Metrics::inc_time_chunking_unique_cameras_n(3));
     EXPECT_NO_THROW(Metrics::inc_time_chunking_non_empty_chunks());
     EXPECT_NO_THROW(Metrics::inc_time_chunking_empty_chunks());
+    EXPECT_NO_THROW(Metrics::inc_observation_processor_failed_calls());
     EXPECT_NO_THROW(Metrics::set_active_tracks("scene1", "person", 5));
 }
 
@@ -207,6 +199,28 @@ TEST_F(MetricsTest, TimeChunkingUniqueCamerasZeroIsNoOp) {
     Telemetry::shutdown();
 
     EXPECT_TRUE(metric_data_->Get(kMeterName, kMetricTimeChunkingUniqueCameras).empty());
+}
+
+TEST_F(MetricsTest, ObservationProcessorFailedCallsRecorded) {
+    Metrics::inc_observation_processor_failed_calls(
+        {{kAttrScene, "scene1"}, {kAttrCategory, "person"}, {kAttrReason, "UNAVAILABLE"}});
+    Metrics::inc_observation_processor_failed_calls(
+        {{kAttrScene, "scene1"}, {kAttrCategory, "person"}, {kAttrReason, "UNAVAILABLE"}});
+    Metrics::inc_observation_processor_failed_calls(
+        {{kAttrScene, "scene1"}, {kAttrCategory, "person"}, {kAttrReason, "DEADLINE_EXCEEDED"}});
+
+    Telemetry::shutdown();
+
+    std::map<std::string, int64_t> by_reason;
+    for (const auto& [attrs, point] :
+         metric_data_->Get(kMeterName, kMetricObservationProcessorFailedCalls)) {
+        auto* sum_data = std::get_if<metrics_sdk::SumPointData>(&point);
+        ASSERT_NE(sum_data, nullptr);
+        by_reason[std::get<std::string>(attrs.at(kAttrReason))] +=
+            std::get<int64_t>(sum_data->value_);
+    }
+    EXPECT_EQ(by_reason["UNAVAILABLE"], 2);
+    EXPECT_EQ(by_reason["DEADLINE_EXCEEDED"], 1);
 }
 
 TEST_F(MetricsTest, RecordLatency) {

@@ -2,14 +2,15 @@
 
 ## Manage files in Docker volumes
 
-> **Note**: In the commands below the default Docker Compose project name `scenescape` is used. Adjust it accordingly if Scenescape is installed with another project name.
+> [!NOTE]
+> In the commands below the default Docker Compose project name `scenescape` is used. Adjust
+> it accordingly if Scenescape is installed with another project name.
 
 ### Identify the volume
 
 The volume names can be identified by looking for keywords in their names. Before running the commands below, set the environment variable in the shell:
 
 - `VOL_KEYWORD=models` for the Models Volume.
-- `VOL_KEYWORD=sample-data` for the Sample-Data Volume.
 
 **Verify the Docker Volume exists:**
 
@@ -59,16 +60,20 @@ After the copy operation completes, verify the file transfer by listing the volu
 
 ## Manage files in Kubernetes volumes
 
-> **Note**: In the commands below the default namespace `scenescape` is used. Adjust it accordingly if the Scenescape chart is installed in another namespace.
-
-> **Prerequisites**: The commands in this section require `jq` for JSON processing. Install it using your system package manager: `apt install jq`, `yum install jq`, or `brew install jq`.
+> [!NOTE]
+> In the commands below the default namespace `scenescape` is used. Adjust it accordingly if
+> the Scenescape chart is installed in another namespace.
+>
+> ---
+>
+> **Prerequisites:** The commands in this section require `jq` for JSON processing. Install
+> it using your system package manager: `apt install jq`, `yum install jq`, or `brew install jq`.
 
 ### Identify the volume name
 
 The volume names can be identified by looking for keywords in their names. Before running the commands below, set the environment variable in the shell:
 
 - `VOL_KEYWORD=models` for the Models Volume.
-- `VOL_KEYWORD=sample-data` for the Sample-Data Volume.
 
 **Find the Persistent Volume Claim name (PVC):**
 
@@ -106,7 +111,8 @@ POD_NAME="<pod-name-with-write-access>"
 echo "Pod name: $POD_NAME"
 ```
 
-> **Tip:** For the Models Volume, web-app pods typically have write access. For the Sample-Data Volume, video pipeline pods usually have write access.
+> [!TIP]
+> Web-app pods typically have write access to the Models Volume.
 
 **Identify the volume mount name:**
 

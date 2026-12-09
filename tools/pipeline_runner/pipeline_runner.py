@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import signal
+import ssl
 import threading
 import time
 import sys
@@ -44,9 +45,9 @@ CAM_SETTINGS_SCRIPT = "/workspace/tools/pipeline_runner/cam_settings_to_dlsps_co
 OUTPUT_DIR = "output"
 DLS_METADATA_OUTPUT_FILE = "dls_metadata.jsonl"
 SCENESCAPE_METADATA_FILE = "scenescape_metadata.jsonl"
-COMPOSE_FILE = Path(__file__).parent / "docker-compose-ppl.yaml"
+COMPOSE_FILE = Path(__file__).parent / "compose.ppl.yml"
 NPU_DEVICE = "/dev/accel"
-NPU_OVERRIDE_FILE = Path(__file__).parent / "docker-compose-ppl.npu.yaml"
+NPU_OVERRIDE_FILE = Path(__file__).parent / "compose.ppl-npu.yml"
 
 BROKER_HOST = "localhost"
 BROKER_PORT = 1884
@@ -181,7 +182,7 @@ class PipelineRunner:
     # Inject docker compose variables into the process environment
     self._set_env_vars()
 
-    # Run docker compose (equivalent to: docker compose -f docker-compose-ppl.yaml [--profile PROFILE] up -d)
+    # Run docker compose (equivalent to: docker compose -f compose.ppl.yml [--profile PROFILE] up -d)
     self._docker_client = self._make_docker_client()
     try:
       self._docker_client.compose.up(detach=True)
@@ -225,7 +226,7 @@ class PipelineRunner:
     root_dir = str(_REPO_ROOT)
     secrets_dir = os.path.join(root_dir, "manager", "secrets")
     dlsps_config_file = str(COMPOSE_FILE.parent / DLSPS_CONFIG_FILE)
-    # docker-compose-ppl.yaml references DLSPS_CONFIG_FILE via a config section;
+    # compose.ppl.yml references DLSPS_CONFIG_FILE via a config section;
     # the file must exist for compose to parse the YAML without errors.
     Path(dlsps_config_file).touch()
     os.environ.update({
@@ -310,15 +311,30 @@ class PipelineRunner:
     client.on_message = on_message
 
     ca_cert = os.path.join(self.secrets_dir, "certs", "scenescape-ca.pem")
+    if not os.path.isfile(ca_cert):
+      raise FileNotFoundError(
+        f"MQTT TLS CA certificate not found: {ca_cert}. "
+        "Run `make certificates` (or init-secrets) before collecting detections."
+      )
     client.tls_set(ca_certs=ca_cert)
     client.tls_insecure_set(True)  # hostname won't match "localhost"
 
-    # Wait for the broker to become ready before subscribing
+    # Wait for the broker to become ready before subscribing.
+    # SSL verify failures are permanent config errors — do not retry them as
+    # "broker not ready" (SSLCertVerificationError is an OSError subclass).
     deadline = time.monotonic() + BROKER_CONNECT_TIMEOUT
     while True:
       try:
         client.connect(BROKER_HOST, BROKER_PORT, keepalive=60)
         break
+      except ssl.SSLError as exc:
+        raise RuntimeError(
+          f"TLS verify failed connecting to MQTT broker "
+          f"{BROKER_HOST}:{BROKER_PORT} using CA {ca_cert}: {exc}. "
+          "Ensure scenescape-broker.crt was issued by the same CA as "
+          "scenescape-ca.pem (re-run `make certificates` and recreate "
+          "the pipeline compose stack)."
+        ) from exc
       except (ConnectionRefusedError, OSError):
         if time.monotonic() >= deadline:
           raise TimeoutError(

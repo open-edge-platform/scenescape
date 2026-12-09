@@ -4,6 +4,7 @@
 
 - [Code of Conduct](#code-of-conduct)
 - [Security](#security)
+- [API contracts](#api-contracts)
 - [Sign your work](#sign-your-work)
 - [License](#license)
 
@@ -14,6 +15,15 @@ This project and everyone participating in it are governed by the [`CODE_OF_COND
 ## Security
 
 Read the [`Security Policy`](SECURITY.md).
+
+## API contracts
+
+The autocalibration, mapping, and manager services each have a hand-authored
+OpenAPI document (under `docs/user-guide/microservices/*/_assets/*.yaml` or
+`docs/user-guide/api-docs/api.yaml`). Changes to these services' API behavior
+must either match the existing spec or update the spec to match -- never
+both drifting apart silently. `make check-manager-contract`, `make check-autocalibration-contract`,
+`make check-mapping-contract`. None of these checks ever rewrite a spec file themselves.
 
 ## Sign your work
 
@@ -69,4 +79,4 @@ commit automatically with `git commit -s`.
 
 ## License
 
-Scenescape is licensed under the terms in [LICENSE](LICENSE). By contributing to the project, you agree to the license and copyright terms therein and release your contribution under these terms.
+Scenescape is licensed under the terms in [LICENSES/Apache-2.0.txt](./LICENSES/Apache-2.0.txt). By contributing to the project, you agree to the license and copyright terms therein and release your contribution under these terms.

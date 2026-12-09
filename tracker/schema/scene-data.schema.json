@@ -16,6 +16,7 @@
           "category": "person",
           "translation": [-0.33, 2.48, 0.0],
           "velocity": [-0.04, 0.2, 0.0],
+          "angular_velocity": [0.0, 0.0, 0.1],
           "size": [0.5, 0.5, 1.85],
           "rotation": [0, 0, 0, 1]
         }
@@ -66,6 +67,16 @@
     "tracked_object": {
       "type": "object",
       "required": ["id", "translation", "velocity", "size", "rotation"],
+      "allOf": [
+        {
+          "not": {
+            "required": ["metadata", "reid_sighting"],
+            "properties": {
+              "metadata": { "required": ["reid"] }
+            }
+          }
+        }
+      ],
       "properties": {
         "id": {
           "type": "string",
@@ -93,6 +104,13 @@
           "minItems": 3,
           "maxItems": 3
         },
+        "angular_velocity": {
+          "type": "array",
+          "description": "Angular velocity [ωx, ωy, ωz] in radians/second. Only ωz is filter-estimated (yaw rate); ωx and ωy are 0.",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        },
         "size": {
           "type": "array",
           "description": "Object size [length, width, height] in meters",
@@ -109,8 +127,36 @@
         },
         "metadata": {
           "type": "object",
-          "description": "Optional passthrough metadata from the originating detection (e.g., reid, gender, age). Keys and values are detector-defined.",
+          "description": "Optional fused detection metadata. Tracker omits metadata.reid and publishes embeddings only in reid_sighting; other fields retain the existing fusion behavior. Legacy Scene Controller metadata.reid remains accepted when no reid_sighting is present.",
+          "properties": {
+            "reid": {
+              "type": "object",
+              "description": "Legacy Scene Controller ReID payload. Must not coexist with reid_sighting. Tracker does not publish this field.",
+              "properties": {
+                "camera_id": { "type": "string", "minLength": 1 },
+                "timestamp": { "type": "string", "format": "date-time" },
+                "bounding_box_px": { "$ref": "#/$defs/reid_bbox" }
+              },
+              "additionalProperties": true
+            }
+          },
           "additionalProperties": true
+        },
+        "reid_sighting": {
+          "type": "object",
+          "description": "Tracker's only ReID embedding representation, from a fresh detection in the current tracking chunk. Omitted for predictions or detections without ReID. The crop, embedding, camera ID and timestamp belong to the same camera frame. Must not coexist with metadata.reid.",
+          "required": ["camera_id", "timestamp", "bounding_box_px", "reid"],
+          "properties": {
+            "camera_id": { "type": "string", "minLength": 1 },
+            "timestamp": { "type": "string", "format": "date-time" },
+            "bounding_box_px": { "$ref": "#/$defs/reid_bbox" },
+            "reid": {
+              "type": "object",
+              "description": "Original detection metadata.reid payload",
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false
         },
         "confidence": {
           "type": ["number", "null"],
@@ -128,6 +174,10 @@
           "description": "Optional per-camera pixel bounding boxes when the producer supplies them",
           "additionalProperties": true
         },
+        "source_id": {
+          "type": "string",
+          "description": "Identifier of the external source that produced this observation; matches the external contract's source_id"
+        },
         "prev_translation": {
           "type": "array",
           "description": "Previous world position [x, y, z] in meters when available",
@@ -144,7 +194,78 @@
           "type": "integer",
           "description": "Number of frames this track has been observed",
           "minimum": 0
+        },
+        "association_window": {
+          "type": "object",
+          "description": "Association gate geometry for UI visualization. Euclidean association is a circle of radius max_radius_m; position_mahalanobis is the χ² ellipse of the track's predicted XY measurement covariance with each semi-axis clipped to max_radius_m. Drawn at the published (corrected) translation; the gate is centred on the predicted position, off by the Kalman correction when the track was measured in that frame.",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": ["euclidean", "position_mahalanobis"]
+            },
+            "shape": {
+              "type": "string",
+              "enum": ["circle", "ellipse"]
+            },
+            "radius_m": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Circle radius in meters when shape is circle"
+            },
+            "semi_major_m": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Ellipse semi-major axis in meters when shape is ellipse"
+            },
+            "semi_minor_m": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Ellipse semi-minor axis in meters when shape is ellipse"
+            },
+            "angle_rad": {
+              "type": "number",
+              "description": "Ellipse major-axis angle in radians in the scene XY plane (from +X toward +Y), defined modulo pi"
+            }
+          },
+          "required": ["method", "shape"],
+          "additionalProperties": false
+        },
+        "uncertainty": {
+          "type": "object",
+          "description": "Covariance of the published track state, from the filter's posterior covariance. Published only with the experimental observation processor. Each block is row-major, 3x3 as 9 numbers. translation [m^2] is the published point (z is the footprint base) and velocity [m^2/s^2]; both are always 3x3 and their z-related entries are 0 for a track without measured z. size [m^2] is the published filter size. Yaw variance is deferred.",
+          "properties": {
+            "translation": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 9,
+              "maxItems": 9
+            },
+            "velocity": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 9,
+              "maxItems": 9
+            },
+            "size": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 9,
+              "maxItems": 9
+            }
+          },
+          "additionalProperties": false
         }
+      },
+      "additionalProperties": true
+    },
+    "reid_bbox": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
       },
       "additionalProperties": true
     }

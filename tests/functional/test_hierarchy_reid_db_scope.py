@@ -15,7 +15,6 @@ import time
 import pytest
 from scene_common import log
 
-import tests.common_test_utils as common
 from tests.functional.common_remote_child import RemoteHierarchySetup
 from tests.functional.common_retrack import (
   RetrackTest,
@@ -36,8 +35,6 @@ SCENESCAPE_SPEC = FuncTestSpec(
   profile=profiles.REID_HIER_SHARED,
   auth=AUTH_CONTROLLER,
 )
-
-pytestmark = pytest.mark.preserve_db
 
 # Feature accumulation needs >=12 frames; leave headroom, then prune + flush.
 ENROLL_FRAMES = 40
@@ -184,6 +181,7 @@ def _assert_distinct_parent_ids(ids_final, context, hier):
     f"{context}; got {ids_final}. Recent parent objects={recent}")
 
 
+@pytest.mark.test_name("NEX-T27151")
 @pytest.mark.parametrize(
   "_env_matrix_setup",
   [_spec(profiles.REID_HIER_SHARED)],
@@ -191,7 +189,7 @@ def _assert_distinct_parent_ids(ids_final, context, hier):
   ids=["reid_hier_shared"],
 )
 def test_hierarchy_shared_db_cross_child_merge(
-    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup):
+    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup, result_recorder):
   """! NEX-T27151: shared DB + retrack → same embedding on C1 then C2 converges
   to one parent ID via shared-DB rematch; shared DB has uuid_count(E)==1.
 
@@ -201,9 +199,7 @@ def test_hierarchy_shared_db_cross_child_merge(
   (ADR 0015 open question on live-gid sharing).
   """
   TEST_NAME = "NEX-T27151"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
-  exit_code = 1
   parent_client = None
   hier = RemoteHierarchySetup(
     hierarchy_env["parent"], hierarchy_env["child1"], hierarchy_env["child2"])
@@ -262,16 +258,14 @@ def test_hierarchy_shared_db_cross_child_merge(
       f"c1_id={c1_id}, c2_ids={ids_after_c2}")
 
     log.info(f"PASS: shared DB uuid_count=1, parent id={c1_id}")
-    exit_code = 0
+    result_recorder.success()
   finally:
     if parent_client is not None:
       parent_client.loopStop()
     hier.teardown()
-    common.record_test_result(TEST_NAME, exit_code)
-
-  assert exit_code == 0
 
 
+@pytest.mark.test_name("NEX-T27152")
 @pytest.mark.parametrize(
   "_env_matrix_setup",
   [_spec(profiles.REID_HIER_CHILDREN_ONLY)],
@@ -279,14 +273,12 @@ def test_hierarchy_shared_db_cross_child_merge(
   ids=["reid_hier_children_only"],
 )
 def test_hierarchy_children_share_db_parent_none(
-    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup):
+    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup, result_recorder):
   """! NEX-T27152: children share DB (enroll once); parent has no ReID so
   C1↔C2 do not merge via ReID at parent.
   """
   TEST_NAME = "NEX-T27152"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
-  exit_code = 1
   parent_client = None
   hier = RemoteHierarchySetup(
     hierarchy_env["parent"], hierarchy_env["child1"], hierarchy_env["child2"])
@@ -346,16 +338,14 @@ def test_hierarchy_children_share_db_parent_none(
       ids_final, "Without parent ReID, C1 and C2 must not merge", hier)
 
     log.info(f"PASS: children uuid_count=1, parent ids (no merge)={ids_final}")
-    exit_code = 0
+    result_recorder.success()
   finally:
     if parent_client is not None:
       parent_client.loopStop()
     hier.teardown()
-    common.record_test_result(TEST_NAME, exit_code)
-
-  assert exit_code == 0
 
 
+@pytest.mark.test_name("NEX-T27153")
 @pytest.mark.parametrize(
   "_env_matrix_setup",
   [_spec(profiles.REID_HIER_PARENT_ONLY)],
@@ -363,7 +353,7 @@ def test_hierarchy_children_share_db_parent_none(
   ids=["reid_hier_parent_only"],
 )
 def test_hierarchy_parent_has_db_children_none(
-    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup):
+    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup, result_recorder):
   """! NEX-T27153: children have no ReID; parent enrolls forwarded crops on
   query-no-match, then rematches C2 to the same UUID (sequential).
 
@@ -372,9 +362,7 @@ def test_hierarchy_parent_has_db_children_none(
   crop were already enrolled (not this profile), rematch would skip re-enroll.
   """
   TEST_NAME = "NEX-T27153"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
-  exit_code = 1
   parent_client = None
   hier = RemoteHierarchySetup(
     hierarchy_env["parent"], hierarchy_env["child1"], hierarchy_env["child2"])
@@ -432,16 +420,14 @@ def test_hierarchy_parent_has_db_children_none(
       f"c1_id={c1_id}, c2_ids={ids_after_c2}")
 
     log.info(f"PASS: parent-only enroll uuid_count=1, parent id={c1_id}")
-    exit_code = 0
+    result_recorder.success()
   finally:
     if parent_client is not None:
       parent_client.loopStop()
     hier.teardown()
-    common.record_test_result(TEST_NAME, exit_code)
-
-  assert exit_code == 0
 
 
+@pytest.mark.test_name("NEX-T27154")
 @pytest.mark.parametrize(
   "_env_matrix_setup",
   [_spec(profiles.REID_HIER_PARTIAL)],
@@ -449,14 +435,12 @@ def test_hierarchy_parent_has_db_children_none(
   ids=["reid_hier_partial"],
 )
 def test_hierarchy_partial_db_no_cross_merge(
-    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup):
+    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup, result_recorder):
   """! NEX-T27154: parent+child1 share reid-a; child2 has no DB → C2 does not
   merge into C1's parent UUID via ReID.
   """
   TEST_NAME = "NEX-T27154"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
-  exit_code = 1
   parent_client = None
   hier = RemoteHierarchySetup(
     hierarchy_env["parent"], hierarchy_env["child1"], hierarchy_env["child2"])
@@ -509,16 +493,14 @@ def test_hierarchy_partial_db_no_cross_merge(
     # policy under test is no ReID-driven convergence to a single ID.
 
     log.info(f"PASS: partial DB, c1_id={c1_id}, final={ids_final}")
-    exit_code = 0
+    result_recorder.success()
   finally:
     if parent_client is not None:
       parent_client.loopStop()
     hier.teardown()
-    common.record_test_result(TEST_NAME, exit_code)
-
-  assert exit_code == 0
 
 
+@pytest.mark.test_name("NEX-T27155")
 @pytest.mark.parametrize(
   "_env_matrix_setup",
   [_spec(profiles.REID_HIER_SPLIT)],
@@ -526,14 +508,12 @@ def test_hierarchy_partial_db_no_cross_merge(
   ids=["reid_hier_split"],
 )
 def test_hierarchy_split_dbs_no_cross_merge(
-    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup):
+    objData, record_xml_attribute, hierarchy_env, _env_matrix_setup, result_recorder):
   """! NEX-T27155 (negative): child1→reid-a, child2→reid-b; each DB enrolls
   once; parent IDs for C1 vs C2 differ.
   """
   TEST_NAME = "NEX-T27155"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
-  exit_code = 1
   parent_client = None
   hier = RemoteHierarchySetup(
     hierarchy_env["parent"], hierarchy_env["child1"], hierarchy_env["child2"])
@@ -591,11 +571,8 @@ def test_hierarchy_split_dbs_no_cross_merge(
     log.info(
       f"PASS: split DBs count_a={count_a} count_b={count_b} "
       f"parent ids={ids_final}")
-    exit_code = 0
+    result_recorder.success()
   finally:
     if parent_client is not None:
       parent_client.loopStop()
     hier.teardown()
-    common.record_test_result(TEST_NAME, exit_code)
-
-  assert exit_code == 0

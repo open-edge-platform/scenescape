@@ -8,12 +8,11 @@ import json
 import threading
 import time
 
-import numpy as np
-
 from scene_common import log
 from scene_common.mqtt import PubSub
 from scene_common.rest_client import RESTClient
 from scene_common.timestamp import get_iso_time
+from tests.functional.functional import apply_demo_sweep_box, demo_sweep_locations
 
 # Ceiling for waiting on ROI/tripwire/sensor events after geometry is ready.
 # One y-sweep pass is ~11s at 10fps; leave margin for reliability gate + MQTT lag.
@@ -48,12 +47,8 @@ class ChildSceneTest:
 
   # Object bounding-box y-sweep that produces world-coordinate trajectories
   # crossing both the ROI and the tripwire defined in setup_scenes().
-  # Range matches FunctionalTest.getLocations() used by tc_tripwire_mqtt.py.
-  _STEP = 0.02
-  _OBJ_Y_LOCATIONS = np.concatenate([
-    np.arange(-0.5, 0.6, _STEP),
-    np.flip(np.arange(-0.5, 0.6, _STEP))[2:],
-  ])
+  # Same in-range sweep as FunctionalTest.getLocations().
+  _OBJ_Y_LOCATIONS = demo_sweep_locations()
 
   def __init__(self, params):
     """Initialise helper with test parameters dict (from conftest ``params`` fixture)."""
@@ -62,6 +57,8 @@ class ChildSceneTest:
     # Scene / region IDs populated by setup_scenes()
     self.parent_id = None
     self.child_id = None
+    # uid of the ChildScene link row (the /api/v1/child/<uid> key)
+    self.child_link_uid = None
     self.roi_uid = None
     self.tripwire_uid = None
     self.sensor_uid = None
@@ -123,10 +120,14 @@ class ChildSceneTest:
         f"Expected 200 linking child to parent, got {res.statusCode}: {res.errors}")
       log.info("[SETUP] Linked child to parent")
 
-      # Verify link
+      # Verify link and capture the link uid used by deleteChildSceneLink()
       res = rest_client.getChildScene({"parent": self.parent_id})
       assert res.statusCode == 200, (
         f"Expected 200 fetching child scenes, got {res.statusCode}: {res.errors}")
+      links = [l for l in res["results"] if str(l.get("child")) == str(self.child_id)]
+      assert links, f"Child link for {self.child_id} not found under parent {self.parent_id}"
+      self.child_link_uid = links[0]["uid"]
+      log.info(f"[SETUP] Child link uid={self.child_link_uid}")
     else:
       self.child_unlinked = True
       log.info("[SETUP] Child NOT linked to parent (link=False)")
@@ -240,7 +241,7 @@ class ChildSceneTest:
 
     @param    rest_client   An authenticated :class:`RESTClient`.
     """
-    res = rest_client.deleteChildSceneLink(self.child_id)
+    res = rest_client.deleteChildSceneLink(self.child_link_uid)
     assert res.statusCode == 200, (
       f"Expected 200 deleting child link, got {res.statusCode}: {res.errors}")
     self.child_unlinked = True
@@ -420,7 +421,7 @@ class ChildSceneTest:
         if stop_event.is_set():
           return
         obj_data["timestamp"] = get_iso_time()
-        obj_data["objects"][self._PERSON][0]["bounding_box"]["y"] = float(y)
+        apply_demo_sweep_box(obj_data, y, self._PERSON)
         obj_data["objects"][self._PERSON][0]["category"] = self._PERSON
         client.publish(topic, json.dumps(obj_data))
         time.sleep(1.0 / self._FRAME_RATE)

@@ -134,6 +134,43 @@ Also verify deployment-specific behavior: log in to the manager, inspect scene
 and camera configuration, confirm media access, publish detector data through
 MQTT, and exercise enabled mapping, analytics, and ReID services.
 
+## Re-check 2D Regions, Tripwires, and Sensor Areas on GLB Scenes
+
+Starting with 2026.3.0, the 2D view positions content using the world coordinates of the map image's bottom-left corner (the map origin). Before, it assumed this corner was at world `(0, 0)`. The database upgrade regenerates the 2D thumbnail, scale, and origin for every scene whose map is a `.glb` file.
+
+For scenes that get a non-zero origin, regions, tripwires, and singleton sensor areas (circle or polygon) drawn in the 2D view before the upgrade will appear shifted on the 2D map. This is expected. Their stored world coordinates are not modified, and the new position on the map is their true world position. Shapes placed by eye against the old map were placed in the wrong world location, and analytics have been evaluated against that location.
+
+The upgrade logs a warning for each affected scene, for example:
+
+```text
+Scene 3 (Warehouse) now has 2D map origin (-12.400, -8.150) m. Its 4 region(s), 1 tripwire(s) and 0 sensor area(s) keep their stored world coordinates but will appear shifted on the 2D map; re-check them.
+```
+
+For each scene listed, open it in the Web UI, compare the regions, tripwires, and sensor areas with the floor plan and the 3D view, and redraw any that are misplaced.
+
+Automated Compose upgrade transitions into `2026.3.0` (and later) are not yet
+listed in `tools/upgrade/compatibility.json`. Treat the guidance above as an
+operator checklist when that hop becomes supported or when performing a manual
+upgrade into those releases.
+
+## Model Management During Upgrade
+
+Starting from 1.4.0, Scenescape stores models in Docker volumes instead of the host filesystem. This provides several benefits:
+
+- **Automatic Preservation**: Models are automatically preserved during upgrades as Docker volumes persist across container recreations.
+- **No Manual Copy Required**: You no longer need to manually copy `model_installer/models/` during upgrades.
+- **Reduced Disk Usage**: Models are not duplicated between host filesystem and containers.
+
+### Managing Models
+
+- **To reinstall models**: `make install-models`
+- **To clean models**: `make clean-models` (this will remove the Docker volume)
+- **To check existing models in volume**: `docker volume ls | grep vol-models`
+
+### Legacy Installations
+
+If upgrading from a version that used host filesystem model storage (`model_installer/models/`), the models will be automatically reinstalled to the new Docker volume during the first deployment.
+
 ## Roll back data
 
 Rollback is destructive: it overwrites target Docker volumes with the verified

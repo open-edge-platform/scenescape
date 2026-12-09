@@ -255,7 +255,10 @@ def publish_data(obj_data, obj_location, client, obj_cat):
   for y_loc in obj_location:
     cam_id = obj_data["id"]
     obj_data["timestamp"] = get_iso_time()
-    obj_data["objects"][obj_cat][0]["bounding_box"]["y"] = y_loc
+    # Keep the box inside the normalized image plane. This camera is not the
+    # Demo pose, so only clamp; do not force the Demo crossing height.
+    height = obj_data["objects"][obj_cat][0]["bounding_box"]["height"]
+    obj_data["objects"][obj_cat][0]["bounding_box"]["y"] = min(float(y_loc), max(0.0, 1.0 - height))
     obj_data["objects"][obj_cat][0]["category"] = obj_cat
     line = json.dumps(obj_data)
 
@@ -264,8 +267,9 @@ def publish_data(obj_data, obj_location, client, obj_cat):
     time.sleep(1/FRAME_RATE)
   return
 
+@pytest.mark.test_name("NEX-T10439")
 @pytest.mark.parametrize("translation,rotation,child,parent,obj_cat", test_cases)
-def test_child_scenes(objData, obj_location, record_xml_attribute, \
+def test_child_scenes(objData, obj_location, \
                                              translation, \
                                              rotation, \
                                              child, \
@@ -278,7 +282,6 @@ def test_child_scenes(objData, obj_location, record_xml_attribute, \
   cases provided above.
   @param    objData                 Pytest fixture defining object data such as ID, etc.
   @param    obj_location            Pytest fixture defining the objects location.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @param    translation             The ranslation of the child scene.
   @param    rotation                The rotation of the child scene.
   @param    parent                  The name of the parent.
@@ -311,7 +314,6 @@ def test_child_scenes(objData, obj_location, record_xml_attribute, \
   mse = None
 
   TEST_NAME = "NEX-T10439"
-  record_xml_attribute("name", TEST_NAME)
   log.info("Executing: " + TEST_NAME)
   pose = CameraPose(transform, None)
   client = PubSub(params["auth"], None, params["rootcert"],

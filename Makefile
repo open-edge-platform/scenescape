@@ -8,8 +8,8 @@ SHELL := /bin/bash
 
 # Build folders
 COMMON_FOLDER := scene_common
-CORE_IMAGE_FOLDERS := autocalibration controller manager analytics
-IMAGE_FOLDERS := $(CORE_IMAGE_FOLDERS) mapping cluster_analytics tracker
+CORE_IMAGE_FOLDERS := autocalibration controller manager analytics positioning
+IMAGE_FOLDERS := $(CORE_IMAGE_FOLDERS) mapping cluster_analytics tracker reid observation_processor
 
 # Image variables
 IMAGE_PREFIX := scenescape
@@ -36,11 +36,30 @@ SECRETSDIR ?= $(CURDIR)/manager/secrets
 CERTDOMAIN ?= scenescape.intel.com
 
 # Demo variables
-SAMPLE_VIDEOS_DIR := sample_data/videos
 SAMPLE_COMPOSE_DIR := sample_data/compose
-DLSTREAMER_SAMPLE_VIDEOS := $(addprefix $(SAMPLE_VIDEOS_DIR)/,apriltag-cam1.ts apriltag-cam2.ts apriltag-cam3.ts qcam1.ts qcam2.ts car-detection.ts)
-DLSTREAMER_DOCKER_COMPOSE_FILE := ./$(SAMPLE_COMPOSE_DIR)/docker-compose-dl-streamer-example.yml
+VIDEO_SOURCE_DIR := sample_data/demo_scenes
+# Each demo scene owns its own private mediamtx (same "mediaserver" service
+# name in both files); Compose merges them into one shared instance when both
+# -f flags are combined, matching pre-split behavior.
+RETAIL_VIDEO_COMPOSE_FILE := $(VIDEO_SOURCE_DIR)/Retail/compose.retail-video.yml
+QUEUING_VIDEO_COMPOSE_FILE := $(VIDEO_SOURCE_DIR)/Queuing/compose.queuing-video.yml
+VIDEO_SOURCE_COMPOSE_FILES := -f $(RETAIL_VIDEO_COMPOSE_FILE) -f $(QUEUING_VIDEO_COMPOSE_FILE)
+DLSTREAMER_SAMPLE_VIDEOS := $(addprefix $(VIDEO_SOURCE_DIR)/Retail/video/,apriltag-cam1.ts apriltag-cam2.ts apriltag-cam3.ts) \
+	$(addprefix $(VIDEO_SOURCE_DIR)/Queuing/video/,qcam1.ts qcam2.ts) \
+	tools/pipeline_runner/video/car-detection.ts
+DLSTREAMER_DOCKER_COMPOSE_FILE := ./$(SAMPLE_COMPOSE_DIR)/compose.dl-streamer-example.yml
+VIDEO_SOURCE_VIDEOS = $(DLSTREAMER_SAMPLE_VIDEOS)
+# SPP demo: Rolling-terrain scene, Tracker service with the experimental observation processor.
+# The scene replays recorded detections with its mp4 videos (tools/detection_replay), so no videos
+# have to be converted to ts.
+SPP_DEMO_DIR := sample_data/spp_demo
+SPP_DEMO_COMPOSE_ARGS = -f docker-compose.yml -f $(SPP_DEMO_DIR)/compose.spp-demo.yml
+SPP_DEMO_VIDEO_COMPOSE_FILES := -f $(SPP_DEMO_DIR)/compose.rolling-terrain-video.yml
 DEMO_WAIT_SECONDS ?= "0"
+DEPLOY_WAIT_SECONDS ?= $(DEMO_WAIT_SECONDS)
+DEPLOY_PROFILES ?= controller
+DEPLOY_PROFILE_ARGS = $(strip $(foreach profile,$(DEPLOY_PROFILES),--profile $(profile)))
+DEPLOY_COMPOSE_ARGS ?=
 # Host directory with one subdirectory per demo scene (each holding a <name>.zip)
 DEMO_SCENES_DIR ?= sample_data/demo_scenes
 DEMO_SCENES_URL ?= https://localhost:$(if $(HTTPS_PORT),$(HTTPS_PORT),443)/api/v1
@@ -52,22 +71,57 @@ DEMO_SCENES_WAIT ?= 300
 UPLOAD_SCENES := tools/upload_scenes/upload-scenes
 # ReID vector backend used by the ReID demo targets: vdms (default) or qdrant
 REID_BACKEND ?= vdms
-REID_OVERRIDE_FILE = $(SAMPLE_COMPOSE_DIR)/docker-compose.$(strip $(REID_BACKEND))-override.yml
-REID_PIPELINE_OVERRIDE_FILE = $(SAMPLE_COMPOSE_DIR)/docker-compose.reid-pipeline-override.yml
-REID_COMPOSE_ARGS = -f docker-compose.yml -f $(REID_OVERRIDE_FILE) -f $(REID_PIPELINE_OVERRIDE_FILE)
+REID_OVERRIDE_FILE = $(SAMPLE_COMPOSE_DIR)/compose.$(strip $(REID_BACKEND))-override.yml
+# retail-config/queuing-config now live in VIDEO_SOURCE_COMPOSE_FILE, not docker-compose.yml.
+REID_PIPELINE_OVERRIDE_FILE = $(SAMPLE_COMPOSE_DIR)/compose.reid-pipeline-override.yml
+REID_COMPOSE_ARGS = -f docker-compose.yml -f $(REID_OVERRIDE_FILE)
 DEMO_REBUILD_IMAGES ?= true
 # Skip build-* prereqs when DEMO_REBUILD_IMAGES is falsy
 DEMO_BUILD := $(if $(filter-out false 0 no,$(shell echo $(DEMO_REBUILD_IMAGES) | tr '[:upper:]' '[:lower:]')),build,)
+LIDAR_OVERRIDE_FILE = sample_data/lidar_intersection/docker-compose.lidar-override.yml
+LIDAR_COMPOSE_ARGS = -f docker-compose.yml -f $(LIDAR_OVERRIDE_FILE)
+# MLOps Flow demo: ViPPET (its own make run) runs externally on VIPPET_NETWORK; the demo starts DLSPS 2.0
+MLOPS_FLOW_DIR := sample_data/mlops_flow
+VIPPET_NETWORK ?= visual-pipeline-and-platform-evaluation-tool_default
+# ViPPET's /models bind directory or named volume, shared read-only with demo DLSPS.
+# VIPPET_MODELS_DIR can override or provide a bind source when ViPPET is unavailable.
+VIPPET_MODELS_DIR ?= $(shell docker inspect vippet \
+	--format '{{range .Mounts}}{{if and (eq .Destination "/models") (eq .Type "bind")}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
+VIPPET_MODELS_VOLUME ?= $(shell docker inspect vippet \
+	--format '{{range .Mounts}}{{if and (eq .Destination "/models") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' 2>/dev/null)
+MLOPS_FLOW_DLSPS_MODELS_COMPOSE = $(if $(strip $(VIPPET_MODELS_DIR)),$(MLOPS_FLOW_DIR)/compose.dlsps2-models-bind.yml,$(MLOPS_FLOW_DIR)/compose.dlsps2-models-volume.yml)
+MLOPS_FLOW_COMPOSE_ARGS = -f docker-compose.yml -f $(MLOPS_FLOW_DIR)/compose.scenescape-override.yml
+# Queuing camera streams and the DLSPS 2.0 that runs the camera pipelines
+MLOPS_FLOW_SERVICES_COMPOSE = SCENESCAPE_NETWORK=$(COMPOSE_PROJECT_NAME)_scenescape VIPPET_NETWORK=$(VIPPET_NETWORK) \
+	VIDEOSOURCE_PORT=$(MLOPS_FLOW_RTSP_PORT) VIPPET_MODELS_DIR="$(VIPPET_MODELS_DIR)" \
+	VIPPET_MODELS_VOLUME=$(VIPPET_MODELS_VOLUME) \
+	docker compose --project-directory . -f $(QUEUING_VIDEO_COMPOSE_FILE) -f $(MLOPS_FLOW_DIR)/compose.queuing-cams-override.yml \
+	-f $(MLOPS_FLOW_DIR)/compose.dlsps2.yml -f $(MLOPS_FLOW_DLSPS_MODELS_COMPOSE)
+# Host port of the demo RTSP server; ViPPET's own mediamtx already publishes 8554
+MLOPS_FLOW_RTSP_PORT ?= 18554
+MLOPS_FLOW_SCENES_DIR := $(BUILD_DIR)/mlops_flow_scenes
+# Run in the web container before shutdown so camera pipelines don't keep running in DLSPS
+MLOPS_FLOW_STOP_INSTANCES = from manager.pipeline_runtime import stop_all_camera_instances; stop_all_camera_instances()
+# Content of .scenescape-demo for this demo, so demo-close knows to stop its extra services
+MLOPS_FLOW_DEMO_MARKER := mlops-flow
 
 # Test variables
 TESTS_FOLDER := tests
 TEST_DATA_FOLDER := test_data
-TEST_IMAGE_FOLDERS := autocalibration controller manager mapping analytics cluster_analytics
-TEST_IMAGES := $(addsuffix -test, autocalibration controller manager mapping analytics cluster_analytics)
+TEST_IMAGE_FOLDERS := autocalibration controller manager mapping analytics cluster_analytics positioning
+TEST_IMAGES := $(addsuffix -test, autocalibration controller manager mapping analytics cluster_analytics positioning)
 DEPLOYMENT_TEST ?= 0
 
-# Kubernetes demo variables
-DEMO_K8S_MODE ?= core
+# First-party application trees; this list is the complexity scope of record.
+COMPLEXITY_SOURCES := analytics/src/analytics autocalibration/src cluster_analytics/src \
+	controller/src/controller controller/src/robot_vision/python/src/robot_vision \
+	manager/src/manager mapping/src observation_processor/src/observation_processor  reid/src/reid \
+	scene_common/src/scene_common model_download/src \
+	spatial_performance_primitives/frustum_gaussian/python/frustum_gaussian \
+	spatial_performance_primitives/observation_conditioning
+COMPLEXITY_SERVICES := $(sort $(foreach tree,$(COMPLEXITY_SOURCES),$(firstword $(subst /, ,$(tree)))))
+COMPLEXITY_REPORT_DIR ?= $(BUILD_DIR)/complexity
+COMPLEXITY_TOP ?= 20
 
 # Observability variables
 CONTROLLER_ENABLE_METRICS ?= false
@@ -87,6 +141,10 @@ build-core: init-secrets build-core-images install-models
 .PHONY: build-all
 build-all: init-secrets build-all-images install-models
 
+.PHONY: build-core-lidar
+# Source labels / default Asset3D objects are in-tree; same as build-core.
+build-core-lidar: build-core
+
 # ============================== Help ================================
 
 .PHONY: help
@@ -99,8 +157,9 @@ help:
 	@echo "  build-all                   Build secrets, all images, and install models"
 	@echo "  build-core-images           Build core microservice images (excluding mapping, cluster_analytics, and tracker) in parallel"
 	@echo "  build-all-images            Build all microservice images in parallel"
+	@echo "  build-core-lidar            Alias of build-core (LiDAR demo source labels are in-tree)"
 	@echo "  init-secrets                Generate secrets and certificates"
-	@echo "  <image folder>              Build a specific microservice image (autocalibration, controller, etc.)"
+	@echo "  <image folder>              Build a specific microservice image (autocalibration, controller, positioning, etc.)"
 	@echo ""
 	@echo "  demo                        (default) Start the Scenescape demo with core services (tracking, no ReID)"
 	@echo "  demo-reid                   Start the core demo plus the ReID vector database"
@@ -109,9 +168,20 @@ help:
 	@echo "                              (the demo targets require the SUPASS environment variable to be set"
 	@echo "                              as the super user password for logging into Scenescape)"
 	@echo "  demo-tracker                Start the Scenescape demo with Tracker + Analytics services (no Scene Controller) using Docker Compose"
+	@echo "  deploy                      Start Scenescape with Docker Compose (DEPLOY_PROFILES defaults to controller)"
+	@echo "  deploy-close                Stop a deployment without removing its volumes"
+	@echo "  demo-lidar                  Start the basic Scenescape demo plus the LiDAR-intersection (LiDAR/Camera) fusion demo"
+	@echo "  demo-spp                    Start the Rolling-terrain demo with the Tracker service and the experimental Observation Processor"
+	@echo "                              (which integrates Spatial Performance Primitives libraries) for non-planar tracking"
+	@echo "  demo-mlops-flow             Start Scenescape + DLSPS 2.0 + the Queuing camera streams,"
+	@echo "                              connected to a running ViPPET"
+	@echo "  demo-mlops-flow-close       Stop the MLOps Flow demo and remove its volumes (ViPPET keeps running)"
 	@echo "  demo-scenes                 Upload the demo scenes in DEMO_SCENES_DIR to a running deployment via the REST API"
 	@echo "  demo-close                  Stop the running Scenescape demo and remove all volumes"
-	@echo "  demo-k8s                    Start the Scenescape demo using Kubernetes (DEMO_K8S_MODE=core|reid|all, default: core)"
+	@echo "  demo-k8s                    Start the Scenescape demo using Kubernetes (DEPLOY_PROFILES selects controller|tracker|mapping|cluster-analytics|reid, default: controller)"
+	@echo ""
+	@echo "  sample-app-up               Start the Node-RED based sample application on top of Scenescape"
+	@echo "  sample-app-down             Stop the Node-RED based sample application"
 	@echo ""
 	@echo "  list-dependencies           List all apt/pip dependencies for all microservices"
 	@echo "  build-sources-image         Build the image with 3rd party sources"
@@ -152,12 +222,23 @@ help:
 	@echo "  run_functional_tests        Run functional tests"
 	@echo "  run_ui_tests                Run UI tests"
 	@echo "  run_unit_tests              Run unit tests"
+	@echo "  run_unit_tests_coverage     Run unit tests and enforce per-service coverage"
+	@echo "  check-unit-coverage         Enforce per-service coverage on existing .coverage data"
 	@echo "  run_upgrade_tests           Run focused upgrade tooling tests"
+	@echo "  complexity-check            Enforce cognitive complexity <=12 against the legacy baseline (SERVICE=<name> for one service)"
+	@echo "  complexity-check-report     Report per-service and per-function complexity scores (SERVICE=<name> for one service)"
+	@echo "  dependabot-coverage-check   Check .github/dependabot.yml tracks every dependency manifest and compose file"
 	@echo "  run_stability_tests         Run stability tests"
 	@echo "  run_performance_tests       Run performance tests"
 	@echo "  run_performance_degradation_test  Run long-run performance degradation test"
 	@echo "  run_metric_tests            Run metric tests"
 	@echo "  setup-pytest                Create tests/.venv and install dependencies"
+	@echo ""
+	@echo "  check-zephyr-ids            Check every non-unit test declares a Zephyr test ID"
+	@echo ""
+	@echo "  check-manager-contract          Check manager behavior vs. its committed OpenAPI spec"
+	@echo "  check-autocalibration-contract  Check autocalibration behavior vs. its committed OpenAPI spec"
+	@echo "  check-mapping-contract          Check mapping behavior vs. its committed OpenAPI spec"
 	@echo ""
 	@echo "  lint-all                    Lint entire code base"
 	@echo "  lint-python                 Lint python files"
@@ -175,17 +256,24 @@ help:
 	@echo ""
 	@echo "  add-licensing FILE=<file>   Add licensing headers to a file"
 	@echo ""
+	@echo "  generate-positioning-proto  Regenerate Positioning protobuf/gRPC Python stubs"
+	@echo ""
 	@echo "Usage:"
 	@echo "  - Use 'SUPASS=<password> make build-all demo' to build Scenescape and run demo using Docker Compose."
-	@echo "  - Use 'make build-all demo-k8s DEMO_K8S_MODE=all' to build Scenescape and run demo using Kubernetes with all services."
+	@echo "  - Use 'SUPASS=<password> make build-core deploy' a clean deployment (without demo cameras or scenes)."
+	@echo "  - Use 'make build-all demo-k8s DEPLOY_PROFILES=\"controller mapping cluster-analytics reid\"' to build Scenescape and run demo using Kubernetes with all services."
 	@echo ""
 	@echo "Tips:"
 	@echo "  - Use 'make BUILD_DIR=<path>' to change build output folder (default is './build')."
 	@echo "  - Use 'make JOBS=N' to build Scenescape images using N parallel processes."
 	@echo "  - Use 'make FOLDERS=\"<list of image folders>\"' to build specific image folders."
 	@echo "  - Image folders can be: $(IMAGE_FOLDERS)"
-	@echo "  - ReID demo targets (demo-reid, demo-all, demo-k8s with DEMO_K8S_MODE=reid|all)"
+	@echo "  - ReID demo targets (demo-reid, demo-all, demo-k8s with DEPLOY_PROFILES containing reid)"
 	@echo "    default to REID_BACKEND=vdms. Set REID_BACKEND=qdrant to use Qdrant instead."
+	@echo "  - Use 'make demo-lidar' to run the basic LiDAR-intersection (LIDAR/Camera) fusion demo."
+	@echo "    See docs/user-guide/how-to-guides/run-lidar-intersection-demo.md for prerequisites and setup steps."
+	@echo "  - Use 'make demo-mlops-flow' to demo the MLOps Flow (experimental; ViPPET + DL Streamer Pipeline Server 2.0)."
+	@echo "    See sample_data/mlops_flow/README.md for prerequisites and setup steps."
 	@echo ""
 
 # ========================= Build Images =============================
@@ -208,7 +296,8 @@ $(IMAGE_FOLDERS):
 	@echo "DONE ====> Building folder $@"
 
 # Dependency on the common base image
-autocalibration controller manager analytics mapping cluster_analytics: build-common
+autocalibration controller manager analytics mapping cluster_analytics reid positioning \
+	observation_processor: build-common
 
 # Helper function to build images in parallel
 define parallel-build
@@ -364,8 +453,8 @@ build-sources-image: sources.Dockerfile
 		--build-arg http_proxy=$(http_proxy) \
 		--build-arg https_proxy=$(https_proxy) \
 		--build-arg no_proxy=$(no_proxy) \
-		--rm -t $(SOURCES_IMAGE):$(VERSION) . \
-	&& docker tag $(SOURCES_IMAGE):$(VERSION) $(SOURCES_IMAGE):latest
+		--rm -t intel/$(SOURCES_IMAGE):$(VERSION) . \
+	&& docker tag intel/$(SOURCES_IMAGE):$(VERSION) intel/$(SOURCES_IMAGE):latest
 	@echo "DONE ==> Building the image with 3rd party sources"
 
 # ======================= Model Installer ============================
@@ -380,6 +469,20 @@ NPROCS ?= $(shell echo $$(nproc) / 3 | bc)
 PYTEST := $(CURDIR)/tests/.venv/bin/pytest
 PYTEST_FLAGS := --rootdir=$(CURDIR)/tests -v --tb=short
 TESTS_DIR := $(CURDIR)/tests
+UNIT_COV_CONFIG := $(TESTS_DIR)/config.coveragerc
+UNIT_COV_FAIL_UNDER ?= 70
+SPATIAL_PERFORMANCE_UNIT_TESTS := \
+	$(CURDIR)/spatial_performance_primitives/frustum_gaussian/tests \
+	$(CURDIR)/spatial_performance_primitives/observation_conditioning/tests
+SPATIAL_PERFORMANCE_PYTHONPATH := \
+	$(CURDIR)/spatial_performance_primitives/frustum_gaussian/python:$(CURDIR)/spatial_performance_primitives
+UNIT_COV_SOURCES_CMD := $(CURDIR)/tests/.venv/bin/python -c 'import configparser, sys; \
+	c = configparser.ConfigParser(); c.read(sys.argv[1]); print(c["run"]["source"])' $(UNIT_COV_CONFIG)
+UNIT_TEST_EXTRA_ARGS ?=
+RV_DIR := $(CURDIR)/controller/src/robot_vision
+RV_BUILD_STAMP := $(CURDIR)/tests/.venv/.robot_vision.built
+RV_BUILD_INPUTS := $(RV_DIR)/include $(RV_DIR)/src $(RV_DIR)/python $(RV_DIR)/cmake \
+	$(RV_DIR)/CMakeLists.txt $(RV_DIR)/pyproject.toml
 
 .PHONY: setup-tests
 setup-tests: init-secrets .env setup-pytest build-common
@@ -407,14 +510,17 @@ setup-pytest:
 		PATH="$(CURDIR)/tests/.venv/bin:$$PATH" \
 			$(MAKE) -C $(CURDIR)/scene_common/src/fast_geometry all install; \
 	fi
-	@if ! $(CURDIR)/tests/.venv/bin/python3 -c "import robot_vision; assert hasattr(robot_vision, 'tracking')" 2>/dev/null; then \
+	@if [ ! -f "$(RV_BUILD_STAMP)" ] \
+		|| [ -n "$$(find $(RV_BUILD_INPUTS) -type d -name __pycache__ -prune -o -newer "$(RV_BUILD_STAMP)" -print -quit)" ] \
+		|| ! $(CURDIR)/tests/.venv/bin/python3 -c "import robot_vision; assert hasattr(robot_vision, 'tracking')" 2>/dev/null; then \
 		echo "Building robot_vision C++ extension..."; \
 		for pkg in libopencv-dev libeigen3-dev; do \
 			dpkg -s $$pkg > /dev/null 2>&1 || { echo "ERROR: $$pkg is required to build robot_vision. See tests/README.md for installation instructions."; exit 1; }; \
 		done; \
 		$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir scikit-build-core cmake; \
 		OpenCV_DIR="/usr/lib/x86_64-linux-gnu/cmake/opencv4" \
-			$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir --no-build-isolation $(CURDIR)/controller/src/robot_vision; \
+			$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir --no-build-isolation $(RV_DIR) \
+			&& touch $(RV_BUILD_STAMP); \
 	fi
 	@FF_LOCATIONS="$$(which -a firefox 2>/dev/null || true)"; \
 	if [ -z "$$FF_LOCATIONS" ]; then \
@@ -440,6 +546,33 @@ setup-pytest:
 	@if ! command -v Xvfb > /dev/null 2>&1; then \
 		echo "WARNING: Xvfb is not installed. UI/Selenium tests will fail. See tests/README.md for installation instructions."; \
 	fi
+
+# ============================== Zephyr traceability ==============================
+
+ZEPHYR_CHECK := $(CURDIR)/tests/.venv/bin/python $(CURDIR)/tests/scripts/check_zephyr_mapping.py
+
+.PHONY: check-zephyr-ids
+check-zephyr-ids:
+	@$(ZEPHYR_CHECK) || (echo "Zephyr ID check failed" && exit 1)
+
+# ============================== OpenAPI schema drift checks ==============================
+# Contract checks fail on drift, the Manager PR review reminder is advisory.
+# None of these targets rewrites a spec file.
+
+.PHONY: check-manager-contract
+check-manager-contract: setup-pytest
+	$(PYTEST) $(TESTS_DIR)/sscape_tests/api/manager_api/ $(PYTEST_FLAGS) || \
+		(echo "Manager OpenAPI contract check failed" && exit 1)
+		
+.PHONY: check-autocalibration-contract
+check-autocalibration-contract: setup-pytest
+	$(PYTEST) $(TESTS_DIR)/sscape_tests/api/autocalibration_api/ $(PYTEST_FLAGS) || \
+		(echo "Autocalibration OpenAPI contract check failed" && exit 1)
+
+.PHONY: check-mapping-contract
+check-mapping-contract: setup-pytest
+	$(PYTEST) $(TESTS_DIR)/sscape_tests/api/mapping_api/ $(PYTEST_FLAGS) || \
+		(echo "Mapping OpenAPI contract check failed" && exit 1)
 
 .PHONY: run_tests
 run_tests: setup-tests
@@ -486,8 +619,34 @@ run_ui_tests: setup-tests
 run_unit_tests: init-secrets setup-pytest
 	$(MAKE) $(DLSTREAMER_SAMPLE_VIDEOS);
 	@echo "Running unit tests..."
-	$(PYTEST) $(TESTS_DIR)/sscape_tests/ $(PYTEST_FLAGS) || (echo "Unit tests failed" && exit 1)
+	$(MAKE) run_sscape_unit_suite
 	@echo "DONE ==> Running unit tests"
+
+.PHONY: run_unit_tests_coverage
+run_unit_tests_coverage: init-secrets setup-pytest
+	$(MAKE) $(DLSTREAMER_SAMPLE_VIDEOS);
+	@echo "Running unit tests with coverage..."
+	$(MAKE) run_sscape_unit_suite UNIT_TEST_EXTRA_ARGS="--cov --cov-config=$(UNIT_COV_CONFIG) --cov-report="
+	$(MAKE) check-unit-coverage
+	@echo "DONE ==> Running unit tests with coverage"
+
+.PHONY: run_sscape_unit_suite
+run_sscape_unit_suite:
+	PYTHONDONTWRITEBYTECODE=1 \
+	PYTHONPATH="$(SPATIAL_PERFORMANCE_PYTHONPATH)$${PYTHONPATH:+:$${PYTHONPATH}}" \
+	$(PYTEST) $(TESTS_DIR)/sscape_tests/ $(SPATIAL_PERFORMANCE_UNIT_TESTS) \
+	$(PYTEST_FLAGS) $(UNIT_TEST_EXTRA_ARGS) \
+		|| { echo "Unit tests failed"; exit 1; }
+
+.PHONY: check-unit-coverage
+check-unit-coverage:
+	@services=$$($(UNIT_COV_SOURCES_CMD)) || exit 1; \
+	[ -n "$$services" ] || { echo "No [run] source in $(UNIT_COV_CONFIG)"; exit 1; }; \
+	rc=0; for svc in $$services; do \
+		echo "==> $$svc"; \
+		$(CURDIR)/tests/.venv/bin/coverage report --rcfile=$(UNIT_COV_CONFIG) \
+			--include="$(CURDIR)/$$svc/*" --fail-under=$(UNIT_COV_FAIL_UNDER) || rc=1; \
+	done; exit $$rc
 
 .PHONY: run_upgrade_tests
 run_upgrade_tests: init-secrets setup-pytest
@@ -554,53 +713,40 @@ GENERATE_JUNITXML = -o junit_logging=all --junitxml tests/reports/test_reports/$
 
 .PHONY: run_metric_tests
 run_metric_tests: setup-tests
-	$(MAKE) $(DLSTREAMER_SAMPLE_VIDEOS);
-	@echo "Running metric tests..."
-	$(MAKE) -j $(NPROCS) _run_metric_tests SUPASS=$(SUPASS) || (echo "Metric tests failed" && exit 1)
+	@echo "Running metric tests (black-box evaluation suite)..."
+	@mkdir -p $(TEST_DATA)/smoke tests/reports/test_reports
+	@LOGFILE=$(TEST_DATA)/smoke/black-box-metric-$(shell date -u +"%F-%T").log ; \
+	SECRETSDIR=$(CURDIR)/manager/secrets SUPASS=$(SUPASS) \
+		$(PYTEST) -s $(GENERATE_JUNITXML) \
+		tests/system/metric/test_black_box_evaluation.py \
+		-o junit_suite_name=black-box-metric | tee -i $$LOGFILE \
+	|| (echo "Metric tests failed" && exit 1)
 	@echo "DONE ==> Running metric tests"
 
-.PHONY: _run_metric_tests
-_run_metric_tests: idc-error-metric msoce-metric velocity-metric
-
-define metric-recipe =
-	$(eval TEST_SCRIPT=$1)
-	$(eval TEST_SUITE=$2)
-	$(eval LOGFILE=$(TEST_DATA)/smoke/$@-$(shell date -u +"%F-%T").log)
-	@set -ex \
-	  ; echo RUNNING METRIC TEST $@ \
-	  ; if [ -n "$3" ] && [ -n "$4" ] && [ -n "$5" ]; then \
-		METRIC="--metric $3" ; \
-		THRESHOLD="--threshold $4" ; \
-		FRAME_RATE="--camera_frame_rate $5" \
-	  ; fi \
-	  ; mkdir -p $(shell dirname $(LOGFILE)) \
-	  ; $(PYTEST) -s $(GENERATE_JUNITXML) $(TEST_SCRIPT) \
-			$${METRIC} $${THRESHOLD} $${FRAME_RATE} \
-			-o junit_suite_name=$(TEST_SUITE) | tee -i $(LOGFILE) \
-	  ; echo "MAKE_TARGET: $@" | tee -ia $(LOGFILE) \
-	  ; echo END TEST $@
-endef
-
-.PHONY: distance-msoce
-distance-msoce: # NEX-T10524
-	$(call metric-recipe, tests/system/metric/test_distance_thresh.py, distance-threshold)
-
-.PHONY: idc-error-metric
-idc-error-metric: # NEX-T10463
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, idc-metric, idc-error, 0.05, 30)
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, idc-metric, idc-error, 0.05, 10)
-
-.PHONY: msoce-metric
-msoce-metric: # NEX-T10463
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, msoce-metric, msoce, 0.05, 30)
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, msoce-metric, msoce, 0.05, 10)
-
-.PHONY: velocity-metric
-velocity-metric: # NEX-T10463
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, velocity-metric, velocity, 0.15, 30)
-	$(call metric-recipe, tests/system/metric/test_tracker_metric.py, velocity-metric, velocity, 0.15, 10)
-
 # ============================= Lint ==================================
+
+.PHONY: complexity-check
+complexity-check:
+	@case "$(SERVICE)" in \
+		"") services="$(COMPLEXITY_SERVICES)" ;; \
+		*) services="$(filter $(SERVICE),$(COMPLEXITY_SERVICES))"; \
+			[ "$$services" = "$(SERVICE)" ] || { echo "Unknown complexity SERVICE: $(SERVICE)"; exit 1; } ;; \
+	esac; \
+	rc=0; for svc in $$services; do \
+		echo "==> Cognitive complexity: $$svc"; \
+		python3 .github/scripts/check_cognitive_complexity.py \
+			--service "$$svc" --trees $(COMPLEXITY_SOURCES) || rc=1; \
+	done; exit $$rc
+
+.PHONY: complexity-check-report
+complexity-check-report:
+	@python3 .github/scripts/check_cognitive_complexity.py \
+		--report "$(COMPLEXITY_REPORT_DIR)" --top $(COMPLEXITY_TOP) \
+		$(if $(SERVICE),--service "$(SERVICE)") --trees $(COMPLEXITY_SOURCES)
+
+.PHONY: dependabot-coverage-check
+dependabot-coverage-check:
+	@python3 .github/scripts/check_dependabot_coverage.py
 
 .PHONY: lint-all
 lint-all: lint-python lint-javascript lint-cpp lint-shell lint-dockerfiles prettier-check
@@ -650,14 +796,15 @@ lint-dockerfiles:
 
 .PHONY: prettier-dependency
 prettier-dependency:
-	@if npx --no-install prettier --version >/dev/null 2>&1; then \
-		echo "==> prettier already available, skipping install"; \
+	@if npx --no-install prettier --version >/dev/null 2>&1 && node -e "require.resolve('prettier-plugin-jinja-template')" >/dev/null 2>&1; then \
+		echo "==> prettier dependencies already available, skipping install"; \
 	else \
 		echo "==> Installing prettier dependencies from .github/resources/package.json..."; \
 		DEPS=$$(node -p "Object.entries(require('./.github/resources/package.json').devDependencies).map(([k,v]) => k+'@'+v).join(' ')"); \
 		npm install --no-save $$DEPS || (echo "Installing prettier dependencies failed" && exit 1); \
 		echo "DONE ==> Installing prettier dependencies"; \
 	fi
+
 
 .PHONY: prettier-check
 prettier-check: prettier-dependency
@@ -691,62 +838,42 @@ prettier-write: prettier-dependency
 add-licensing:
 	@reuse annotate --template template $(ADDITIONAL_LICENSING_ARGS) --merge-copyrights --copyright-prefix="spdx-c" --copyright="Intel Corporation" --license="Apache-2.0" $(FILE) || (echo "Adding license failed" && exit 1)
 
+# ===================== Code Generation =============================
+
+.PHONY: generate-positioning-proto
+generate-positioning-proto:
+	@echo "==> Generating Positioning protobuf stubs..."
+	@docs/user-guide/api-docs/positioning/v1/generate.sh || (echo "Positioning protobuf generation failed" && exit 1)
+	@echo "DONE ==> Generating Positioning protobuf stubs"
+
 # ===================== Docker Compose Demo ==========================
 
 .PHONY: convert-dls-videos
 convert-dls-videos:
 	$(MAKE) $(DLSTREAMER_SAMPLE_VIDEOS);
 
-.PHONY: init-sample-data
-init-sample-data: convert-dls-videos
-	@echo "Initializing sample video volume..."
+# tools/pipeline_runner mounts a "vol-videos" named volume (unlike the
+# standalone video-source compose stack, which bind-mounts the files
+# directly); populate it from the source directories required by the demos.
+.PHONY: init-pipeline-runner-videos
+init-pipeline-runner-videos: convert-dls-videos
 	@docker volume create $(COMPOSE_PROJECT_NAME)_vol-videos 2>/dev/null || true
-	@echo "Setting up volume permissions..."
-	@docker run --rm -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 chown $(shell id -u):$(shell id -g) /dest
-	@echo "Copying files from $(CURDIR)/$(SAMPLE_VIDEOS_DIR) to volume..."
-	@if [ -d "$(CURDIR)/$(SAMPLE_VIDEOS_DIR)" ]; then \
-		docker run --rm \
-			-v $(CURDIR)/$(SAMPLE_VIDEOS_DIR):/source:ro \
-			-v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest \
-			--user $(shell id -u):$(shell id -g) \
-			alpine:3.23 \
-			sh -c "echo 'Copying files...'; cp -rv /source/* /dest/ && echo 'Copy completed successfully' || echo 'Copy failed'; echo '';"; \
-	else \
-		echo "WARNING: Source directory $(CURDIR)/$(SAMPLE_VIDEOS_DIR) does not exist!"; \
-		exit 1; \
-	fi
-	@echo "Sample data volume initialized."
+	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Queuing/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
+	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Retail/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
+	@docker run --rm -v $(CURDIR)/tools/pipeline_runner/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
 
-# Helper target to start demo with compose
+# Helper to start demo with compose
+# $(1): Compose profiles to enable
+# $(2): extra `docker compose` args for the main stack (e.g. ReID backend override)
+# $(3): extra `docker compose` args for the video-source stack (e.g. ReID pipeline override)
 define start_demo
-	@$(MAKE) docker-compose.yml
-	@$(MAKE) .env
-	@if [ -z "$$SUPASS" ]; then \
-		echo "Please set the SUPASS environment variable before starting the demo for the first time."; \
-		echo "The SUPASS environment variable is the super user password for logging into Scenescape."; \
-		exit 1; \
-	fi
-	@if [ "$$BROKER_PORT" != "" ] && [ "$$BROKER_PORT" != "1883" ]; then \
-		echo "Updating docker-compose.yml with custom MQTT broker port: $$BROKER_PORT"; \
-		sed -i -E "s/[0-9]+:1883/$$BROKER_PORT:1883/g" docker-compose.yml; \
-	fi
-	@if [ "$$HTTPS_PORT" != "" ] && [ "$$HTTPS_PORT" != "443" ]; then \
-		echo "Updating docker-compose.yml with custom HTTPS port: $$HTTPS_PORT"; \
-		sed -i -E "s/[0-9]+:443/$$HTTPS_PORT:443/g" docker-compose.yml; \
-	fi
-	@echo "$(1)" > .scenescape-profile
-	@if [ "$(DEMO_WAIT_SECONDS)" != "0" ]; then \
-		echo "Waiting for Scenescape services to be ready..."; \
-		docker compose $(1) up -d --wait --wait-timeout $(DEMO_WAIT_SECONDS); \
-	else \
-		echo "Starting Scenescape services in detached mode..."; \
-		docker compose $(1) up -d; \
-	fi
-	@$(MAKE) demo-scenes
+	@$(MAKE) deploy DEPLOY_PROFILES="$(1)" DEPLOY_COMPOSE_ARGS="$(2)" DEPLOY_FROM_DEMO=true
+	@echo "$(VIDEO_SOURCE_COMPOSE_FILES)" > .scenescape-demo
+	@$(MAKE) video-source-up VIDEO_SOURCE_ARGS="$(3)" VIDEO_SOURCE_COMPOSE_FILES="$(VIDEO_SOURCE_COMPOSE_FILES)" \
+		VIDEO_SOURCE_VIDEOS="$(VIDEO_SOURCE_VIDEOS)"
+	@$(MAKE) demo-scenes DEMO_SCENES_DIR="$(DEMO_SCENES_DIR)"
 	@echo ""
-	@echo "To stop Scenescape, type:"
-	@echo "    docker compose $(1) down"
-	@echo "Or use: make demo-close"
+	@echo "To stop the demo, run: make demo-close"
 endef
 
 .PHONY: check-reid-backend
@@ -770,47 +897,240 @@ demo-scenes:
 		$(DEMO_SCENES_TLS) --wait $(DEMO_SCENES_WAIT) \
 		$(DEMO_SCENES_URL) $(DEMO_SCENES_DIR)
 
+.PHONY: deploy
+deploy: docker-compose.yml .env
+	@if [ -z "$$SUPASS" ]; then \
+		echo "Please set the SUPASS environment variable before deployment."; \
+		echo "The SUPASS environment variable is the super user password for logging into Scenescape."; \
+		exit 1; \
+	fi
+	@if [ "$$BROKER_PORT" != "" ] && [ "$$BROKER_PORT" != "1883" ]; then \
+		echo "Updating docker-compose.yml with custom MQTT broker port: $$BROKER_PORT"; \
+		sed -i -E "s/[0-9]+:1883/$$BROKER_PORT:1883/g" docker-compose.yml; \
+	fi
+	@if [ "$$HTTPS_PORT" != "" ] && [ "$$HTTPS_PORT" != "443" ]; then \
+		echo "Updating docker-compose.yml with custom HTTPS port: $$HTTPS_PORT"; \
+		sed -i -E "s/[0-9]+:443/$$HTTPS_PORT:443/g" docker-compose.yml; \
+	fi
+	@echo "$(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS)" > .scenescape-profile
+	@if [ "$(DEPLOY_WAIT_SECONDS)" != "0" ]; then \
+		echo "Waiting for Scenescape services to be ready..."; \
+		docker compose $(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS) up -d --wait --wait-timeout $(DEPLOY_WAIT_SECONDS); \
+	else \
+		echo "Starting Scenescape services in detached mode..."; \
+		docker compose $(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS) up -d; \
+	fi
+	@if [ "$(DEPLOY_FROM_DEMO)" != "true" ]; then \
+		echo ""; \
+		echo "To stop Scenescape:"; \
+		echo "  make deploy-close"; \
+		echo "  or stop Compose directly:"; \
+		echo "    docker compose $(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS) down"; \
+	fi
+
+.PHONY: deploy-close
+deploy-close:
+	@if [ -f .scenescape-demo ]; then \
+		echo "Error: this deployment is a demo; use 'make demo-close' to stop both Compose stacks."; \
+		exit 1; \
+	fi
+	@if [ ! -f .scenescape-profile ]; then \
+		echo "Error: .scenescape-profile not found. Was the deployment started with 'make deploy'?"; \
+		exit 1; \
+	fi
+	docker compose $(shell cat .scenescape-profile 2>/dev/null) down
+	@rm -f .scenescape-profile
+
 .PHONY: demo
-demo: $(DEMO_BUILD:build=build-core) init-sample-data
-	$(call start_demo,--profile controller)
+demo: $(DEMO_BUILD:build=build-core)
+	$(call start_demo,controller)
 
 .PHONY: demo-reid
-demo-reid: check-reid-backend $(DEMO_BUILD:build=build-core) init-sample-data
-	$(call start_demo,$(strip $(REID_COMPOSE_ARGS) --profile controller))
+demo-reid: check-reid-backend $(DEMO_BUILD:build=build-core)
+	$(call start_demo,controller,$(REID_COMPOSE_ARGS),-f $(REID_PIPELINE_OVERRIDE_FILE))
 
 .PHONY: demo-all
-demo-all: check-reid-backend $(DEMO_BUILD:build=build-all) init-sample-data
-	$(call start_demo,$(strip $(REID_COMPOSE_ARGS) --profile controller --profile cluster-analytics --profile mapping))
+demo-all: check-reid-backend $(DEMO_BUILD:build=build-all)
+	$(call start_demo,controller cluster-analytics mapping,$(REID_COMPOSE_ARGS),-f $(REID_PIPELINE_OVERRIDE_FILE))
 
 .PHONY: demo-cluster-analytics
-demo-cluster-analytics: $(DEMO_BUILD:build=build-all) init-sample-data
-	$(call start_demo,--profile controller --profile cluster-analytics)
+demo-cluster-analytics: $(DEMO_BUILD:build=build-all)
+	$(call start_demo,controller cluster-analytics)
 
 .PHONY: demo-tracker
-demo-tracker: $(DEMO_BUILD:build=build-all) init-sample-data
-	$(call start_demo,--profile tracker)
+demo-tracker: $(DEMO_BUILD:build=build-all)
+	$(call start_demo,tracker)
+
+# Basic LiDAR-intersection (LIDAR/Camera) fusion demo only
+.PHONY: demo-lidar
+demo-lidar: $(DEMO_BUILD:build=build-core-lidar)
+	$(call start_demo,controller,$(LIDAR_COMPOSE_ARGS))
+
+.PHONY: demo-spp
+demo-spp: VIDEO_SOURCE_COMPOSE_FILES := $(SPP_DEMO_VIDEO_COMPOSE_FILES)
+demo-spp: VIDEO_SOURCE_VIDEOS :=
+demo-spp: DEMO_SCENES_DIR := $(SPP_DEMO_DIR)
+demo-spp: $(DEMO_BUILD:build=build-core tracker reid observation_processor)
+	$(call start_demo,tracker observation-processor,$(SPP_DEMO_COMPOSE_ARGS))
+
+# ViPPET + DL Streamer Pipeline Server 2.0 demo (see sample_data/mlops_flow/README.md)
+.PHONY: check-mlops-flow
+check-mlops-flow:
+	@CONTAINERS=$$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' $(VIPPET_NETWORK) 2>/dev/null) || { \
+		echo "Error: Docker network '$(VIPPET_NETWORK)' not found."; \
+		echo "Start ViPPET first (in the ViPPET directory: make build run),"; \
+		echo "or set VIPPET_NETWORK to the network ViPPET runs on."; \
+		exit 1; \
+	}; \
+	case " $$CONTAINERS " in *" vippet "*) ;; *) \
+		echo "Warning: container 'vippet' is not running on network '$(VIPPET_NETWORK)';"; \
+		echo "         Sync with ViPPET works once it runs." ;; \
+	esac; \
+	if [ -n "$(VIPPET_MODELS_DIR)" ]; then \
+		case "$(VIPPET_MODELS_DIR)" in /*) ;; *) \
+			echo "Error: VIPPET_MODELS_DIR must be an absolute host directory."; exit 1 ;; \
+		esac; \
+		if [ ! -d "$(VIPPET_MODELS_DIR)" ]; then \
+			echo "Error: ViPPET models directory '$(VIPPET_MODELS_DIR)' does not exist."; \
+			exit 1; \
+		fi; \
+	elif [ -n "$(VIPPET_MODELS_VOLUME)" ]; then \
+		if ! docker volume inspect "$(VIPPET_MODELS_VOLUME)" >/dev/null 2>&1; then \
+			echo "Error: ViPPET models volume '$(VIPPET_MODELS_VOLUME)' does not exist."; \
+			exit 1; \
+		fi; \
+	else \
+		echo "Error: could not detect ViPPET's /models bind directory or named volume."; \
+		echo "Start ViPPET or set VIPPET_MODELS_DIR or VIPPET_MODELS_VOLUME."; \
+		exit 1; \
+	fi
+
+.PHONY: configure-mlops-vippet
+configure-mlops-vippet: check-mlops-flow
+	@set -e -o pipefail; \
+	for SERVICE in vippet dlstreamer-pipeline-server; do \
+		if ! RUNNING=$$(docker inspect -f '{{.State.Running}}' "$$SERVICE"); then \
+			echo "Error: ViPPET container '$$SERVICE' not found; start the ViPPET stack first."; \
+			exit 1; \
+		fi; \
+		if [ "$$RUNNING" != true ]; then \
+			echo "Error: ViPPET container '$$SERVICE' is not running; start it with 'docker start $$SERVICE'."; \
+			exit 1; \
+		fi; \
+	done; \
+	DIR=$$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' vippet); \
+	PROJECT=$$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' vippet); \
+	FILES=$$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' vippet); \
+	if [ ! -d "$$DIR" ] || [ -z "$$PROJECT" ] || [ -z "$$FILES" ]; then \
+		echo "Error: cannot locate ViPPET's existing Docker Compose project."; \
+		exit 1; \
+	fi; \
+	VIPPET_NO_PROXY=$$(docker exec vippet sh -c 'printf "%s,%s" "$${no_proxy:-}" "$${NO_PROXY:-}"' \
+		| tr ',' '\n' | sed '/^mediaserver$$/d; /^$$/d' | sort -u | paste -sd,); \
+	VIPPET_DLSPS_NO_PROXY=$$(docker exec dlstreamer-pipeline-server sh -c 'printf "%s,%s" "$${no_proxy:-}" "$${NO_PROXY:-}"' \
+		| tr ',' '\n' | sed '/^mediaserver$$/d; /^$$/d' | sort -u | paste -sd,); \
+	VIPPET_IMAGE=$$(docker inspect -f '{{.Config.Image}}' vippet); \
+	DLSPS_IMAGE=$$(docker inspect -f '{{.Config.Image}}' dlstreamer-pipeline-server); \
+	VIPPET_HTTP_PROXY=$$(docker exec vippet printenv http_proxy || true); \
+	VIPPET_HTTPS_PROXY=$$(docker exec vippet printenv https_proxy || true); \
+	OVERRIDE="$(CURDIR)/$(MLOPS_FLOW_DIR)/compose.vippet-proxy-override.yml"; \
+	IFS=, read -ra COMPOSE_FILES <<< "$$FILES"; \
+	ARGS=(); \
+	for FILE in "$${COMPOSE_FILES[@]}"; do \
+		if [ "$$FILE" != "$$OVERRIDE" ]; then ARGS+=(-f "$$FILE"); fi; \
+	done; \
+	echo "Configuring ViPPET and its DLSPS to bypass the proxy for the demo RTSP server..."; \
+	cd "$$DIR"; \
+	set -a; \
+	if [ -f .env ]; then . ./.env; fi; \
+	set +a; \
+	export http_proxy="$$VIPPET_HTTP_PROXY" https_proxy="$$VIPPET_HTTPS_PROXY"; \
+	export DLSPS2_IMAGE="$$DLSPS_IMAGE"; \
+	case "$${VIPPET_IMAGE##*/}" in *:*) export DOCKER_TAG="$${VIPPET_IMAGE##*:}" ;; esac; \
+	export VIPPET_NO_PROXY VIPPET_DLSPS_NO_PROXY; \
+	docker compose -p "$$PROJECT" "$${ARGS[@]}" -f "$$OVERRIDE" \
+		up -d --no-deps --no-build --pull never --wait --wait-timeout 120 vippet dlstreamer-pipeline-server; \
+	UI=$$(docker ps --filter "label=com.docker.compose.project=$$PROJECT" \
+		--filter "label=com.docker.compose.service=vippet-ui" --format '{{.ID}}'); \
+	if [ -n "$$UI" ]; then \
+		echo "Reloading ViPPET's UI proxy to resolve the current backend address..."; \
+		docker exec "$$UI" nginx -s reload; \
+	else \
+		echo "Warning: ViPPET's UI container is not running; start it to use the UI."; \
+	fi
+
+.PHONY: demo-mlops-flow
+demo-mlops-flow: configure-mlops-vippet $(DEMO_BUILD:build=build-core)
+	@$(MAKE) deploy DEPLOY_PROFILES=controller DEPLOY_COMPOSE_ARGS="$(MLOPS_FLOW_COMPOSE_ARGS)" DEPLOY_FROM_DEMO=true \
+		VIPPET_NETWORK=$(VIPPET_NETWORK)
+	@echo $(MLOPS_FLOW_DEMO_MARKER) > .scenescape-demo
+	@$(MAKE) convert-dls-videos
+	$(MLOPS_FLOW_SERVICES_COMPOSE) up -d
+	@rm -rf $(MLOPS_FLOW_SCENES_DIR) && mkdir -p $(MLOPS_FLOW_SCENES_DIR)/Queuing
+	@cp $(VIDEO_SOURCE_DIR)/Queuing/Queuing.zip $(MLOPS_FLOW_SCENES_DIR)/Queuing/
+	@$(MAKE) demo-scenes DEMO_SCENES_DIR=$(MLOPS_FLOW_SCENES_DIR)
+	@echo ""
+	@echo "Scenescape is connected to ViPPET (http://vippet:7860) and runs camera pipelines on DLSPS 2.0"
+	@echo "  (container dlsps2-pipeline-server, http://dlsps.scenescape.intel.com:8080; models from $(if $(VIPPET_MODELS_DIR),directory $(VIPPET_MODELS_DIR),Docker volume $(VIPPET_MODELS_VOLUME)))."
+	@echo "Queuing camera streams: rtsp://mediaserver:8554/queuing-cam1 and rtsp://mediaserver:8554/queuing-cam2"
+	@echo "  (from the host: rtsp://localhost:$(MLOPS_FLOW_RTSP_PORT)/queuing-cam1)"
+	@echo "Next steps: sample_data/mlops_flow/README.md"
+	@echo "To stop the demo, run: make demo-mlops-flow-close"
+
+.PHONY: demo-mlops-flow-close
+demo-mlops-flow-close:
+	-@if [ -f .scenescape-profile ]; then \
+		echo "Stopping camera pipelines started on DLSPS 2.0..."; \
+		VIPPET_NETWORK=$(VIPPET_NETWORK) docker compose $$(cat .scenescape-profile) exec -T -w /home/scenescape/Scenescape web \
+			./manage.py shell -c "$(MLOPS_FLOW_STOP_INSTANCES)" >/dev/null; \
+	fi
+	-$(MLOPS_FLOW_SERVICES_COMPOSE) down
+	@if [ -f .scenescape-profile ]; then \
+		VIPPET_NETWORK=$(VIPPET_NETWORK) docker compose $$(cat .scenescape-profile) down -v; \
+	fi
+	@rm -f .scenescape-profile .scenescape-demo
+	@rm -rf $(MLOPS_FLOW_SCENES_DIR)
 
 .PHONY: demo-close
 demo-close:
-	@if [ ! -f .scenescape-profile ]; then \
-		echo "Error: .scenescape-profile not found. Was the demo started with 'make demo'?"; \
+	@if [ ! -f .scenescape-demo ]; then \
+		echo "Error: .scenescape-demo not found. Was the demo started with 'make demo'?"; \
+		echo "If you deployed without demo media via 'make deploy', stop it instead with:"; \
+		echo "    docker compose \$$(cat .scenescape-profile 2>/dev/null) down"; \
 		exit 1; \
 	fi
-	docker compose $(shell cat .scenescape-profile 2>/dev/null) down -v
-	@rm -f .scenescape-profile
+	@if [ "$$(cat .scenescape-demo)" = "$(MLOPS_FLOW_DEMO_MARKER)" ]; then \
+		$(MAKE) demo-mlops-flow-close; \
+	else \
+		files="$$(cat .scenescape-demo)" && \
+		$(MAKE) video-source-down $${files:+VIDEO_SOURCE_COMPOSE_FILES="$$files"} && \
+		docker compose $(shell cat .scenescape-profile 2>/dev/null) down -v && \
+		rm -f .scenescape-profile .scenescape-demo; \
+	fi
 
 .PHONY: demo-k8s
 demo-k8s: check-reid-backend
-	$(MAKE) -C kubernetes DEPLOYMENT_TEST=$(DEPLOYMENT_TEST) DEMO_K8S_MODE=$(DEMO_K8S_MODE) REID_BACKEND=$(strip $(REID_BACKEND))
+	$(MAKE) -C kubernetes DEPLOYMENT_TEST=$(DEPLOYMENT_TEST) DEPLOY_PROFILES="$(DEPLOY_PROFILES)" REID_BACKEND=$(strip $(REID_BACKEND))
 
 .PHONY: docker-compose.yml
 docker-compose.yml:
 	cp $(DLSTREAMER_DOCKER_COMPOSE_FILE) $@;
 
-$(DLSTREAMER_SAMPLE_VIDEOS): ./dlstreamer-pipeline-server/convert_video_to_ts.sh
+$(DLSTREAMER_SAMPLE_VIDEOS): $(VIDEO_SOURCE_DIR)/convert_videos.sh
 	@echo "==> Converting sample videos for DLStreamer..."
-	@./dlstreamer-pipeline-server/convert_video_to_ts.sh
+	@$(VIDEO_SOURCE_DIR)/convert_videos.sh
 	@echo "DONE ==> Converting sample videos for DLStreamer..."
+
+# Demo video sources are not a part of the core Scenescape stack; it joins the same "scenescape" Docker network so it
+# can reach the broker/ntpserv aliases and dlsps pipelines can be reached at
+# rtsp://mediaserver:8554/<camera-id>.
+.PHONY: video-source-up
+video-source-up: $(VIDEO_SOURCE_VIDEOS)
+	SCENESCAPE_NETWORK=$(COMPOSE_PROJECT_NAME)_scenescape docker compose --project-directory . $(VIDEO_SOURCE_COMPOSE_FILES) $(VIDEO_SOURCE_ARGS) up -d
+
+.PHONY: video-source-down
+video-source-down:
+	-SCENESCAPE_NETWORK=$(COMPOSE_PROJECT_NAME)_scenescape docker compose --project-directory . $(VIDEO_SOURCE_COMPOSE_FILES) down
 
 .PHONY: .env
 .env:
@@ -828,6 +1148,17 @@ $(DLSTREAMER_SAMPLE_VIDEOS): ./dlstreamer-pipeline-server/convert_video_to_ts.sh
 	@echo "CONTROLLER_TRACING_ENDPOINT=$(CONTROLLER_TRACING_ENDPOINT)" >> $@
 	@echo "CONTROLLER_TRACING_SAMPLE_RATIO=$(CONTROLLER_TRACING_SAMPLE_RATIO)" >> $@
 	@echo "SCENESCAPE_ALLOWED_HOSTS=*" >> $@
+
+# =========================== Sample App =============================
+
+.PHONY: sample-app-up sample-app-down
+
+sample-app-up:
+	$(MAKE) -C sample_data/sample_app up
+
+sample-app-down:
+	$(MAKE) -C sample_data/sample_app down
+
 # ======================= Secrets Management =========================
 
 .PHONY: init-secrets

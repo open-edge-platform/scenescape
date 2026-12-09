@@ -14,7 +14,12 @@ set(TRACKER_LIB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/scene_loader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/api_scene_loader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/manager_rest_client.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/object_class.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/coordinate_transformer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/observation_processor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/remote_observation_processor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/grpc_observation_processor_client.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/reid_sighting.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/healthcheck_server.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/healthcheck_command.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/mqtt_client.cpp
@@ -34,18 +39,26 @@ set(TRACKER_LIB_SOURCES
 
 add_executable(tracker_tests
     logger_test.cpp
+    association_window_test.cpp
     cli_test.cpp
     config_loader_test.cpp
     coordinate_transformer_test.cpp
+    observation_processor_test.cpp
+    remote_observation_processor_test.cpp
+    grpc_observation_processor_client_test.cpp
+    reid_sighting_test.cpp
     healthcheck_server_test.cpp
     healthcheck_command_test.cpp
     mqtt_client_test.cpp
+    camera_data_schema_test.cpp
     message_handler_test.cpp
     scene_registry_test.cpp
     time_chunk_buffer_test.cpp
     tracking_worker_test.cpp
+    tracking_replay_test.cpp
     proxy_utils_test.cpp
     track_publisher_test.cpp
+    track_uncertainty_test.cpp
     time_chunk_scheduler_test.cpp
     callback_guard_test.cpp
     topic_utils_test.cpp
@@ -54,8 +67,10 @@ add_executable(tracker_tests
     id_map_test.cpp
     api_scene_loader_test.cpp
     manager_rest_client_test.cpp
+    object_class_test.cpp
     telemetry_test.cpp
     metrics_test.cpp
+    z_reference_test.cpp
     ${TRACKER_LIB_SOURCES}
 )
 
@@ -72,9 +87,6 @@ target_compile_definitions(tracker_tests
         TRACKER_TEST_DIR="${PROJECT_SOURCE_DIR}/test/unit"
         TRACKER_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config"
 )
-
-# Use C++20 standard (required for tracking_types.hpp)
-target_compile_features(tracker_tests PRIVATE cxx_std_20)
 
 target_link_libraries(tracker_tests
     PRIVATE
@@ -95,6 +107,7 @@ target_link_libraries(tracker_tests
         opentelemetry-cpp::opentelemetry-cpp
         opentelemetry-cpp::opentelemetry_exporter_in_memory
         grpc::grpc
+        tracker_observation_processor_proto
 )
 
 # In-memory metric exporter static libs for testing.

@@ -14,9 +14,16 @@ models from various sources for purpose of demonstration.
 make -C model_download install-models
 ```
 
-For Kubernetes deployments, the same flow can be selected in the Helm chart with
-`--set modelDownload.enabled=true`. The chart runs the model downloader service and this folder's Python orchestration
-inside a pre-install hook, writing outputs to the models PVC.
+For Kubernetes deployments, the same flow is enabled by default and can be
+disabled with `--set modelDownload.enabled=false` when models are provided
+externally. The chart runs the model downloader service and this folder's
+Python orchestration in a separate release-managed Job, writing outputs to the
+models PVC. A lightweight init container in the web Deployment waits for the
+Job's completion marker before starting the web container. The repository's
+`make -C kubernetes install` target waits for web readiness, so model download
+failures are visible. When using Helm directly, run
+`kubectl rollout status deployment/scenescape-web-dep -n <NAMESPACE> --timeout=1800s`
+to check model initialization.
 
 ## Key variables
 
@@ -24,7 +31,7 @@ inside a pre-install hook, writing outputs to the models PVC.
 - `MODEL_DOWNLOADER_IMAGE` (default: `intel/model-download:latest`)
 - `MODEL_DOWNLOADER_URL` (default: `http://127.0.0.1:8200`)
 - `MODEL_CONFIG_FILE` (default: `models.json`; shared model download and Scenescape config metadata)
-- `MODEL_DOWNLOADER_CMD` (model_downloader startup arguments; default: `--plugins omz`)
+- `MODEL_DOWNLOADER_CMD` (model_downloader startup arguments; default: `--plugins omz,huggingface,ultralytics`)
 
 > [!NOTE]
 > In proxy-enabled environments, set explicit loopback hosts in `NO_PROXY` / `no_proxy`.

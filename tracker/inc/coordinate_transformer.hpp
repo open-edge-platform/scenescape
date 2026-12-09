@@ -5,36 +5,66 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <opencv2/core.hpp>
 #include <rv/tracking/TrackedObject.hpp>
 
+#include "object_class.hpp"
 #include "scene_loader.hpp"
 #include "tracking_types.hpp"
 
 namespace tracker {
 
 /**
- * @brief Batch-oriented transformer from pixel detections to world-space TrackedObjects.
+ * @brief World-space geometry for the detections of one camera frame, in input order.
+ *
+ * objects[i] is the geometry of detection i when has_geometry[i] is non-zero; otherwise the
+ * detection has no measurement and is not tracked. Objects are stored in place, without
+ * std::optional, so that compacting them into tracker inputs moves nothing in the common case.
+ */
+struct ProcessedObservations {
+    std::vector<rv::tracking::TrackedObject> objects;
+    std::vector<uint8_t> has_geometry; ///< uint8_t, not bool: written from parallel loops
+
+    /// True when both vectors have one entry per detection.
+    [[nodiscard]] bool covers(size_t detection_count) const {
+        return objects.size() == detection_count && has_geometry.size() == detection_count;
+    }
+};
+
+/**
+ * @brief Transformer from image or sensor-frame detections to world-space geometry.
  *
  * Converts 2D pixel bounding boxes into 3D world positions and sizes using
- * camera intrinsics/extrinsics. The foot point (bottom-center of each bbox)
- * determines the world position via ground-plane intersection; three additional
- * corner points (BL, BR, TL) determine the object's world-space dimensions.
+ * camera intrinsics/extrinsics. Two opposite bbox corners are undistorted to
+ * define a normalized rectangle. Its bottom-center determines world position;
+ * the bottom-left, bottom-right, and top-left determine world-space dimensions.
+ * The detection's own data (id, metadata, confidence, ReID) is not set here; see
+ * toTrackerInputs() in observation_processor.hpp.
  *
  * Designed for high-throughput (1000+ detections per batch):
  * - Single cv::undistortPoints call for all pixels in the batch
  * - Data-oriented layout: contiguous pixel arrays for cache efficiency
  * - OpenMP parallelization of pose-transform and ray-plane intersection
  *
- * Transformation pipeline per detection (4 pixels each):
- * 1. Collect pixels: foot (bottom-center), bottom-left, bottom-right, top-left
- * 2. Batch undistort all 4*N pixels via cv::undistortPoints()
- * 3. Pose-transform + ray-plane intersection (z=0) with OpenMP
- * 4. Assemble TrackedObjects: position from foot, size from corners
+ * Transformation pipeline per detection:
+ * 1. Collect top-left and bottom-right pixels
+ * 2. Batch undistort 2*N corners and derive normalized foot, BL, BR, TL
+ * 3. Pose-transform + ray-plane intersection (z=0) for 4*N points with OpenMP
+ * 4. Optional TYPE_2 foot re-projection (wide/short objects)
+ * 5. Assemble TrackedObjects: position from foot, size from corners
+ *
+ * Projection modes (shift_type):
+ * - ObjectClassConfig::kShiftType1 (default): bottom-center of the bbox
+ * - ObjectClassConfig::kShiftType2:  shift foot upward by (height/2)*(baseAngle/90)
  *
  * Euler angle convention:
  * - XYZ INTRINSIC rotation order, angles in DEGREES
@@ -48,26 +78,46 @@ public:
      *
      * @param intrinsics Camera intrinsic parameters (fx, fy, cx, cy, distortion)
      * @param extrinsics Camera extrinsic parameters (translation, rotation, scale)
+     * @param shift_type Projection mode: ObjectClassConfig::kShiftType1 (default) or
+     *        ObjectClassConfig::kShiftType2
+     * @param footprint_half Optional camloc size offset in metres. When set,
+     *        uses this instead of half the projected bbox width — matching
+     *        Controller MovingObject.mapObjectDetectionToWorld asset sizes.
      */
-    CoordinateTransformer(const CameraIntrinsics& intrinsics, const CameraExtrinsics& extrinsics);
+    CoordinateTransformer(const CameraIntrinsics& intrinsics, const CameraExtrinsics& extrinsics,
+                          int shift_type = ObjectClassConfig::kShiftType1,
+                          std::optional<double> footprint_half = std::nullopt);
 
     /**
-     * @brief Batch-transform detections from pixel space to world-space TrackedObjects.
-     *
-     * For each detection, projects 4 bbox pixels (foot, BL, BR, TL) through the full
-     * undistort → pose → ray-plane pipeline in a single batched operation. Computes
-     * world position (from foot point) and world size (from corner distances).
-     *
-     * Detections where any projection fails are silently skipped.
-     *
-     * @param detections Span of pixel-space detections (bounding boxes)
-     * @return TrackedObjects with world-space position and size fields populated.
-     *         id, x, y, z, length, width, height are set. Velocity/yaw are zero.
-     *         attributes["metadata_json"] is set from Detection::metadata_json when non-empty.
-     *         attributes["confidence"] is set from Detection::confidence when present.
+     * @brief Projection mode used for the detection foot point.
      */
-    std::vector<rv::tracking::TrackedObject>
-    transformDetections(std::span<const Detection> detections) const;
+    [[nodiscard]] int shiftType() const { return shift_type_; }
+
+    /**
+     * @brief Optional fixed half-footprint (metres) used for the camloc bearing offset.
+     */
+    [[nodiscard]] const std::optional<double>& footprintHalf() const { return footprint_half_; }
+
+    /**
+     * @brief Batch-transform detections from pixel space or the sensor frame to world geometry.
+     *
+     * For each bbox detection, undistorts two opposite bbox corners and derives the
+     * normalized foot, BL, BR, TL before batched world projection. Computes
+     * world position (from foot point, z = 0) and world size (from corner distances).
+     * Detections with a sensor-frame translation and size are pose-transformed
+     * directly, keeping their measured z.
+     *
+     * When present, rotation must be a finite sensor-frame [x, y, z, w]
+     * quaternion with norm > 1e-12, as guaranteed by the message parser.
+     *
+     * @param detections Span of detections (pixel bbox, or sensor-frame translation and size)
+     * @return Geometry with one entry per detection; has_geometry is 0 where the projection
+     *         failed. x, y, z, length, width, height are set. Velocity is zero.
+     *         z_measured is true for translation detections, false for ground-plane projections.
+     *         Supplied rotation sets world yaw and attributes["has_orientation"].
+     *         id stays InvalidObjectId and no other attributes are set.
+     */
+    ProcessedObservations transformDetections(std::span<const Detection> detections) const;
 
     /**
      * @brief Convert yaw angle (radians) to quaternion [x, y, z, w].
@@ -102,17 +152,16 @@ public:
 
 private:
     /**
-     * @brief Batch project pixels to world coordinates on the ground plane.
+     * @brief Batch project normalized points to world coordinates on the ground plane.
      *
-     * Single cv::undistortPoints call for all pixels, then parallel
-     * pose-transform + ray-plane intersection.
+     * Parallel pose-transform + ray-plane intersection.
      *
-     * @param pixels Input pixel coordinates
-     * @param[out] world Output world coordinates (pre-allocated, same size as pixels)
-     * @param[out] valid Output validity flags (pre-allocated, same size as pixels)
+     * @param normalized Undistorted normalized image-plane coordinates
+     * @param[out] world Output world coordinates (same size as normalized)
+     * @param[out] valid Output validity flags (same size as normalized)
      */
-    void batchPixelToWorld(const std::vector<cv::Point2f>& pixels, std::vector<cv::Point2d>& world,
-                           std::vector<uint8_t>& valid) const;
+    void batchNormalizedToWorld(const std::vector<cv::Point2f>& normalized,
+                                std::vector<cv::Point2d>& world, std::vector<uint8_t>& valid) const;
 
     /**
      * @brief Compute 3x3 rotation matrix from Euler angles (XYZ intrinsic, degrees).
@@ -131,16 +180,19 @@ private:
 
     cv::Matx33d intrinsics_matrix_;
     cv::Vec4d distortion_coeffs_;
+    cv::Matx33d camera_rotation_;
     cv::Matx44d pose_matrix_;
     cv::Point3d camera_origin_;
+    int shift_type_;
+    std::optional<double> footprint_half_; // metres
 
     static constexpr double kFallbackHorizonDistance = 100.0;
     static constexpr double kEarthRadius = 6371000.0;
     static constexpr double kMinHeightForHorizon = 0.1;
     static constexpr double kRayEpsilon = 1e-6;
 
-    /// Number of pixels projected per detection (foot, BL, BR, TL)
-    static constexpr size_t kPixelsPerDetection = 4;
+    static constexpr size_t kCornersPerDetection = 2;
+    static constexpr size_t kPointsPerDetection = 4;
 };
 
 } // namespace tracker

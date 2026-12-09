@@ -15,6 +15,11 @@ Before you begin, ensure the following:
 - **Docker** is installed and configured.
 - You have access to modify the `docker-compose.yml` file in your deployment.
 - You are familiar with scene and camera configuration in Scenescape.
+- If you are composing services manually (not via `make demo-reid`), the
+  standalone video-source stack is also running: `docker compose
+--project-directory . -f sample_data/demo_scenes/Retail/compose.retail-video.yml
+-f sample_data/demo_scenes/Queuing/compose.queuing-video.yml
+up -d`. `make demo-reid` starts it automatically.
 
 Once ReID is enabled, see [How to View ReID Latency Metrics](./how-to-view-reid-metrics.md) for exposing match-latency, camera-count, and tracked-object-count metrics for monitoring and hardware-sizing purposes.
 
@@ -28,13 +33,13 @@ Once ReID is enabled, see [How to View ReID Latency Metrics](./how-to-view-reid-
 
    ```bash
    # VDMS
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.vdms-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.vdms-override.yml \
      --profile controller up
 
    # Or Qdrant
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.qdrant-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.qdrant-override.yml \
      --profile controller up
    ```
 
@@ -58,18 +63,18 @@ Once ReID is enabled, see [How to View ReID Latency Metrics](./how-to-view-reid-
 
 2. **Enable Visual Feature Extraction in Video Pipeline (manual `docker compose` usage)**
    The step above is only needed if you are composing services yourself
-   instead of using `make demo-reid`. Edit the retail-config setting in
-   [Docker Compose](/sample_data/compose/docker-compose-dl-streamer-example.yml) as follows:
+   instead of using `make demo-reid`. Edit the retail-config setting in the
+   [Retail video-source stack](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Retail/compose.retail-video.yml) as follows:
 
-```yaml
-retail-config:
-  file: ./dlstreamer-pipeline-server/retail-config-reid.json
-```
+   ```yaml
+   retail-config:
+     file: ./sample_data/demo_scenes/Retail/retail-config-reid.json
+   ```
 
 This reidentification-specific configuration uses a vision pipeline that includes anonymous visual feature extraction (also called "visual embeddings") using a person reidentification model:
 
 ```
-"pipeline": "multifilesrc loop=TRUE location=/home/pipeline-server/videos/apriltag-cam2.ts name=source ! decodebin ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv use-frame-ntp-timestamp=false ! gvadetect model=/home/pipeline-server/models/omz/person-detection-retail-0013/FP32/person-detection-retail-0013.xml model-proc=/home/pipeline-server/models/object_detection/person/person-detection-retail-0013.json name=detection ! gvainference model=/home/pipeline-server/models/omz/person-reidentification-retail-0277/FP32/person-reidentification-retail-0277.xml inference-region=roi-list ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
+"pipeline": "rtspsrc location=rtsp://mediaserver:8554/retail-cam1 latency=200 ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvadetect model=/home/pipeline-server/models/huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml name=detection ! gvainference model=/home/pipeline-server/models/ultralytics/public/mars-small128/mars_small128_fp32.xml model-proc=/home/pipeline-server/models/ultralytics/public/mars-small128/mars-small128.json inference-region=roi-list ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
 ```
 
 **Expected Result**: Scenescape starts with ReID enabled and begins assigning UUIDs based on visual similarity.
@@ -84,7 +89,7 @@ material, and controller connection settings. The selected override sets
 ### Prerequisites
 
 - ReID is already enabled (feature extraction pipeline and `reid-config.json` as in the steps above).
-- Secrets include shared ReID certificates (`scenescape-reid*` / `scenescape-reid-s*`). Use `make certificate-renew` if those files are missing or expired; it preserves application credentials.
+- Secrets include shared ReID certificates (`scenescape-reid*` / `scenescape-reid-s*`). Regenerate with `make clean-secrets && make init-secrets` if those files are missing.
 - You can pass an override file when starting services.
 
 ### Steps
@@ -92,20 +97,20 @@ material, and controller connection settings. The selected override sets
 1. **Stop the stack** using the same base and backend override files used to start it:
 
    ```bash
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.vdms-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.vdms-override.yml \
      --profile controller down
    ```
 
 2. **Start with the other backend override**. For example, to select Qdrant:
 
    ```bash
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.qdrant-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.qdrant-override.yml \
      --profile controller up
    ```
 
-   The override ([docker-compose.qdrant-override.yml](/sample_data/compose/docker-compose.qdrant-override.yml)):
+   The override ([compose.qdrant-override.yml](/sample_data/compose/compose.qdrant-override.yml)):
    - Starts the logical `reid` service using Qdrant, with TLS on shared host `reid.scenescape.intel.com` and port `55555`
    - Sets `REID_DATABASE=QDRANT` on the `scene` service
    - Connection defaults (hostname, port, TLS=`true`, cert paths) are shared via `REID_*` settings
@@ -137,16 +142,18 @@ Values are validated at controller startup. A port outside 1–65535, a confiden
 2. Replace the Qdrant override with the VDMS override:
 
    ```bash
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.vdms-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.vdms-override.yml \
      --profile controller up
    ```
 
-> **Note:** Compose stores VDMS and Qdrant data in separate named volumes,
-> `vol-reid-vdms` and `vol-reid-qdrant`. Recreating a backend container does not
-> remove its embeddings unless the volume is explicitly deleted. Vector data is
-> not migrated between the two formats; switching back to a previously used
-> backend reconnects to that backend's existing volume.
+> [!NOTE]
+> Compose stores VDMS and Qdrant data in separate named volumes, `vol-reid-vdms` and
+> `vol-reid-qdrant`. Recreating a backend container does not remove its embeddings unless the
+> volume is explicitly deleted. Vector data is not migrated between VDMS and Qdrant; switching
+> back to a previously used backend reconnects to that backend's existing volume. After a
+> backend switch, identities are matched only against embeddings stored in the newly selected
+> database.
 
 ### Kubernetes (Helm)
 
@@ -170,10 +177,10 @@ From the repository root, `make demo-k8s` follows the same tiers as the Compose
 demo:
 
 ```bash
-make demo-k8s                                        # core services, no ReID
-make demo-k8s DEMO_K8S_MODE=reid                     # core plus ReID (VDMS)
-make demo-k8s DEMO_K8S_MODE=reid REID_BACKEND=qdrant # core plus ReID (Qdrant)
-make demo-k8s DEMO_K8S_MODE=all                      # ReID plus mapping and cluster analytics
+make demo-k8s                                           # core services, no ReID
+make demo-k8s DEPLOY_PROFILES=reid                      # core plus ReID (VDMS)
+make demo-k8s DEPLOY_PROFILES=reid REID_BACKEND=qdrant  # core plus ReID (Qdrant)
+make demo-k8s DEPLOY_PROFILES="controller mapping cluster-analytics reid"  # ReID plus mapping and cluster analytics
 ```
 
 **Expected Result**: The Scene Controller connects to Qdrant, creates or verifies the ReID collection, and continues UUID assignment via visual similarity.
@@ -205,11 +212,9 @@ the chart renders that config into `/vdms/data` and starts the server with
 `-cfg`. If you pin a different VDMS image, confirm it still provides
 `override_default_config.py` and the `-cfg` flag.
 
-Unlike the persistent Compose volumes, Kubernetes ReID vector data is stored in
-`emptyDir` and is lost when the pod restarts. Replace `reid-data` with a
-PersistentVolumeClaim if the embeddings must survive restarts. SceneScape's
-upgrade tooling reports this configuration as non-persistent and cannot promise
-a complete Kubernetes data backup while it remains enabled.
+ReID vector data is stored in `emptyDir` and is lost when the pod restarts,
+which matches the behaviour before the volumes existed. Replace `reid-data`
+with a PersistentVolumeClaim if the embeddings must survive restarts.
 
 The pod still runs as root (`runAsUser: 0`) because both upstream images expect
 it; that is a separate hardening step.
@@ -223,49 +228,53 @@ it; that is a separate hardening step.
    database service.
 
    ```bash
-   docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-     -f sample_data/compose/docker-compose.vdms-override.yml \
+   docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+     -f sample_data/compose/compose.vdms-override.yml \
      --profile controller down
    ```
 
-   Substitute `docker-compose.qdrant-override.yml` when Qdrant is active.
+   Substitute `compose.qdrant-override.yml` when Qdrant is active.
 
 2. **Remove ReID from the Camera Pipeline**
-   Edit the retail-config setting in [Docker Compose](/sample_data/compose/docker-compose-dl-streamer-example.yml) and revert to the config without re-id model:
+   Edit the retail-config setting in the
+   [Retail video-source stack](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Retail/compose.retail-video.yml) and revert to the config without re-id model:
 
    ```yaml
    retail-config:
-     file: ./dlstreamer-pipeline-server/retail-config.json
+     file: ./sample_data/demo_scenes/Retail/retail-config.json
    ```
 
 3. **Restart the System**:
 
    ```bash
-
+   docker compose --project-directory . --profile controller up --build
    ```
-
-docker compose --project-directory . --profile controller up --build
-
-````
 
 **Expected Result**: Scenescape runs without ReID and no visual feature matching is performed.
 
 ## Evaluating Re-identification Performance
 
 - **Track Unique IDs**:\
-Scenescape publishes `unique_detection_count` via MQTT under the scene category topic. Each object includes an `id` field (UUID) for tracking.
+  Scenescape publishes `unique_detection_count` via MQTT under the scene category topic. Each
+  object includes an `id` field (UUID) for tracking.
 
 - **UI Support**:\
-UUID display in the 3D UI is planned for future releases.
+  UUID display in the 3D UI is planned for future releases.
 
 - **Latency Metrics**:\
-For match-latency trends and correlating them against camera count and tracked-object count (e.g. for hardware sizing or monitoring degradation as a deployment scales), see [How to View ReID Latency Metrics](./how-to-view-reid-metrics.md).
+  For match-latency trends and correlating them against camera count and tracked-object count
+  (e.g., for hardware sizing or monitoring degradation as a deployment scales), see
+  [How to View ReID Latency Metrics](./how-to-view-reid-metrics.md).
 
-> **Note:** The default ReID model is tuned for the 'person' category and may not generalize well to other object types.
+> [!NOTE]
+> The default ReID model is tuned for the 'person' category and may not generalize well to
+> other object types.
 
 ## How Re-identification Works
 
-When an object is first detected, it is assigned a UUID and no similarity score. If ReID is enabled, the system collects visual features over time. Once enough features are gathered, they are compared to those in the database:
+When an object is first detected, it is assigned a UUID and no similarity score. If ReID is
+enabled, the system collects visual features over time. Once enough features are gathered,
+they are compared to those in the database:
 
 - **Match Found**: The object is reassigned a matching UUID and given a similarity score.
 - **No Match**: The object retains its original UUID.
@@ -311,9 +320,11 @@ helm upgrade scenescape-release-1 --install kubernetes/scenescape-chart/ \
 -n scenescape --create-namespace \
 --set reid.enabled=true --set reid.backend=vdms \
 --set reid.descriptorTtlSecs=3600 --set reid.purgeIntervalSecs=300
-````
+```
 
-> **Note:** Retention is time-based only. Under heavy ingest, storage can still grow within the TTL window. This is not capacity-based eviction.
+> [!NOTE]
+> Retention is time-based only. Under heavy ingest, storage can still grow within the TTL
+> window. This is not capacity-based eviction.
 
 ## Configuration Options
 
@@ -329,12 +340,12 @@ helm upgrade scenescape-release-1 --install kubernetes/scenescape-chart/ \
 To apply changes, use the same backend override you selected when starting the stack:
 
 ```bash
-docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-  -f sample_data/compose/docker-compose.vdms-override.yml \
+docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+  -f sample_data/compose/compose.vdms-override.yml \
   --profile controller down
 make -C docker
-docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-  -f sample_data/compose/docker-compose.vdms-override.yml \
+docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+  -f sample_data/compose/compose.vdms-override.yml \
   --profile controller up --build
 ```
 
@@ -345,11 +356,11 @@ docker compose --project-directory . -f sample_data/compose/docker-compose-dl-st
    - **Resolution**:
 
      ```bash
-     docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-       -f sample_data/compose/docker-compose.vdms-override.yml \
+     docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+       -f sample_data/compose/compose.vdms-override.yml \
        --profile controller ps reid
-     docker compose --project-directory . -f sample_data/compose/docker-compose-dl-streamer-example.yml \
-       -f sample_data/compose/docker-compose.vdms-override.yml \
+     docker compose --project-directory . -f sample_data/compose/compose.dl-streamer-example.yml \
+       -f sample_data/compose/compose.vdms-override.yml \
        --profile controller logs reid
      ```
 
