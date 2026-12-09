@@ -67,7 +67,7 @@ That check **excludes** `tests/sscape_tests/` and fails on missing / invalid / d
 
 | Category | `@pytest.mark.test_name("NEX-T#####")` |
 | -------- | ------------------------------------- |
-| Unit (`tests/sscape_tests/`, service `*/tests/`) | **Do not add.** CI does not require or check it. |
+| Unit (`tests/sscape_tests/`, service `*/tests/`) | **Do not add**, except the tracked directories below. CI does not require or check it. |
 | Functional, integration, UI, non_functional, BAT, perf | **Required** — unique per test method |
 
 - **Non-unit**: every test method needs its own unique `NEX-T#####`, plus `result_recorder`
@@ -75,6 +75,10 @@ That check **excludes** `tests/sscape_tests/` and fails on missing / invalid / d
 - **Unit (mandatory agent rule)**: **never** add `@pytest.mark.test_name(...)`,
   `TEST_NAME = "NEX-T…"`, or copy a sibling UI/functional Zephyr ID onto unit cases.
   Existing unit files that omit markers are correct; do not “fix” them by adding IDs.
+  **Exception — tracked unit tests**: `tests/sscape_tests/geometry` (`NEX-T10454`) and
+  `tests/sscape_tests/scenescape` (`NEX-T10450`) share one ID per directory. The ID and the
+  `tracked_unit_test` marker are applied centrally in `tests/sscape_tests/conftest.py`; do not add
+  per-test markers there. The innersource daily run executes only `-m tracked_unit_test`.
 - Details: [Conftest and Zephyr](references/conftest-and-zephyr.md).
 
 ### Other requirements
@@ -91,7 +95,7 @@ That check **excludes** `tests/sscape_tests/` and fails on missing / invalid / d
 
 Before marking a test-authoring task complete:
 
-- [ ] Non-unit tests: unique Zephyr ID on every test method; unit tests: **no** `test_name` / NEX-T markers
+- [ ] Non-unit tests: unique Zephyr ID on every test method; unit tests: **no** `test_name` / NEX-T markers (except the tracked directories)
 - [ ] Positive and negative (or boundary) cases; at least one negative unless N/A
 - [ ] Correct category location and markers
 - [ ] Functional/UI declare `SCENESCAPE_SPEC`
