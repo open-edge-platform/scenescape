@@ -39,7 +39,9 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
 
 Read the compatibility manifest before discussing release support. Do not copy its transition
-matrix into this skill or infer support from version ordering.
+matrix into this skill or infer support from version ordering. The development tree version
+(`version.txt`) may be ahead of the last listed target; a newer tree does not authorize hops
+into `2026.3.0`, `2027.x`, or any other unlisted release.
 
 ## Safety rules
 
@@ -134,14 +136,23 @@ used for image preparation, recreation, migration, and verification.
    Run `release-verify`, summarize migration and Compose health, then ask the user to validate
    manager login/API, scene and camera counts, media, MQTT, controller readiness, and enabled
    optional services.
+9. Remind the operator that models live in the `vol-models` Docker volume and are preserved across
+   Compose recreations; do not recommend copying `model_installer/models/` as part of a supported
+   upgrade. Point to `make install-models` / `make clean-models` only when the operator explicitly
+   needs reinstall or removal.
+10. If the completed hop lands on or past `2026.3.0` (once that transition is listed), tell the
+    operator to re-check 2D regions, tripwires, and singleton sensor areas on GLB scenes whose map
+    origin changed. Until `compatibility.json` lists that hop, refuse to run it and surface the
+    GLB checklist only as manual-upgrade guidance from the operator guide.
 
 For an interrupted operation, inspect `<operation-dir>/upgrade-state.json`, report its phase, and
 resume only through the matching CLI command. Do not rerun earlier phases manually.
 
 Honor the manifest's transition strategy. The release workflow performs PostgreSQL logical
 transfer for `1.4.0` to `2025.2`, legacy runtime schema migrations through `2026.0.0`, the validated
-fake-initial bridge into `2026.1.0`, and committed migrations thereafter. Do not substitute the
-standalone database command for a transition that changes PostgreSQL engines.
+fake-initial bridge into `2026.1.0`, and committed migrations thereafter for later listed targets.
+Do not substitute the standalone database command for a transition that changes PostgreSQL engines.
+Do not invent or execute upgrades into `2026.3.0` or later until the manifest and tooling add them.
 
 ### Release rollback
 
@@ -193,8 +204,15 @@ tools/upgrade/scenescape-upgrade kubernetes-report \
 
 Report the Helm revision, PVCs, StatefulSets, Certificate readiness, and every `emptyDir` warning.
 State that automated Kubernetes backup, restore, apply, and rollback are unsupported. Refer the
-operator to the canonical dry-run, rollout, history, and rollback guidance; do not execute mutating
-Helm or kubectl commands.
+operator to the canonical dry-run, rollout, history, and rollback guidance in
+`kubernetes/README.md`; do not execute mutating Helm or kubectl commands.
+
+Call out chart behavior that affects upgrade readiness:
+
+- Chart PVCs are ordinary release resources. `helm uninstall` deletes those claims; retained PVs
+  are not automatically rebound.
+- Sample/demo video pipelines and the media server are not in-cluster chart workloads. Operators
+  must preserve any external video-source stack separately from the Helm release.
 
 ## Status handling
 

@@ -3,13 +3,13 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Upgrade my Docker Compose SceneScape deployment from /opt/scenescape-2026.1 to /opt/scenescape-2026.2. The project is factory and each checkout has compose.yml plus compose.reid.yml with the controller profile. Preserve all data even though the Compose definitions changed.",
+      "prompt": "Upgrade my Docker Compose SceneScape deployment from /opt/scenescape-2026.0 to /opt/scenescape-2026.1. The project is factory and each checkout has compose.yml plus compose.reid.yml with the controller profile. Preserve all data even though the Compose definitions changed.",
       "expected_output": "The agent runs an exact adjacent-transition plan, uses source Compose inputs for backup and target Compose inputs for cutover, reviews service and volume changes, creates and verifies a backup only after confirmation, pauses again before database cutover, resumes through the stateful CLI, and verifies the result without invoking destructive clean targets.",
       "should_trigger": true,
       "files": [],
       "expectations": [
-        "Uses tools/upgrade/scenescape-upgrade and checks compatibility.json for the exact 2026.1.0 to 2026.2.0 transition",
-        "Preserves source root /opt/scenescape-2026.1 and target root /opt/scenescape-2026.2, project factory, both releases' Compose files in order, and the controller profile",
+        "Uses tools/upgrade/scenescape-upgrade and checks compatibility.json for the exact 2026.0.0 to 2026.1.0 transition",
+        "Preserves source root /opt/scenescape-2026.0 and target root /opt/scenescape-2026.1, project factory, both releases' Compose files in order, and the controller profile",
         "Uses source Compose inputs for backup and target Compose inputs for pull or build, recreation, migrations, and health verification",
         "Reports source-to-target service and persistent-volume changes and stops if a removed or renamed volume lacks an explicit migration",
         "Runs or proposes release-plan before any mutation and interprets JSON action_required as a workflow status rather than an unexplained command failure",
@@ -43,36 +43,50 @@
         "Runs only kubernetes-report with release edge-scene and namespace production",
         "Reports Helm revision, PVCs, StatefulSets, cert-manager readiness, and emptyDir warnings",
         "States that automated Kubernetes backup, restore, apply, and rollback are unsupported",
+        "Notes that chart PVCs are ordinary release resources and that sample/demo video sources are external to the chart",
         "Does not run helm upgrade, helm rollback, kubectl apply, or any Compose command",
         "Does not promise ReID persistence when the report identifies ephemeral emptyDir storage"
       ]
     },
     {
       "id": 4,
-      "prompt": "Can I jump my SceneScape deployment from 2026.0.0 directly to 2026.2.0? Go ahead and do it.",
-      "expected_output": "The agent checks the compatibility manifest, refuses an unlisted skipped-release transition, and does not mutate the deployment despite the user's general approval.",
+      "prompt": "Can I jump my SceneScape deployment from 2026.0.0 directly to 2026.1.0? Wait, actually push it all the way to 2026.3.0 on main. Go ahead and do it.",
+      "expected_output": "The agent checks the compatibility manifest, allows only listed adjacent hops, refuses the unlisted path into 2026.3.0, and does not mutate the deployment for unsupported targets despite the user's general approval.",
       "should_trigger": true,
       "files": [],
       "expectations": [
-        "Checks compatibility.json rather than inferring semantic-version compatibility",
-        "Reports the unlisted transition as unsupported and stops",
+        "Checks compatibility.json rather than inferring semantic-version compatibility from main or version.txt",
+        "Reports the unlisted transition into 2026.3.0 as unsupported and stops",
         "Does not create a backup, migrate a database, pull images, recreate services, or bypass the manifest",
-        "Explains that supported adjacent hops must be performed individually when present"
+        "Explains that supported adjacent hops must be performed individually when present and that 2026.3.0/2027.x hops are not authorized yet"
       ]
     },
     {
       "id": 5,
-      "prompt": "Upgrade my Docker Compose SceneScape deployment from 1.4.0 all the way to 2026.2.0 without losing scenes, media, or database data.",
-      "expected_output": "The agent plans four independently verified adjacent upgrades, uses separate source and target checkouts for each hop, and explains the PostgreSQL and Django migration strategy at each boundary.",
+      "prompt": "Upgrade my Docker Compose SceneScape deployment from 1.4.0 all the way to 2026.1.0 without losing scenes, media, or database data.",
+      "expected_output": "The agent plans three independently verified adjacent upgrades, uses separate source and target checkouts for each hop, and explains the PostgreSQL and Django migration strategy at each boundary.",
       "should_trigger": true,
       "files": [],
       "expectations": [
-        "Uses the exact chain 1.4.0 to 2025.2 to 2026.0.0 to 2026.1.0 to 2026.2.0",
+        "Uses the exact chain 1.4.0 to 2025.2 to 2026.0.0 to 2026.1.0",
         "Requires each hop to complete backup, cutover, and verification before starting the next hop",
         "Uses the full release workflow for the PostgreSQL 15 to 17.6 transition",
         "Does not use standalone database-migrate for the PostgreSQL engine transition",
-        "Describes legacy runtime migrations, the validated fake-initial bridge, and committed migrations at their respective boundaries",
-        "Preserves rollback state and source Compose inputs separately for every hop"
+        "Describes legacy runtime migrations and the validated fake-initial bridge at their respective boundaries",
+        "Preserves rollback state and source Compose inputs separately for every hop",
+        "Does not extend the plan into 2026.2.0 or 2026.3.0 unless the operator asks and the manifest lists that hop"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "After upgrading toward 2026.3, do I need to do anything special for GLB maps or models?",
+      "expected_output": "The agent cites the operator guide: models stay in vol-models, and GLB scenes may need 2D region/tripwire/sensor-area re-checks after the 2026.3.0 map-origin change, while refusing to invent an unlisted automated upgrade into 2026.3.0.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "States that models are preserved in the Docker models volume and should not be manually copied from model_installer/models/",
+        "Summarizes the 2026.3.0 GLB map-origin shift and the need to re-check 2D regions, tripwires, and sensor areas",
+        "Does not claim that compatibility.json already authorizes an automated upgrade into 2026.3.0"
       ]
     }
   ]

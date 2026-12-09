@@ -5,14 +5,17 @@ Scenescape supports only release-to-next-release transitions listed in
 more than one transition is required. Unknown transitions and downgrades are
 refused.
 
-The supported Docker Compose chain is:
+The supported Docker Compose chain is exactly the adjacent transitions listed in
+`tools/upgrade/compatibility.json`. At the time of writing that chain is:
 
 ```text
 1.4.0 -> 2025.2 -> 2026.0.0 -> 2026.1.0 -> 2026.2.0
 ```
 
-Run and verify each hop independently, with a source checkout and target checkout for that hop.
-Do not skip releases. The workflow handles these historical boundaries:
+Hops into `2026.3.0` and later releases are refused until they appear in the
+manifest. Run and verify each listed hop independently, with a source checkout
+and target checkout for that hop. Do not skip releases. The workflow handles
+these historical boundaries:
 
 - `1.4.0 -> 2025.2`: logical PostgreSQL 15 dump and restore into PostgreSQL 17.6, followed by the
   target release's legacy schema/data migration.
