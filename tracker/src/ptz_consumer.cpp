@@ -54,7 +54,7 @@ const char* toString(PtzMode mode) {
     }
 }
 
-PtzConsumer::PtzConsumer(PtzMode mode, std::shared_ptr<PtzPoseRegistry> registry,
+PtzConsumer::PtzConsumer(PtzMode mode, std::unique_ptr<PtzPoseRegistry> registry,
                          std::unique_ptr<DecisionRecorder> recorder,
                          const std::vector<Scene>& scenes, ObjectClassMap object_classes)
     : mode_(mode), registry_(std::move(registry)), recorder_(std::move(recorder)),

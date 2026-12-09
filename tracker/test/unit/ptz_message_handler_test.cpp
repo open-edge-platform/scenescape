@@ -111,12 +111,12 @@ protected:
         if (mode != PtzMode::Off) {
             auto recorder = std::make_unique<CapturingRecorder>();
             recorder_ = recorder.get();
-            auto pose_registry = std::make_shared<ptz::PtzPoseRegistry>(
+            auto pose_registry = std::make_unique<ptz::PtzPoseRegistry>(
                 scenes_, ptz::Assignments{{ptz::test::kSourceId, ptz::test::kResolverId}},
                 ptz::test::dwellConfig(0.5, 0.2, 0.0), ptz::PtzMessageParser(TRACKER_SCHEMA_DIR),
                 [this] { return clock_; });
-            consumer_ = std::make_shared<ptz::PtzConsumer>(mode, pose_registry, std::move(recorder),
-                                                           scenes_);
+            consumer_ = std::make_shared<ptz::PtzConsumer>(mode, std::move(pose_registry),
+                                                           std::move(recorder), scenes_);
         }
         handler_ =
             std::make_unique<MessageHandler>(client_, registry_, buffer_, config_, false,

@@ -52,12 +52,12 @@ class PtzConsumer {
 public:
     /**
      * @param mode Enforce gates batches; Shadow only observes and records
-     * @param registry Pose registry shared with the MQTT routing
+     * @param registry Pose registry; owned by the consumer
      * @param recorder Decision recorder; may be null
      * @param scenes Loaded scenes (PTZ cameras give the home poses and shadow projections)
      * @param object_classes Per-category projection settings for shadow residuals
      */
-    PtzConsumer(PtzMode mode, std::shared_ptr<PtzPoseRegistry> registry,
+    PtzConsumer(PtzMode mode, std::unique_ptr<PtzPoseRegistry> registry,
                 std::unique_ptr<DecisionRecorder> recorder, const std::vector<Scene>& scenes,
                 ObjectClassMap object_classes = {});
 
@@ -110,7 +110,7 @@ private:
                                                    const std::string& category) const;
 
     PtzMode mode_;
-    std::shared_ptr<PtzPoseRegistry> registry_;
+    std::unique_ptr<PtzPoseRegistry> registry_;
     std::unique_ptr<DecisionRecorder> recorder_;
     ObjectClassMap object_classes_;
     std::unordered_map<std::string, Camera> cameras_;      ///< PTZ cameras by id

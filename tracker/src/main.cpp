@@ -69,7 +69,7 @@ create_ptz_consumer(const tracker::ServiceConfig& config, const std::vector<trac
         return PtzClockReading{toNs(ntp_clock.now()),
                                ntp_clock.synced() && std::abs(ntp_clock.offset()) <= max_offset_s};
     };
-    auto registry = std::make_shared<PtzPoseRegistry>(
+    auto registry = std::make_unique<PtzPoseRegistry>(
         scenes, loadAssignments(ptz.assignments_path), dwellConfigFrom(ptz),
         PtzMessageParser(schema_dir), std::move(clock));
     std::unique_ptr<DecisionRecorder> recorder;

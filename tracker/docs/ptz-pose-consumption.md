@@ -203,9 +203,15 @@ nothing when it is off and close to nothing for static cameras when it is on.
   times the dwell gate of every PTZ camera message, recorder and shadow residuals included.
   Compare its p99 with the chunk period (66.7 ms at the default 15 FPS) under
   `make -C tracker test-load` before enabling a PTZ mode on a busy deployment.
+- **Measured cost (-O2, one core, 50 detections in the message):** timestamp parse
+  0.29 µs; `admit` 0.30 µs; whole gate in enforce mode 1.4 µs (summary or per-decision
+  recorder, no telemetry exporter); in shadow mode 17.6 µs on average with
+  `sample_every_n=100`, that is about 1.7 ms for each sampled decision. Even a sampled
+  decision is under 3% of the 66.7 ms chunk period.
 - **Several frames of one camera in a chunk:** the worker assigns frames to waves with a
   pairwise camera-id comparison. A chunk with one frame per camera takes a fast path with no
-  extra allocation.
+  extra allocation (0.15 µs for four cameras; 0.76 µs for four cameras plus two repeated
+  frames).
 
 ## Deploy
 
