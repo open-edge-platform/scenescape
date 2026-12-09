@@ -106,7 +106,7 @@ x-controller-base: &controller-base
 
 services:
   ntpserv:
-    image: dockurr/chrony:4.9
+    image: dockurr/chrony:4.9@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
     networks:
       scenescape:
     # ports:
@@ -132,7 +132,7 @@ services:
       start_period: 10s
 
   broker:
-    image: eclipse-mosquitto:2.1-alpine
+    image: eclipse-mosquitto:2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     # ports:
     #   - "1883:1883"
     configs:
@@ -149,7 +149,7 @@ services:
     pids_limit: 1000
 
   pgserver:
-    image: postgres:19.0
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_USER: scenescape
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
@@ -336,7 +336,7 @@ services:
 
   # Init container to fix volume permissions for autocalibration
   autocalibration-init:
-    image: alpine:3.24
+    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     command: sh -c "chown -R 1000:1000 /data/netvlad_models /data/media /data/datasets"
     volumes:
       - vol-netvlad_models:/data/netvlad_models

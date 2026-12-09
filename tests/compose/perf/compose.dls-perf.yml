@@ -33,7 +33,7 @@ secrets:
 
 services:
   ntpserv:
-    image: dockurr/chrony:4.9
+    image: dockurr/chrony:4.9@sha256:f584829f268b26b26b351000b60aa7c3507933873b6a6d77ffe9dcabcfdc7025
     networks:
       scenescape:
     # ports:
@@ -58,7 +58,7 @@ services:
       start_period: 10s
 
   broker:
-    image: eclipse-mosquitto:2.1-alpine
+    image: eclipse-mosquitto:2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     # ports:
     #  - "1883:1883"
     configs:
@@ -75,7 +75,7 @@ services:
     pids_limit: 1000
 
   pgserver:
-    image: postgres:19.0
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_USER: scenescape
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
@@ -183,7 +183,7 @@ services:
     pids_limit: 1000
 
   mediaserver:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.21.4@sha256:c730bccdbc8739f8f0c13cefe9bea8b61926f599b88fa4d0d229baa91846c7bc
     networks:
       scenescape:
         aliases:
@@ -194,7 +194,7 @@ services:
     pids_limit: 1000
 
   retail-cams:
-    image: linuxserver/ffmpeg:version-9.0-cli
+    image: linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702
     command: |
       -nostdin
       -re -stream_loop -1 -i /workspace/media/apriltag-cam1.ts
@@ -213,7 +213,7 @@ services:
     pids_limit: 1000
 
   retail-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e
     privileged: true
     networks:
       scenescape:
@@ -293,7 +293,7 @@ services:
 
   # Init container to fix volume permissions for autocalibration
   autocalibration-init:
-    image: alpine:3.24
+    image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     environment:
       - UID=${UID:-1000}
       - GID=${GID:-1000}
