@@ -130,18 +130,16 @@ services:
     restart: "no"
     pids_limit: 1000
 
-  # Builds/installs the PointPillars OpenVINO model + GStreamer
-  # inference extension into the shared models volume. Not part of the
+  # Builds/installs the PointPillars OpenVINO model and custom operations
+  # into the shared models volume. Not part of the
   # generic model_download flow since PointPillars is built from source
   # (openvino_contrib), not downloaded from OMZ.
   lidar-model-init:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc1
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
     user: root
     entrypoint: ["/bin/bash", "/model_installer/install-pointpillars"]
     environment:
       - MODELS_PATH=/home/pipeline-server/models
-      - POINTPILLARS_ROOT=${POINTPILLARS_ROOT:-}
-      - OPENVINO_CONTRIB_DIR=${OPENVINO_CONTRIB_DIR:-}
       - HTTPS_PROXY=${HTTPS_PROXY}
       - https_proxy=${https_proxy}
       - HTTP_PROXY=${HTTP_PROXY}
@@ -155,7 +153,7 @@ services:
     pids_limit: 1000
 
   lidar-stream:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc1
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
     networks:
       scenescape:
     tty: true
@@ -199,7 +197,6 @@ services:
       # when no GPU/drivers are available.
       - LIDAR_DEVICE=${LIDAR_DEVICE:-GPU}
       - LIDAR_SCORE_THRESHOLD=0.70
-      # - LIDAR_MODEL_CONFIG=/home/pipeline-server/models/public/pointpillars/FP16/pointpillars_ov_config.json
       - LIDAR_PUBLISH_RAW=false
       # Max points returned per getpointcloud request for 3D UI visualization
       - LIDAR_VIZ_MAX_POINTS=40000
@@ -220,6 +217,7 @@ services:
       # - LIDAR_CAM_LAG_TOLERANCE=2
     volumes:
       - ./sample_data/lidar_intersection/lidar_publisher.py:/home/pipeline-server/user_scripts/lidar_publisher.py:ro
+      - ./sample_data/lidar_intersection/pointpillars_worker.py:/home/pipeline-server/user_scripts/pointpillars_worker.py:ro
       - ./sample_data/lidar_intersection/model-proc:/home/pipeline-server/videos/lidar_intersection/model-proc:ro
       - vol-sample-data:/home/pipeline-server/videos
       - vol-models:/home/pipeline-server/models

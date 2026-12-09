@@ -4,8 +4,10 @@
 """Unit checks for LiDAR bbox yaw quaternion packing."""
 
 import importlib.util
+import json
 import math
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -49,7 +51,7 @@ def test_bbox3d_to_quaternion_is_xyzw_y_rotation_matching_velodyne_yaw(bbox3d_to
   q = bbox3d_to_quaternion(yaw)
   assert len(q) == 4
   assert abs(q[0]) < 1e-9 and abs(q[2]) < 1e-9
-  # SceneScape / scipy xyzw: conjugate of Velodyne Rz is Ry(-yaw) packing [0,-sin,0,cos]
+  # Scenescape / scipy xyzw: conjugate of Velodyne Rz is Ry(-yaw) packing [0,-sin,0,cos]
   recovered = -2.0 * math.atan2(q[1], q[3])
   recovered = (recovered + math.pi) % (2 * math.pi) - math.pi
   expected = (yaw + math.pi) % (2 * math.pi) - math.pi
@@ -77,3 +79,30 @@ def test_build_lidar_message_publishes_raw_detector_yaw(lidar_publisher):
   recovered = -2.0 * math.atan2(q[1], q[3])
   recovered = (recovered + math.pi) % (2 * math.pi) - math.pi
   assert recovered == pytest.approx(0.75, abs=1e-5)
+
+
+def test_pointpillars_worker_maps_classes_and_box_centers():
+  spec = importlib.util.spec_from_file_location("pointpillars_worker", _PUBLISHER.with_name("pointpillars_worker.py"))
+  worker = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(worker)
+  result = {
+    "lidar_bboxes": [[1, 2, -2, 1.5, 4, 2, 0.75]] * 5,
+    "labels": [2, 1, 0, 7, 2],
+    "scores": [0.9, 0.8, 0.9, 0.9, 0.2],
+  }
+
+  objects = worker.detection_message(result, 0.7)["objects"]
+
+  assert [obj["label"] for obj in objects] == ["vehicle", "cyclist"]
+  assert objects[0]["bbox_3d"] == {
+    "x": 1.0, "y": 2.0, "z": -1.0, "w": 1.5, "l": 4.0, "h": 2.0, "yaw": 0.75,
+  }
+
+
+def test_intersection_camera_calibration_matches_frame_resolution():
+  with ZipFile(_PUBLISHER.parent / "LidarIntersection-scene-import.zip") as archive:
+    scene = json.loads(archive.read("LidarIntersection.json"))
+  camera = next(item for item in scene["cameras"] if item["uid"] == "intersection-cam1")
+  assert camera["resolution"] == [1920, 1080]
+  points = camera["transforms"][:len(camera["transforms"]) * 2 // 5]
+  assert all(0 <= x < 1920 and 0 <= y < 1080 for x, y in zip(points[::2], points[1::2]))

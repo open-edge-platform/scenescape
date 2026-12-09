@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # DLStreamer Pipeline Config
 
 Bootstrap sparse-checkouts `model-proc-files/`, `mosquitto/`, and `user_scripts/` from the
-upstream SceneScape repo into `<deploy_dir>/dlstreamer-pipeline-server/`.
+upstream Scenescape repo into `<deploy_dir>/dlstreamer-pipeline-server/`.
 
 `user_scripts/gstplugins/` holds the native GStreamer Python plugins that replace the former
 `gvapython` + `sscape_adapter.py` path:
@@ -61,8 +61,8 @@ rtspsrc location={rtsp_url} add-reference-timestamp-meta=true latency=200
 ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR
 ! sscape_timestamp_capture name=timesync ntp-server=ntpserv
 ! gvadetect
-  model=/home/pipeline-server/models/omz/person-detection-retail-0013/FP32/person-detection-retail-0013.xml
-  model-proc=/home/pipeline-server/model-proc-files/person-detection-retail-0013.json
+  model=/home/pipeline-server/models/huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml
+  threshold=0.9
 ! gvametaconvert add-tensor-data=true name=metaconvert
 ! sscape_post_inference_data_publish name=datapublisher
 ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true
@@ -101,8 +101,8 @@ python3 <skill-dir>/scripts/adapt_pipeline_config.py \
 
 ## Notes
 
-- Model: `person-detection-retail-0013` via `scripts/download_model.py`
-- External RTSP sources must be reachable from the SceneScape Docker network
+- Model: `OpenVINO/yolox_s-int8-ov` via `scripts/download_model.py`
+- External RTSP sources must be reachable from the Scenescape Docker network
 - GPU/WSL2 segfaults with dual pipelines: see repo `queuing-config-gpu.json` / sample compose
 - Local video files (folder or explicit list) instead of live RTSP cameras: see
   [video-file-input.md](./video-file-input.md) / [video-file-publishing.md](./video-file-publishing.md)
@@ -112,7 +112,7 @@ python3 <skill-dir>/scripts/adapt_pipeline_config.py \
   `docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md`
 - `scripts/download_model.py` fetches the model via the **Model Download Microservice**
   (`intel/model-download` container REST API). The model name/hub
-  (`person-detection-retail-0013`/`omz`) is still hardcoded; making it configurable via a
+  (`OpenVINO/yolox_s-int8-ov`/`huggingface`) is still hardcoded; making it configurable via a
   `model_id`/`model_hub` deploy input is tracked in
   `.github/plans/plan-modelDownloaderMigration.prompt.md`.
 
@@ -125,7 +125,7 @@ that work when possible.
 Two non-obvious constraints:
 
 1. **DL Streamer `gvadetect` can run YOLOv8** when the model-proc JSON sets
-   `"converter": "yolo_v8"`. Upstream examples live outside SceneScape, e.g.
+   `"converter": "yolo_v8"`. Upstream examples live outside Scenescape, e.g.
    `open-edge-platform/dlstreamer` → `samples/gstreamer/model_proc/public/yolo-v8.json`.
 2. **`video-analytics` cannot gain new bind-mount destinations.** Creating a mount for a path
    that does not already exist in the container fails with a read-only-rootfs/`mkdirat` error.

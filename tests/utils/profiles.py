@@ -217,6 +217,15 @@ FULL_STACK_WITH_VIDEO_AND_RETAIL = ServiceProfile(
   },
 )
 
+# Queuing cameras run yolo11n-pose; Retail cameras keep the non-pose pipeline.
+POSE_VIDEO = ServiceProfile(
+  name="pose_video",
+  compose_files=FULL_STACK_WITH_VIDEO_AND_RETAIL.compose_files + (
+    f"{DLS}/compose.queuing-video-pose.yml",
+  ),
+  wait_for=FULL_STACK_WITH_VIDEO_AND_RETAIL.wait_for,
+)
+
 TRACK_ANNOTATION_CONTROLLER = ServiceProfile(
   name="track_annotation_controller",
   compose_files=FULL_STACK_WITH_VIDEO_AND_RETAIL.compose_files + (
@@ -574,6 +583,8 @@ MARKERLESS = ServiceProfile(
     f"{COMPOSE}/compose.ntp.yml",
     f"{COMPOSE}/compose.web.yml",
     f"{COMPOSE}/compose.autocalibration.yml",
+    # Declares the vol-videos volume that the autocalibration service mounts.
+    f"{COMPOSE}/compose.cams.yml",
   ),
   wait_for={
     "pgserver": _PGSERVER,
@@ -593,6 +604,21 @@ INFERENCE_PERF = ServiceProfile(
   wait_for={
     "broker": _BROKER,
     "retail-video": WaitConfig(timeout=120),
+  },
+)
+
+# One DLStreamer camera pipeline that loops a still atag-qcam1 frame. Docker only;
+# on Kubernetes test_apriltag_detection_dlstreamer_frame.py deploys the pipeline itself.
+DLSTREAMER_STILL_FRAME = ServiceProfile(
+  name="dlstreamer_still_frame",
+  compose_files=(
+    f"{DLS}/compose.broker.yml",
+    f"{COMPOSE}/compose.ntp.yml",
+    f"{DLS}/compose.still-frame-video.yml",
+  ),
+  wait_for={
+    "broker": _BROKER,
+    "still-frame-video": WaitConfig(),
   },
 )
 
@@ -676,6 +702,7 @@ PROFILE_REGISTRY: dict = {
     FULL_STACK_WITH_MAPPING_AND_VIDEO,
     FULL_STACK_WITH_RETAIL_VIDEO,
     FULL_STACK_WITH_VIDEO_AND_RETAIL,
+    POSE_VIDEO,
     TRACK_ANNOTATION_CONTROLLER,
     TRACK_ANNOTATION_TRACKER,
     REID,
@@ -696,6 +723,7 @@ PROFILE_REGISTRY: dict = {
     PTZ_SHADOW,
     MARKERLESS,
     INFERENCE_PERF,
+    DLSTREAMER_STILL_FRAME,
     STABILITY,
     ANALYTICS_MQTT,
   ]

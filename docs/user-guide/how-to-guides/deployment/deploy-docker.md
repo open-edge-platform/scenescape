@@ -51,7 +51,9 @@ docker compose --profile controller ps
 
 If you are running remotely, connect using `https://<ip_address>` or `https://<hostname>`, using the correct IP address or hostname of the remote Scenescape system. If accessing on a local system, use `https://localhost`. If you see a certificate warning, click the prompts to continue to the site. For example, in Chrome click "Advanced" and then "Proceed to &lt;ip_address> (unsafe)".
 
-> **Note:** These certificate warnings are expected due to the use of a self-signed certificate for initial deployment purposes. This certificate is generated at deploy time and is unique to the instance.
+> [!NOTE]
+> These certificate warnings are expected due to the use of a self-signed certificate for
+> initial deployment purposes. This certificate is generated at deploy time and is unique to the instance.
 
 Sign in as `admin` with the password assigned to `SUPASS`.
 
@@ -71,7 +73,7 @@ The following profiles are available:
 | `tracker`           | Tracker + Analytics + Positioning (no Scene Controller). Used by `make demo-tracker`.      |
 
 Positioning connects to the standard broker TLS listener on port 1883 with the
-`positioning.auth` credentials, like the other SceneScape services. At startup it
+`positioning.auth` credentials, like the other Scenescape services. At startup it
 validates its configured sources against `deployment/positioning-assignments.json`
 and publishes only the status and pose topics of its resolver and assigned sources.
 Protect ONVIF camera traffic with the host firewall: Compose does not provide
@@ -81,7 +83,11 @@ portable egress CIDR policies.
 Do not enable either mode until the Controller's shadow acceptance gate passes. The
 Tracker does not consume poses yet.
 
-> **ReID backends:** For raw Compose, add exactly one of `sample_data/compose/compose.vdms-override.yml` or `sample_data/compose/compose.qdrant-override.yml`. Both overrides provide the same logical `reid` service, shared host `reid.scenescape.intel.com`, port `55555`, TLS settings, and certificates. See [Selecting the ReID Vector Database Backend](../../other-topics/how-to-enable-reidentification.md#selecting-the-reid-vector-database-backend).
+> [!NOTE]
+> **ReID backends:** For raw Compose, add exactly one of `sample_data/compose/compose.vdms-override.yml`
+> or `sample_data/compose/compose.qdrant-override.yml`. Both overrides provide the same logical
+> `reid` service, shared host `reid.scenescape.intel.com`, port `55555`, TLS settings, and
+> certificates. See [Selecting the ReID Vector Database Backend](../../other-topics/how-to-enable-reidentification.md#selecting-the-reid-vector-database-backend).
 
 Profiles can be specified on the command line with `--profile`:
 
@@ -111,7 +117,8 @@ docker compose up -d
 
 ## (Optional) Select the Mapping Model
 
-**This section is applicable only when mapping profile is selected)**
+> [!NOTE]
+> This section is applicable only when mapping profile is selected.
 
 Each Mapping image contains exactly one 3D reconstruction model, fixed at build time. The `mapping` service in `docker-compose.yml` uses `intel/scenescape-mapping:${VERSION}`, which is MapAnything. To run VGGT, change its `image` to `intel/scenescape-mapping:${VERSION}-vggt`.
 
@@ -119,7 +126,9 @@ The selected variant must exist locally or on Docker Hub. The root `make build-a
 
 For more details, see the [Docker Compose profiles documentation](https://docs.docker.com/compose/how-tos/profiles/) and the [COMPOSE_PROFILES environment variable reference](https://docs.docker.com/compose/how-tos/environment-variables/envvars/#compose_profiles).
 
-> **Note:** The `--profile` flags used with `docker compose down` must match those used when starting the services. Otherwise, containers started under a specific profile will remain running.
+> [!NOTE]
+> The `--profile` flags used with `docker compose down` must match those used when starting
+> the services. Otherwise, containers started under a specific profile will remain running.
 
 ## Stopping and Starting
 

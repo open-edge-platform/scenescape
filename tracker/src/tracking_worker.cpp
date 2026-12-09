@@ -134,9 +134,8 @@ std::array<double, 4> update_velocity_rotation(double vx, double vy, VelocityRot
     return state.rotation;
 }
 
-std::array<double, 4> select_track_rotation(const rv::tracking::TrackedObject& track,
-                                            bool rotation_from_velocity,
-                                            VelocityRotationState& state) {
+TrackRotation select_track_rotation(const rv::tracking::TrackedObject& track,
+                                    bool rotation_from_velocity, VelocityRotationState& state) {
     using rv::tracking::orientation::orientationObserved;
 
     if (orientationObserved(track)) {
@@ -145,16 +144,16 @@ std::array<double, 4> select_track_rotation(const rv::tracking::TrackedObject& t
             const double velocity_heading = std::atan2(track.vy, track.vx);
             const double yaw_error = std::abs(rv::angleDifference(velocity_heading, track.yaw));
             if (yaw_error > rv::tracking::orientation::MAX_YAW_VELOCITY_RESIDUAL) {
-                return CoordinateTransformer::yawToQuaternion(velocity_heading);
+                return {CoordinateTransformer::yawToQuaternion(velocity_heading), false};
             }
         }
-        return CoordinateTransformer::yawToQuaternion(track.yaw);
+        return {CoordinateTransformer::yawToQuaternion(track.yaw), true};
     }
 
     if (!rotation_from_velocity) {
-        return {0.0, 0.0, 0.0, 1.0};
+        return {{0.0, 0.0, 0.0, 1.0}, false};
     }
-    return update_velocity_rotation(track.vx, track.vy, state);
+    return {update_velocity_rotation(track.vx, track.vy, state), false};
 }
 
 TrackingWorker::TrackingWorker(TrackingScope scope, std::string scene_name, int queue_capacity,
@@ -162,10 +161,10 @@ TrackingWorker::TrackingWorker(TrackingScope scope, std::string scene_name, int 
                                const TrackingConfig& tracking_config,
                                const std::unordered_map<std::string, Camera>& cameras,
                                ObjectClassConfig object_class, ClockFn clock_fn)
-    : TrackingWorker(std::move(scope), std::move(scene_name), queue_capacity,
-                     std::move(publish_callback), tracking_config,
-                     std::make_unique<CameraModelProjector>(cameras, object_class),
-                     object_class.rotation_from_velocity, std::move(clock_fn)) {
+    : TrackingWorker(
+          std::move(scope), std::move(scene_name), queue_capacity, std::move(publish_callback),
+          tracking_config, std::make_unique<CameraModelProcessor>(cameras, object_class),
+          object_class.rotation_from_velocity, ZReference::FootprintBase, std::move(clock_fn)) {
     LOG_INFO("TrackingWorker initialized with {} cameras for scope {}/{} (shift_type={}, "
              "footprint_half={}, rotation_from_velocity={})",
              cameras.size(), scope_.scene_id, scope_.category, object_class.shift_type,
@@ -175,16 +174,17 @@ TrackingWorker::TrackingWorker(TrackingScope scope, std::string scene_name, int 
 TrackingWorker::TrackingWorker(TrackingScope scope, std::string scene_name, int queue_capacity,
                                PublishCallback publish_callback,
                                const TrackingConfig& tracking_config,
-                               std::unique_ptr<DetectionProjector> projector,
-                               bool rotation_from_velocity, ClockFn clock_fn)
+                               std::unique_ptr<ObservationProcessor> processor,
+                               bool rotation_from_velocity, ZReference z_reference,
+                               ClockFn clock_fn)
     : scope_(std::move(scope)), scene_name_(std::move(scene_name)), queue_capacity_(queue_capacity),
       publish_callback_(std::move(publish_callback)),
-      rotation_from_velocity_(rotation_from_velocity),
+      rotation_from_velocity_(rotation_from_velocity), z_reference_(z_reference),
       tracker_(build_tracker_config(tracking_config)),
-      association_config_(tracking_config.association), projector_(std::move(projector)),
+      association_config_(tracking_config.association), processor_(std::move(processor)),
       clock_fn_(std::move(clock_fn)) {
-    if (!projector_) {
-        throw std::invalid_argument("TrackingWorker requires a detection projector");
+    if (!processor_) {
+        throw std::invalid_argument("TrackingWorker requires an observation processor");
     }
 
     // Adapt frame-rate-dependent timing parameters
@@ -268,7 +268,21 @@ void TrackingWorker::run() {
             break;
         }
 
-        process_chunk(std::move(chunk));
+        // One chunk that fails must not end the worker: an exception leaving the thread function
+        // calls std::terminate and stops every scope. An exception thrown inside robot_vision's
+        // OpenMP loops still terminates; this covers the serial parts of the processor, track()
+        // and the publish callback.
+        const size_t msg_count = chunk.camera_batches.size();
+        try {
+            process_chunk(std::move(chunk));
+        } catch (const std::exception& error) {
+            dropped_count_.fetch_add(1);
+            Metrics::inc_dropped_n(msg_count, {{kAttrScene, scope_.scene_id},
+                                               {kAttrCategory, scope_.category},
+                                               {kAttrReason, kReasonDroppedProcessingError}});
+            LOG_ERROR("Dropped chunk for scope {}/{}: processing failed (messages={}): {}",
+                      scope_.scene_id, scope_.category, msg_count, error.what());
+        }
     }
 
     LOG_INFO("TrackingWorker stopped for scope {}/{} (processed={}, dropped={})", scope_.scene_id,
@@ -287,6 +301,9 @@ void TrackingWorker::process_chunk(Chunk chunk) {
     // Transform pixel detections to world coordinates (camera intrinsics + extrinsics)
     reid_sightings_.reset(std::to_string(++chunk_sequence_));
     auto objects_per_camera = transform_detections(chunk);
+    if (z_reference_ == ZReference::CentreOfMass) {
+        toCentreOfMass(objects_per_camera);
+    }
     chunk.obs_ctx.captureTransformTime();
 
     // Run Hungarian matching, Kalman filter, and ID conversion
@@ -312,10 +329,10 @@ void TrackingWorker::process_chunk(Chunk chunk) {
 std::vector<std::vector<rv::tracking::TrackedObject>>
 TrackingWorker::transform_detections(const Chunk& chunk) {
     const auto& batches = chunk.camera_batches;
-    auto projected = projector_->project(batches);
-    if (projected.size() != batches.size()) {
-        LOG_ERROR("Projector returned {} results for {} camera batches, skipping all",
-                  projected.size(), batches.size());
+    auto processed = processor_->process(batches);
+    if (processed.size() != batches.size()) {
+        LOG_ERROR("Processor returned {} results for {} camera batches, skipping all",
+                  processed.size(), batches.size());
         return {};
     }
 
@@ -324,13 +341,13 @@ TrackingWorker::transform_detections(const Chunk& chunk) {
 
     for (size_t i = 0; i < batches.size(); ++i) {
         const auto& batch = batches[i];
-        auto& geometry = projected[i];
+        auto& geometry = processed[i];
         if (!geometry) {
             LOG_WARN("Unknown camera '{}' in detection batch, skipping", batch.camera_id);
             continue;
         }
         if (!geometry->covers(batch.detections.size())) {
-            LOG_ERROR("Projector returned {} objects and {} geometry flags for {} detections of "
+            LOG_ERROR("Processor returned {} objects and {} geometry flags for {} detections of "
                       "camera '{}', skipping",
                       geometry->objects.size(), geometry->has_geometry.size(),
                       batch.detections.size(), batch.camera_id);
@@ -372,8 +389,12 @@ TrackingWorker::convert_tracks(std::vector<rv::tracking::TrackedObject>&& rv_tra
         Track track;
         track.id = id_map_.at(rv_track.id);
         track.category = category;
-        track.translation = {rv_track.x, rv_track.y, rv_track.z};
+        const double z =
+            z_reference_ == ZReference::CentreOfMass ? footprintBaseZ(rv_track) : rv_track.z;
+        track.translation = {rv_track.x, rv_track.y, z};
         track.velocity = {rv_track.vx, rv_track.vy, rv_track.vz};
+        // Filter estimates yaw rate about world Z only; ωx and ωy stay 0.
+        track.angular_velocity = {0.0, 0.0, rv_track.w};
         track.size = {rv_track.length, rv_track.width, rv_track.height};
 
         VelocityRotationState default_rotation_state;
@@ -381,7 +402,9 @@ TrackingWorker::convert_tracks(std::vector<rv::tracking::TrackedObject>&& rv_tra
         if (rotation_from_velocity_) {
             rotation_state = &rotation_states_[rv_track.id];
         }
-        track.rotation = select_track_rotation(rv_track, rotation_from_velocity_, *rotation_state);
+        const auto rotation =
+            select_track_rotation(rv_track, rotation_from_velocity_, *rotation_state);
+        track.rotation = rotation.value;
         track.reid_sighting_json = reid_sightings_.take(rv_track.attributes);
         track.metadata_json = metadataJson(rv_track.attributes);
 
@@ -398,6 +421,9 @@ TrackingWorker::convert_tracks(std::vector<rv::tracking::TrackedObject>&& rv_tra
         }
 
         track.association_window = buildAssociationWindow(association_config_, rv_track);
+        if (z_reference_ == ZReference::CentreOfMass) {
+            track.uncertainty = buildTrackUncertainty(rv_track);
+        }
 
         tracks.push_back(std::move(track));
     }
@@ -424,6 +450,11 @@ std::vector<Track> TrackingWorker::match_and_convert(
         tracker_.track(std::move(objects_per_camera), timestamp, association_config_.distanceType(),
                        association_config_.costThreshold(), 0.5, association_config_.max_radius_m,
                        association_config_.birth_cluster_radius_m);
+        if (const auto rejected = tracker_.getRejectedDetectionCount(); rejected > 0) {
+            LOG_WARN(
+                "Dropped {} detection(s) with an invalid measurement noise covariance for {}/{}",
+                rejected, scope_.scene_id, scope_.category);
+        }
 
         // Get reliable tracks and map RobotVision int IDs to UUID strings
         rv_tracks = tracker_.getReliableTracks();

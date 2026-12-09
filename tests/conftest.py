@@ -355,7 +355,7 @@ def install_shared_models(request, repo_root):
     yield
     return
 
-  logger.info("Installing OpenVINO Zoo models to shared volume (scenescape_vol-models)...")
+  logger.info("Installing models to shared volume (scenescape_vol-models)...")
   try:
     stream_subprocess(
       ["make", "install-models"],
@@ -756,6 +756,7 @@ def _compose_lifecycle(profile, repo_root, secrets_dir, supass, tmp_path_factory
 _PROFILE_SCENE_ARCHIVES = {
   "full_stack_autocalibration": ("calibration",),
   "full_stack_with_video_and_retail": ("retail_and_queuing",),
+  "pose_video": ("retail_and_queuing",),
   "track_annotation_controller": ("retail_and_queuing",),
   "track_annotation_tracker": ("retail_and_queuing",),
   "reid_no_video": ("retail_and_queuing",),

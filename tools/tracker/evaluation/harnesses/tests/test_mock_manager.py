@@ -26,8 +26,10 @@ from harnesses.black_box_harness.mock_manager import (
     _are_coplanar,
     _assets_from_object_classes,
     _build_rest_scene,
+    _mesh_file,
     _compute_extrinsics,
     _distortion_to_array,
+    _with_flat_pose,
     _pose_mat_to_extrinsics,
     MockManagerHandler,
     run as mock_manager_run,
@@ -319,6 +321,47 @@ class TestBuildRestScene:
 
 
 # ---------------------------------------------------------------------------
+# Scene mesh
+# ---------------------------------------------------------------------------
+
+class TestSceneMesh:
+  @pytest.fixture
+  def mesh_config(self, two_camera_scene_config, tmp_path):
+    mesh = tmp_path / "scene.glb"
+    mesh.write_bytes(b"glTF-bytes")
+    return {**two_camera_scene_config, "map": str(mesh)}
+
+  def test_local_glb_map_becomes_media_url(self, mesh_config):
+    assert _build_rest_scene(mesh_config)["map"] == "/media/scene.glb"
+
+  def test_non_glb_map_is_kept(self, two_camera_scene_config):
+    config = {**two_camera_scene_config, "map": "map.png"}
+    assert _build_rest_scene(config)["map"] == "map.png"
+
+  @pytest.mark.parametrize("map_file", ["scene.glb", "/nonexistent/scene.glb"])
+  def test_missing_glb_raises(self, two_camera_scene_config, map_file):
+    config = {**two_camera_scene_config, "map": map_file}
+    with pytest.raises(ValueError, match=r"\.glb.*readable file"):
+      _build_rest_scene(config)
+
+  def test_mesh_is_served(self, mesh_config):
+    server = HTTPServer(("127.0.0.1", 0), MockManagerHandler)
+    server.scene = _build_rest_scene(mesh_config)
+    server.mesh = _mesh_file(mesh_config)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+      conn = HTTPConnection("127.0.0.1", server.server_address[1])
+      conn.request("GET", "/media/scene.glb")
+      resp = conn.getresponse()
+      assert (resp.status, resp.read()) == (200, b"glTF-bytes")
+      conn.request("GET", "/media/other.glb")
+      assert conn.getresponse().status == 404
+      conn.close()
+    finally:
+      server.shutdown()
+
+
+# ---------------------------------------------------------------------------
 # MockManagerHandler — HTTP endpoints
 # ---------------------------------------------------------------------------
 
@@ -403,6 +446,33 @@ class TestMockManagerHTTP:
     assert body["uid"] == "Cam_x1_0"
     assert "extrinsics" in body
     assert "camera points" in body
+
+  def test_get_cameras_returns_flat_pose_for_scene(self, rest_server):
+    """Observation processor reads flat translation/rotation/scale."""
+    status, body = self._get(rest_server(), "/api/v1/cameras?scene=test-scene-uid")
+    assert status == 200
+    assert [c["uid"] for c in body["results"]] == ["Cam_x1_0", "Cam_x2_0"]
+    for cam in body["results"]:
+      assert cam["translation"] == cam["extrinsics"]["translation"]
+      assert cam["rotation"] == cam["extrinsics"]["rotation"]
+      assert cam["scale"] == cam["extrinsics"]["scale"]
+
+  def test_get_cameras_unknown_scene_is_empty(self, rest_server):
+    status, body = self._get(rest_server(), "/api/v1/cameras?scene=other")
+    assert status == 200
+    assert body["results"] == []
+
+  def test_scenes_payload_keeps_nested_pose_only(self, rest_server):
+    """Legacy clients read /scenes; it must not gain flat pose keys."""
+    _, body = self._get(rest_server(), "/api/v1/scenes")
+    for cam in body["results"][0]["cameras"]:
+      assert "translation" not in cam
+
+  def test_with_flat_pose_keeps_existing_flat_keys(self):
+    cam = {"translation": [1, 2, 3], "extrinsics": {"translation": [9, 9, 9], "rotation": [0, 0, 0]}}
+    out = _with_flat_pose(cam)
+    assert out["translation"] == [1, 2, 3]
+    assert out["rotation"] == [0, 0, 0]
 
   def test_get_camera_not_found_returns_404(self, rest_server):
     status, body = self._get(rest_server(), "/api/v1/camera/no-such-cam")

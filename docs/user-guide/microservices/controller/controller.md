@@ -18,7 +18,7 @@ edge for multiple use cases.
 
 The Scene Controller Microservice answers the fundamental question of `What, When and Where`. It receives object detections from multimodal inputs (primarily multiple cameras), contextualizes them in a common reference frame, fuses them and tracks objects over time.
 
-The Scene Controller's output provides various insights for the tracked objects in a scene, including location, object visibility across cameras, velocity, rotation, center of mass. The Analytics microservice consumes this output to add region-of-interest, tripwire, and sensor-correlation analytics on top of it — see [Analytics Service](../analytics/analytics.md) for details.
+The Scene Controller's output provides various insights for the tracked objects in a scene, including location, object visibility across cameras, velocity and rotation. The Analytics microservice consumes this output to add region-of-interest, tripwire, and sensor-correlation analytics on top of it — see [Analytics Service](../analytics/analytics.md) for details.
 
 To deploy the scene controller service, refer to the [Get Started](./get-started.md) guide. The service supports configuration through specific arguments and flags, which default to predefined values unless explicitly modified.
 
@@ -69,6 +69,8 @@ Example `pose-adjustment-route.json`:
 
 Resolution order is: exact label, then configured route labels. Routes are flattened at startup so message-time dispatch remains a direct lookup.
 
+`--experimental-observation-processor`: Experimental. Processes camera detections with the observation processor service at `CONTROLLER_OBSERVATION_PROCESSOR_HOST` and `CONTROLLER_OBSERVATION_PROCESSOR_PORT` and gives the tracker its measurement noise covariance. Disabled by default; can also be enabled with the `CONTROLLER_EXPERIMENTAL_OBSERVATION_PROCESSOR` environment variable set to `true`. Detections without a valid remote measurement keep the local processing. See [Experimental Observation Processor](./how-to-configure-tracker.md#experimental-observation-processor).
+
 `--ptz` / `--ptz-shadow`: Consume the Positioning service's resolved PTZ poses. `--ptz` drops PTZ camera detections the dwell contract rejects and projects the rest with the camera's pose; `--ptz-shadow` only observes and records. Both are disabled by default, can also be set with `CONTROLLER_PTZ_ENABLED` / `CONTROLLER_PTZ_SHADOW_MODE`, and are mutually exclusive. They cannot be combined with `--rewriteAllTime` or `--rewriteBadTime`, and they require `--ntp`.
 
 `--ptz_config_file`: JSON file with the required PTZ consumer bounds. The default file is `ptz-consumer-config.json` next to the controller executable. It is read only when a PTZ mode is on.
@@ -110,6 +112,7 @@ by default and are toggled with the `CONTROLLER_ENABLE_METRICS` and
 `CONTROLLER_ENABLE_TRACING` environment variables (endpoints are configured
 via `CONTROLLER_METRICS_ENDPOINT` and `CONTROLLER_TRACING_ENDPOINT`).
 
+> [!CAUTION]
 > **⚠️ Experimental.** Metric names, span names, attributes, and
 > configuration keys may change between releases, and the current
 > implementation supports only insecure OTLP export. Do not enable on
