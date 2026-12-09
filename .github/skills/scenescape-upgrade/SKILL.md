@@ -185,7 +185,9 @@ destructive confirmation before passing `--overwrite`.
 
 ### Database-only migration
 
-Run `database-check` for an exact manifest transition. Report expected, applied, and pending
+Before `database-check`, confirm the source deployment's web and database services are running; if
+they are not, ask the operator to start them with the source Compose definition. Run
+`database-check` for an exact manifest transition. Report expected, applied, and pending
 committed migrations. Ask for cutover confirmation before `database-migrate`. Never run
 `makemigrations`, direct SQL, or the legacy database script as a substitute. PostgreSQL engine
 upgrades remain unsupported unless the manifest and canonical tooling explicitly implement them.
