@@ -158,14 +158,33 @@ def test_repository_manifest_authorizes_every_adjacent_release():
   assert find_transition(manifest, "2025.2", "2026.0.0") is not None
   assert find_transition(manifest, "2026.0.0", "2026.1.0") is not None
   assert find_transition(manifest, "2026.1.0", "2026.2.0") is not None
+  assert find_transition(manifest, "2026.2.0", "2026.3.0") is not None
+  assert find_transition(manifest, "2026.3.0", "2027.0.0-dev") is not None
   assert find_transition(manifest, "2026.0.0", "2026.2.0") is None
+  assert find_transition(manifest, "2026.2.0", "2027.0.0-dev") is None
+  hop_262_263 = find_transition(manifest, "2026.2.0", "2026.3.0")
+  assert hop_262_263["postgres"]["engine_upgrade"] is True
+  assert hop_262_263["postgres"]["source"] == "17.6"
+  assert hop_262_263["postgres"]["target"] == "18.6"
+  assert hop_262_263["django_strategy"] == "committed"
+  assert hop_262_263["django_migrations"][-1] == "0013_dlsps_pipeline_integration"
+  hop_263_main = find_transition(manifest, "2026.3.0", "2027.0.0-dev")
+  assert hop_263_main["postgres"]["engine_upgrade"] is True
+  assert hop_263_main["postgres"]["source"] == "18.6"
+  assert hop_263_main["postgres"]["target"] == "19.0"
+  assert hop_263_main["django_migrations"] == []
 
 
-def test_cli_requires_release_workflow_for_postgres_engine_upgrade():
+@pytest.mark.parametrize("source,target", [
+  ("1.4.0", "2025.2"),
+  ("2026.2.0", "2026.3.0"),
+  ("2026.3.0", "2027.0.0-dev"),
+])
+def test_cli_requires_release_workflow_for_postgres_engine_upgrade(source, target):
   result = subprocess.run([
     REPOSITORY_ROOT / "tools" / "upgrade" / "scenescape-upgrade",
-    "database-migrate", "--source-version", "1.4.0",
-    "--target-version", "2025.2",
+    "database-migrate", "--source-version", source,
+    "--target-version", target,
   ], check=False, capture_output=True, text=True)
 
   report = json.loads(result.stdout)

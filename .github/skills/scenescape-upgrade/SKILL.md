@@ -39,9 +39,8 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
 
 Read the compatibility manifest before discussing release support. Do not copy its transition
-matrix into this skill or infer support from version ordering. The development tree version
-(`version.txt`) may be ahead of the last listed target; a newer tree does not authorize hops
-into `2026.3.0`, `2027.x`, or any other unlisted release.
+matrix into this skill or infer support from version ordering. A newer `version.txt` value does
+not authorize hops that are absent from the manifest.
 
 ## Safety rules
 
@@ -140,19 +139,18 @@ used for image preparation, recreation, migration, and verification.
    Compose recreations; do not recommend copying `model_installer/models/` as part of a supported
    upgrade. Point to `make install-models` / `make clean-models` only when the operator explicitly
    needs reinstall or removal.
-10. If the completed hop lands on or past `2026.3.0` (once that transition is listed), tell the
+10. After `2026.2.0 -> 2026.3.0` (or any hop that includes `0012_scene_map_origin`), tell the
     operator to re-check 2D regions, tripwires, and singleton sensor areas on GLB scenes whose map
-    origin changed. Until `compatibility.json` lists that hop, refuse to run it and surface the
-    GLB checklist only as manual-upgrade guidance from the operator guide.
+    origin changed.
 
 For an interrupted operation, inspect `<operation-dir>/upgrade-state.json`, report its phase, and
 resume only through the matching CLI command. Do not rerun earlier phases manually.
 
 Honor the manifest's transition strategy. The release workflow performs PostgreSQL logical
-transfer for `1.4.0` to `2025.2`, legacy runtime schema migrations through `2026.0.0`, the validated
-fake-initial bridge into `2026.1.0`, and committed migrations thereafter for later listed targets.
-Do not substitute the standalone database command for a transition that changes PostgreSQL engines.
-Do not invent or execute upgrades into `2026.3.0` or later until the manifest and tooling add them.
+transfer whenever `engine_upgrade` is true (`1.4.0 -> 2025.2`, `2026.2.0 -> 2026.3.0`, and
+`2026.3.0 -> 2027.0.0-dev`), legacy runtime schema migrations through `2026.0.0`, the validated
+fake-initial bridge into `2026.1.0`, and committed migrations for later listed targets. Do not
+substitute the standalone database command for a transition that changes PostgreSQL engines.
 
 ### Release rollback
 

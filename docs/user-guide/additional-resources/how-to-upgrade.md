@@ -9,20 +9,24 @@ The supported Docker Compose chain is exactly the adjacent transitions listed in
 `tools/upgrade/compatibility.json`. At the time of writing that chain is:
 
 ```text
-1.4.0 -> 2025.2 -> 2026.0.0 -> 2026.1.0 -> 2026.2.0
+1.4.0 -> 2025.2 -> 2026.0.0 -> 2026.1.0 -> 2026.2.0 -> 2026.3.0 -> 2027.0.0-dev
 ```
 
-Hops into `2026.3.0` and later releases are refused until they appear in the
-manifest. Run and verify each listed hop independently, with a source checkout
-and target checkout for that hop. Do not skip releases. The workflow handles
-these historical boundaries:
+Run and verify each listed hop independently, with a source checkout and target
+checkout for that hop. Do not skip releases. The workflow handles these
+historical boundaries:
 
 - `1.4.0 -> 2025.2`: logical PostgreSQL 15 dump and restore into PostgreSQL 17.6, followed by the
   target release's legacy schema/data migration.
 - `2025.2 -> 2026.0.0`: target legacy schema/data migration on PostgreSQL 17.6.
 - `2026.0.0 -> 2026.1.0`: validated adoption of the committed `0001_initial` migration without
   recreating existing tables.
-- `2026.1.0 -> 2026.2.0`: normal committed Django migrations.
+- `2026.1.0 -> 2026.2.0`: normal committed Django migrations on PostgreSQL 17.6.
+- `2026.2.0 -> 2026.3.0`: logical PostgreSQL 17.6 dump and restore into PostgreSQL 18.6, followed by
+  committed Django migrations through `0013_dlsps_pipeline_integration` (includes the GLB map-origin
+  change in `0012_scene_map_origin`).
+- `2026.3.0 -> 2027.0.0-dev`: logical PostgreSQL 18.6 dump and restore into PostgreSQL 19.0 with no
+  additional Django migrations.
 
 The automated workflow supports Docker Compose deployments. Kubernetes users
 must use the read-only readiness report and operator guidance in the
@@ -107,8 +111,10 @@ The command stops at `awaiting_database_cutover` after checksum verification.
 Store the backup and operation directory securely; both contain sensitive
 deployment material. Do not continue if verification fails.
 
-For `1.4.0 -> 2025.2`, continue only through `upgrade-resume`; standalone
-`database-migrate` does not perform the required PostgreSQL engine transfer.
+For any hop with `engine_upgrade` in the compatibility manifest
+(`1.4.0 -> 2025.2`, `2026.2.0 -> 2026.3.0`, and `2026.3.0 -> 2027.0.0-dev`),
+continue only through `upgrade-resume`; standalone `database-migrate` does not
+perform the required PostgreSQL engine transfer.
 
 ## Confirm cutover and resume
 
@@ -151,10 +157,8 @@ Scene 3 (Warehouse) now has 2D map origin (-12.400, -8.150) m. Its 4 region(s), 
 
 For each scene listed, open it in the Web UI, compare the regions, tripwires, and sensor areas with the floor plan and the 3D view, and redraw any that are misplaced.
 
-Automated Compose upgrade transitions into `2026.3.0` (and later) are not yet
-listed in `tools/upgrade/compatibility.json`. Treat the guidance above as an
-operator checklist when that hop becomes supported or when performing a manual
-upgrade into those releases.
+Complete this checklist after the `2026.2.0 -> 2026.3.0` hop (or any later hop that
+includes migration `0012_scene_map_origin`).
 
 ## Model Management During Upgrade
 
