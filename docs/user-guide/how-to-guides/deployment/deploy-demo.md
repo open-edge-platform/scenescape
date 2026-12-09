@@ -20,6 +20,8 @@ make demo
 
 `make demo` builds the core images (unless `DEMO_REBUILD_IMAGES=false`), starts the `controller` profile, starts the separate demo video-source stack, and uploads the two demo scenes by running `make demo-scenes`. `make demo-scenes` creates a local Python virtual environment at `tools/upload_scenes/.venv` the first time it runs; no system-wide package installation is required.
 
+Preparing the demo videos pulls `linuxserver/ffmpeg:version-9.0-cli` and converts the bundled MP4 files to MPEG-TS. Existing `.ts` files are reused.
+
 To use prebuilt images instead of building locally, after following the prebuilt option in [Preparation](./preparation.md):
 
 ```bash

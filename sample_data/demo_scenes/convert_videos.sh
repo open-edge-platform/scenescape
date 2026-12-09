@@ -8,12 +8,12 @@ set -euo pipefail
 # tools/pipeline_runner/video) to ts so the gstreamer pipeline can loop them
 # infinitely without deallocating buffers.
 
-docker pull linuxserver/ffmpeg:version-9.0-cli
-
 DIRNAME=${PWD}
 FFMPEG_DIR="/app/data"
 FFMPEG_IMAGE="linuxserver/ffmpeg:version-9.0-cli"
 EXTENSION=${1:-mp4}
+
+docker pull "$FFMPEG_IMAGE"
 
 for mfile in "$DIRNAME"/sample_data/demo_scenes/*/video/*."${EXTENSION}" "$DIRNAME"/tools/pipeline_runner/video/*."${EXTENSION}"; do
   [ -f "$mfile" ] || continue
