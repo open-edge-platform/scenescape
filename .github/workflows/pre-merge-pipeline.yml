@@ -47,25 +47,25 @@ jobs:
 
   bandit:
     name: "Bandit"
-    uses: $/.github/workflows/bandit.yml
+    uses: ./.github/workflows/bandit.yml
     permissions:
       contents: read
 
   cognitive-complexity:
     name: "Cognitive Complexity"
-    uses: $/.github/workflows/cognitive-complexity.yml
+    uses: ./.github/workflows/cognitive-complexity.yml
     permissions:
       contents: read
 
   clamav:
     name: "ClamAV"
-    uses: $/.github/workflows/clamav.yml
+    uses: ./.github/workflows/clamav.yml
     permissions:
       contents: read
 
   codeql:
     name: "CodeQL"
-    uses: $/.github/workflows/codeql.yml
+    uses: ./.github/workflows/codeql.yml
     permissions:
       security-events: write
       actions: read
@@ -74,19 +74,19 @@ jobs:
 
   gitleaks:
     name: "Gitleaks"
-    uses: $/.github/workflows/gitleaks.yml
+    uses: ./.github/workflows/gitleaks.yml
     permissions:
       contents: read
 
   license:
     name: "License"
-    uses: $/.github/workflows/license.yml
+    uses: ./.github/workflows/license.yml
     permissions:
       contents: read
 
   scorecard:
     name: "Scorecard"
-    uses: $/.github/workflows/scorecard.yml
+    uses: ./.github/workflows/scorecard.yml
     permissions:
       contents: read
       security-events: write
@@ -103,7 +103,7 @@ jobs:
       - codeql
       - zizmor
       - license
-    uses: $/.github/workflows/tests-bat.yml
+    uses: ./.github/workflows/tests-bat.yml
     permissions:
       contents: read
       packages: write
@@ -112,38 +112,38 @@ jobs:
 
   tracker-service:
     name: "Tracker Service Tests"
-    uses: $/.github/workflows/tracker-service.yml
+    uses: ./.github/workflows/tracker-service.yml
     permissions:
       contents: read
 
   trivy:
     name: "Trivy"
-    uses: $/.github/workflows/trivy.yml
+    uses: ./.github/workflows/trivy.yml
     permissions:
       contents: read
 
   zizmor:
     name: "Zizmor"
-    uses: $/.github/workflows/zizmor.yml
+    uses: ./.github/workflows/zizmor.yml
     permissions:
       contents: read
       security-events: write
 
   documentation-check:
     name: "Documentation"
-    uses: $/.github/workflows/documentation-check.yml
+    uses: ./.github/workflows/documentation-check.yml
     permissions:
       contents: read
 
   lint:
     name: "Lint"
-    uses: $/.github/workflows/lint.yml
+    uses: ./.github/workflows/lint.yml
     permissions:
       contents: read
 
   dependabot-coverage:
     name: "Dependabot Config Coverage"
-    uses: $/.github/workflows/dependabot-coverage.yml
+    uses: ./.github/workflows/dependabot-coverage.yml
     permissions:
       contents: read
 
@@ -151,6 +151,6 @@ jobs:
     name: "Renovate Config Validator"
     needs: detect-changes
     if: ${{ needs.detect-changes.outputs.renovate_config == 'true' }}
-    uses: $/.github/workflows/renovate-config-validator.yml
+    uses: ./.github/workflows/renovate-config-validator.yml
     permissions:
       contents: read
