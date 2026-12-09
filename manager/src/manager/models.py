@@ -526,14 +526,14 @@ class Scene(models.Model):
             sensor.sensor_id, sInfo, resolution=(cam.width, cam.height))
     return
 
-  def createSceneScapeRegion(self, existing, region):
+  def createScenescapeRegion(self, existing, region):
     info = {'area': "poly"}
     if hasattr(region, 'area'):
       info['area'] = region.area
 
-    if hasattr(region, 'map_x') and region.map_x is not None:
+    if getattr(region, 'map_x', None) is not None:
       info['center'] = (region.map_x, region.map_y)
-    if hasattr(region, 'radius') and region.radius is not None:
+    if getattr(region, 'radius', None) is not None:
       info['radius'] = region.radius
 
     # Pass singleton_type from database to runtime for singleton sensors
@@ -552,18 +552,16 @@ class Scene(models.Model):
       region_id = region.name
     if region_id in existing:
       existing[region_id].updatePoints(info)
-    else:
-      if hasattr(region, 'uuid'):
-        uuid = region.uuid
-      else:
-        uuid = region_id
-      existing[region_id] = ScenescapeRegion(uuid, region_id, info)
+      return
+
+    uuid = getattr(region, 'uuid', region_id)
+    existing[region_id] = ScenescapeRegion(uuid, region_id, info)
     return
 
   def scenescapeSceneUpdateRegions(self, mScene):
     oldRegions = list(mScene.regions.keys())
     for region in self.regions.all():
-      self.createSceneScapeRegion(mScene.regions, region)
+      self.createScenescapeRegion(mScene.regions, region)
 
     newRegions = list(mScene.regions.keys())
     delRegions = list(set(oldRegions) - set(newRegions))
@@ -594,7 +592,7 @@ class Scene(models.Model):
         continue
 
       sensor = SingletonSensor.objects.get(pk=sensor.id)
-      self.createSceneScapeRegion(mScene.sensors, sensor)
+      self.createScenescapeRegion(mScene.sensors, sensor)
 
     newSensors = list(mScene.sensors.keys())
     delSensors = list(set(oldSensors) - set(newSensors))
