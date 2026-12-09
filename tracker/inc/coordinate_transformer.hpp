@@ -133,6 +133,14 @@ public:
     static std::array<double, 4> yawToQuaternion(double yaw_radians);
 
     /**
+     * @brief Distance (metres) at which rays at or above the horizon are projected.
+     *
+     * sqrt(2 * Earth radius * camera height) for camera heights above 0.1 m,
+     * otherwise a fixed 1000 m fallback, matching the legacy Python behavior.
+     */
+    double getHorizonDistance() const;
+
+    /**
      * @brief Get the camera position in world coordinates.
      */
     cv::Point3d getCameraOrigin() const;
@@ -176,11 +184,6 @@ private:
      * @brief Convert degrees to radians.
      */
     static double degToRad(double degrees) { return degrees * std::numbers::pi / 180.0; }
-
-    /**
-     * @brief Calculate horizon distance based on camera height (Earth curvature).
-     */
-    double getHorizonDistance() const;
 
     cv::Matx33d intrinsics_matrix_;
     cv::Vec4d distortion_coeffs_;

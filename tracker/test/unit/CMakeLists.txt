@@ -86,6 +86,7 @@ target_compile_definitions(tracker_tests
         TRACKER_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schema"
         TRACKER_TEST_DIR="${PROJECT_SOURCE_DIR}/test/unit"
         TRACKER_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config"
+        TRACKER_REFERENCE_DATA="${PROJECT_SOURCE_DIR}/test/tools/transformation_reference.json"
 )
 
 target_link_libraries(tracker_tests
