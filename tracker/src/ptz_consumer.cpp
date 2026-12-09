@@ -185,10 +185,12 @@ ShadowDetections PtzConsumer::residuals(const std::string& camera_id, const Came
                                                 std::min(budget, detections.size()));
         const auto static_objects = transformer->transformDetections(sample);
         const auto candidate_objects = transformer->transformDetections(sample, candidate);
-        const size_t count = std::min(static_objects.size(), candidate_objects.size());
-        for (size_t i = 0; i < count; ++i) {
-            const auto& s = static_objects[i];
-            const auto& c = candidate_objects[i];
+        for (size_t i = 0; i < sample.size(); ++i) {
+            if (!static_objects.has_geometry[i] || !candidate_objects.has_geometry[i]) {
+                continue;
+            }
+            const auto& s = static_objects.objects[i];
+            const auto& c = candidate_objects.objects[i];
             results.push_back({category,
                                {s.x, s.y, s.z},
                                {c.x, c.y, c.z},

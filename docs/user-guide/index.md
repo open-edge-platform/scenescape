@@ -62,9 +62,14 @@ Deep Learning Streamer Pipeline Server (DL Streamer Pipeline Server) is a Python
 
 Computes camera parameters utilizing known priors and camera feed. For more information, refer to [Auto Camera Calibration](./microservices/auto-calibration/auto-calibration.md).
 
+### **Observation Processor**
+
+Converts camera detections into mesh-aware world-space measurements through a gRPC service.
+For more information, refer to [Observation Processor Service](./microservices/observation-processor/observation-processor.md).
+
 ### **Positioning**
 
-Provides the deployment boundary for future live-pose resolution for sources such as ONVIF PTZ cameras. The current service shell publishes MQTT liveness only; pose resolution is not yet implemented. For more information, refer to [Positioning Service](./microservices/positioning/positioning.md).
+Polls ONVIF PTZ cameras and publishes a resolved scene pose for each accepted sample. The Scene Controller can use these poses to project detections when its PTZ mode is enabled. The service also publishes MQTT status and exposes health checks. For more information, refer to [Positioning Service](./microservices/positioning/positioning.md).
 
 ### **MQTT Broker**
 
@@ -135,6 +140,7 @@ Analytics <./microservices/analytics/analytics.md>
 Auto Camera Calibration <./microservices/auto-calibration/auto-calibration.md>
 Cluster Analytics <./microservices/cluster-analytics/cluster-analytics.md>
 Mapping Service <./microservices/mapping-service/mapping-service.md>
+Observation Processor <./microservices/observation-processor/observation-processor.md>
 Positioning Service <./microservices/positioning/positioning.md>
 Positioning Operations <./microservices/positioning/operations.md>
 Re-ID Service <./microservices/reid-service/reid-service.md>
@@ -153,6 +159,7 @@ Enabling Re-identification <./other-topics/how-to-enable-reidentification.md>
 Enabling Observability (Experimental) <./other-topics/how-to-enable-observability.md>
 Integrating Geti™ AI Models <./other-topics/how-to-integrate-geti-trained-model.md>
 Configuring DL Streamer Video Pipeline <./other-topics/how-to-configure-dlstreamer-video-pipeline.md>
+Using the MLOps Flow (Experimental) <./other-topics/how-to-use-mlops-flow.md>
 Model configuration file format <./other-topics/model-configuration-file-format.md>
 Running License Plate Recognition with 3D Object Detection <./other-topics/how-to-run-LPR-with-3D-object-detection.md>
 Managing Files in Volumes <./other-topics/how-to-manage-files-in-volumes.md>

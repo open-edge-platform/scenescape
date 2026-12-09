@@ -1,8 +1,12 @@
-# SPDX-FileCopyrightText: (C) 2025 Intel Corporation
+# SPDX-FileCopyrightText: (C) 2025-2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
 # Default Code Owners
 *                                                     @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik
+
+# documentation content
+/docs/                                                @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @open-edge-platform/open-edge-platform-docs-write
+**/README.md                                          @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @open-edge-platform/open-edge-platform-docs-write
 
 # Tests content
 
@@ -16,13 +20,9 @@ tests/                                                @sbelhaik @dpitulax @Filip
 
 # Tests Github Actions
 
-.github/workflows/tests-bat.yml                       @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-.github/workflows/tests-all.yml                       @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-.github/workflows/tests-stability.yml                 @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-.github/workflows/tests-performance-degradation.yml   @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-.github/workflows/tracker-service.yml                 @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-.github/actions/setup-tests/                          @sbelhaik @dpitulax @FilipAdamus97 @saratpoluri @ltalarcz @tdorauintc @dmytroye @Irakus
-
-# documentation content
-/docs/                                                @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @open-edge-platform/open-edge-platform-docs-write
-**/README.md                                          @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @open-edge-platform/open-edge-platform-docs-write
+.github/workflows/tests-bat.yml                       @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97
+.github/workflows/tests-all.yml                       @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97
+.github/workflows/tests-stability.yml                 @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97
+.github/workflows/tests-performance-degradation.yml   @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97
+.github/workflows/tracker-service.yml                 @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97
+.github/actions/setup-tests/                          @saratpoluri @ltalarcz @tdorauintc @MikolajKasprzak @dmytroye @Irakus @daddo-intel @sbelhaik @dpitulax @FilipAdamus97

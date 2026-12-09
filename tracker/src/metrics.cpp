@@ -41,6 +41,9 @@ void add_one(opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>>& c
     }
 }
 
+opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>>
+    observation_processor_failed_counter;
+
 // Per-stage latency histograms
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_parse_histogram;
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_buffer_histogram;
@@ -118,6 +121,10 @@ void Metrics::ensure_initialized() {
         ptz_pose_rejected_counter = meter->CreateUInt64Counter(
             kMetricPtzPoseMessagesRejected,
             "PoseContext and resolver status payloads rejected before use", "{message}");
+
+        observation_processor_failed_counter = meter->CreateUInt64Counter(
+            kMetricObservationProcessorFailedCalls,
+            "Observation processor calls that failed or returned an invalid response", "{call}");
 
         active_tracks_gauge = meter->CreateInt64ObservableGauge(
             kMetricTracksActive, "Currently active tracks", "{track}");
@@ -264,6 +271,15 @@ void Metrics::inc_ptz_pose_rejected(MetricAttributes attrs) {
     add_one(ptz_pose_rejected_counter, attrs);
 }
 
+void Metrics::inc_observation_processor_failed_calls(MetricAttributes attrs) {
+    ensure_initialized();
+    if (observation_processor_failed_counter) {
+        observation_processor_failed_counter->Add(
+            1, opentelemetry::common::KeyValueIterableView<MetricAttributes>(attrs),
+            opentelemetry::context::Context{});
+    }
+}
+
 void Metrics::set_active_tracks(const std::string& scene_id, const std::string& category,
                                 int64_t count) {
     ensure_initialized();
@@ -289,6 +305,7 @@ void Metrics::reset() {
     ptz_admitted_counter = nullptr;
     ptz_rejected_counter = nullptr;
     ptz_pose_rejected_counter = nullptr;
+    observation_processor_failed_counter = nullptr;
     stage_parse_histogram = nullptr;
     stage_buffer_histogram = nullptr;
     stage_queue_histogram = nullptr;

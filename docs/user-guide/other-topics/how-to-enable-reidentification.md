@@ -64,17 +64,17 @@ Once ReID is enabled, see [How to View ReID Latency Metrics](./how-to-view-reid-
 2. **Enable Visual Feature Extraction in Video Pipeline (manual `docker compose` usage)**
    The step above is only needed if you are composing services yourself
    instead of using `make demo-reid`. Edit the retail-config setting in the
-   [Retail video-source stack](/sample_data/demo_scenes/Retail/compose.retail-video.yml) as follows:
+   [Retail video-source stack](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Retail/compose.retail-video.yml) as follows:
 
-```yaml
-retail-config:
-  file: ./sample_data/demo_scenes/Retail/retail-config-reid.json
-```
+   ```yaml
+   retail-config:
+     file: ./sample_data/demo_scenes/Retail/retail-config-reid.json
+   ```
 
 This reidentification-specific configuration uses a vision pipeline that includes anonymous visual feature extraction (also called "visual embeddings") using a person reidentification model:
 
 ```
-"pipeline": "rtspsrc location=rtsp://mediaserver:8554/retail-cam1 latency=200 ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvadetect model=/home/pipeline-server/models/omz/person-detection-retail-0013/FP32/person-detection-retail-0013.xml model-proc=/home/pipeline-server/models/object_detection/person/person-detection-retail-0013.json name=detection ! gvainference model=/home/pipeline-server/models/omz/person-reidentification-retail-0277/FP32/person-reidentification-retail-0277.xml inference-region=roi-list ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
+"pipeline": "rtspsrc location=rtsp://mediaserver:8554/retail-cam1 latency=200 ! rtph264depay ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvadetect model=/home/pipeline-server/models/huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml name=detection ! gvainference model=/home/pipeline-server/models/ultralytics/public/mars-small128/mars_small128_fp32.xml model-proc=/home/pipeline-server/models/ultralytics/public/mars-small128/mars-small128.json inference-region=roi-list ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
 ```
 
 **Expected Result**: Scenescape starts with ReID enabled and begins assigning UUIDs based on visual similarity.
@@ -147,7 +147,9 @@ Values are validated at controller startup. A port outside 1–65535, a confiden
      --profile controller up
    ```
 
-> **Note:** Vector data is not migrated between VDMS and Qdrant. After a backend switch, identities are matched only against embeddings stored in the newly selected database.
+> [!NOTE]
+> Vector data is not migrated between VDMS and Qdrant. After a backend switch, identities are
+> matched only against embeddings stored in the newly selected database.
 
 ### Kubernetes (Helm)
 
@@ -231,7 +233,7 @@ it; that is a separate hardening step.
 
 2. **Remove ReID from the Camera Pipeline**
    Edit the retail-config setting in the
-   [Retail video-source stack](/sample_data/demo_scenes/Retail/compose.retail-video.yml) and revert to the config without re-id model:
+   [Retail video-source stack](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Retail/compose.retail-video.yml) and revert to the config without re-id model:
 
    ```yaml
    retail-config:
@@ -241,31 +243,34 @@ it; that is a separate hardening step.
 3. **Restart the System**:
 
    ```bash
-
+   docker compose --project-directory . --profile controller up --build
    ```
-
-docker compose --project-directory . --profile controller up --build
-
-````
 
 **Expected Result**: Scenescape runs without ReID and no visual feature matching is performed.
 
 ## Evaluating Re-identification Performance
 
 - **Track Unique IDs**:\
-Scenescape publishes `unique_detection_count` via MQTT under the scene category topic. Each object includes an `id` field (UUID) for tracking.
+  Scenescape publishes `unique_detection_count` via MQTT under the scene category topic. Each
+  object includes an `id` field (UUID) for tracking.
 
 - **UI Support**:\
-UUID display in the 3D UI is planned for future releases.
+  UUID display in the 3D UI is planned for future releases.
 
 - **Latency Metrics**:\
-For match-latency trends and correlating them against camera count and tracked-object count (e.g. for hardware sizing or monitoring degradation as a deployment scales), see [How to View ReID Latency Metrics](./how-to-view-reid-metrics.md).
+  For match-latency trends and correlating them against camera count and tracked-object count
+  (e.g., for hardware sizing or monitoring degradation as a deployment scales), see
+  [How to View ReID Latency Metrics](./how-to-view-reid-metrics.md).
 
-> **Note:** The default ReID model is tuned for the 'person' category and may not generalize well to other object types.
+> [!NOTE]
+> The default ReID model is tuned for the 'person' category and may not generalize well to
+> other object types.
 
 ## How Re-identification Works
 
-When an object is first detected, it is assigned a UUID and no similarity score. If ReID is enabled, the system collects visual features over time. Once enough features are gathered, they are compared to those in the database:
+When an object is first detected, it is assigned a UUID and no similarity score. If ReID is
+enabled, the system collects visual features over time. Once enough features are gathered,
+they are compared to those in the database:
 
 - **Match Found**: The object is reassigned a matching UUID and given a similarity score.
 - **No Match**: The object retains its original UUID.
@@ -311,9 +316,11 @@ helm upgrade scenescape-release-1 --install kubernetes/scenescape-chart/ \
 -n scenescape --create-namespace \
 --set reid.enabled=true --set reid.backend=vdms \
 --set reid.descriptorTtlSecs=3600 --set reid.purgeIntervalSecs=300
-````
+```
 
-> **Note:** Retention is time-based only. Under heavy ingest, storage can still grow within the TTL window. This is not capacity-based eviction.
+> [!NOTE]
+> Retention is time-based only. Under heavy ingest, storage can still grow within the TTL
+> window. This is not capacity-based eviction.
 
 ## Configuration Options
 

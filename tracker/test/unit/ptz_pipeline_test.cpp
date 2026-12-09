@@ -37,16 +37,17 @@ Camera obliqueCamera() {
     return camera;
 }
 
-void expectSameObjects(const std::vector<rv::tracking::TrackedObject>& a,
-                       const std::vector<rv::tracking::TrackedObject>& b, double tolerance) {
-    ASSERT_EQ(a.size(), b.size());
-    for (size_t i = 0; i < a.size(); ++i) {
-        EXPECT_NEAR(a[i].x, b[i].x, tolerance) << i;
-        EXPECT_NEAR(a[i].y, b[i].y, tolerance) << i;
-        EXPECT_NEAR(a[i].z, b[i].z, tolerance) << i;
-        EXPECT_NEAR(a[i].width, b[i].width, tolerance) << i;
-        EXPECT_NEAR(a[i].height, b[i].height, tolerance) << i;
-        EXPECT_NEAR(a[i].yaw, b[i].yaw, tolerance) << i;
+void expectSameObjects(const ProcessedObservations& a, const ProcessedObservations& b,
+                       double tolerance) {
+    ASSERT_EQ(a.objects.size(), b.objects.size());
+    ASSERT_EQ(a.has_geometry, b.has_geometry);
+    for (size_t i = 0; i < a.objects.size(); ++i) {
+        EXPECT_NEAR(a.objects[i].x, b.objects[i].x, tolerance) << i;
+        EXPECT_NEAR(a.objects[i].y, b.objects[i].y, tolerance) << i;
+        EXPECT_NEAR(a.objects[i].z, b.objects[i].z, tolerance) << i;
+        EXPECT_NEAR(a.objects[i].width, b.objects[i].width, tolerance) << i;
+        EXPECT_NEAR(a.objects[i].height, b.objects[i].height, tolerance) << i;
+        EXPECT_NEAR(a.objects[i].yaw, b.objects[i].yaw, tolerance) << i;
     }
 }
 
@@ -96,13 +97,13 @@ TEST(PtzProjectionTest, OffHomePoseMovesProjectionAndKeepsIntrinsics) {
     const auto dets = detections();
     const auto home_objects = transformer.transformDetections(dets);
     const auto turned_objects = transformer.transformDetections(dets, turned);
-    ASSERT_EQ(home_objects.size(), turned_objects.size());
-    EXPECT_GT(std::hypot(home_objects[1].x - turned_objects[1].x,
-                         home_objects[1].y - turned_objects[1].y),
+    ASSERT_EQ(home_objects.objects.size(), turned_objects.objects.size());
+    EXPECT_GT(std::hypot(home_objects.objects[1].x - turned_objects.objects[1].x,
+                         home_objects.objects[1].y - turned_objects.objects[1].y),
               0.1);
     // A yaw about the optical axis of a nadir camera rotates the footprint about the nadir
-    EXPECT_NEAR(std::hypot(home_objects[1].x, home_objects[1].y),
-                std::hypot(turned_objects[1].x, turned_objects[1].y), 1e-6);
+    EXPECT_NEAR(std::hypot(home_objects.objects[1].x, home_objects.objects[1].y),
+                std::hypot(turned_objects.objects[1].x, turned_objects.objects[1].y), 1e-6);
     EXPECT_EQ(transformer.getIntrinsicsMatrix(), intrinsics_before);
     EXPECT_EQ(transformer.getDistortionCoeffs(), distortion_before);
     EXPECT_EQ(transformer.staticPose().pose_matrix, static_before);

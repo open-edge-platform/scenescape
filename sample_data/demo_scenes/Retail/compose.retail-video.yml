@@ -36,7 +36,7 @@ configs:
 
 services:
   mediaserver:
-    image: bluenviron/mediamtx:1.21.3
+    image: bluenviron/mediamtx:1.21.4
     networks:
       scenescape:
         aliases:
@@ -61,7 +61,7 @@ services:
     pids_limit: 1000
 
   retail-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc1
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
     networks:
       scenescape:
     tty: true

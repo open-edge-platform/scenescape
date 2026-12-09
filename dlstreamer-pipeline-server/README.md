@@ -16,7 +16,7 @@
 Below are step-by-step instructions for enabling out-of-the-box scenes in Scenescape to leverage DL Streamer Pipeline Server for Video Analytics.
 
 1. **Model Requirements:**
-   Ensure the OMZ model `person-detection-retail-0013` is present in the Models Volume in the `omz/` subfolder. Refer to the instructions in [How to Manage Files in Volumes](../docs/user-guide/other-topics/how-to-manage-files-in-volumes.md) on how to access the Models Volume.
+   Ensure the models `OpenVINO_yolox_s-fp16-ov` and `OpenVINO_yolox_s-int8-ov` are present in the Models Volume in the `huggingface/` subfolder. Refer to the instructions in [How to Manage Files in Volumes](../docs/user-guide/other-topics/how-to-manage-files-in-volumes.md) on how to access the Models Volume.
 
 2. **Start Scenescape DL Streamer-based demo:**
 
@@ -98,6 +98,7 @@ To enable Scenescape pipelines to run on a specific GPU device of your choice (e
 3. **Update the `docker-compose.yml` file:**
    - Uncomment the `devices` section and specify the appropriate GPU device. Make sure only your device of choice is listed; otherwise, it is not guaranteed that the proper GPU will be chosen. For example, if you expose the whole folder `/dev/dri/` or keep both `renderD128` and `renderD129`, it is likely that the first choice will be `renderD128`, which may not be what you expect.
      Example:
+
      ```yaml
      devices:
        - "/dev/dri/renderD129:/dev/dri/renderD129"
@@ -105,6 +106,7 @@ To enable Scenescape pipelines to run on a specific GPU device of your choice (e
 
 4. **Use GPU-specific configuration files:**
    - Replace the default configuration files with GPU-optimized versions:
+
      ```yaml
      configs:
        retail-config:
@@ -219,42 +221,29 @@ docker compose --project-directory . -f sample_data/demo_scenes/Retail/compose.r
   -f sample_data/compose/compose.reid-pipeline-override.yml up -d
 ```
 
-Ensure the OMZ model `person-reidentification-retail-0277` is available in `omz/` subfolder of models volume: `docker run --rm -v scenescape_vol-models:/models alpine ls /models/omz`.
+Ensure the `mars-small128` model (installed by `make -C model_download install-models`) is available in the `ultralytics/public/mars-small128/` subfolder of models volume: `docker run --rm -v scenescape_vol-models:/models alpine ls /models/ultralytics/public/mars-small128`. The same folder holds `mars-small128.json`, the model-proc that feeds the model RGB frames.
 
 ## Enable Pose Estimation
 
-Following are step-by-step instructions for enabling pose estimation for the out-of-box **Queuing** scene.
+Below are step-by-step instructions for enabling pose estimation for the out-of-box **Queuing** scene:
 
-1. **Download the required models** using the DL Streamer helper script from the external DL Streamer repository:
+1. **Install the required models** with `make -C model_download install-models`. The `yolo11n-pose` model and the `mars-small128` ReID model (used by [queuing-config-pose.json](../sample_data/demo_scenes/Queuing/queuing-config-pose.json) `qcam1`) are part of the default model set. Verify they are available in the models volume:
+
+   ```bash
+   docker run --rm -v scenescape_vol-models:/models alpine ls /models/ultralytics/public/yolo11n-pose/FP32 /models/ultralytics/public/mars-small128
+   ```
 
    > [!NOTE]
-   > `download_public_models.sh` no longer exists in the upstream DL Streamer repository; it was replaced by separate scripts under [`scripts/download_models/`](https://github.com/open-edge-platform/dlstreamer/tree/main/scripts/download_models) with different CLI syntax. The link and the commands below are kept for historical reference.
+   > `install-models` does nothing if the models volume was already populated by an earlier run, so models added since then (such as `yolo11n-pose`) are missing. In that case, delete the `model_configs/model_config.json` marker file that marks the volume as installed, then install again. Already downloaded models are kept.
+   >
+   > ```bash
+   > # Delete the marker file from the models volume
+   > docker run --rm -v scenescape_vol-models:/models alpine rm /models/model_configs/model_config.json
+   > # Re-run the model installation, which also recreates the marker file
+   > make -C model_download install-models
+   > ```
 
-   Script: [download_public_models.sh](https://github.com/open-edge-platform/dlstreamer/blob/main/samples/download_public_models.sh)
-   Usage guide: [Download Public Models](https://docs.openedgeplatform.intel.com/dev/edge-ai-libraries/dlstreamer/dev_guide/download_public_models.html)
-
-   Download the YOLO pose model:
-
-   ```bash
-   ./download_public_models.sh yolo11m-pose
-   ```
-
-   For pipelines that combine pose estimation with re-identification (as in [queuing-config-pose.json](../sample_data/demo_scenes/Queuing/queuing-config-pose.json) `qcam1`), also download the `mars-small128` ReID model:
-
-   ```bash
-   ./download_public_models.sh mars-small128
-   ```
-
-2. **Copy the downloaded model folders** into the Scenescape models volume (`scenescape_vol-models`):
-
-   ```bash
-   docker create --name scenescape-models -v scenescape_vol-models:/models alpine
-   docker cp ./models/public/yolo11m-pose scenescape-models:/models/public/yolo11m-pose
-   docker cp ./models/public/mars-small128 scenescape-models:/models/public/mars-small128
-   docker rm scenescape-models
-   ```
-
-3. **Use the predefined pipeline configuration** [queuing-config-pose.json](../sample_data/demo_scenes/Queuing/queuing-config-pose.json):
+2. **Use the predefined pipeline configuration** [queuing-config-pose.json](../sample_data/demo_scenes/Queuing/queuing-config-pose.json):
 
    ```yaml
    configs:
@@ -262,12 +251,14 @@ Following are step-by-step instructions for enabling pose estimation for the out
        file: ./sample_data/demo_scenes/Queuing/queuing-config-pose.json
    ```
 
-4. **Enable pose-based bounding box adjustment** in the Scene Controller (optional):
+   For a custom pose pipeline, set `gvametaconvert add-tensor-data=true`. Keypoints are read from the inference tensor; without that option no error is raised, but no keypoints are published and pose adjustment has no effect. Published keypoint `x`/`y` values are relative to the detection bounding box (0..1), not the frame.
+
+3. **Enable pose-based bounding box adjustment** in the Scene Controller (optional):
 
    To enable improved localization using pose keypoints, pass the `--pose-adjustment` flag or set the `CONTROLLER_ENABLE_POSE_ADJUSTMENT=true` environment variable on the `scene` service. This feature is disabled by default. See the [Scene Controller documentation](../docs/user-guide/microservices/controller/controller.md) for details.
 
 > [!NOTE]
-> Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g. `yolo11n-pose` + `mars-small128` for deep-sort tracking) must use `detectionPolicy` as the metadata generation policy — `reidPolicy` is not supported for these pipelines. Additionally, the `--pose-adjustment` controller flag cannot be used together with Extended ReID (cross-camera re-identification via the configured vector backend).
+> Cameras using pose estimation pipelines with `gvatrack` + `gvainference` (e.g., `yolo11n-pose` + `mars-small128` for deep-sort tracking) must use `detectionPolicy` as the metadata generation policy — `reidPolicy` is not supported for these pipelines. Additionally, the `--pose-adjustment` controller flag cannot be used together with Extended ReID (cross-camera re-identification via the configured vector backend).
 
 ## Enable Frame NTP Timestamp Extraction
 
@@ -289,19 +280,19 @@ synchronized to the same NTP source.
 2. Set `use_frame_ntp_timestamp` to `true` in your pipeline payload. In
    `queuing-config.json` this is the `payload.parameters` block:
 
-```json
-{
-  "use_frame_ntp_timestamp": true
-}
-```
+   ```json
+   {
+     "use_frame_ntp_timestamp": true
+   }
+   ```
 
 3. Restart the DL Streamer Pipeline Server service to apply the change:
 
-```sh
-docker compose restart queuing-video
-```
+   ```sh
+   docker compose restart queuing-video
+   ```
 
-If the NTP metadata is absent on a given frame, the pipeline falls back to the system clock automatically.
+   If the NTP metadata is absent on a given frame, the pipeline falls back to the system clock automatically.
 
 ## Creating a New Pipeline
 
@@ -327,6 +318,7 @@ To create a new pipeline, follow these steps:
 
 3. **Restart the Service:**
    After updating the compose file, restart the DL Streamer Pipeline Server service:
+
    ```sh
    docker-compose up -d dlstreamer-pipeline-server
    ```
