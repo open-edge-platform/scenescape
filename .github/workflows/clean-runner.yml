@@ -48,8 +48,8 @@ jobs:
       if: always()
       shell: bash
       env:
-        SYSTEM_PRUNE: ${{ inputs.system-prune }}
-        THRESHOLD: ${{ inputs.disk-usage-threshold }}
+        SYSTEM_PRUNE: "true"
+        THRESHOLD: "80"
       run: |
         # Only Docker's backing filesystems decide; pruning cannot relieve other filesystems.
         usage() { df --output=pcent "$1" 2>/dev/null | tail -1 | tr -dc '0-9'; }
@@ -78,7 +78,7 @@ jobs:
       if: always()
       shell: bash
       env:
-        THRESHOLD: ${{ inputs.disk-usage-threshold }}
+        THRESHOLD: "80"
       run: |
         usage() { df --output=pcent "$1" 2>/dev/null | tail -1 | tr -dc '0-9'; }
         u=$(usage "$GITHUB_WORKSPACE")
