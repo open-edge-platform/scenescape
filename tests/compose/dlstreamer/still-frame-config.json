@@ -1,0 +1,33 @@
+{
+  "config": {
+    "logging": {
+      "C_LOG_LEVEL": "INFO",
+      "PY_LOG_LEVEL": "INFO"
+    },
+    "pipelines": [
+      {
+        "name": "atag-qcam1-still",
+        "source": "gstreamer",
+        "pipeline": "filesrc location=/workspace/tests/ui/test_media/atag-qcam1-frame.png ! decodebin ! imagefreeze ! video/x-raw,framerate=10/1 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvadetect model=/home/pipeline-server/models/huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml threshold=0.9 ! gvametaconvert add-tensor-data=true name=metaconvert ! sscape_post_inference_data_publish name=datapublisher ! gvametapublish name=destination method=file file-path=/dev/null ! appsink sync=true",
+        "auto_start": true,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cameraid": {
+              "element": {
+                "name": "datapublisher",
+                "property": "cameraid"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "payload": {
+          "parameters": {
+            "cameraid": "atag-qcam1-still"
+          }
+        }
+      }
+    ]
+  }
+}
