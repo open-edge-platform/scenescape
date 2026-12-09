@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 `detection_replay.py` stands in for detection-only DL Streamer Pipeline Server (DLSPS) camera
 pipelines when no model can detect the objects in the video, for example in synthetic scenes. It
 plays video files and publishes detections recorded for each frame instead of running inference.
-SceneScape receives the same MQTT messages as from a DLSPS pipeline:
+Scenescape receives the same MQTT messages as from a DLSPS pipeline:
 
 - detections on `scenescape/data/camera/<camera_id>`;
 - Live View frames with the detection boxes drawn on `scenescape/image/camera/<camera_id>`, and
@@ -17,7 +17,7 @@ SceneScape receives the same MQTT messages as from a DLSPS pipeline:
 
 ## How it works
 
-The tool runs one GStreamer pipeline with a branch per camera. Each branch uses the SceneScape
+The tool runs one GStreamer pipeline with a branch per camera. Each branch uses the Scenescape
 DLSPS elements from
 [`dlstreamer-pipeline-server/user_scripts/gstplugins`](../../dlstreamer-pipeline-server/user_scripts/gstplugins),
 with `sscape_detection_replay` (from [`gstplugins`](gstplugins)) in place of `gvadetect`:
@@ -36,7 +36,7 @@ filesrc ! decodebin ! videoconvert ! identity sync=true ! sscape_timestamp_captu
 
 ## Detection metadata
 
-One JSON Lines file per camera, with one SceneScape camera message per line. Only `timestamp` and
+One JSON Lines file per camera, with one Scenescape camera message per line. Only `timestamp` and
 each object's `category`, `confidence` and `bounding_box_px` are used:
 
 ```json
