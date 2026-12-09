@@ -115,25 +115,3 @@ def shutdown_uuid_managers(monkeypatch):
   yield managers
   for manager in managers:
     manager.shutdown()
-
-# Unit-test directories tracked in Zephyr. Every test in a directory shares that directory's ID.
-_TRACKED_UNIT_DIRS = {"geometry": "NEX-T10454", "scenescape": "NEX-T10450"}
-
-def pytest_configure(config):
-  config.addinivalue_line(
-    "markers",
-    "tracked_unit_test: unit test selected for the innersource daily run (pytest -m tracked_unit_test)",
-  )
-
-def pytest_collection_modifyitems(items):
-  """Mark tests of the tracked directories with tracked_unit_test and their shared Zephyr ID."""
-  base = Path(__file__).resolve().parent
-  for item in items:
-    path = Path(str(item.fspath)).resolve()
-    if not path.is_relative_to(base):
-      continue
-    zephyr_id = _TRACKED_UNIT_DIRS.get(path.relative_to(base).parts[0])
-    if zephyr_id:
-      item.add_marker(pytest.mark.tracked_unit_test)
-      if not item.get_closest_marker("test_name"):
-        item.add_marker(pytest.mark.test_name(zephyr_id))

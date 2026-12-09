@@ -31,9 +31,6 @@ Adds functional helpers (`rest`, `scene_uid`, etc.) and related setup fixtures.
 - `duplicate_id` — same ID on more than one test
 
 Unit tests are out of scope for this check. Do not add markers there to “satisfy” CI.
-The only exception is `tests/sscape_tests/geometry` (`NEX-T10454`) and
-`tests/sscape_tests/scenescape` (`NEX-T10450`): their shared IDs and the `tracked_unit_test`
-marker are set in `tests/sscape_tests/conftest.py`.
 
 ## Zephyr IDs: every category except unit tests
 
