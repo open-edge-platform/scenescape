@@ -18,7 +18,7 @@ jobs:
     name: "Clean self-hosted runner"
     runs-on: [to-be-cleaned]
     steps:
-      - name: Remove root-owned test data
+    - name: Remove root-owned test data
       if: always()
       shell: bash
       run: |
