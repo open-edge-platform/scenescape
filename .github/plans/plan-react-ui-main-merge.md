@@ -139,3 +139,4 @@ Closed in follow-up:
 - Closed Snap dual-canvas / child-overlay bridge; Snap stack loads only on
   scene-detail SPA routes without a React map bitmap.
 - Closed React-map MQTT adapter debt (TS handlers; no sscape on React map).
+- Confirmed auto-ROI tools and region group/occupancy coloring done (matrix rows 7-8).
