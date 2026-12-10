@@ -691,11 +691,15 @@ class TrackMatcher:
       for vectors, sighting in batches:
         try:
           self.adapter.addEntry(gid, track_id, category, vectors, persist=sighting, **metadata)
+        except ReidNoValidVectorsError:
+          continue
         except Exception as err:
           if completed:
             raise ReidPartialWriteError("sighting batch partially persisted") from err
           raise
         completed += 1
+      if not completed:
+        raise ReidNoValidVectorsError("no valid vectors in sighting batches")
 
   def _onWriteComplete(self, future):
     if future.cancelled():
