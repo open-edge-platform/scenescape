@@ -76,6 +76,7 @@ Before you begin:
    calibration. Uncheck it for handheld or other cameras that publish live
    extrinsics and optics. See
    [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
+   The **Fit** chip shows the fit RMS in pixels. Select it to open the Details dialog.
 
    **Tips**:
    - Choose distinct, identifiable image features.

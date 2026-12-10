@@ -102,3 +102,19 @@
 .ss-cal-details-fact-label {
   color: var(--ss-text-muted);
 }
+
+.ss-cal-details-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  font-size: 12px;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+  cursor: pointer;
+  user-select: none;
+}
+
+.ss-cal-details-check input {
+  margin: 0;
+  accent-color: var(--ss-accent, var(--ss-brand));
+}

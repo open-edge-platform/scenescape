@@ -38,6 +38,7 @@ Before You Begin, ensure the following:
    (for example a handheld device). Calibrated cameras default to locked so
    stored calibration is not overridden by camera messages. See
    [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
+   The **Fit** chip shows the fit RMS in pixels. Select it to open the Details dialog.
 7. Click **Save** to persist the calibration.
 8. Use **Reset points** to clear all points (if needed).
 

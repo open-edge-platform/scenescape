@@ -67,22 +67,6 @@
   white-space: nowrap;
 }
 
-.ss-cal-wizard-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex: none;
-  font-size: 12px;
-  color: var(--ss-text-secondary, var(--ss-text-muted));
-  cursor: pointer;
-  user-select: none;
-}
-
-.ss-cal-wizard-check input {
-  margin: 0;
-  accent-color: var(--ss-accent, var(--ss-brand));
-}
-
 /* Fit chip: opens the Calibration details dialog. Tone follows fit status. */
 .ss-cal-wizard-fit {
   flex: none;

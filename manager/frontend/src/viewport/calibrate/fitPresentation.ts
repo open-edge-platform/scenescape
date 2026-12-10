@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { FitState } from "./calibrateStore";
+import { FIT_MIN_POINTS_FOR_RANSAC } from "./fitDiagnostics";
 
 export type FitChipModel = {
   text: string;
@@ -14,10 +15,20 @@ export type FitStatusLine = {
   tone: "good" | "warn" | "muted";
 };
 
-export const FIT_IDLE_TEXT =
-  "Place at least 4 matching point pairs to evaluate the fit.";
-export const FIT_FAILED_TEXT = "Fit check unavailable.";
-export const FIT_UPDATING_TEXT = "Updating…";
+const FIT_CHECKING_TEXT = "Checking calibration point fit...";
+const FIT_FAILED_TEXT =
+  "Could not evaluate the calibration fit. Check the point pairs and try again.";
+
+/** Idle text depends on the point counts in both views. */
+function fitIdleText(camCount: number, mapCount: number): string {
+  if (camCount !== mapCount) {
+    return `Place matching point pairs in both views (${camCount} camera, ${mapCount} map).`;
+  }
+  return (
+    `Add at least ${FIT_MIN_POINTS_FOR_RANSAC} matching point pairs to evaluate ` +
+    `the calibration fit (${camCount} currently placed).`
+  );
+}
 
 /**
  * Toolbar chip for the fit check. Returns null when there is nothing to show.
@@ -29,7 +40,7 @@ export function fitChipModel(fit: FitState): FitChipModel | null {
   }
   const { view } = fit;
   const text =
-    view.rmsPx === null ? "Fit" : `Fit ${view.rmsPx.toFixed(1)} px`;
+    view.rmsPx === null ? "Fit" : `Fit ${view.rmsPx.toFixed(2)} px`;
   return {
     text,
     tone: view.status,
@@ -37,13 +48,17 @@ export function fitChipModel(fit: FitState): FitChipModel | null {
   };
 }
 
-/** One-line status for the Details dialog. */
-export function fitStatusLine(fit: FitState): FitStatusLine {
+/** One-line status for the Details dialog. Counts come from the store. */
+export function fitStatusLine(
+  fit: FitState,
+  camCount: number,
+  mapCount: number,
+): FitStatusLine {
   if (fit.status === "idle") {
-    return { text: FIT_IDLE_TEXT, tone: "muted" };
+    return { text: fitIdleText(camCount, mapCount), tone: "muted" };
   }
   if (fit.status === "pending" || fit.status === "stale") {
-    return { text: FIT_UPDATING_TEXT, tone: "muted" };
+    return { text: FIT_CHECKING_TEXT, tone: "muted" };
   }
   if (!fit.view) {
     return { text: FIT_FAILED_TEXT, tone: "muted" };

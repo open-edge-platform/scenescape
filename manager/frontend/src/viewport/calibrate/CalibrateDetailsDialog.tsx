@@ -47,6 +47,8 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const fit = useCalibrateStore((s) => s.fit);
+  const camCount = useCalibrateStore((s) => s.camPoints.length);
+  const mapCount = useCalibrateStore((s) => s.mapPoints.length);
   const poseLocked = useCalibrateStore((s) => s.poseLocked);
   const poseOrigin = useCalibrateStore((s) => s.poseOrigin);
   const lockFocal = useCalibrateStore((s) => s.lockFocal);
@@ -80,7 +82,7 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
     return null;
   }
 
-  const line = fitStatusLine(fit);
+  const line = fitStatusLine(fit, camCount, mapCount);
   const view = fit.view;
   const resolution =
     optics && optics.width > 0 && optics.height > 0
@@ -125,8 +127,8 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
                 <p className="ss-cal-details-summary">{view.summary}</p>
                 {view.geometryWarnings.length > 0 ? (
                   <ul className="ss-cal-details-warnings">
-                    {view.geometryWarnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
+                    {view.geometryWarnings.map((warning, index) => (
+                      <li key={`${index}-${warning}`}>{warning}</li>
                     ))}
                   </ul>
                 ) : null}
@@ -154,7 +156,7 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
           <FormSection title="Pose and optics" id="ss-cal-details-pose">
             <div className="ss-cal-details-fields">
               <label
-                className="ss-cal-wizard-check"
+                className="ss-cal-details-check"
                 title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
               >
                 <input
@@ -177,7 +179,7 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
               {AXES.map((axis) => (
                 <label
                   key={axis}
-                  className="ss-cal-wizard-check"
+                  className="ss-cal-details-check"
                   title={
                     lockFocal[axis]
                       ? `Unlock ${axis} to estimate focal length (needs 6+ pairs)`

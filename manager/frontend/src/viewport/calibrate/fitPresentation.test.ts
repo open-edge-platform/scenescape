@@ -5,9 +5,6 @@ import { describe, expect, it } from "vitest";
 import type { FitState } from "./calibrateStore";
 import type { FitDiagnosticsView } from "./fitDiagnostics";
 import {
-  FIT_FAILED_TEXT,
-  FIT_IDLE_TEXT,
-  FIT_UPDATING_TEXT,
   type FitChipModel,
   fitChipModel,
   fitStatusLine,
@@ -27,6 +24,9 @@ function view(overrides: Partial<FitDiagnosticsView> = {}): FitDiagnosticsView {
 
 const IDLE: FitState = { status: "idle", view: null };
 const FAILED: FitState = { status: "failed", view: null };
+const CHECKING_TEXT = "Checking calibration point fit...";
+const FAILED_TEXT =
+  "Could not evaluate the calibration fit. Check the point pairs and try again.";
 
 describe("fitChipModel", () => {
   it.each<[string, FitState]>([
@@ -41,22 +41,22 @@ describe("fitChipModel", () => {
     [
       "ready good shows rms",
       { status: "ready", view: view() },
-      { text: "Fit 0.8 px", tone: "good", dimmed: false },
+      { text: "Fit 0.80 px", tone: "good", dimmed: false },
     ],
     [
       "ready warn uses warn tone",
       { status: "ready", view: view({ status: "warn", rmsPx: 12.34 }) },
-      { text: "Fit 12.3 px", tone: "warn", dimmed: false },
+      { text: "Fit 12.34 px", tone: "warn", dimmed: false },
     ],
     [
       "stale keeps last view dimmed",
       { status: "stale", view: view() },
-      { text: "Fit 0.8 px", tone: "good", dimmed: true },
+      { text: "Fit 0.80 px", tone: "good", dimmed: true },
     ],
     [
       "pending keeps last view dimmed",
       { status: "pending", view: view({ status: "warn", rmsPx: 3 }) },
-      { text: "Fit 3.0 px", tone: "warn", dimmed: true },
+      { text: "Fit 3.00 px", tone: "warn", dimmed: true },
     ],
     [
       "null rms falls back to plain label",
@@ -69,29 +69,57 @@ describe("fitChipModel", () => {
 });
 
 describe("fitStatusLine", () => {
-  it.each<[string, FitState, string, string]>([
-    ["idle", IDLE, FIT_IDLE_TEXT, "muted"],
-    ["failed", FAILED, FIT_FAILED_TEXT, "muted"],
-    ["pending", { status: "pending", view: null }, FIT_UPDATING_TEXT, "muted"],
+  it.each<[string, FitState, number, number, string, string]>([
+    [
+      "idle, counts differ",
+      IDLE,
+      3,
+      4,
+      "Place matching point pairs in both views (3 camera, 4 map).",
+      "muted",
+    ],
+    [
+      "idle, counts match",
+      IDLE,
+      2,
+      2,
+      "Add at least 4 matching point pairs to evaluate the calibration fit (2 currently placed).",
+      "muted",
+    ],
+    ["failed", FAILED, 4, 4, FAILED_TEXT, "muted"],
+    [
+      "pending",
+      { status: "pending", view: null },
+      4,
+      4,
+      CHECKING_TEXT,
+      "muted",
+    ],
     [
       "stale with view",
       { status: "stale", view: view() },
-      FIT_UPDATING_TEXT,
+      4,
+      4,
+      CHECKING_TEXT,
       "muted",
     ],
     [
       "ready good",
       { status: "ready", view: view() },
+      4,
+      4,
       "Good fit",
       "good",
     ],
     [
       "ready warn",
       { status: "ready", view: view({ status: "warn" }) },
+      4,
+      4,
       "Review fit",
       "warn",
     ],
-  ])("%s", (_name, fit, text, tone) => {
-    expect(fitStatusLine(fit)).toEqual({ text, tone });
+  ])("%s", (_name, fit, camCount, mapCount, text, tone) => {
+    expect(fitStatusLine(fit, camCount, mapCount)).toEqual({ text, tone });
   });
 });
