@@ -30,20 +30,23 @@ jobs:
           # Get all tags with timestamps
           ALL_TAGS=$(curl -s "https://registry.hub.docker.com/v2/repositories/intel/dlstreamer-pipeline-server/tags?page_size=100")
 
-          # Get latest stable version (format: YYYY.X.X-ubuntu24) with timestamp
-          LATEST_STABLE=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^[0-9]{4}\\.[0-9]+\\.[0-9]+-ubuntu24$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
+          # Tag format: YYYY.X.X-ubuntuNN[-A.B][-rcX[.Y]] where NN is the Ubuntu release (24, 26, ...)
+          # and the optional -A.B is the image build version (e.g. 2026.3.0-ubuntu26-2.0).
+
+          # Get latest stable version (format: YYYY.X.X-ubuntuNN or YYYY.X.X-ubuntuNN-A.B) with timestamp
+          LATEST_STABLE=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^[0-9]{4}\\.[0-9]+\\.[0-9]+-ubuntu[0-9]{2}(-[0-9]+\\.[0-9]+)?$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
           STABLE_VERSION=$(echo "$LATEST_STABLE" | cut -d'|' -f2)
           STABLE_DATE=$(echo "$LATEST_STABLE" | cut -d'|' -f1)
 
           # Get latest weekly version (supports both old and new formats)
-          # New format: YYYY.X.X-YYYYMMDD-weekly-ubuntu24
-          # Old format: weekly-YYYY.X-YYYYMMDD-ubuntu24
-          LATEST_WEEKLY=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^(weekly-[0-9]{4}\\.[0-9]+-[0-9]{8}-ubuntu24|[0-9]{4}\\.[0-9]+\\.[0-9]+-[0-9]{8}-weekly-ubuntu24)$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
+          # New format: YYYY.X.X-YYYYMMDD-weekly-ubuntuNN[-A.B]
+          # Old format: weekly-YYYY.X-YYYYMMDD-ubuntuNN[-A.B]
+          LATEST_WEEKLY=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^(weekly-[0-9]{4}\\.[0-9]+-[0-9]{8}-ubuntu[0-9]{2}|[0-9]{4}\\.[0-9]+\\.[0-9]+-[0-9]{8}-weekly-ubuntu[0-9]{2})(-[0-9]+\\.[0-9]+)?$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
           WEEKLY_VERSION=$(echo "$LATEST_WEEKLY" | cut -d'|' -f2)
           WEEKLY_DATE=$(echo "$LATEST_WEEKLY" | cut -d'|' -f1)
 
-          # Get latest RC version (format: YYYY.X.X-ubuntu24-rcX or YYYY.X.X-ubuntu24-rcX.Y)
-          LATEST_RC=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^[0-9]{4}\\.[0-9]+\\.[0-9]+-ubuntu24-rc[0-9]+(\\.[0-9]+)*$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
+          # Get latest RC version (format: YYYY.X.X-ubuntuNN[-A.B]-rcX or ...-rcX.Y)
+          LATEST_RC=$(echo "$ALL_TAGS" | jq -r '.results[] | select(.name | test("^[0-9]{4}\\.[0-9]+\\.[0-9]+-ubuntu[0-9]{2}(-[0-9]+\\.[0-9]+)?-rc[0-9]+(\\.[0-9]+)*$")) | "\(.last_updated)|\(.name)"' | sort -r | head -1)
           RC_VERSION=$(echo "$LATEST_RC" | cut -d'|' -f2)
           RC_DATE=$(echo "$LATEST_RC" | cut -d'|' -f1)
 
