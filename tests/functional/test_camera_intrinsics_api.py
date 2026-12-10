@@ -153,7 +153,7 @@ class CameraIntrinsicsTest(FunctionalTest):
     try:
       # Make sure that the Scenescape is up and running
       log.info("Make sure that the Scenescape is up and running")
-      assert self.sceneScapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
+      assert self.scenescapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
 
       # Step 1: Create test camera
       log.info("Creating test camera for intrinsics testing")

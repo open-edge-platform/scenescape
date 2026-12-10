@@ -4,7 +4,7 @@
 """
 Test bootstrap for tools/detection_replay.
 
-Puts the tool, its GStreamer elements and the SceneScape elements they import
+Puts the tool, its GStreamer elements and the Scenescape elements they import
 on sys.path, and reuses the gi/gstgva stand-ins of the DL Streamer plugin
 tests so the replay element can be unit tested without GStreamer.
 """
