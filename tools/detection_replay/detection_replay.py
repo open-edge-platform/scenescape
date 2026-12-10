@@ -6,10 +6,10 @@
 
 Runs one GStreamer pipeline with a branch per camera. Each branch decodes a
 video file, attaches the camera's recorded detections to every frame
-(sscape_detection_replay) and publishes them with the same SceneScape
+(sscape_detection_replay) and publishes them with the same Scenescape
 elements as a detection-only DL Streamer Pipeline Server pipeline
 (sscape_timestamp_capture, gvametaconvert, sscape_post_inference_data_publish).
-SceneScape sees the usual camera data and Live View image topics.
+Scenescape sees the usual camera data and Live View image topics.
 
 All branches share the pipeline clock, so frame N of every camera is
 published at the same time, and the files loop together until stopped.
@@ -31,7 +31,7 @@ PLUGIN_PATH_ENV = "ADDITIONAL_GST_PLUGIN_PATH"
 
 def parse_args(argv=None):
   parser = argparse.ArgumentParser(
-    description="Replay videos with recorded detections as SceneScape camera pipelines.")
+    description="Replay videos with recorded detections as Scenescape camera pipelines.")
   parser.add_argument(
     "--camera", nargs=3, action="append", required=True,
     metavar=("CAMERA_ID", "VIDEO", "METADATA"),

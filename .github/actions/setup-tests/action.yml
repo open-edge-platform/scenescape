@@ -40,7 +40,7 @@ runs:
 
     - name: "Setup Cache Targets"
       id: setup-cache
-      uses: $/.github/actions/setup-cache
+      uses: ./.github/actions/setup-cache
 
     - name: "Build common base"
       shell: bash
