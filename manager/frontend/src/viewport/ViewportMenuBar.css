@@ -1,0 +1,252 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Beat `.ss-viewport-bar { z-index: 5 }` (viewport.css loads later) so Open /
+   Help / Admin menus paint above the options and tools bars. */
+.ss-viewport-bar.ss-viewport-menubar {
+  position: relative;
+  z-index: 30;
+  overflow: visible;
+}
+
+.ss-viewport-bar.ss-viewport-options {
+  position: relative;
+  z-index: 5;
+}
+
+.ss-viewport-bar-spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.ss-viewport-scene-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: var(--ss-bar-control-h, 28px);
+  /* Avoid clipping descenders on the scene title. */
+  overflow: visible;
+}
+
+.ss-viewport-scene-name {
+  margin: 0;
+  flex: 1 1 6rem;
+  max-width: 18rem;
+  min-width: 4.5rem;
+  height: var(--ss-bar-control-h, 28px);
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Icon-only scene chrome actions (export / edit / delete). */
+.ss-viewport-options .ss-viewport-scene-actions .ss-viewport-bar-btn {
+  width: var(--ss-bar-control-h, 28px);
+  padding: 0;
+  gap: 0;
+}
+
+.ss-viewport-bar-btn--danger {
+  color: var(--ss-danger, #ff453a);
+}
+
+.ss-viewport-bar-btn--danger:hover {
+  color: var(--ss-danger, #ff453a);
+  background: color-mix(in srgb, var(--ss-danger, #ff453a) 18%, transparent);
+}
+
+.ss-viewport-mqtt {
+  flex: none;
+  margin-right: 0.15rem;
+}
+
+.ss-viewport-options .ss-scene-rate {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ss-bar-control-h, 28px);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ss-text-muted);
+  white-space: nowrap;
+}
+
+.ss-vmenu {
+  position: relative;
+  display: inline-flex;
+}
+
+.ss-vmenu-caret {
+  font-size: 0.55rem;
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+.ss-vmenu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 11rem;
+  padding: 0.3rem 0;
+  background: var(--ss-elevated, var(--ss-card-bg));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 8px;
+  box-shadow: var(--ss-shadow, 0 8px 24px rgb(0 0 0 / 0.2));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Author `display:flex` would otherwise override the HTML hidden attribute. */
+.ss-vmenu-panel[hidden] {
+  display: none !important;
+}
+
+.ss-vmenu-panel--end {
+  left: auto;
+  right: 0;
+}
+
+.ss-vmenu-item {
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.85rem;
+  border: 0;
+  background: transparent;
+  color: var(--ss-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-vmenu-item:hover,
+.ss-vmenu-item:focus {
+  background: color-mix(in srgb, var(--ss-brand) 22%, transparent);
+  color: var(--ss-text);
+  outline: none;
+  text-decoration: none;
+}
+
+.ss-vmenu-item.is-active {
+  color: var(--ss-brand);
+  font-weight: 600;
+}
+
+.ss-vmenu-sep {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--ss-border, var(--ss-card-border));
+}
+
+.ss-viewport-brand {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  margin-left: 0.35rem;
+  padding: 0.15rem 0.35rem;
+  color: var(--ss-text);
+  line-height: 1.15;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ss-viewport-brand-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ss-viewport-brand-version {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ss-text-muted);
+}
+
+.ss-viewport-powered {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+  opacity: 0.42;
+  transition: opacity 160ms ease;
+  pointer-events: auto;
+}
+
+.ss-viewport-powered:hover,
+.ss-viewport-powered:focus {
+  opacity: 1;
+  text-decoration: none;
+  color: inherit;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.ss-viewport-powered .powered-by-label {
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+}
+
+.ss-viewport-powered .intel-logo {
+  display: block;
+  height: 0.95rem;
+  width: auto;
+}
+
+.ss-viewport-theme {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.15rem;
+}
+
+.ss-viewport-theme .ss-theme-toggle {
+  transform: scale(0.85);
+  transform-origin: center right;
+}
+
+.ss-viewport-stats {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 4;
+  pointer-events: auto;
+}
+
+.ss-viewport-stats > div {
+  position: static !important;
+}
+
+/* Workspace shell: no Bootstrap top navbar — ViewportMenuBar owns nav ids. */
+body.ss-workspace-chrome {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+body.ss-workspace-chrome #ss-chrome-root > .navbar {
+  display: none !important;
+}
+
+/* About modal stays in #ss-chrome-root; do not reserve navbar flex space. */
+body.ss-workspace-chrome > #ss-chrome-root {
+  flex: 0 0 0;
+  height: 0;
+  overflow: visible;
+}

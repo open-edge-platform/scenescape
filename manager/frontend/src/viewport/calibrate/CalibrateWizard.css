@@ -1,0 +1,181 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Calibrate bar: same chrome family as the top bars, with a brand tint so
+ * it reads as a distinct mode strip in both light and dark.
+ */
+.ss-cal-wizard {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.65rem;
+  background: color-mix(
+    in srgb,
+    var(--ss-panel-bg, var(--ss-card-bg)) 92%,
+    var(--ss-brand) 8%
+  );
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--ss-brand) 35%, var(--ss-border, transparent));
+  min-height: 2.25rem;
+  color: var(--ss-text);
+}
+
+.ss-cal-wizard-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.45rem;
+  border-radius: 4px;
+  background: var(--ss-brand-dim, var(--ss-accent-fill));
+  border: 1px solid color-mix(in srgb, var(--ss-brand) 55%, transparent);
+  color: var(--ss-brand);
+  flex: none;
+}
+
+.ss-cal-wizard-cam {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ss-cal-wizard-cam select {
+  max-width: 12rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--ss-input-border);
+  background: color-mix(
+    in srgb,
+    var(--ss-input-bg, var(--ss-elevated)) 88%,
+    var(--ss-brand) 12%
+  );
+  color: var(--ss-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ss-cal-wizard-step {
+  font-size: 12px;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Fit chip: opens the Calibration details dialog. Tone follows fit status. */
+.ss-cal-wizard-fit {
+  flex: none;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--ss-card-border);
+  border-radius: 999px;
+  background: var(--ss-card-bg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ss-cal-wizard-fit.is-good {
+  color: var(--ss-status-ok);
+  border-color: var(--ss-status-ok);
+}
+
+.ss-cal-wizard-fit.is-warn {
+  color: var(--ss-status-warn);
+  border-color: var(--ss-status-warn);
+}
+
+.ss-cal-wizard-fit.is-dimmed {
+  opacity: 0.55;
+}
+
+.ss-cal-wizard-fit:focus-visible {
+  outline: 2px solid var(--ss-accent, var(--ss-brand));
+  outline-offset: 2px;
+}
+
+.ss-cal-wizard-opacity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+  font-size: 12px;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+}
+
+.ss-cal-wizard-opacity input[type="range"] {
+  width: 5.5rem;
+  accent-color: var(--ss-accent, var(--ss-brand));
+}
+
+.ss-cal-wizard-opacity-val {
+  min-width: 2.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-text);
+}
+
+/* Same tool-button language as the edit toolbar; slightly stronger idle text. */
+.ss-cal-wizard .ss-tool-btn {
+  color: var(--ss-text-secondary, var(--ss-text));
+}
+
+.ss-cal-wizard .ss-tool-btn:hover:not(:disabled) {
+  color: var(--ss-text);
+  background: var(--ss-hover-bg);
+}
+
+.ss-cal-wizard .ss-tool-btn.ss-tool-save.is-dirty {
+  color: var(--ss-brand);
+  font-weight: 700;
+}
+
+.ss-cal-wizard-exit {
+  margin-left: auto;
+}
+
+/* Calibrate and Live visualize share the same 3D | feed grid. */
+.ss-viewport.is-calibrating .ss-viewport-split,
+.ss-viewport.is-split .ss-viewport-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 42%);
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.ss-viewport.is-calibrating .ss-viewport-split-3d,
+.ss-viewport.is-split .ss-viewport-split-3d {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ss-viewport-bg, var(--ss-surface));
+}
+
+.ss-viewport.is-calibrating .ss-viewport-host,
+.ss-viewport.is-split .ss-viewport-host {
+  flex: 1;
+  min-height: 0;
+}
+
+.ss-viewport.is-calibrating .ss-camera-panel,
+.ss-viewport.is-split .ss-camera-panel {
+  display: none;
+}
+
+.ss-viz-bar .ss-cal-wizard-badge {
+  background: color-mix(in srgb, #30d158 22%, transparent);
+  border-color: color-mix(in srgb, #30d158 55%, transparent);
+  color: #30d158;
+}
+
+.ss-cal-floor-markers {
+  pointer-events: none;
+}

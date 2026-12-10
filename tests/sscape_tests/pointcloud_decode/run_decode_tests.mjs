@@ -14,7 +14,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const decodeUrl = pathToFileURL(
   join(
     __dirname,
-    "../../../manager/src/manager/static/js/pointcloud_decode.mjs",
+    "../../../manager/backend/manager/static/js/pointcloud_decode.mjs",
   ),
 ).href;
 

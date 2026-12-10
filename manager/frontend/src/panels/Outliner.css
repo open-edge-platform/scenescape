@@ -1,0 +1,433 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+   SPDX-License-Identifier: Apache-2.0 */
+
+.ss-outliner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 4px;
+  overflow-y: auto;
+  font-size: 12.5px;
+}
+
+.ss-outliner-group-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 2px 4px 2px 2px;
+}
+
+.ss-outliner-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ss-outliner-group-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex: none;
+  height: 24px;
+}
+
+.ss-outliner-group-toggle:hover {
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-outliner-group-toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--ss-accent, #0a84ff);
+  outline: none;
+}
+
+.ss-outliner-group-toggle .bi {
+  font-size: 11px;
+  flex: none;
+  width: 12px;
+}
+
+.ss-outliner-group-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-outliner-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  text-align: center;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.16));
+  color: var(--ss-text-secondary, #aeaeb2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  flex: none;
+}
+
+.ss-outliner-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ss-outliner-group-body[hidden] {
+  display: none;
+}
+
+/* Region type sub-groups inside the Regions group. */
+/* Region type mini table: one bordered card per type, regions as rows. */
+.ss-outliner-subgroup {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  border-radius: 6px;
+  background: var(--ss-fill-quaternary, rgba(120, 120, 128, 0.06));
+}
+
+.ss-outliner-subgroup + .ss-outliner-subgroup {
+  margin-top: 6px;
+}
+
+.ss-outliner-subgroup-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 2px 6px 2px 4px;
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.16));
+  border-bottom: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+}
+
+.ss-outliner-subgroup > .ss-outliner-group-body {
+  gap: 0;
+}
+
+.ss-outliner-subgroup .ss-outliner-row {
+  border-radius: 0;
+}
+
+.ss-outliner-subgroup .ss-outliner-row + .ss-outliner-row {
+  border-top: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+}
+
+.ss-outliner-subgroup-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.ss-outliner-subgroup-name {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text, #f5f5f7);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-outliner-subgroup-chevron:hover,
+.ss-outliner-subgroup-name:hover {
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
+}
+
+/* Same color as the group's region outlines in the 3D view. */
+.ss-outliner-swatch {
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.ss-outliner-subgroup-name {
+  font-weight: 600;
+}
+
+.ss-outliner-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ss-text, #f5f5f7);
+  outline: none;
+}
+
+.ss-outliner-row:hover {
+  background: var(--ss-fill-secondary, rgba(120, 120, 128, 0.12));
+}
+
+.ss-outliner-row.is-selected {
+  background: var(--ss-accent-fill, rgba(10, 132, 255, 0.22));
+}
+
+.ss-outliner-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--ss-accent, #0a84ff);
+}
+
+.ss-outliner-eye {
+  border: none;
+  background: none;
+  padding: 2px;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ss-outliner-eye:hover {
+  color: var(--ss-text, #f5f5f7);
+}
+
+.ss-outliner-icon {
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 12px;
+  flex: none;
+}
+
+.ss-outliner-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.ss-outliner-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.ss-outliner-preview,
+.ss-outliner-project-all,
+.ss-outliner-add,
+.ss-outliner-edit,
+.ss-outliner-delete,
+.ss-outliner-row-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text-muted, #8a8f9e);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+  user-select: none;
+}
+
+.ss-outliner-preview:hover,
+.ss-outliner-project-all:hover:not(:disabled),
+.ss-outliner-add:hover,
+.ss-outliner-edit:hover,
+.ss-outliner-row-action:hover:not(:disabled) {
+  background: var(--ss-hover-bg, rgba(127, 140, 160, 0.18));
+  color: var(--ss-accent, #0a84ff);
+}
+
+.ss-outliner-preview.is-on,
+.ss-outliner-project-all.is-on,
+.ss-outliner-row-action.is-on {
+  color: var(--ss-brand, var(--ss-accent, #0a84ff));
+  background: var(--ss-accent-fill, var(--ss-brand-dim));
+}
+
+.ss-outliner-preview-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ss-outliner-preview .bi,
+.ss-outliner-project-all .bi,
+.ss-outliner-add .bi,
+.ss-outliner-edit .bi,
+.ss-outliner-delete .bi,
+.ss-outliner-row-action .bi {
+  display: block;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ss-outliner-project-all:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Full-width strip under Cameras header — only while projecting. */
+.ss-outliner-overlay-bar {
+  display: flex;
+  align-items: center;
+  padding: 2px 8px 6px 28px;
+}
+
+.ss-outliner-opacity {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  font-size: 11px;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-outliner-opacity .ss-viewport-bar-label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ss-outliner-opacity input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  accent-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-outliner-opacity .ss-cal-wizard-opacity-val {
+  flex: none;
+  min-width: 2.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-text, #f5f5f7);
+}
+
+/* Row actions show on hover / selected; active Project stays visible. */
+.ss-outliner-delete,
+.ss-outliner-row-action {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms ease;
+}
+.ss-outliner-row:hover .ss-outliner-delete,
+.ss-outliner-row.is-selected .ss-outliner-delete,
+.ss-outliner-row:focus-within .ss-outliner-delete,
+.ss-outliner-row:hover .ss-outliner-row-action,
+.ss-outliner-row.is-selected .ss-outliner-row-action,
+.ss-outliner-row:focus-within .ss-outliner-row-action,
+.ss-outliner-row-action.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ss-outliner-row-action:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.ss-outliner-row:hover .ss-outliner-row-action:disabled,
+.ss-outliner-row.is-selected .ss-outliner-row-action:disabled {
+  opacity: 0.35;
+}
+.ss-outliner-delete:hover {
+  background: color-mix(in srgb, #ff453a 18%, transparent);
+  color: #ff453a;
+}
+.ss-outliner-delete:focus-visible,
+.ss-outliner-row-action:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: -2px;
+}
+
+.ss-outliner-status {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-outliner-status--local {
+  width: auto;
+  height: auto;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ss-text-muted, #8e8e93);
+  background: var(--ss-fill-tertiary, rgba(120, 120, 128, 0.16));
+}
+
+.ss-outliner-status--connected {
+  background: #30d158;
+}
+
+.ss-outliner-status--disconnected,
+.ss-outliner-status--unknown {
+  background: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-outliner-status--error {
+  background: #ff453a;
+}

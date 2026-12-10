@@ -25,6 +25,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from scene_common import earth_lla
 from scene_common.rest_client import RESTClient
 
 EARTH_CIRCUMFERENCE_M = 40075016.686
@@ -67,34 +68,12 @@ def calculate_scale(lat, zoom):
   return pixels_per_degree / meters_per_degree_lng
 
 
-def _lat_lng_to_pixel(lat, lng, zoom):
-  world_size = WEB_MERCATOR_TILE_SIZE * (2 ** zoom)
-  x = (lng + 180.0) / 360.0 * world_size
-  lat_rad = math.radians(lat)
-  y = (1.0 - math.log(math.tan(lat_rad) + 1.0 / math.cos(lat_rad)) / math.pi) / 2.0 * world_size
-  return x, y
-
-
-def _pixel_to_lat_lng(x, y, zoom):
-  world_size = WEB_MERCATOR_TILE_SIZE * (2 ** zoom)
-  lng = x / world_size * 360.0 - 180.0
-  lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / world_size)))
-  return math.degrees(lat_rad), lng
-
-
 def map_view_corners(lat, lng, zoom, width_px, height_px, alt_m):
   """Return map_corners_lla: SW, NW, NE, SE (clockwise from bottom-left)."""
-  cx, cy = _lat_lng_to_pixel(lat, lng, zoom)
-  sw = _pixel_to_lat_lng(cx - width_px / 2.0, cy + height_px / 2.0, zoom)
-  nw = _pixel_to_lat_lng(cx - width_px / 2.0, cy - height_px / 2.0, zoom)
-  ne = _pixel_to_lat_lng(cx + width_px / 2.0, cy - height_px / 2.0, zoom)
-  se = _pixel_to_lat_lng(cx + width_px / 2.0, cy + height_px / 2.0, zoom)
-  return [
-    [sw[0], sw[1], alt_m],
-    [nw[0], nw[1], alt_m],
-    [ne[0], ne[1], alt_m],
-    [se[0], se[1], alt_m],
-  ]
+  # Unrotated view (bearing 0); the helper returns SW, SE, NE, NW.
+  sw, se, ne, nw = earth_lla.mapViewCornersLLA(
+    lat, lng, zoom, 0.0, width_px, height_px, alt_m, WEB_MERCATOR_TILE_SIZE)
+  return [sw, nw, ne, se]
 
 
 def fetch_mapbox_snapshot(token, lat, lng, zoom, out_path):

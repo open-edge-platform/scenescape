@@ -28,7 +28,8 @@ TEST_NAME = "NEX-T13967"
 class SceneImportAPITest(FunctionalTest):
   def __init__(self, testName, request, recordXMLAttribute, zipFile, expected, repo_root):
     super().__init__(testName, request, recordXMLAttribute)
-    self.rest = RESTClient(self.params["resturl"], rootcert=self.params["rootcert"])
+    self.rest = RESTClient(self.params["resturl"], rootcert=self.params["rootcert"],
+                          timeout=120)
     assert self.rest.authenticate(self.params["user"], self.params["password"])
 
     self.expected = expected
@@ -75,6 +76,8 @@ class SceneImportAPITest(FunctionalTest):
         return json.load(json_file)
 
   def is_error_response(self, response):
+    # RESTClient keeps the body of a non-201 reply in `errors`, not in the result itself.
+    response = getattr(response, "errors", None) or response
     for section in response.values():
       if isinstance(section, dict):
         for messages in section.values():
@@ -127,6 +130,8 @@ class SceneImportAPITest(FunctionalTest):
 
   def runTest(self):
     def is_error_response(response):
+      # RESTClient keeps the body of a non-201 reply in `errors`, not in the result itself.
+      response = getattr(response, "errors", None) or response
       for section in response.values():
         if isinstance(section, dict):
           for messages in section.values():
@@ -145,12 +150,13 @@ class SceneImportAPITest(FunctionalTest):
 
     # First import
     res = self.rest.importScene(self.zipFile)
+    body = res.errors if isinstance(getattr(res, "errors", None), dict) else res
 
     # Parse orphaned cameras and sensors from response
     orphaned_cams = set()
     orphaned_sensors = set()
-    if isinstance(res.get("cameras"), list):
-      for cam_entry in res["cameras"]:
+    if isinstance(body.get("cameras"), list):
+      for cam_entry in body["cameras"]:
         if (
           isinstance(cam_entry, list)
           and isinstance(cam_entry[0], dict)
@@ -163,8 +169,8 @@ class SceneImportAPITest(FunctionalTest):
               )
               if match:
                 orphaned_cams.add(match.group(1))
-    if isinstance(res.get("sensors"), list):
-      for sensor_entry in res["sensors"]:
+    if isinstance(body.get("sensors"), list):
+      for sensor_entry in body["sensors"]:
         if (
           isinstance(sensor_entry, list)
           and isinstance(sensor_entry[0], dict)

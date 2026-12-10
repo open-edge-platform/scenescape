@@ -3,7 +3,7 @@
 
 """Run the Manager PTZ UI module tests in ptz_ui/ with the Node.js test runner.
 
-The modules under test load from manager/src/manager/static; browser-only
+The modules under test load from manager/backend/manager/static; browser-only
 dependencies are stubbed by ptz_ui/loader.mjs.
 
 Locally the tests are skipped when Node.js or three.module.js is missing. In CI
@@ -21,7 +21,7 @@ import pytest
 
 TEST_DIR = Path(__file__).resolve().parent / "ptz_ui"
 REPO_ROOT = Path(__file__).resolve().parents[3]
-THREE_JS = REPO_ROOT / "manager" / "src" / "manager" / "static" / "assets" / "three.module.js"
+THREE_JS = REPO_ROOT / "manager" / "backend" / "manager" / "static" / "assets" / "three.module.js"
 NODE = shutil.which("node")
 MIN_NODE_VERSION = (20, 6)  # module.register() for the module loader hooks
 TEST_FILES = sorted(TEST_DIR.glob("*.test.mjs"))
@@ -44,7 +44,7 @@ def _missing_requirement():
             f"(found: {found})")
   if not THREE_JS.is_file():
     return (f"{THREE_JS.relative_to(REPO_ROOT)} is missing; download it with "
-            "'make -C manager src/manager/static/assets/three.module.js'")
+            "'make -C manager backend/manager/static/assets/three.module.js'")
   return None
 
 

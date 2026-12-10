@@ -31,6 +31,8 @@ Consult these based on the code you're working with:
 - **Python** (`.github/skills/python/SKILL.md`): Coding standards, imports, patterns
   - **CRITICAL**: 2 spaces for indentation (checked by `make indent-check`)
 - **JavaScript** (`.github/skills/javascript/SKILL.md`): Frontend conventions
+- **Manager UI** (`.github/skills/manager-ui/SKILL.md`): Layout shells, tokens,
+  hard DOM/`window` contracts for Manager React islands
 - **Shell** (`.github/skills/shell/SKILL.md`): Bash scripting guidelines
 - **Makefile** (`.github/skills/makefile/SKILL.md`): Build system conventions
 - **Testing** (`.github/skills/testing/SKILL.md`): Test creation frameworks
@@ -51,6 +53,7 @@ Skills are loaded on-demand based on task context to optimize token usage:
 - `.github/skills/testing/SKILL.md` - Loaded when creating or modifying tests
 - `.github/skills/test-verification-gate/SKILL.md` - Loaded when running tests or diagnosing a failing test
 - `.github/skills/javascript/SKILL.md` - Loaded when `.js` files are being edited
+- `.github/skills/manager-ui/SKILL.md` - Loaded when editing `manager/frontend` or Manager UI chrome
 - `.github/skills/shell/SKILL.md` - Loaded when `.sh` files are being edited
 - `.github/skills/makefile/SKILL.md` - Load for Makefile or build system changes, and when implementing or reviewing a new service or container image (including GitHub PR reviews), even if no Makefile or workflow is changed. Apply its "New Service Build And Publish Gate".
 

@@ -199,6 +199,7 @@ updates:
   - package-ecosystem: "npm"
     directories:
       - "/.github/resources"
+      - "/manager/frontend"
       - "/sample_data/sample_app"
     schedule:
       interval: "monthly"

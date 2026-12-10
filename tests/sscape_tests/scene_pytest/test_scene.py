@@ -426,8 +426,21 @@ def test_processSceneData_rejects_lat_long_alt_plus_translation(scene_obj, monke
   camera_pose = SimpleNamespace(pose_mat=np.eye(4))
   payload = {'objects': [{'lat_long_alt': [0, 0, 0], 'translation': [1, 2, 3]}]}
 
-  assert scene_obj.processSceneData(payload, child, camera_pose, 'person', when=1.0) is True
+  assert scene_obj.createMovingObjectsForSceneData(
+    payload, child, camera_pose, 'person', when=1.0) == (None, None)
   finish_mock.assert_not_called()
+
+def test_prefer_child_translation_drops_lat_long_alt():
+  payload = {'objects': [
+    {'id': 'a', 'lat_long_alt': [0, 0, 0], 'translation': [1, 2, 3]},
+    {'id': 'b', 'lat_long_alt': [0, 0, 0]},
+  ]}
+
+  result = scene_module.Scene._preferChildTranslation(payload)
+
+  assert result['objects'][0] == {'id': 'a', 'translation': [1, 2, 3]}
+  assert result['objects'][1] == {'id': 'b', 'lat_long_alt': [0, 0, 0]}
+  assert 'lat_long_alt' in payload['objects'][0]
 
 def test_processSceneData_splits_retracked_vs_child_objects(scene_obj, monkeypatch):
   calls = []

@@ -1,0 +1,30 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.ss-scenes-home {
+  width: 100%;
+  min-width: 0;
+}
+
+.ss-scenes-home--workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ss-scenes-home--workspace .ss-single-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ss-scenes-home-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}

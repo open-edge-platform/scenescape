@@ -115,7 +115,7 @@ DEPLOYMENT_TEST ?= 0
 # First-party application trees; this list is the complexity scope of record.
 COMPLEXITY_SOURCES := analytics/src/analytics autocalibration/src cluster_analytics/src \
 	controller/src/controller controller/src/robot_vision/python/src/robot_vision \
-	manager/src/manager mapping/src observation_processor/src/observation_processor  reid/src/reid \
+	manager/backend/manager mapping/src observation_processor/src/observation_processor  reid/src/reid \
 	scene_common/src/scene_common model_download/src \
 	spatial_performance_primitives/frustum_gaussian/python/frustum_gaussian \
 	spatial_performance_primitives/observation_conditioning
@@ -231,6 +231,7 @@ help:
 	@echo "  lint-python-pylint          Lint python files using pylint"
 	@echo "  lint-python-flake8          Lint python files using flake8"
 	@echo "  lint-javascript             Lint javascript files"
+	@echo "  manager-ui                  Build Manager React UI into static/ui"
 	@echo "  lint-cpp                    Lint C++ files"
 	@echo "  lint-html                   Lint HTML files"
 	@echo "  lint-dockerfiles            Lint Dockerfiles"
@@ -749,10 +750,21 @@ lint-python-flake8:
 	@flake8 || (echo "Python linting failed" && exit 1)
 	@echo "DONE ==> Linting Python files - flake8"
 
+.PHONY: manager-ui
+manager-ui:
+	$(MAKE) -C manager ui-build
+
 .PHONY: lint-javascript
 lint-javascript:
 	@echo "==> Linting JavaScript files..."
 	@find . -name '*.js'  | xargs npx eslint -c .github/resources/eslint.config.js --no-warn-ignored || (echo "Javascript linting failed" && exit 1)
+	@echo "==> Syntax-checking Manager static JS (node --check)..."
+	@find manager/backend/manager/static/js -name '*.js' ! -name '*.min.js' -print0 \
+		| xargs -0 -n1 node --check \
+		|| (echo "Manager static JS syntax check failed" && exit 1)
+	@echo "==> Linting Manager UI (manager/frontend)..."
+	@$(MAKE) -C manager ui-install
+	@(cd manager/frontend && npm run lint) || (echo "Manager UI linting failed" && exit 1)
 	@echo "DONE ==> Linting JavaScript files"
 
 .PHONY: lint-cpp

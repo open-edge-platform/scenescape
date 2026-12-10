@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const STATIC_JS = join(
   dirname(fileURLToPath(import.meta.url)),
-  "../../../manager/src/manager/static/js",
+  "../../../manager/backend/manager/static/js",
 );
 
 const STUB_URL = "stub:generic";

@@ -19,4 +19,6 @@ class SingletonSensorListTestCase(TestCase):
   def test_singleton_sensor_list_page(self):
     response = self.client.get(reverse('singleton_sensor_list'))
     self.assertEqual(response.status_code, 200)
-    self.assertTemplateUsed(response, 'singleton_sensor/singleton_sensor_list.html')
+    self.assertTemplateUsed(response, 'sscape/spa_shell.html')
+    self.assertContains(response, 'id="ss-spa-root"')
+    self.assertContains(response, 'ui/spa.js')

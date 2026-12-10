@@ -22,8 +22,8 @@ Before You Begin, ensure the following:
 
 1. Log in to Scenescape.
 2. You will be presented with a Scenes page. Click on a scene.
-3. Once a scene clicked, click on a camera to calibrate.
-4. You will see 2 view ports, a camera view port and map view port. Both view ports will have at least four matched point sets.
+3. Open the **Cameras** tab. Click the camera card image or **Edit** on that camera to open the calibrate workspace (same surface as `?ss=calibrate-cam`).
+4. You will see two viewports in the workspace: a camera viewport and a map viewport. Both viewports will have at least four matched point sets.
 
    > [!NOTE]
    >
@@ -33,12 +33,14 @@ Before You Begin, ensure the following:
    > - To move a point, click and drag the point to the desired location.
 
 5. Adjust the points to refine the camera's alignment with the scene.
-6. Leave **Pose locked** checked unless this camera should accept live MQTT
-   extrinsics and optics (for example a handheld device). Calibrated cameras
-   default to locked so stored calibration is not overridden by camera
-   messages. See [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
-7. Click **Save Camera** to persist the calibration.
-8. Use **Reset Points** to clear all points (if needed).
+6. Open **Details** in the calibrate toolbar. Leave **Pose locked** checked in
+   the dialog unless this camera should accept live MQTT extrinsics and optics
+   (for example a handheld device). Calibrated cameras default to locked so
+   stored calibration is not overridden by camera messages. See
+   [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
+   The **Fit** chip shows the fit RMS in pixels. Select it to open the Details dialog.
+7. Click **Save** to persist the calibration.
+8. Use **Reset points** to clear all points (if needed).
 
    > [!NOTE]
    >
@@ -48,7 +50,7 @@ Before You Begin, ensure the following:
 **Expected Result**: The projection aligns with the scene based on user-defined calibration.
 
 Manual calibration uses the displayed camera image resolution and fixes the
-principal point at its center: `cx = width / 2`, `cy = height / 2`. Save Camera
+principal point at its center: `cx = width / 2`, `cy = height / 2`. Save
 persists that resolution and centered principal point. Use a full-resolution
 image for this first-order calibration; a thumbnail is treated as the calibration
 image, not scaled to a different sensor resolution. Other calibration methods
@@ -67,7 +69,7 @@ When six or more point pairs exist:
 When eight or more point pairs exist:
 
 1. Uncheck the lock value boxes next to the distortion coefficients you want to estimate (`K1`, `K2`, `P1`, `P2`, `K3`). You may also unlock `Intrinsics fx` and `Intrinsics fy` to estimate focal length.
-2. Add or drag calibration points to update the unlocked estimates, then click **Save Camera** to persist them. Locked coefficients retain their existing values.
+2. Add or drag calibration points to update the unlocked estimates, then click **Save** to persist them. Locked coefficients retain their existing values.
 3. To enter a coefficient manually, unlock its field, type the value, and save before moving the calibration points again (which would recalculate unlocked fields).
 
 **Expected Result**: Unlocked coefficients update in the UI and are saved with the camera.

@@ -19,29 +19,30 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
 
 ### Core Modules
 
-1. **Django Application** (`src/manager/`):
+1. **Django Application** (`backend/manager/`):
    - Scene management views and APIs
    - Camera configuration interfaces
    - User authentication and authorization
    - PostgreSQL ORM models
 
-2. **REST API** (`src/manager/api.py`, `src/manager/serializers.py`, `src/manager/urls.py`):
+2. **REST API** (`backend/manager/api.py`, `backend/manager/serializers.py`, `backend/manager/urls.py`):
    - RESTful endpoints for external integrations
    - Scene CRUD operations
    - Camera calibration triggers
    - Object query endpoints
 
-3. **Management Commands** (`src/manager/management/commands/`):
+3. **Management Commands** (`backend/manager/management/commands/`):
    - Database migrations
    - Admin utilities
    - Data import/export tools
 
-4. **Static Assets** (`src/manager/static/` and `src/static/`):
+4. **Static Assets** (`backend/manager/static/`):
    - Frontend JavaScript/CSS
    - UI components
    - Visualization tools
+   - Built React islands under `static/ui/`
 
-5. **Templates** (`src/manager/templates/`):
+5. **Templates** (`backend/manager/templates/`):
    - Django HTML templates
    - Web UI pages
 
@@ -58,6 +59,9 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
 ### REST API
 
 **Base URL**: `https://manager:8000/api/v1/`
+
+**UI contract** (bootstrap JSON, auth modes, MQTT topics the React islands
+need): [`docs/design/manager-ui-backend-contract.md`](../docs/design/manager-ui-backend-contract.md).
 
 **Authentication**:
 
@@ -157,7 +161,7 @@ docker compose exec manager python manage.py createsuperuser
 
 - `requirements-runtime.txt`: Python dependencies
 - `Dockerfile`: Container build instructions
-- `src/manager/settings.py`: Django settings
+- `backend/manager/settings.py`: Django settings
 - `secrets/`: TLS certificates, database credentials, Django secret
 
 ### Secrets Management
@@ -181,7 +185,7 @@ Secrets stored in `manager/secrets/`:
 ### Creating a New Django View
 
 ```python
-# In src/manager/views.py
+# In backend/manager/views.py
 from django.views.generic import ListView
 from .models import Scene
 
@@ -194,7 +198,7 @@ class SceneListView(ListView):
 ### Adding REST API Endpoint
 
 ```python
-# In src/manager/api.py
+# In backend/manager/api.py
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -209,7 +213,7 @@ def scene_status(request, scene_id):
 ### Database Model
 
 ```python
-# In src/manager/models.py
+# In backend/manager/models.py
 from django.db import models
 
 class Camera(models.Model):
@@ -228,24 +232,24 @@ class Camera(models.Model):
 
 ### Adding New Database Model
 
-1. Define model in `src/manager/models.py`
+1. Define model in `backend/manager/models.py`
 2. Create migration: `docker compose exec manager python manage.py makemigrations`
-3. Review migration file in `src/manager/migrations/`
+3. Review migration file in `backend/manager/migrations/`
 4. Commit migration file to version control
 5. Apply: `docker compose exec manager python manage.py migrate`
-6. Update admin interface if needed: `src/manager/admin.py`
+6. Update admin interface if needed: `backend/manager/admin.py`
 
 ### Modifying Web UI
 
-1. Edit template in `src/manager/templates/`
-2. Update static assets in `src/manager/static/` (JS/CSS)
+1. Edit template in `backend/manager/templates/`
+2. Update static assets in `backend/manager/static/` (JS/CSS)
 3. No rebuild needed—Django auto-reloads in development
 4. For production, rebuild image to bundle assets
 
 ### Adding Management Command
 
 ```python
-# Create src/manager/management/commands/export_scenes.py
+# Create backend/manager/management/commands/export_scenes.py
 from django.core.management.base import BaseCommand
 
 class Command(BaseCommand):
@@ -292,7 +296,7 @@ docker compose exec manager python manage.py showmigrations
 
 ### ViPPET (Visual Pipeline and Platform Evaluation Tool)
 
-- `manager.vippet.ViPPETClient` (`src/manager/vippet/`) pulls pipeline definitions authored in ViPPET:
+- `manager.vippet.ViPPETClient` (`backend/manager/vippet/`) pulls pipeline definitions authored in ViPPET:
   - `get_pipelines()` returns `PipelineSummary` objects (id, name, description, tags, variants with
     id and name) from `GET /pipelines`, without graphs or GStreamer strings
   - `get_pipeline_string(pipeline_id, variant_id)` returns the variant's GStreamer launch string
@@ -302,20 +306,20 @@ docker compose exec manager python manage.py showmigrations
   while it initializes); invalid arguments or base URL raise `ValueError` before any request
 - The returned string is persisted by value in `Pipeline.pipeline` and later submitted to DLSPS 2.0
   `POST /pipelines`; it still references ViPPET-side model/video paths
-- Used by `manager.pipeline_runtime.sync_vippet_pipelines()` (Pipelines page **Sync with ViPPET**,
-  `PipelineSyncView`, superuser + POST only): one `Pipeline` row per variant, named
+- Used by `manager.pipeline_runtime.sync_vippet_pipelines()` (Pipelines page **Sync with ViPPET** via
+  `POST /api/v1/pipelines/sync`, superuser + MLOps Flow only): one `Pipeline` row per variant, named
   `"<pipeline name> (<variant name>)"`, matched on `vippet_pipeline_id = "<pipeline id>/<variant id>"`.
   Rows gone from ViPPET are kept; name clashes with other rows are skipped and reported
 - Optional tag filter: `sync_vippet_pipelines(tag_filter)` takes a `TagFilter` built by
   `parse_tag_filter(text, match_all)` (comma-separated, case-insensitive whole-tag match, Any/All,
   max 20 tags of 100 chars). Non-matching ViPPET pipelines are skipped without fetching their
   strings, but variants already imported are still updated. `PipelineSyncForm` validates the input;
-  `PipelineSyncView` stores the last filter in the session (`pipeline_sync_filter`) and the list
-  view pre-fills it
+  `PipelineSync` stores the last filter in the session (`pipeline_sync_filter`) and
+  `GET /api/v1/pipelines` returns it as `syncFilter` for the React page
 
 ### DL Streamer Pipeline Server 2.0
 
-- `manager.dlsps.DLSPSClient` (`src/manager/dlsps/`) wraps the DLSPS 2.0 REST API: `create_pipeline`
+- `manager.dlsps.DLSPSClient` (`backend/manager/dlsps/`) wraps the DLSPS 2.0 REST API: `create_pipeline`
   (`POST /pipelines` with a raw gst-launch string), `get_pipeline`, `get_pipeline_status`,
   `list_pipeline_statuses`, and `delete_pipeline`
 - Responses are typed dataclasses (`PipelineStatus`, `PipelineSummary`); HTTP failures raise
@@ -379,17 +383,17 @@ docker compose exec manager python manage.py showmigrations
   Deleting a `Pipeline` clears camera selections and reconciles affected cameras after commit,
   retaining unconfirmed instance handles and reporting warnings. Instances are not recreated after
   a DLSPS restart until the camera is saved
-- Camera pages show the live instance state via the `dlsps_instance_status` template tag
-  (`templatetags/pipeline_tags.py`, 2 s timeout, `UNKNOWN` when DLSPS is unreachable)
+- Camera pages show the live instance state via `GET /api/v1/camera/<id>/pipeline`
+  (`describe_camera_instance`, 2 s timeout, `UNKNOWN` when DLSPS is unreachable)
 
 ### MLOps Flow feature flag
 
 - `settings.ENABLE_MLOPS_FLOW` (from `ENABLE_MLOPS_FLOW`, or `--enable-mlops-flow` exported to
   Apache by `config/webserver-init`) gates the whole Pipelines feature; default off
-- Off: `MlopsFlowSuperUserCheck` makes pipeline create/update/delete/sync views return 403 (the list
-  stays readable to superusers only); `CameraPipelineForm` marks `pipeline` as a disabled field, so
-  posted values are ignored; `pipeline_runtime` entry points and the `Cam` `pre_delete` signal
-  never call ViPPET or DLSPS
+- Off: pipeline REST writes (`POST/PUT/DELETE /api/v1/pipelines*`, sync) return 403 while the
+  React Pipelines page stays readable to superusers only; `CameraPipelineForm` marks `pipeline` as
+  a disabled field, so posted values are ignored; `pipeline_runtime` entry points and the `Cam`
+  `pre_delete` signal never call ViPPET or DLSPS
 - Templates read `ENABLE_MLOPS_FLOW` and `MLOPS_FLOW_DISABLED_HINT` from the context processor and
   render greyed controls inside a `.mlops-flow-disabled` wrapper that carries the hint as `title`
 - Tests that exercise the enabled feature use `@override_settings(ENABLE_MLOPS_FLOW=True)`
@@ -405,8 +409,17 @@ docker compose exec manager python manage.py showmigrations
 ### Frontend Assets
 
 - Static files served by Django (development) or Nginx (production)
-- No separate frontend build process currently
-- Future: Could integrate React/Vue build pipeline
+- React 2D islands live in `manager/frontend/` (Vite + TypeScript); build into
+  `manager/backend/manager/static/ui/` with `make -C manager ui-build`
+  (or `SKIP_UI=1` to skip when building the manager image without Node)
+- UI conventions, layout shells, and hard DOM contracts:
+  [`.github/skills/manager-ui/SKILL.md`](../.github/skills/manager-ui/SKILL.md)
+  (includes `static/css/` domain split + token sync)
+- Host-independent Manager UI decision:
+  [`docs/adr/0019-host-independent-manager-ui.md`](../docs/adr/0019-host-independent-manager-ui.md)
+- Package notes: [`manager/frontend/README.md`](frontend/README.md)
+- Legacy Three.js 3D viewport remains under `static/js/` until a dedicated
+  React 3D epic (see ADR 19); thin placement widget is ADR 18.
 
 ## File Structure
 
@@ -415,23 +428,27 @@ manager/
 ├── Dockerfile                          # Container build
 ├── Makefile                            # Build rules
 ├── requirements-runtime.txt            # Python deps
-├── src/
-│   ├── django/                        # Django app
-│   │   ├── scenescape/               # Main app
-│   │   │   ├── models.py             # Database models
-│   │   │   ├── views.py              # Web views
-│   │   │   ├── urls.py               # URL routing
-│   │   │   ├── admin.py              # Admin interface
-│   │   │   └── migrations/           # DB migrations
-│   │   └── api/                      # REST API
-│   ├── management/                    # Management commands
-│   ├── static/                        # Frontend assets
-│   └── templates/                     # HTML templates
-├── secrets/                           # Generated secrets (git-ignored)
-│   ├── certs/                        # TLS certificates
-│   └── django/                       # Django secret key
-├── config/                            # Django settings
-└── tools/                             # Utility scripts
+├── backend/
+│   ├── manage.py                       # Django entry point
+│   └── manager/                        # Django app package
+│       ├── models.py                   # Database models
+│       ├── views.py                    # Web views
+│       ├── urls.py                     # URL routing
+│       ├── admin.py                    # Admin interface
+│       ├── api.py / serializers.py     # REST API
+│       ├── migrations/                 # DB migrations
+│       ├── management/                 # Management commands
+│       ├── static/                     # Frontend assets (incl. ui/)
+│       └── templates/                  # HTML templates
+├── frontend/                           # React/Vite 2D islands
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── src/
+├── secrets/                            # Generated secrets (git-ignored)
+│   ├── certs/                          # TLS certificates
+│   └── django/                         # Django secret key
+├── config/                             # Apache / init configs
+└── tools/                              # Utility scripts
 ```
 
 ## Troubleshooting

@@ -1,0 +1,42 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Single-pane scene detail: 3D workspace fills the shell (scene chrome lives
+ * on the viewport option bars).
+ */
+.ss-scene-detail--single-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.scene-detail-mqtt-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.scene-detail-mqtt-pill.connected {
+  color: var(--ss-success, #30d158);
+}
+
+.ss-workspace-body--single {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-workspace-body--single > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}

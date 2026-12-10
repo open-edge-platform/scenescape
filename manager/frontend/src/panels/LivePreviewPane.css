@@ -1,0 +1,318 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Dock-mounted multi-camera Live glance (Outliner Preview split). */
+
+.ss-live-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--ss-panel-bg, #1e1e21);
+  color: var(--ss-text, #f5f5f7);
+  font-size: 12.5px;
+}
+
+/* MQTT hard contract — not shown; Preview on implies live. */
+.ss-live-preview-live-contract {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
+/* Hidden feed when Project frame is on but Preview pane is closed. */
+.ss-projection-feed {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
+.ss-live-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid var(--ss-border, rgba(120, 120, 128, 0.25));
+}
+
+.ss-live-preview-title {
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ss-text-secondary, #aeaeb2);
+  flex: none;
+}
+
+.ss-live-preview-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ss-accent-fill, var(--ss-brand-dim));
+  border: 1px solid color-mix(in srgb, var(--ss-accent, var(--ss-brand)) 45%, transparent);
+  color: var(--ss-brand);
+  font-size: 10.5px;
+  font-weight: 700;
+  flex: none;
+}
+
+.ss-live-preview-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 2px;
+  flex: none;
+}
+
+.ss-live-preview-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ss-text-muted, #8e8e93);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.ss-live-preview-icon-btn:hover:not(:disabled) {
+  background: var(--ss-hover-bg);
+  color: var(--ss-text);
+}
+
+.ss-live-preview-icon-btn.is-on {
+  color: var(--ss-brand);
+  background: var(--ss-accent-fill, var(--ss-brand-dim));
+}
+
+.ss-live-preview-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ss-live-preview-icon-btn:focus-visible {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: 1px;
+}
+
+.ss-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: rgba(120, 120, 128, 0.25);
+  color: #aeaeb2;
+  flex: none;
+}
+
+.ss-live-pill.is-live {
+  background: rgba(48, 209, 88, 0.16);
+  color: #30d158;
+}
+
+.ss-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.ss-live-pill.is-live .ss-live-dot {
+  box-shadow: 0 0 6px currentColor;
+  animation: ss-live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes ss-live-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.ss-live-pill-mini {
+  font-size: 9px;
+  padding: 1px 6px;
+}
+
+.ss-live-preview-search-row {
+  flex: none;
+  padding: 6px 8px 0;
+}
+
+.ss-live-preview-search {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ss-text, #f5f5f7);
+  background: var(--ss-fill-secondary, var(--ss-surface, #2c2c2e));
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.35));
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.ss-live-preview-search:focus {
+  outline: 2px solid var(--ss-accent, #0a84ff);
+  outline-offset: 1px;
+  border-color: var(--ss-accent, #0a84ff);
+}
+
+.ss-live-preview-search::placeholder {
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-live-preview-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+}
+
+.ss-live-preview-grid .ss-camera-card[hidden] {
+  display: none !important;
+}
+
+.ss-live-preview-empty {
+  margin: 8px 2px;
+  color: var(--ss-text-muted, #8e8e93);
+}
+
+.ss-live-preview .ss-camera-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ss-fill-secondary, var(--ss-surface));
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  cursor: pointer;
+  outline: none;
+}
+
+.ss-live-preview .ss-camera-card:hover {
+  border-color: color-mix(in srgb, var(--ss-brand) 55%, transparent);
+}
+
+.ss-live-preview .ss-camera-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--ss-accent, #0a84ff);
+}
+
+.ss-live-preview .ss-camera-card.is-selected {
+  border-color: var(--ss-accent, #0a84ff);
+  box-shadow: 0 0 0 1px var(--ss-accent, #0a84ff);
+}
+
+.ss-live-preview .ss-camera-card-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+}
+
+.ss-live-preview .ss-camera-card-thumb .snapshot-image {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.ss-live-preview .ss-camera-card-thumb img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+.ss-live-preview .ss-camera-card-thumb img.display-none {
+  display: none !important;
+}
+
+.ss-live-preview .ss-camera-card-thumb .cam-offline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #636366;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ss-live-preview .ss-camera-card-thumb .ss-live-pill-mini {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+}
+
+.ss-live-preview .ss-camera-card-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 5px 6px;
+}
+
+.ss-live-preview .ss-camera-card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ss-live-preview .ss-camera-card-rate {
+  flex: none;
+  color: var(--ss-text-muted, #8e8e93);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-live-pill.is-live .ss-live-dot {
+    animation: none;
+  }
+}

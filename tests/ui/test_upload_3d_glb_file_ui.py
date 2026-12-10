@@ -28,7 +28,8 @@ def test_upload_glb_main(params, demo_scene, result_recorder):
     assert common.check_page_login(browser, params), "Login to the web UI failed"
     assert common.check_db_status(browser), "Database status check failed"
 
-    scene_update_params = common.InteractionParams(file_name, file_path, f"/scene/update/{common.TEST_SCENE_ID}/", "" ,"#id_map", "#map_wrapper a")
+    # Scene map upload lives in the React scene-manage sheet on the detail page.
+    scene_update_params = common.InteractionParams(file_name, file_path, f"/scene/detail/{common.TEST_SCENE_ID}/", "" ,"#ss-scene-manage-map-file", "#map_wrapper a")
     upload_checks = common.CheckInteraction(file_name_in_page=True, file_on_server=True)
     scene_update_page = common.InteractWithSceneUpdate(browser, scene_update_params)
 
