@@ -139,7 +139,7 @@ class FunctionalTest(Diagnostic):
       time.sleep(0.05)
     return pubsub.isConnected()
 
-  def sceneScapeReady(self, max_attempts, controller_wait):
+  def scenescapeReady(self, max_attempts, controller_wait):
     attempts = 0
     ready = None
     frameRate = 10
