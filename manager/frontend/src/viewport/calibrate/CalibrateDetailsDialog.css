@@ -1,0 +1,104 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Shell (.ss-geo-modal*) comes from sheets/GeospatialMapPicker.css. */
+.ss-geo-modal-dialog.ss-cal-details-dialog {
+  width: min(36rem, 100%);
+  height: auto;
+  max-height: min(44rem, calc(100vh - 2.5rem));
+}
+
+.ss-cal-details-dialog:focus {
+  outline: none;
+}
+
+.ss-cal-details-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.25rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ss-cal-details-status {
+  margin: 0 0 0.5rem;
+  font-size: var(--ss-type-workspace-body, 0.8125rem);
+  font-weight: 600;
+  color: var(--ss-text-muted);
+}
+
+.ss-cal-details-status.is-good {
+  color: var(--ss-status-ok);
+}
+
+.ss-cal-details-status.is-warn {
+  color: var(--ss-status-warn);
+}
+
+.ss-cal-details-summary {
+  margin: 0 0 0.5rem;
+  font-size: var(--ss-type-workspace-body, 0.8125rem);
+  color: var(--ss-ink);
+}
+
+.ss-cal-details-warnings {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+  font-size: var(--ss-type-workspace-body, 0.8125rem);
+  color: var(--ss-status-warn);
+}
+
+.ss-cal-details-points summary {
+  cursor: pointer;
+  font-size: var(--ss-type-workspace-meta, 0.6875rem);
+  color: var(--ss-text-muted);
+}
+
+.ss-cal-details-rows {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ss-cal-details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.75rem;
+  font-size: var(--ss-type-workspace-meta, 0.6875rem);
+  color: var(--ss-text-muted);
+}
+
+.ss-cal-details-row.is-warn {
+  color: var(--ss-status-warn);
+}
+
+.ss-cal-details-row.is-bad {
+  color: var(--ss-status-bad);
+}
+
+.ss-cal-details-px {
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-cal-details-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.ss-cal-details-fact {
+  display: inline-flex;
+  gap: 0.35rem;
+  font-size: 12px;
+  color: var(--ss-ink);
+  min-width: 0;
+}
+
+.ss-cal-details-fact-label {
+  color: var(--ss-text-muted);
+}

@@ -119,6 +119,8 @@ export function useCalibrateSession(
   const camPoints = useCalibrateStore((s) => s.camPoints);
   const lockFx = useCalibrateStore((s) => s.lockFocal.fx);
   const lockFy = useCalibrateStore((s) => s.lockFocal.fy);
+  const opticsFx = useCalibrateStore((s) => s.optics?.fx ?? null);
+  const opticsFy = useCalibrateStore((s) => s.optics?.fy ?? null);
   /** Bumped on each solve-effect schedule; in-flight work checks this. */
   const solveEpochRef = useRef(0);
   /** Separate epoch for fit diagnostics so the pose solve is not disturbed. */
@@ -649,7 +651,16 @@ export function useCalibrateSession(
       // Invalidate in-flight fit requests on re-run or unmount.
       fitEpochRef.current += 1;
     };
-  }, [active, authToken, pairsKey, equalCount, opticsReady, mapScale]);
+  }, [
+    active,
+    authToken,
+    pairsKey,
+    equalCount,
+    opticsReady,
+    opticsFx,
+    opticsFy,
+    mapScale,
+  ]);
 
   // Pose on rAF; JPEG debounced — avoid stacking project() + decode on enter.
   useEffect(() => {

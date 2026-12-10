@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppToast } from "../../components/ToastProvider";
 import {
   frameToBase64,
@@ -24,6 +24,8 @@ import {
   TRANSFORM_TYPE_POINT,
   zipCalibratePairs,
 } from "./types";
+import { CalibrateDetailsDialog } from "./CalibrateDetailsDialog";
+import { fitChipModel } from "./fitPresentation";
 import "./CalibrateWizard.css";
 
 type Props = {
@@ -49,16 +51,13 @@ export function CalibrateWizard({
   const mapPoints = useCalibrateStore((s) => s.mapPoints);
   const dirty = useCalibrateStore((s) => s.dirty);
   const optics = useCalibrateStore((s) => s.optics);
-  const lockFocal = useCalibrateStore((s) => s.lockFocal);
+  const fit = useCalibrateStore((s) => s.fit);
   const poseLocked = useCalibrateStore((s) => s.poseLocked);
-  const poseOrigin = useCalibrateStore((s) => s.poseOrigin);
   const priorPose = useCalibrateStore((s) => s.priorPose);
   const exit = useCalibrateStore((s) => s.exit);
   const undoPoint = useCalibrateStore((s) => s.undoPoint);
   const resetPoints = useCalibrateStore((s) => s.resetPoints);
   const markClean = useCalibrateStore((s) => s.markClean);
-  const setLockFocal = useCalibrateStore((s) => s.setLockFocal);
-  const setPoseLocked = useCalibrateStore((s) => s.setPoseLocked);
   const enter = useCalibrateStore((s) => s.enter);
   const pairCount =
     camPoints.length === mapPoints.length ? camPoints.length : 0;
@@ -74,6 +73,13 @@ export function CalibrateWizard({
   const updatingPose = useCalibrateStore((s) => s.updatingPose);
 
   const canSave = pairCount >= 4 && dirty && !busy && Boolean(optics);
+  const fitChip = fitChipModel(fit);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsBtnRef = useRef<HTMLButtonElement>(null);
+  const closeDetails = useCallback(() => {
+    setDetailsOpen(false);
+    detailsBtnRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -288,54 +294,29 @@ export function CalibrateWizard({
       </span>
       <ProjectionOpacitySlider cameraId={cameraId || undefined} />
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <label
-        className="ss-cal-wizard-check"
-        title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
+      <button
+        type="button"
+        ref={detailsBtnRef}
+        className="ss-tool-btn"
+        aria-haspopup="dialog"
+        aria-expanded={detailsOpen}
+        onClick={() => setDetailsOpen(true)}
+        title="Open calibration details: fit, pose, and optics"
       >
-        <input
-          type="checkbox"
-          checked={poseLocked}
-          disabled={busy}
-          onChange={(ev) => {
-            setPoseLocked(ev.target.checked);
-            useCalibrateStore.setState({ dirty: true });
-          }}
-        />
-        <span>Pose locked</span>
-      </label>
-      {poseOrigin ? (
-        <span
-          className="ss-cal-wizard-origin"
-          title={`Calibration origin: ${poseOrigin}`}
+        Details
+      </button>
+      {fitChip ? (
+        <button
+          type="button"
+          className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+          aria-haspopup="dialog"
+          aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen(true)}
+          title="Fit check: open calibration details"
         >
-          Origin: {poseOrigin}
-        </span>
+          {fitChip.text}
+        </button>
       ) : null}
-      {(["fx", "fy"] as const).map((axis) => (
-        <label
-          key={axis}
-          className="ss-cal-wizard-check"
-          title={
-            lockFocal[axis]
-              ? `Unlock ${axis} to estimate focal length (needs 6+ pairs)`
-              : `Lock ${axis} when the focal length is known`
-          }
-        >
-          <input
-            type="checkbox"
-            checked={lockFocal[axis]}
-            disabled={busy}
-            onChange={(ev) => {
-              setLockFocal((prev) => ({
-                ...prev,
-                [axis]: ev.target.checked,
-              }));
-              useCalibrateStore.setState({ dirty: true });
-            }}
-          />
-          <span>Lock {axis}</span>
-        </label>
-      ))}
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <button
         type="button"
@@ -394,6 +375,11 @@ export function CalibrateWizard({
       >
         Exit
       </button>
+      <CalibrateDetailsDialog
+        open={detailsOpen}
+        busy={busy}
+        onClose={closeDetails}
+      />
     </div>
   );
 }

@@ -33,10 +33,11 @@ Before You Begin, ensure the following:
    > - To move a point, click and drag the point to the desired location.
 
 5. Adjust the points to refine the camera's alignment with the scene.
-6. Leave **Pose locked** checked unless this camera should accept live MQTT
-   extrinsics and optics (for example a handheld device). Calibrated cameras
-   default to locked so stored calibration is not overridden by camera
-   messages. See [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
+6. Open **Details** in the calibrate toolbar. Leave **Pose locked** checked in
+   the dialog unless this camera should accept live MQTT extrinsics and optics
+   (for example a handheld device). Calibrated cameras default to locked so
+   stored calibration is not overridden by camera messages. See
+   [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
 7. Click **Save** to persist the calibration.
 8. Use **Reset points** to clear all points (if needed).
 

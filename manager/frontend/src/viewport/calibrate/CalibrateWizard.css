@@ -83,13 +83,37 @@
   accent-color: var(--ss-accent, var(--ss-brand));
 }
 
-.ss-cal-wizard-origin {
-  font-size: 11px;
-  color: var(--ss-text-muted, var(--ss-text-secondary));
-  max-width: 10rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Fit chip: opens the Calibration details dialog. Tone follows fit status. */
+.ss-cal-wizard-fit {
+  flex: none;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--ss-card-border);
+  border-radius: 999px;
+  background: var(--ss-card-bg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+  cursor: pointer;
   white-space: nowrap;
+}
+
+.ss-cal-wizard-fit.is-good {
+  color: var(--ss-status-ok);
+  border-color: var(--ss-status-ok);
+}
+
+.ss-cal-wizard-fit.is-warn {
+  color: var(--ss-status-warn);
+  border-color: var(--ss-status-warn);
+}
+
+.ss-cal-wizard-fit.is-dimmed {
+  opacity: 0.55;
+}
+
+.ss-cal-wizard-fit:focus-visible {
+  outline: 2px solid var(--ss-accent, var(--ss-brand));
+  outline-offset: 2px;
 }
 
 .ss-cal-wizard-opacity {

@@ -71,10 +71,11 @@ Before you begin:
    ![camera-calibrated](../../_assets/ui/camera-calibrated.png "camera calibrated")
 
 5. Click save to persist the calibration.
-6. On the camera create or calibrate form, leave **Pose locked** checked for
-   fixed cameras so MQTT messages cannot override stored calibration. Uncheck
-   it for handheld or other cameras that publish live extrinsics and optics.
-   See [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
+6. Open **Details** in the calibrate toolbar. Leave **Pose locked** checked in
+   the dialog for fixed cameras so MQTT messages cannot override stored
+   calibration. Uncheck it for handheld or other cameras that publish live
+   extrinsics and optics. See
+   [Camera Pose Lock](../../api-reference.md#camera-pose-lock).
 
    **Tips**:
    - Choose distinct, identifiable image features.
@@ -82,19 +83,19 @@ Before you begin:
 
 ## Configuration Options
 
-| Parameter           | Purpose                                                                  | Expected Values                                              |
-| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| camera_name         | Custom label for the camera                                              | String                                                       |
-| Pose locked         | Camera form setting; ignore live MQTT extrinsics and optics when checked | Checked (locked) or unchecked (unlocked)                     |
-| extrinsics          | Camera position and orientation                                          | Matrix or 3D transform values                                |
-| intrinsics          | Lens configuration                                                       | fx, fy, cx, cy, etc.                                         |
-| distortion          | Lens distortion coefficients                                             | k1, k2, p1, p2, etc.                                         |
-| opacity             | Transparency of projected image                                          | 0.0 (transparent) to 1.0 (solid); default 0.8                |
-| project all sensors | Toggle projections for all cameras and LiDAR/radar sensors               | On / Off                                                     |
-| all sensors opacity | Set projection opacity for all cameras and point clouds                  | 0–100 (percent); default 80                                  |
-| project point cloud | Show live sensor point cloud in the 3D scene                             | On / Off (requires a publisher that answers `getpointcloud`) |
-| point size          | Rendered size of each cloud point                                        | metres (default 0.12)                                        |
-| point cloud opacity | Transparency of the point cloud                                          | 0–100 (percent); default 85                                  |
+| Parameter           | Purpose                                                                       | Expected Values                                              |
+| ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| camera_name         | Custom label for the camera                                                   | String                                                       |
+| Pose locked         | Calibrate Details dialog; ignore live MQTT extrinsics and optics when checked | Checked (locked) or unchecked (unlocked)                     |
+| extrinsics          | Camera position and orientation                                               | Matrix or 3D transform values                                |
+| intrinsics          | Lens configuration                                                            | fx, fy, cx, cy, etc.                                         |
+| distortion          | Lens distortion coefficients                                                  | k1, k2, p1, p2, etc.                                         |
+| opacity             | Transparency of projected image                                               | 0.0 (transparent) to 1.0 (solid); default 0.8                |
+| project all sensors | Toggle projections for all cameras and LiDAR/radar sensors                    | On / Off                                                     |
+| all sensors opacity | Set projection opacity for all cameras and point clouds                       | 0–100 (percent); default 80                                  |
+| project point cloud | Show live sensor point cloud in the 3D scene                                  | On / Off (requires a publisher that answers `getpointcloud`) |
+| point size          | Rendered size of each cloud point                                             | metres (default 0.12)                                        |
+| point cloud opacity | Transparency of the point cloud                                               | 0–100 (percent); default 85                                  |
 
 ## Troubleshooting
 
