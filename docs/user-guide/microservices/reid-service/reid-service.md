@@ -11,12 +11,12 @@ adapter behavior unchanged and adds a backend-neutral gRPC boundary.
 
 ## Current Scope
 
-The service provides health, `FindMatches`, `FindSchemaMetadata`, manual
+The service provides health, `FindMatches`, `FindSchemaMetadata`, `GetTrajectory`, manual
 `PurgeExpired`, `IngestStats`, authorized `CreateCollection`, `EnrollPoi`,
 `AppendPoiEmbeddings`, and `DeletePoi` alongside Tracker MQTT ingestion.
 The Controller still uses compatible `controller.reid*` imports for its
-in-process path. Controller retirement, POI APIs, gallery management, and
-trajectory export are follow-on work.
+in-process path. Controller retirement, further POI APIs, and gallery management
+are follow-on work.
 
 ### Tracker Sighting Persistence
 
@@ -40,14 +40,13 @@ quality filtering, duplicate suppression, exact-rematch skipping, feature sampli
 and flush behavior are unchanged. A repeated embedding retains its first valid
 sighting; a missing embedding creates no descriptor. Missing or invalid camera/time
 provenance is omitted without stopping ingest, and is never inferred from visibility.
-Scenescape does not store or return images/video for this work. Trajectory read APIs
-for Scenescape and Tools are a separate story; media retrieval requires future
-Stream Manager integration.
+Scenescape does not store or return images/video for this work. Media retrieval
+requires future Stream Manager integration.
 
 ## Baseline gRPC Contract
 
 The authoritative declaration is `reid/proto/reid.proto`, service
-`scenescape.reid.ReIDService`. All nine RPCs are unary calls with
+`scenescape.reid.ReIDService`. All RPCs are unary calls with
 `google.protobuf.Struct` requests and responses. Method names and existing
 response fields remain compatible with the initial service. `Health.ready`
 is additive; `IngestStats` is now explicitly declared as well as implemented.
@@ -57,6 +56,7 @@ is additive; `IngestStats` is now explicitly declared as well as implemented.
 | `Health`              | `{}`                                                                                                                                              | `{"status":"ok","ready":true,"connected":true,"backend":"VDMSDatabase","ingest_enabled":false}`                                 |
 | `FindMatches`         | `{"object_type":"person","reid_vectors":[[1,0,0]],"set_name":"gallery"}`                                                                          | `{"matches":[[{"uuid":"gid-1","rvid":"track-1","_distance":0.8}]]}`                                                             |
 | `FindSchemaMetadata`  | `{"set_name":"gallery"}` or `{}` for the configured set                                                                                           | `{"metadata":[true,3,"IP"]}`; absent set: `{"metadata":[false,null,null]}`                                                      |
+| `GetTrajectory`       | `{"gid":"gid-1"}`                                                                                                                                 | `{"gid":"gid-1","sightings":[{"camera_id":"cam1","timestamp":"2026-01-01T00:00:00Z"}]}`                                         |
 | `PurgeExpired`        | `{}`                                                                                                                                              | `{"result":2}` when the reclaimed count is known; `{"result":null}` when it is unknown                                          |
 | `IngestStats`         | `{}`                                                                                                                                              | `{"enabled":false}` when disabled; otherwise `{"enabled":true,...snapshot}` with `counters`, `matchers`, and `unique_id_counts` |
 | `CreateCollection`    | `{"collection_name":"poi_person","dimensions":512,"metric":"IP"}`                                                                                 | `{"collection_name":"poi_person","dimensions":512,"metric":"IP","created":true}`; compatible repeat returns `created:false`     |
@@ -92,6 +92,18 @@ severity, notes, and `enrolled_by`; the service generates the POI ID.
 record with writer, timestamp, operation, and vector hashes. A failed batch
 returns no POI ID or success count; this is not a storage transaction or
 durability guarantee. No general-gallery descriptor-write RPC is exposed.
+
+`GetTrajectory` reads the configured general gallery only. The GID must be a
+nonempty string of at most 256 characters without NUL bytes. The response has
+unique camera/time pairs in chronological order, with timezone-qualified frame
+timestamps. An unknown, purged, or absent GID returns an empty `sightings` list.
+Sightings older than the configured general-gallery TTL are excluded even before
+the next purge; the exact cutoff is included. When TTL is disabled, available
+stored sightings have no time cutoff. Malformed or legacy records without valid
+provenance are omitted. Results are best-effort descriptor history, not every
+observation, and contain no embeddings, media payloads, or media URLs. There is no
+trajectory write RPC. Like `FindMatches`, this read requires no service writer
+token; protect query access at the deployment boundary.
 
 `DeletePoi` requires the POI writer token, a declared non-live collection, a
 canonical lowercase UUID, and nonempty `deleted_by` attribution. It removes
@@ -159,7 +171,7 @@ sockets use a five-second I/O timeout.
 | `PERMISSION_DENIED`   | Collection-creation or POI-writer token is missing, invalid, or not configured                             |
 | `FAILED_PRECONDITION` | Named collection exists with incompatible or unverifiable schema                                           |
 | `NOT_FOUND`           | POI ID does not exist in the named collection                                                              |
-| `UNAVAILABLE`         | Matching, schema lookup, or purge failed against the backend; no fabricated empty success                  |
+| `UNAVAILABLE`         | Matching, trajectory, schema lookup, or purge failed against the backend; no fabricated empty success      |
 | `INTERNAL`            | Unexpected service failure; private exception details are not returned                                     |
 | `UNIMPLEMENTED`       | RPC is not part of the baseline contract, including gallery-write methods                                  |
 
@@ -181,6 +193,7 @@ with grpc.secure_channel("reid.example.com:443", credentials) as channel:
 	client = ReIDClient(channel, timeout=5.0)
 	readiness = client.health()
 	metadata = client.find_schema_metadata()
+	trajectory = client.get_trajectory("gid-1")
 	statistics = client.ingest_stats()
 	collection_token = os.environ["REID_COLLECTION_CREATE_TOKEN"]
 	collection = client.create_collection(

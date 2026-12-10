@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 import json
 import threading
+import time
 
 import numpy as np
 
 from scene_common.reid_constants import (
+  EXPIRES_AT_KEY,
   RESERVED_ENTRY_KEYS,
   SCHEMA_NAME,
   SIMILARITY_METRIC,
@@ -295,6 +298,38 @@ class ReIDDatabase(ABC):
         f"getPersistedAttributes: Failed to deserialize persist for "
         f"uuid={uuid_value}: {e}")
       return {}
+
+  def _decodeSightings(self, records):
+    """Return unique, chronological sighting metadata within the configured TTL."""
+    now = time.time()
+    cutoff = now - self.descriptor_ttl_secs if self.retentionEnabled() else None
+    sightings = {}
+    for record in records:
+      sighting = self._parseSighting(record, now)
+      if sighting is None or (cutoff is not None and sighting[0] < cutoff):
+        continue
+      epoch, camera_id, timestamp = sighting
+      sightings.setdefault((epoch, camera_id), {"camera_id": camera_id, "timestamp": timestamp})
+    return [sightings[key] for key in sorted(sightings)]
+
+  @staticmethod
+  def _parseSighting(record, now):
+    """Decode valid provenance from a descriptor that has not expired."""
+    try:
+      expires_at = record.get(EXPIRES_AT_KEY)
+      if expires_at is not None and float(expires_at) < now:
+        return None
+      persist = json.loads(record.get("persist", ""))
+      camera_id = persist["camera_id"]
+      timestamp = persist["sighting_timestamp"]
+      if not isinstance(camera_id, str) or not camera_id.strip() or not isinstance(timestamp, str):
+        return None
+      parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+      if parsed.tzinfo is None:
+        return None
+      return parsed.timestamp(), camera_id, timestamp
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
+      return None
 
   def _entitiesFromNormalizedScores(self, entities):
     """Filter entities to those with canonical float _distance values."""

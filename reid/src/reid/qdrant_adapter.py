@@ -274,7 +274,7 @@ class QdrantDatabase(ReIDDatabase):
       raise
     return
 
-  def _scrollMatchingPoints(self, collection_name, query_filter, page_size=100):
+  def _scrollMatchingPoints(self, collection_name, query_filter, page_size=100, payload=None):
     """Scroll all points matching filter. Fallback when ordered scroll is unavailable."""
     self._ensureClient()
     points = []
@@ -285,7 +285,7 @@ class QdrantDatabase(ReIDDatabase):
         scroll_filter=query_filter,
         limit=page_size,
         offset=offset,
-        with_payload=["persist", "persist_timestamp"],
+        with_payload=payload if payload is not None else ["persist", "persist_timestamp"],
         with_vectors=False,
       )
       points.extend(batch)
@@ -335,6 +335,20 @@ class QdrantDatabase(ReIDDatabase):
     payloads = [
       point.payload for point in points if isinstance(point.payload, dict)]
     return self._decodeLatestPersist(payloads, uuid)
+
+  def getSightings(self, uuid):
+    """Read all retained sighting properties for one general-gallery identity."""
+    query_filter = self._buildQdrantFilter({"uuid": ["==", f"{uuid}"]})
+    try:
+      points = self._scrollMatchingPoints(
+        self.set_name, query_filter, payload=["persist", EXPIRES_AT_KEY])
+    except UnexpectedResponse as error:
+      if error.status_code == 404:
+        return []
+      raise ConnectionError("Qdrant trajectory query failed") from error
+    except Exception as error:
+      raise ConnectionError("Qdrant trajectory query failed") from error
+    return self._decodeSightings([point.payload for point in points if isinstance(point.payload, dict)])
 
   def countDescriptors(self, uuid, set_name=None):
     """Return how many stored points belong to one object UUID."""

@@ -366,6 +366,22 @@ class VDMSDatabase(ReIDDatabase):
       uuid,
       missing_sentinels=("Missing property",))
 
+  def getSightings(self, uuid):
+    """Read all retained sighting properties for one general-gallery identity."""
+    query = [{"FindDescriptor": {
+      "set": self.set_name,
+      "constraints": {"uuid": ["==", f"{uuid}"]},
+      "results": {"list": ["persist"], "blob": False},
+    }}]
+    response, _ = self.sendQuery(query)
+    if not response:
+      raise ConnectionError("VDMS trajectory query failed")
+    if self._isEmptyLookup(query[0], response[0]):
+      return []
+    if response[0].get("status") != 0:
+      raise ConnectionError("VDMS trajectory query failed")
+    return self._decodeSightings(response[0].get("entities") or [])
+
   def countDescriptors(self, uuid, set_name=None):
     """Return how many stored descriptors belong to one object UUID."""
     set_name = self._resolveSetName(set_name)

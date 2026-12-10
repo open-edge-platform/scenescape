@@ -75,6 +75,25 @@ def test_connect_called_on_init():
   adapter.connect.assert_called_once_with()
 
 
+def test_sighting_decoder_orders_deduplicates_and_filters_retention():
+  adapter = VDMSDatabase(descriptor_ttl_secs=60)
+  records = [
+    {"persist": json.dumps({"camera_id": "cam2", "sighting_timestamp": "2026-01-01T00:01:00Z"})},
+    {"persist": json.dumps({"camera_id": "cam1", "sighting_timestamp": "2026-01-01T00:00:00Z"})},
+    {"persist": json.dumps({"camera_id": "cam1", "sighting_timestamp": "2025-12-31T23:59:59Z"})},
+    {"persist": json.dumps({"camera_id": "cam1", "sighting_timestamp": "2026-01-01T01:00:00+01:00"})},
+    {"persist": "Missing property"},
+    {"persist": json.dumps({"camera_id": "cam3", "sighting_timestamp": "2026-01-01T00:00:30"})},
+  ]
+  with mock.patch("reid.reid.time") as clock:
+    clock.time.return_value = 1767225660
+    assert adapter._decodeSightings(records) == [
+      {"camera_id": "cam1", "timestamp": "2026-01-01T00:00:00Z"},
+      {"camera_id": "cam2", "timestamp": "2026-01-01T00:01:00Z"},
+    ]
+    assert adapter._decodeSightings([]) == []
+
+
 def test_connect_can_be_skipped():
   adapter = mock.Mock()
   ReIDService(adapter=adapter, connect=False)
@@ -315,6 +334,74 @@ def test_transport_baseline_success(transport):
   transport.backend.create_collection.assert_not_called()
 
 
+def test_transport_trajectory_returns_only_retained_sighting_metadata(transport):
+  adapter = transport.adapter
+  records = [
+    ("cam2", "2026-01-01T00:01:00Z"),
+    ("cam1", "2026-01-01T00:00:00Z"),
+    ("cam1", "2025-12-31T23:59:59Z"),
+    ("cam1", "2026-01-01T00:00:00Z"),
+  ]
+  for index, (camera_id, timestamp) in enumerate(records):
+    adapter.addEntry("gid-1", "track", "person", [[1, index + 1, 0]], persist={
+      "camera_id": camera_id, "sighting_timestamp": timestamp, "timestamp": index,
+      "image_url": "private",
+    })
+  with mock.patch("reid.reid.time") as clock:
+    clock.time.return_value = 1767225660
+    assert transport.client.get_trajectory("gid-1") == {
+      "gid": "gid-1", "sightings": [
+        {"camera_id": "cam1", "timestamp": "2026-01-01T00:00:00Z"},
+        {"camera_id": "cam2", "timestamp": "2026-01-01T00:01:00Z"},
+      ],
+    }
+    assert transport.client.get_trajectory("unknown") == {"gid": "unknown", "sightings": []}
+    transport.records.clear()
+    assert transport.client.get_trajectory("gid-1") == {"gid": "gid-1", "sightings": []}
+
+
+def test_transport_trajectory_reports_backend_failure(transport):
+  if transport.backend_name == "VDMS":
+    transport.backend.query.side_effect = RuntimeError("backend failed")
+  else:
+    transport.backend.scroll.side_effect = RuntimeError("backend failed")
+  with pytest.raises(grpc.RpcError) as failure:
+    transport.client.get_trajectory("gid-1")
+  assert failure.value.code() == grpc.StatusCode.UNAVAILABLE
+
+
+def test_qdrant_trajectory_scrolls_all_pages_and_honors_native_expiry():
+  adapter = QdrantDatabase(set_name="gallery", descriptor_ttl_secs=60)
+  adapter.client = mock.Mock()
+  adapter.connected = True
+  persist = json.dumps({"camera_id": "cam1", "sighting_timestamp": "2026-01-01T00:01:00Z"})
+  adapter.client.scroll.side_effect = [
+    ([SimpleNamespace(payload={"persist": persist, "expires_at": 1767225659})], "next"),
+    ([SimpleNamespace(payload={"persist": persist, "expires_at": 1767225660})], None),
+  ]
+  with mock.patch("reid.reid.time") as clock:
+    clock.time.return_value = 1767225660
+    assert adapter.getSightings("gid-1") == [{
+      "camera_id": "cam1", "timestamp": "2026-01-01T00:01:00Z"}]
+  assert adapter.client.scroll.call_count == 2
+  assert adapter.client.scroll.call_args.kwargs["offset"] == "next"
+  assert adapter.client.scroll.call_args.kwargs["with_vectors"] is False
+
+
+def test_qdrant_trajectory_missing_gallery_is_empty():
+  adapter = QdrantDatabase(set_name="gallery")
+  adapter.client = mock.Mock()
+  adapter.connected = True
+  adapter.client.scroll.side_effect = UnexpectedResponse(404, "Not Found", b"", {})
+  assert adapter.getSightings("gid-1") == []
+
+
+def test_sighting_decoder_disabled_ttl_keeps_old_sightings():
+  adapter = VDMSDatabase(descriptor_ttl_secs=0)
+  records = [{"persist": json.dumps({"camera_id": "cam1", "sighting_timestamp": "2020-01-01T00:00:00Z"})}]
+  assert adapter._decodeSightings(records) == [{"camera_id": "cam1", "timestamp": "2020-01-01T00:00:00Z"}]
+
+
 def test_transport_l2_accepts_zero_vectors_and_disabled_purge(transport):
   transport.adapter.similarity_metric = "L2"
   transport.adapter.descriptor_ttl_secs = 0
@@ -330,6 +417,9 @@ def test_transport_l2_accepts_zero_vectors_and_disabled_purge(transport):
     ("PurgeExpired", {"unexpected": True}),
     ("FindSchemaMetadata", {"set_name": 12}),
     ("FindSchemaMetadata", {"set_name": ""}),
+    ("GetTrajectory", {}),
+    ("GetTrajectory", {"gid": ""}),
+    ("GetTrajectory", {"gid": "gid-1", "set_name": "poi"}),
     ("CreateCollection", {"collection_name": "poi_invalid"}),
     ("CreateCollection", {"collection_name": "poi_invalid", "dimensions": True, "metric": "IP"}),
     ("CreateCollection", {"collection_name": "poi_invalid", "dimensions": 3, "metric": "cosine"}),

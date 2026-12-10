@@ -101,6 +101,7 @@ def create_server(service=None, workers=4, collection_create_token=None, poi_wri
       "Health": _handler(_empty_request(service.health)),
       "FindMatches": _handler(service.find_matches),
       "FindSchemaMetadata": _handler(service.find_schema_metadata),
+      "GetTrajectory": _handler(service.get_trajectory),
       "PurgeExpired": _handler(_empty_request(lambda: {"result": service.purge_expired()})),
       "IngestStats": _handler(_empty_request(service.ingest_stats)),
       "CreateCollection": _handler(
