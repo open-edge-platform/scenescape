@@ -139,14 +139,77 @@
   margin-left: auto;
 }
 
-/* Calibrate and Live visualize share the same 3D | feed grid. */
-.ss-viewport.is-calibrating .ss-viewport-split,
-.ss-viewport.is-split .ss-viewport-split {
+/* Calibrate bar: one aligned row. Scoped so the Live bar keeps its layout. */
+.ss-cal-wizard-calibrate {
+  --ss-bar-control-h: 28px;
+  flex-wrap: nowrap;
+  min-height: calc(var(--ss-bar-control-h) + 12px);
+  overflow-x: auto;
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-group {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  min-width: 0;
+}
+
+/* The start group takes the spare width. The step text truncates first. */
+.ss-cal-wizard-calibrate .ss-cal-wizard-group-start {
+  flex: 1 1 0;
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-step {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-badge,
+.ss-cal-wizard-calibrate .ss-cal-wizard-fit {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-badge,
+.ss-cal-wizard-calibrate .ss-cal-wizard-cam,
+.ss-cal-wizard-calibrate .ss-cal-wizard-opacity,
+.ss-cal-wizard-calibrate .ss-cal-wizard-fit,
+.ss-cal-wizard-calibrate .ss-tool-btn {
+  box-sizing: border-box;
+  height: var(--ss-bar-control-h);
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-cam select {
+  box-sizing: border-box;
+  height: var(--ss-bar-control-h);
+  padding: 0 0.4rem;
+}
+
+/* Narrow bar: hide the step text so the controls keep their space. */
+.ss-cal-wizard-calibrate.is-narrow .ss-cal-wizard-step {
+  display: none;
+}
+
+/* Live visualize keeps the 3D | feed grid. */
+.ss-viewport.is-split:not(.is-calibrating) .ss-viewport-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 42%);
   flex: 1;
   min-height: 0;
   position: relative;
+}
+
+/* Calibrate: full-width 3D. The feed is a floating card (CalibrateFeedPane.css). */
+.ss-viewport.is-calibrating .ss-viewport-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.ss-viewport.is-calibrating .ss-viewport-split-3d {
+  flex: 1 1 auto;
 }
 
 .ss-viewport.is-calibrating .ss-viewport-split-3d,

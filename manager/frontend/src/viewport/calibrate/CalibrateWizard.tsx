@@ -28,6 +28,9 @@ import { CalibrateDetailsDialog } from "./CalibrateDetailsDialog";
 import { fitChipModel } from "./fitPresentation";
 import "./CalibrateWizard.css";
 
+/** Below this bar width the step text is hidden (CSS class is-narrow). */
+const NARROW_BAR_PX = 1100;
+
 type Props = {
   sceneId: string;
   authToken: string;
@@ -76,6 +79,8 @@ export function CalibrateWizard({
   const fitChip = fitChipModel(fit);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsBtnRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [narrowBar, setNarrowBar] = useState(false);
   const closeDetails = useCallback(() => {
     setDetailsOpen(false);
     detailsBtnRef.current?.focus();
@@ -245,6 +250,21 @@ export function CalibrateWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exit once
   }, []);
 
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) {
+      return;
+    }
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        setNarrowBar(entry.contentRect.width < NARROW_BAR_PX);
+      }
+    });
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   const stepLabel = updatingPose
     ? pairCount >= 6
       ? "Updating pose + fx/fy…"
@@ -258,115 +278,130 @@ export function CalibrateWizard({
         : "Step 3–4 · Frustum updated · Save when ready";
 
   return (
-    <div className="ss-cal-wizard" role="toolbar" aria-label="Calibration wizard">
-      <span className="ss-cal-wizard-badge">Calibrate</span>
-      <label className="ss-cal-wizard-cam">
-        <span className="ss-viewport-bar-label">Camera</span>
-        <select
-          value={cameraId || ""}
-          onChange={(ev) => {
-            const id = ev.target.value;
-            const cam = cameras.find((c) => c.id === id);
-            if (!cam) {
-              return;
-            }
-            if (dirty && !window.confirm("Switch camera and discard points?")) {
-              return;
-            }
-            restorePrior();
-            enter({
-              cameraId: cam.id,
-              sensorId: cam.sensorId,
-              cameraName: cam.name,
-            });
-          }}
-          aria-label="Select camera to calibrate"
-        >
-          {cameras.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="ss-cal-wizard-step" title={stepLabel}>
-        {stepLabel}
-      </span>
-      <ProjectionOpacitySlider cameraId={cameraId || undefined} />
+    <div
+      ref={barRef}
+      className={`ss-cal-wizard ss-cal-wizard-calibrate${narrowBar ? " is-narrow" : ""}`}
+      role="toolbar"
+      aria-label="Calibration wizard"
+    >
+      <div className="ss-cal-wizard-group ss-cal-wizard-group-start">
+        <span className="ss-cal-wizard-badge">Calibrate</span>
+        <label className="ss-cal-wizard-cam">
+          <span className="ss-viewport-bar-label">Camera</span>
+          <select
+            value={cameraId || ""}
+            onChange={(ev) => {
+              const id = ev.target.value;
+              const cam = cameras.find((c) => c.id === id);
+              if (!cam) {
+                return;
+              }
+              if (
+                dirty &&
+                !window.confirm("Switch camera and discard points?")
+              ) {
+                return;
+              }
+              restorePrior();
+              enter({
+                cameraId: cam.id,
+                sensorId: cam.sensorId,
+                cameraName: cam.name,
+              });
+            }}
+            aria-label="Select camera to calibrate"
+          >
+            {cameras.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="ss-cal-wizard-step" title={stepLabel}>
+          {stepLabel}
+        </span>
+      </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <button
-        type="button"
-        ref={detailsBtnRef}
-        className="ss-tool-btn"
-        aria-haspopup="dialog"
-        aria-expanded={detailsOpen}
-        onClick={() => setDetailsOpen(true)}
-        title="Open calibration details: fit, pose, and optics"
-      >
-        Details
-      </button>
-      {fitChip ? (
+      <div className="ss-cal-wizard-group">
+        <ProjectionOpacitySlider cameraId={cameraId || undefined} />
         <button
           type="button"
-          className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+          ref={detailsBtnRef}
+          className="ss-tool-btn"
           aria-haspopup="dialog"
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen(true)}
-          title="Fit check: open calibration details"
+          title="Open calibration details: fit, pose, and optics"
         >
-          {fitChip.text}
+          Details
         </button>
-      ) : null}
+        {fitChip ? (
+          <button
+            type="button"
+            className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+            aria-haspopup="dialog"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen(true)}
+            title="Fit check: open calibration details"
+          >
+            {fitChip.text}
+          </button>
+        ) : null}
+      </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <button
-        type="button"
-        className="ss-tool-btn"
-        disabled={!hasPoints || busy}
-        onClick={undoPoint}
-        title="Undo last point"
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        className="ss-tool-btn"
-        disabled={!hasPoints || busy}
-        onClick={resetPoints}
-        title="Clear all points"
-      >
-        Reset
-      </button>
-      <button
-        type="button"
-        className="ss-tool-btn"
-        id="auto-autocalibration"
-        disabled={!autoReady || autoBusy || !feedImageUrl || busy}
-        title={autoBusy ? "Waiting for AprilTag calibration…" : autoTitle}
-        onClick={() => void onAutoCalibrate()}
-      >
-        <i className="bi bi-lightning" aria-hidden="true" />
-        <span className="ss-tool-label">
-          {autoBusy ? "Calibrating…" : "Auto Calibrate"}
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`ss-tool-btn ss-tool-save${dirty && pairCount >= 4 ? " is-dirty" : ""}`}
-        disabled={!canSave}
-        onClick={onSave}
-        title={
-          camPoints.length !== mapPoints.length
-            ? "Need an equal number of points in each view"
-            : pairCount < 4
-              ? "Need at least 4 point pairs"
-              : "Save calibration (PUT camera)"
-        }
-      >
-        <i className="bi bi-check-lg" aria-hidden="true" />
-        <span className="ss-tool-label">
-          {busy ? "Saving…" : savedFlash ? "Saved" : "Save"}
-        </span>
-      </button>
+      <div className="ss-cal-wizard-group">
+        <button
+          type="button"
+          className="ss-tool-btn"
+          disabled={!hasPoints || busy}
+          onClick={undoPoint}
+          title="Undo last point"
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          className="ss-tool-btn"
+          disabled={!hasPoints || busy}
+          onClick={resetPoints}
+          title="Clear all points"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          className="ss-tool-btn"
+          id="auto-autocalibration"
+          disabled={!autoReady || autoBusy || !feedImageUrl || busy}
+          title={autoBusy ? "Waiting for AprilTag calibration…" : autoTitle}
+          onClick={() => void onAutoCalibrate()}
+        >
+          <i className="bi bi-lightning" aria-hidden="true" />
+          <span className="ss-tool-label">
+            {autoBusy ? "Calibrating…" : "Auto Calibrate"}
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`ss-tool-btn ss-tool-save${dirty && pairCount >= 4 ? " is-dirty" : ""}`}
+          disabled={!canSave}
+          onClick={onSave}
+          title={
+            camPoints.length !== mapPoints.length
+              ? "Need an equal number of points in each view"
+              : pairCount < 4
+                ? "Need at least 4 point pairs"
+                : "Save calibration (PUT camera)"
+          }
+        >
+          <i className="bi bi-check-lg" aria-hidden="true" />
+          <span className="ss-tool-label">
+            {busy ? "Saving…" : savedFlash ? "Saved" : "Save"}
+          </span>
+        </button>
+      </div>
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <button
         type="button"
         className="ss-tool-btn ss-cal-wizard-exit"

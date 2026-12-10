@@ -1,9 +1,15 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useCalibrateStore } from "./calibrateStore";
 import { calibrationPointColor } from "./colors";
+import {
+  clampFeedCardPosition,
+  type FeedCardPoint,
+  feedAspectRatio,
+  feedPairLabel,
+} from "./feedCard";
 import { useCalibrationImage } from "./useCalibrationImage";
 import "./CalibrateFeedPane.css";
 
@@ -11,6 +17,8 @@ const ZOOM_FACTOR = 1.1;
 const MIN_SCALE = 0.1;
 /** Match legacy CamCanvas fit: slightly inset from the pane. */
 const FIT_INSET = 0.96;
+const FEED_HINT =
+  "Scroll to zoom · drag to pan · double-click to add · right-click to delete";
 
 type ViewState = {
   /** User zoom on top of fit-to-pane (1 = fitted). */
@@ -21,8 +29,23 @@ type ViewState = {
 };
 
 type DragMode =
-  | { kind: "pan"; startX: number; startY: number; originPanX: number; originPanY: number }
+  | {
+      kind: "pan";
+      startX: number;
+      startY: number;
+      originPanX: number;
+      originPanY: number;
+    }
   | { kind: "point"; index: number };
+
+/** Header drag of the floating card, in client pixels. */
+type CardDrag = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+};
 
 function nearestCamIndex(
   points: [number, number][],
@@ -69,9 +92,10 @@ function centerPan(
 }
 
 /**
- * Right pane of Phase 2.3 calibrate split: live calibration JPEG with
- * point overlay. Wheel zooms, empty drag pans, double-click adds, drag
- * moves a point, right-click removes (legacy CamCanvas behaviour).
+ * Floating feed card over the 3D view in calibrate mode: live calibration
+ * JPEG with point overlay. Wheel zooms, empty drag pans, double-click adds,
+ * drag moves a point, right-click removes (legacy CamCanvas behaviour).
+ * The header drags the card and toggles collapse.
  */
 export function CalibrateFeedPane(): React.JSX.Element {
   const camPoints = useCalibrateStore((s) => s.camPoints);
@@ -97,6 +121,12 @@ export function CalibrateFeedPane(): React.JSX.Element {
   const [view, setView] = useState<ViewState>({ scale: 1, panX: 0, panY: 0 });
   const [paneSize, setPaneSize] = useState({ w: 0, h: 0 });
   const [cursor, setCursor] = useState<"crosshair" | "grabbing">("crosshair");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const cardDragRef = useRef<CardDrag | null>(null);
+  const bodyId = useId();
+  const [collapsed, setCollapsed] = useState(false);
+  /** Null until the user drags; the CSS default corner is used until then. */
+  const [cardPos, setCardPos] = useState<FeedCardPoint | null>(null);
 
   viewRef.current = view;
 
@@ -121,6 +151,32 @@ export function CalibrateFeedPane(): React.JSX.Element {
     return () => ro.disconnect();
   }, []);
 
+  // Keep a dragged card inside the viewport when the viewport or card resizes.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const container = card?.offsetParent as HTMLElement | null | undefined;
+    if (!card || !container) {
+      return;
+    }
+    const reclamp = () => {
+      setCardPos((prev) => {
+        if (!prev) {
+          return prev;
+        }
+        const next = clampFeedCardPosition(
+          prev,
+          { width: container.clientWidth, height: container.clientHeight },
+          { width: card.offsetWidth, height: card.offsetHeight },
+        );
+        return next.x === prev.x && next.y === prev.y ? prev : next;
+      });
+    };
+    const ro = new ResizeObserver(reclamp);
+    ro.observe(container);
+    ro.observe(card);
+    return () => ro.disconnect();
+  }, []);
+
   // Fit + center when pane or image size changes, until the user pans/zooms.
   useLayoutEffect(() => {
     if (paneSize.w <= 0 || paneSize.h <= 0) {
@@ -139,7 +195,10 @@ export function CalibrateFeedPane(): React.JSX.Element {
     setView(next);
   }, [paneSize.w, paneSize.h, imgW, imgH, imageUrl]);
 
-  const clientToImage = (clientX: number, clientY: number): [number, number] => {
+  const clientToImage = (
+    clientX: number,
+    clientY: number,
+  ): [number, number] => {
     const pane = paneRef.current;
     if (!pane) {
       return [0, 0];
@@ -262,6 +321,56 @@ export function CalibrateFeedPane(): React.JSX.Element {
     }
   };
 
+  const onHeaderPointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0 || (ev.target as HTMLElement).closest("button")) {
+      return;
+    }
+    const card = cardRef.current;
+    if (!card) {
+      return;
+    }
+    cardDragRef.current = {
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      originX: card.offsetLeft,
+      originY: card.offsetTop,
+    };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  };
+
+  const onHeaderPointerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    const drag = cardDragRef.current;
+    const card = cardRef.current;
+    const container = card?.offsetParent as HTMLElement | null | undefined;
+    if (!drag || !card || !container) {
+      return;
+    }
+    setCardPos(
+      clampFeedCardPosition(
+        {
+          x: drag.originX + ev.clientX - drag.startX,
+          y: drag.originY + ev.clientY - drag.startY,
+        },
+        { width: container.clientWidth, height: container.clientHeight },
+        { width: card.offsetWidth, height: card.offsetHeight },
+      ),
+    );
+  };
+
+  const endHeaderDrag = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!cardDragRef.current) {
+      return;
+    }
+    cardDragRef.current = null;
+    try {
+      ev.currentTarget.releasePointerCapture(ev.pointerId);
+    } catch {
+      /* already released */
+    }
+  };
+
   const onContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
     ev.preventDefault();
     ev.stopPropagation();
@@ -277,26 +386,61 @@ export function CalibrateFeedPane(): React.JSX.Element {
     }
   };
 
-  const pairN = Math.min(camPoints.length, mapPoints.length);
-  const hint =
-    "Scroll to zoom · drag to pan · double-click to add · right-click to delete" +
-    (camPoints.length !== mapPoints.length
-      ? ` · cam ${camPoints.length} / map ${mapPoints.length}`
-      : pairN > 0
-        ? ` · ${pairN} pair${pairN === 1 ? "" : "s"}`
-        : "");
+  const pairLabel = feedPairLabel(camPoints.length, mapPoints.length);
+  const aspect = feedAspectRatio(naturalSize, optics);
+  const toggleLabel = collapsed ? "Expand camera feed" : "Collapse camera feed";
 
   const base = baseFitRef.current;
   const fittedW = imgW * base;
   const fittedH = imgH * base;
 
   return (
-    <div className="ss-cal-feed" role="region" aria-label="Camera calibration feed">
-      <div className="ss-cal-feed-bar">
+    <div
+      ref={cardRef}
+      className={`ss-cal-feed${collapsed ? " is-collapsed" : ""}`}
+      role="region"
+      aria-label="Camera calibration feed"
+      style={
+        cardPos ? { left: cardPos.x, top: cardPos.y, right: "auto" } : undefined
+      }
+    >
+      <div
+        className="ss-cal-feed-bar"
+        onPointerDown={onHeaderPointerDown}
+        onPointerMove={onHeaderPointerMove}
+        onPointerUp={endHeaderDrag}
+        onPointerCancel={endHeaderDrag}
+      >
         <span className="ss-cal-feed-title">Camera feed</span>
-        <span className="ss-cal-feed-hint">{hint}</span>
+        <span className="ss-cal-feed-count">{pairLabel}</span>
+        <i
+          className="bi bi-info-circle ss-cal-feed-info"
+          role="img"
+          tabIndex={0}
+          title={FEED_HINT}
+          aria-label={FEED_HINT}
+        />
+        <button
+          type="button"
+          className="ss-cal-feed-toggle"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => setCollapsed((c) => !c)}
+        >
+          <i
+            className={`bi ${collapsed ? "bi-chevron-down" : "bi-chevron-up"}`}
+            aria-hidden="true"
+          />
+        </button>
       </div>
-      <div className="ss-cal-feed-body" ref={paneRef}>
+      <div
+        id={bodyId}
+        className="ss-cal-feed-body"
+        ref={paneRef}
+        style={{ aspectRatio: aspect }}
+      >
         {imageUrl ? (
           <div
             className="ss-cal-feed-stack is-active"

@@ -3,25 +3,48 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/*
+ * Floating card over the 3D view. Absolute inside .ss-viewport-split
+ * (position: relative), so the 3D view keeps the full width.
+ */
 .ss-cal-feed {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  width: clamp(22rem, 30%, 32rem);
+  max-width: calc(100% - 24px);
+  max-height: 55%;
   min-width: 0;
-  min-height: 0;
-  height: 100%;
-  background: var(--ss-viewport-bg, var(--ss-surface));
-  border-left: 1px solid var(--ss-border, var(--ss-card-border));
+  overflow: hidden;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ss-panel-bg, var(--ss-card-bg)) 92%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   color: var(--ss-text);
+}
+
+.ss-cal-feed.is-collapsed {
+  max-height: none;
 }
 
 .ss-cal-feed-bar {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding: 0.4rem 0.65rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.65rem;
   border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
-  background: var(--ss-panel-bg, var(--ss-card-bg));
   flex: none;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.ss-cal-feed.is-collapsed .ss-cal-feed-bar {
+  border-bottom: 0;
 }
 
 .ss-cal-feed-title {
@@ -32,21 +55,58 @@
   color: var(--ss-text);
 }
 
-.ss-cal-feed-hint {
+.ss-cal-feed-count {
+  margin-left: auto;
   font-size: 11px;
   color: var(--ss-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ss-cal-feed-info {
+  font-size: 12px;
+  color: var(--ss-text-muted);
+  cursor: help;
+}
+
+.ss-cal-feed-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ss-text-muted);
+  cursor: pointer;
+}
+
+.ss-cal-feed-toggle:hover {
+  background: var(--ss-hover-bg, transparent);
+  color: var(--ss-text);
+}
+
+.ss-cal-feed-toggle:focus-visible,
+.ss-cal-feed-info:focus-visible {
+  outline: 2px solid var(--ss-accent, var(--ss-brand));
+  outline-offset: 1px;
 }
 
 .ss-cal-feed-body {
   position: relative;
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
   touch-action: none;
   background: var(--ss-viewport-bg, var(--ss-surface));
+}
+
+.ss-cal-feed.is-collapsed .ss-cal-feed-body {
+  display: none;
 }
 
 .ss-cal-feed-stack {
