@@ -167,6 +167,7 @@ updates:
       - "/tests/pipeline_runner"
       - "/tools/external_source_adapters"
       - "/tools/pipeline_runner"
+      - "/tools/ptz_onboarding"
       - "/tools/reid_evaluation"
       - "/tools/tracker/evaluation"
       - "/tools/upload_scenes"
