@@ -154,7 +154,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
 
       - name: Generate secrets
         id: setup-secrets
@@ -193,13 +193,13 @@ jobs:
 
       - name: "Remove all Docker images"
         if: ${{ github.event.inputs.cleanup == 'true' }}
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup
         with:
           system-prune: "true"
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: $/.github/actions/setup-tests
+        uses: ./.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -266,7 +266,7 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup
 
   chart-deployment-test:
     name: "Chart Deployment Test"
@@ -290,11 +290,11 @@ jobs:
           persist-credentials: false
 
       - name: Set up Helm
-        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
       - name: Setup Tests Environment
         id: setup-test-env
-        uses: $/.github/actions/setup-tests
+        uses: ./.github/actions/setup-tests
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
@@ -319,4 +319,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup

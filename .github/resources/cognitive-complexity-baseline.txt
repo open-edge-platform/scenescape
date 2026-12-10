@@ -56,7 +56,6 @@ manager/backend/manager/mesh_generator.py	MeshGenerator::_updateSceneCamerasWith
 manager/backend/manager/mesh_generator.py	MeshGenerator::startMeshGeneration	14
 manager/backend/manager/model_directory_view.py	ModelDirectory::loadDirectory	27
 manager/backend/manager/models.py	BoundingBox::boundingBox	14
-manager/backend/manager/models.py	Scene::createSceneScapeRegion	17
 manager/backend/manager/models.py	Scene::scenescapeSceneUpdateRegions	15
 manager/backend/manager/ppl_generator/model_chain.py	parse_model_chain	18
 manager/backend/manager/scene_import.py	ImportScene::loadScene	23
