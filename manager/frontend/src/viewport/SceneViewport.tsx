@@ -411,7 +411,7 @@ export function SceneViewport({
   // Before useViewportTools: its capture listeners must see a press on a region point first.
   useRegionVertexEdit(world);
   useViewportTools(world);
-  useCalibrateSession(world, emptyScene ? "" : authToken);
+  useCalibrateSession(world, emptyScene ? "" : authToken, mapScale);
   useLiveCameraProjection(world, emptyScene ? [] : cameras);
   usePointCloudLayer(world, emptyScene ? [] : cameras);
 

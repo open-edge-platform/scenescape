@@ -157,6 +157,24 @@ export type CameraPipelineState = {
   warnings: string[];
 };
 
+/** Response from `POST /api/v1/calculateintrinsics`. Diagnostics are optional. */
+export type CalculateIntrinsicsResponse = {
+  mtx: number[][];
+  dist: number[] | number[][];
+  euler?: number[];
+  position?: number[];
+  error?: string;
+  rmsError?: number;
+  rejectionRequested?: boolean;
+  rejectionApplied?: boolean;
+  ransacInlierCount?: number | null;
+  fitPointCount?: number;
+  rejectedIndices?: number[];
+  outlierThresholdPx?: number;
+  perPointErrors?: number[];
+  geometryWarnings?: string[];
+};
+
 export const api = {
   getPipelineOptions: (token: string) =>
     restJson<CameraPipelineState>("GET", "/pipelines", token),
@@ -198,15 +216,18 @@ export const api = {
       intrinsics: number[][];
       distortion: number[];
       imageSize: [number, number];
+      /** Scene map scale (pixels/meter). Omit to use the default threshold. */
+      pixelsPerMeter?: number;
+      /** Omit to use the server default (true). */
+      rejectOutliers?: boolean;
     },
   ) =>
-    restJson<{
-      mtx: number[][];
-      dist: number[] | number[][];
-      euler?: number[];
-      position?: number[];
-      error?: string;
-    }>("POST", "/calculateintrinsics", token, data),
+    restJson<CalculateIntrinsicsResponse>(
+      "POST",
+      "/calculateintrinsics",
+      token,
+      data,
+    ),
   createSensor: (token: string, data: unknown) =>
     restJson<Record<string, unknown>>("POST", "/sensor", token, data),
   updateSensor: (token: string, uid: string, data: unknown) =>

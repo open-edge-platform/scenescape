@@ -2,9 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from "zustand";
+import type { FitDiagnosticsView } from "./fitDiagnostics";
 import type { FocalLock } from "./refineIntrinsics";
 import type { CalibrateStep, CameraOptics } from "./types";
 import { zipCalibratePairs } from "./types";
+
+export type FitStatus = "idle" | "pending" | "ready" | "stale" | "failed";
+
+export type FitState = {
+  status: FitStatus;
+  view: FitDiagnosticsView | null;
+};
 
 export type CalibrateState = {
   active: boolean;
@@ -41,6 +49,8 @@ export type CalibrateState = {
   } | null;
   /** True while refine/solve is in flight (non-blocking wizard cue). */
   updatingPose: boolean;
+  /** Display-only fit diagnostics. Never changes pose, dirty, or Save. */
+  fit: FitState;
   enter: (args: {
     cameraId: string;
     sensorId: string;
@@ -68,6 +78,8 @@ export type CalibrateState = {
     } | null,
   ) => void;
   setUpdatingPose: (updating: boolean) => void;
+  /** Omit view to keep the last view. Pass null to clear it. */
+  setFitStatus: (status: FitStatus, view?: FitDiagnosticsView | null) => void;
   addCamPoint: (pt: [number, number]) => void;
   addMapPoint: (pt: [number, number, number]) => void;
   moveCamPoint: (index: number, pt: [number, number]) => void;
@@ -92,16 +104,28 @@ function stepForCounts(camN: number, mapN: number): CalibrateStep {
   return camN >= 4 && mapN >= 4 && camN === mapN ? "save" : "pick";
 }
 
+const IDLE_FIT: FitState = { status: "idle", view: null };
+
+/** Point changed: keep the last view as stale, or go idle when there is none. */
+function staleFit(fit: FitState): FitState {
+  if (fit.view === null) {
+    return fit.status === "idle" ? fit : IDLE_FIT;
+  }
+  return fit.status === "stale" ? fit : { status: "stale", view: fit.view };
+}
+
 function afterPoints(
   camPoints: [number, number][],
   mapPoints: [number, number, number][],
   dirty: boolean,
+  fit: FitState,
 ) {
   return {
     camPoints,
     mapPoints,
     dirty,
     step: stepForCounts(camPoints.length, mapPoints.length),
+    fit,
   };
 }
 
@@ -122,6 +146,7 @@ const idle = {
   previewPose: null as CalibrateState["previewPose"],
   priorPose: null as CalibrateState["priorPose"],
   updatingPose: false,
+  fit: IDLE_FIT,
 };
 
 /**
@@ -156,13 +181,17 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
   setPreviewPose: (previewPose) => set({ previewPose }),
   setPriorPose: (priorPose) => set({ priorPose }),
   setUpdatingPose: (updatingPose) => set({ updatingPose }),
+  setFitStatus: (status, view) =>
+    set((s) => ({
+      fit: { status, view: view === undefined ? s.fit.view : view },
+    })),
   addCamPoint: (pt) =>
     set((s) =>
-      afterPoints([...s.camPoints, pt], s.mapPoints, true),
+      afterPoints([...s.camPoints, pt], s.mapPoints, true, staleFit(s.fit)),
     ),
   addMapPoint: (pt) =>
     set((s) =>
-      afterPoints(s.camPoints, [...s.mapPoints, pt], true),
+      afterPoints(s.camPoints, [...s.mapPoints, pt], true, staleFit(s.fit)),
     ),
   moveCamPoint: (index, pt) =>
     set((s) => {
@@ -171,7 +200,7 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
       }
       const camPoints = s.camPoints.slice();
       camPoints[index] = pt;
-      return afterPoints(camPoints, s.mapPoints, true);
+      return afterPoints(camPoints, s.mapPoints, true, staleFit(s.fit));
     }),
   moveMapPoint: (index, pt) =>
     set((s) => {
@@ -180,7 +209,7 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
       }
       const mapPoints = s.mapPoints.slice();
       mapPoints[index] = pt;
-      return afterPoints(s.camPoints, mapPoints, true);
+      return afterPoints(s.camPoints, mapPoints, true, staleFit(s.fit));
     }),
   removeCamPointAt: (index) =>
     set((s) => {
@@ -191,6 +220,7 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
         s.camPoints.filter((_, i) => i !== index),
         s.mapPoints,
         true,
+        staleFit(s.fit),
       );
     }),
   removeMapPointAt: (index) =>
@@ -202,6 +232,7 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
         s.camPoints,
         s.mapPoints.filter((_, i) => i !== index),
         true,
+        staleFit(s.fit),
       );
     }),
   undoPoint: () =>
@@ -210,16 +241,27 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
         return s;
       }
       if (s.camPoints.length > s.mapPoints.length) {
-        return afterPoints(s.camPoints.slice(0, -1), s.mapPoints, true);
+        return afterPoints(
+          s.camPoints.slice(0, -1),
+          s.mapPoints,
+          true,
+          staleFit(s.fit),
+        );
       }
       if (s.mapPoints.length > s.camPoints.length) {
-        return afterPoints(s.camPoints, s.mapPoints.slice(0, -1), true);
+        return afterPoints(
+          s.camPoints,
+          s.mapPoints.slice(0, -1),
+          true,
+          staleFit(s.fit),
+        );
       }
       // Equal counts: drop the last index from both sides.
       return afterPoints(
         s.camPoints.slice(0, -1),
         s.mapPoints.slice(0, -1),
         s.camPoints.length > 1 || s.dirty,
+        staleFit(s.fit),
       );
     }),
   resetPoints: () =>
@@ -228,9 +270,12 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
       mapPoints: [],
       dirty: true,
       step: "pick",
+      fit: IDLE_FIT,
     }),
   replacePoints: (camPoints, mapPoints, dirty = true) =>
-    set(afterPoints(camPoints, mapPoints, dirty)),
+    set((s) =>
+      afterPoints(camPoints, mapPoints, dirty, staleFit(s.fit)),
+    ),
   markClean: () => set({ dirty: false }),
 }));
 

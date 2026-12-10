@@ -22,6 +22,8 @@ import {
 import type { ViewportWorld } from "../world";
 import { getCalibratePairs, useCalibrateStore } from "./calibrateStore";
 import { calibrationPointColor, calibrationPointColorHex } from "./colors";
+import { buildFitDiagnostics } from "./fitDiagnostics";
+import { requestFitDiagnostics } from "./fitRequest";
 import { preloadOpenCv, solveCameraPose } from "./poseSolve";
 import { fovFromOptics, refineIntrinsics } from "./refineIntrinsics";
 import { transformsToPairs } from "./types";
@@ -107,6 +109,7 @@ function nearestMapIndex(
 export function useCalibrateSession(
   world: ViewportWorld | null,
   authToken: string,
+  mapScale?: number | null,
 ): void {
   const active = useCalibrateStore((s) => s.active);
   const cameraId = useCalibrateStore((s) => s.cameraId);
@@ -118,6 +121,8 @@ export function useCalibrateSession(
   const lockFy = useCalibrateStore((s) => s.lockFocal.fy);
   /** Bumped on each solve-effect schedule; in-flight work checks this. */
   const solveEpochRef = useRef(0);
+  /** Separate epoch for fit diagnostics so the pose solve is not disturbed. */
+  const fitEpochRef = useRef(0);
 
   // Load optics + snapshot prior pose when entering / switching camera.
   // Defer coverage seeding and OpenCV so the calibrate chrome can paint first.
@@ -590,6 +595,61 @@ export function useCalibrateSession(
     lockFx,
     lockFy,
   ]);
+
+  // Display-only fit diagnostics. Uses the current optics fixed and never
+  // changes pose, dirty, or Save. Debounced; the latest epoch wins.
+  useEffect(() => {
+    if (!active || !authToken || equalCount < 4 || !opticsReady) {
+      fitEpochRef.current += 1;
+      useCalibrateStore.getState().setFitStatus("idle", null);
+      return;
+    }
+    const epoch = ++fitEpochRef.current;
+    useCalibrateStore.getState().setFitStatus("pending");
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (epoch !== fitEpochRef.current) {
+          return;
+        }
+        const pairs = getCalibratePairs();
+        const { optics } = useCalibrateStore.getState();
+        if (pairs.length < 4 || !optics) {
+          useCalibrateStore.getState().setFitStatus("idle", null);
+          return;
+        }
+        try {
+          const resp = await requestFitDiagnostics(
+            authToken,
+            pairs,
+            optics,
+            mapScale ?? null,
+          );
+          if (epoch !== fitEpochRef.current) {
+            return;
+          }
+          const labels = pairs.map((_, i) => `Point ${i + 1}`);
+          const view = buildFitDiagnostics(resp, labels);
+          if (!view) {
+            console.warn("Calibrate fit diagnostics response malformed");
+            useCalibrateStore.getState().setFitStatus("failed", null);
+            return;
+          }
+          useCalibrateStore.getState().setFitStatus("ready", view);
+        } catch (err) {
+          if (epoch !== fitEpochRef.current) {
+            return;
+          }
+          console.warn("Calibrate fit diagnostics failed", err);
+          useCalibrateStore.getState().setFitStatus("failed", null);
+        }
+      })();
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      // Invalidate in-flight fit requests on re-run or unmount.
+      fitEpochRef.current += 1;
+    };
+  }, [active, authToken, pairsKey, equalCount, opticsReady, mapScale]);
 
   // Pose on rAF; JPEG debounced — avoid stacking project() + decode on enter.
   useEffect(() => {
