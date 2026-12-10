@@ -45,8 +45,6 @@ describe("OSM suggestions in the geometry save", () => {
           ],
         },
       ],
-      bearing: 0,
-      center: [0, 0],
     });
 
     await persistSceneGeometry("token", "scene-1");

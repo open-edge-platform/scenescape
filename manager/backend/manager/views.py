@@ -1178,19 +1178,6 @@ def _parse_geo_bbox(raw):
   return osm_query.validate_bbox(raw['south'], raw['west'], raw['north'], raw['east'])
 
 
-def _bearing_pivot(scene):
-  """Scene-local (x, y) pivot for the bearing rotation, in the same frame as ROI points.
-
-  Prefers the scene's saved map center; falls back to the map_corners_lla bbox midpoint.
-  """
-  if scene.map_center_lat is not None and scene.map_center_lng is not None:
-    center_lat, center_lng = scene.map_center_lat, scene.map_center_lng
-  else:
-    south, west, north, east = osm_roi.bbox_from_map_corners(scene.map_corners_lla)
-    center_lat, center_lng = (south + north) / 2.0, (west + east) / 2.0
-  return osm_roi.lla_to_local_xy(scene.trs_matrix, center_lat, center_lng)
-
-
 class OsmRoiPreviews(APIView):
   """Preview OSM-derived polygon ROIs before creation.
 
@@ -1199,8 +1186,8 @@ class OsmRoiPreviews(APIView):
   converts to scene-local coordinates, buffers to polygons, and returns a
   preview list with temporary UUIDs without persisting to DB.
 
-  Includes the scene's map_bearing so the frontend can rotate the canvas
-  preview to match the current map orientation.
+  Previews are already in scene-local meters, so they line up with the scene
+  for any map bearing.
 
   Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) scopes the
   preview to a sub-region, keeping any polygon that at least partially overlaps
@@ -1239,13 +1226,7 @@ class OsmRoiPreviews(APIView):
       if bounds is not None:
         previews = osm_roi.filter_by_bounds(previews, bounds)
 
-      center_x, center_y = _bearing_pivot(scene)
-
-      return JsonResponse({
-        'rois': previews,
-        'bearing': scene.map_bearing or 0.0,  # degrees, for canvas rotation correction
-        'center': [center_x, center_y],  # scene-local meters pivot for the bearing rotation
-      })
+      return JsonResponse({'rois': previews})
 
     except osm_roi.OsmRoiError as e:
       log.error(f"OSM ROI preview validation error: {e}")

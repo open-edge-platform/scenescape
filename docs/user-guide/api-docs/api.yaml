@@ -1480,13 +1480,6 @@ paths:
                           type: number
                         tags:
                           type: object
-                  bearing:
-                    type: number
-                  center:
-                    type: array
-                    description: Scene-local [x, y] pivot for the bearing rotation
-                    items:
-                      type: number
         "400":
           description: Missing geospatial bounds, invalid bounds, OHSOME_API_KEY not configured on the server, too many OSM features in the area (select a smaller area), or OSM query error
         "401":

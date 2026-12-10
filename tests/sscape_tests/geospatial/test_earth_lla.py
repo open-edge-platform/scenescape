@@ -317,3 +317,56 @@ def test_getHeading():
     error = np.linalg.norm(calc_pt - expected_outputs[i])
     assert error < 1  # degrees
   return
+
+_EARTH_CIRCUMFERENCE_M = 40075016.686
+_VIEW_PX = 1280
+_VIEW_CASES = [(33.842, 19.0), (70.0, 17.0)]  # mid-latitude and high-latitude views
+
+def _flatOffsetMeters(origin, target):
+  """Return (north, east) metres from origin to target (flat approximation for small views)."""
+  metres_per_deg_lat = _EARTH_CIRCUMFERENCE_M / 360.0
+  mid_lat = np.radians((origin[0] + target[0]) / 2.0)
+  north = (target[0] - origin[0]) * metres_per_deg_lat
+  east = (target[1] - origin[1]) * metres_per_deg_lat * np.cos(mid_lat)
+  return north, east
+
+def _compassBearingDeg(origin, target):
+  north, east = _flatOffsetMeters(origin, target)
+  return np.degrees(np.arctan2(east, north)) % 360.0
+
+def _angleDiffDeg(a, b):
+  return abs((a - b + 180.0) % 360.0 - 180.0)
+
+def _pixelsPerMeter(lat, zoom):
+  return earth_lla.MAPBOX_TILE_SIZE_PX * (2 ** zoom) / (_EARTH_CIRCUMFERENCE_M * np.cos(np.radians(lat)))
+
+def test_mapViewCornersLLA_north_up_order_and_centering():
+  sw, se, ne, nw = earth_lla.mapViewCornersLLA(33.842, -112.135, 19.0, 0.0, _VIEW_PX, _VIEW_PX, alt_m=12.5)
+  assert se[0] == sw[0] and ne[0] == nw[0]
+  assert nw[1] == sw[1] and ne[1] == se[1]
+  assert sw[0] < nw[0] and sw[1] < se[1]
+  assert (sw[1] + se[1]) / 2.0 == pytest.approx(-112.135, abs=1e-9)
+  assert all(corner[2] == 12.5 for corner in (sw, se, ne, nw))
+
+@pytest.mark.parametrize("center_lat,zoom", _VIEW_CASES)
+@pytest.mark.parametrize("bearing_deg", [0.0, 30.0, 90.0, 180.0, 270.0])
+def test_mapViewCornersLLA_follows_bearing(center_lat, zoom, bearing_deg):
+  sw, se, _, nw = earth_lla.mapViewCornersLLA(center_lat, 25.0, zoom, bearing_deg, _VIEW_PX, _VIEW_PX)
+  # image up (SW->NW) points at the bearing; image right (SW->SE) points at bearing + 90
+  assert _angleDiffDeg(_compassBearingDeg(sw, nw), bearing_deg) < 0.1
+  assert _angleDiffDeg(_compassBearingDeg(sw, se), bearing_deg + 90.0) < 0.1
+  # edges match the 1280 px snapshot at the view's scale
+  ppm = _pixelsPerMeter(center_lat, zoom)
+  for target in (nw, se):
+    north, east = _flatOffsetMeters(sw, target)
+    assert np.hypot(north, east) * ppm == pytest.approx(_VIEW_PX, rel=0.01)
+
+@pytest.mark.parametrize("center_lat,zoom", _VIEW_CASES)
+@pytest.mark.parametrize("bearing_deg", [0.0, 30.0, 90.0, 180.0, 270.0])
+def test_mapViewCornersLLA_round_trips_through_trs(center_lat, zoom, bearing_deg):
+  corners = earth_lla.mapViewCornersLLA(center_lat, 25.0, zoom, bearing_deg, _VIEW_PX, _VIEW_PX)
+  size_m = _VIEW_PX / _pixelsPerMeter(center_lat, zoom)
+  map_pts = np.array([[0, 0, 0], [size_m, 0, 0], [size_m, size_m, 0], [0, size_m, 0]])
+  trs_mat = earth_lla.calculateTRSLocal2LLAFromSurfacePoints(map_pts, np.array(corners))
+  for map_pt, corner in zip(map_pts, corners):
+    assert calcLLAError(earth_lla.convertXYZToLLA(trs_mat, map_pt), np.array(corner)) < 1.0

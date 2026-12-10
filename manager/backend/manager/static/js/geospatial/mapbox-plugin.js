@@ -62,8 +62,8 @@ class MapboxPlugin extends MapInterface {
     const zoom = config.zoom;
     const bearing = config.rotation || 0;
 
-    // Rotation is disabled so map corners stay north-up (SW, NW, NE, SE), matching
-    // Google Maps. Scenes saved with a bearing still load rotated until regenerated.
+    // Rotation is allowed; generated corners follow the current bearing, so the
+    // snapshot, map_corners_lla, and scene axes stay consistent.
     this.map = new mapboxgl.Map({
       container: containerId,
       style: "mapbox://styles/mapbox/satellite-v9",
@@ -73,23 +73,16 @@ class MapboxPlugin extends MapInterface {
       bearing: bearing,
       projection: "mercator",
       pitchWithRotate: false,
-      dragRotate: false,
+      dragRotate: true,
       touchZoomRotate: true,
     });
-    this.map.touchZoomRotate.disableRotation();
-    this.map.keyboard.disableRotation();
 
     console.log("Mapbox initialized with settings:", { center, zoom, bearing });
-    if (bearing !== 0) {
-      console.warn(
-        "Scene was saved with a rotated map; regenerating geospatial bounds will reset it to north-up.",
-      );
-    }
 
-    // Compass is only shown for legacy rotated scenes, where clicking it resets north
+    // Compass shows the current bearing and resets the map to north-up when clicked
     this.map.addControl(
       new mapboxgl.NavigationControl({
-        showCompass: bearing !== 0,
+        showCompass: true,
         showZoom: true,
       }),
     );
@@ -160,9 +153,6 @@ class MapboxPlugin extends MapInterface {
   }
 
   generateBounds() {
-    if (this.map.getBearing() !== 0) {
-      this.map.jumpTo({ bearing: 0 });
-    }
     const bounds = this.map.getBounds();
     if (!bounds) {
       throw new Error(

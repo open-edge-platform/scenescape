@@ -5,7 +5,7 @@
 
 import { restJson } from "./rest";
 import { getCsrfToken } from "./session";
-import { upsertRoiMeta } from "../scene/map/geometryModel";
+import { upsertRoiMeta, type GeometryPoint } from "../scene/map/geometryModel";
 import {
   MAX_OSM_BBOX_SPAN_DEG,
   isOsmBboxTooLarge,
@@ -21,31 +21,7 @@ type OsmRoiPreview = {
 
 type OsmRoiPreviewResponse = {
   rois: OsmRoiPreview[];
-  /** Map bearing (deg) the server computed true-north-up points against. */
-  bearing?: number;
-  /** Scene-local [x, y] pivot for the bearing rotation. */
-  center?: [number, number];
 };
-
-/**
- * OSM points are true-north-up while the saved map snapshot is rotated by the scene's
- * bearing, so previews need the same rotation to line up with it.
- */
-export function rotatePointAroundPivot(
-  point: number[],
-  pivot: number[],
-  bearingDeg: number,
-): [number, number] {
-  if (!bearingDeg) {
-    return [point[0], point[1]];
-  }
-  const rad = (bearingDeg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const dx = point[0] - pivot[0];
-  const dy = point[1] - pivot[1];
-  return [pivot[0] + dx * cos - dy * sin, pivot[1] + dx * sin + dy * cos];
-}
 
 /**
  * Request OSM ROI previews for a scene. With `bbox`, only ways inside that
@@ -121,16 +97,11 @@ export async function suggestOsmRois(
 
 /** Adds previews to the geometry model and region editors; the user saves them as usual. */
 export function addOsmRoiPreviews(response: OsmRoiPreviewResponse): number {
-  const bearing = Number(response.bearing) || 0;
-  const pivot = response.center ?? [0, 0];
   for (const roi of response.rois) {
-    const points = roi.points.map((p) =>
-      rotatePointAroundPivot(p, pivot, bearing),
-    );
     const title = roi.name || "";
     upsertRoiMeta(roi.uuid, {
       title,
-      points,
+      points: roi.points.map((p) => [p[0], p[1]] as GeometryPoint),
       volumetric: false,
       height: 1,
       buffer_size: 0,

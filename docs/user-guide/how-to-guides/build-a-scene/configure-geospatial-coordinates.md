@@ -27,14 +27,14 @@ To ensure reliability of converting the local coordinates to geospatial ones (ac
 1. Switch the "Map Type" to "Geospatial Map".
 1. Select the provider for which you have configured the API key.
 1. Type the address of interest in the "Location" field and click "Go".
-1. Use the controls on the map frame to zoom in or out as needed. The map is always north-up; rotation is disabled for every provider so that the generated map corners match the scene axes.
+1. Use the controls on the map frame to zoom in or out as needed. Mapbox maps can be rotated (drag with the right mouse button or use the compass control); Google Maps stays north-up. The generated corners and snapshot follow the current rotation.
 1. Click "Generate Geospatial Bounds & Snapshot" so that:
    - "Output Geospatial Coordinates" field is set to "Yes".
    - "Map Corners" are autopopulated with the geospatial coordinates of the
      four corners of the **snapshot image** (a 1280×1280 square at the current
      center, zoom, and heading), not the on-screen map widget.
    - "Pixels per meter" field is autopopulated with the scale of the scene.
-   - A scene previously saved with a rotated Mapbox map is reset to north-up.
+   - A scene saved with a rotated Mapbox map before rotation support was enabled keeps its saved corners until you click "Generate Geospatial Bounds & Snapshot" again. Regenerate its bounds to match the current view.
    - Map tile size is set per provider: Mapbox maps use 512 px tiles and Google Maps uses 256 px. At the same zoom, a Mapbox scene's "Pixels per meter" is twice the Google value. Scenes already saved with either provider keep their current scale and corners; no re-save is needed.
 1. Click "Save Scene".
 1. For additional details on configuring a scene, follow the [new scene guide](./create-new-scene.md)

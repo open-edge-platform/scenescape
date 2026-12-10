@@ -395,20 +395,21 @@ export function GeospatialMapPicker({
 
       window.mapManager.generateBounds();
       const snap = await pending.promise;
-      const after = readLiveMap();
+      // Persist the state captured before generateBounds(): corners and the snapshot
+      // were built from it, and the user may pan or rotate while the snapshot loads.
       const fieldCorners = (
         document.getElementById("id_map_corners_lla") as HTMLInputElement | null
       )?.value?.trim();
-      const corners = fieldCorners || after.corners || live.corners;
+      const corners = fieldCorners || live.corners;
 
       await onApply({
-        scale: after.scale || live.scale || "100",
+        scale: live.scale || "100",
         mapCornersLla: corners,
         outputLla: "true",
-        mapCenterLat: after.lat || live.lat,
-        mapCenterLng: after.lng || live.lng,
-        mapZoom: after.zoom || live.zoom || mapZoom || "15",
-        mapBearing: after.bearing || live.bearing || mapBearing || "0",
+        mapCenterLat: live.lat,
+        mapCenterLng: live.lng,
+        mapZoom: live.zoom || mapZoom || "15",
+        mapBearing: live.bearing || mapBearing || "0",
         geospatialProvider: provider,
         mapFilename: snap.filename,
         mapMediaUrl: snap.mediaUrl,
@@ -495,6 +496,12 @@ export function GeospatialMapPicker({
                 Pan, zoom, and rotate the map to frame the scene. Done captures
                 a snapshot and WGS84 corners, then saves them to the scene.
               </p>
+              {Number(mapBearing || 0) !== 0 ? (
+                <p className="ss-geo-picker-hint">
+                  This scene was saved with a rotated map. Click Done to
+                  regenerate its corners and snapshot from the current view.
+                </p>
+              ) : null}
               {error ? <p className="ss-geo-picker-error">{error}</p> : null}
             </div>
             <div className="ss-geo-picker-map-wrap">

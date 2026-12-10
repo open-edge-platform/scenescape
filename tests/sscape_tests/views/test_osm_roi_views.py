@@ -344,11 +344,11 @@ class TestOsmRoiPreviews(TestCase):
 
     self.assertEqual(response.status_code, 403)
 
-  def test_preview_includes_bearing_for_canvas_rotation(self):
-    """Test that preview response includes map bearing for canvas alignment."""
+  def test_preview_omits_bearing_pivot_for_rotated_scene(self):
+    """Test that previews are returned in scene-local meters with no client rotation fields."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
-    # Set scene map_bearing to non-zero value
+    # Scene saved with a rotated map; previews must still come back unrotated
     self.scene.map_bearing = 45.0
     self.scene.save()
 
@@ -366,8 +366,9 @@ class TestOsmRoiPreviews(TestCase):
 
     self.assertEqual(response.status_code, 200)
     result = json.loads(response.content)
-    self.assertIn("bearing", result)
-    self.assertEqual(result["bearing"], 45.0)
+    self.assertIn("rois", result)
+    self.assertNotIn("bearing", result)
+    self.assertNotIn("center", result)
 
 
 class TestOsmRoiPreviewsBounds(TestCase):
