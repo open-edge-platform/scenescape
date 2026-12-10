@@ -838,9 +838,9 @@ convert-dls-videos:
 .PHONY: init-pipeline-runner-videos
 init-pipeline-runner-videos: convert-dls-videos
 	@docker volume create $(COMPOSE_PROJECT_NAME)_vol-videos 2>/dev/null || true
-	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Queuing/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
-	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Retail/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
-	@docker run --rm -v $(CURDIR)/tools/pipeline_runner/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
+	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Queuing/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
+	@docker run --rm -v $(CURDIR)/$(VIDEO_SOURCE_DIR)/Retail/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
+	@docker run --rm -v $(CURDIR)/tools/pipeline_runner/video:/source:ro -v $(COMPOSE_PROJECT_NAME)_vol-videos:/dest alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c "cp -n /source/*.ts /dest/ 2>/dev/null || true"
 
 # Helper to start demo with compose
 # $(1): Compose profiles to enable
@@ -1215,19 +1215,19 @@ backupdb:
 	docker run --rm \
 		-v scenescape_vol-db:/volume \
 		-v $$backup_dir:/backup \
-		alpine sh -c "tar czf /backup/db-backup.tar.gz -C /volume ."; \
+		alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c "tar czf /backup/db-backup.tar.gz -C /volume ."; \
 	echo "Database volume backup created at: $$backup_dir/db-backup.tar.gz"; \
 	echo "Creating tar backup of migrations volume 'scenescape_vol-migrations'..."; \
 	docker run --rm \
 		-v scenescape_vol-migrations:/volume \
 		-v $$backup_dir:/backup \
-		alpine sh -c "tar czf /backup/migrations-backup.tar.gz -C /volume ."; \
+		alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c "tar czf /backup/migrations-backup.tar.gz -C /volume ."; \
 	echo "Migrations volume backup created at: $$backup_dir/migrations-backup.tar.gz"; \
 	echo "Creating tar backup of media volume 'scenescape_vol-media'..."; \
 	docker run --rm \
 		-v scenescape_vol-media:/volume \
 		-v $$backup_dir:/backup \
-		alpine sh -c "tar czf /backup/media-backup.tar.gz -C /volume ."; \
+		alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c "tar czf /backup/media-backup.tar.gz -C /volume ."; \
 	echo "Media volume backup created at: $$backup_dir/media-backup.tar.gz"; \
 	echo "==> Backup completed successfully."
 

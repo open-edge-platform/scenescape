@@ -36,7 +36,7 @@ configs:
 
 services:
   mediaserver:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.21.4@sha256:c730bccdbc8739f8f0c13cefe9bea8b61926f599b88fa4d0d229baa91846c7bc
     networks:
       scenescape:
         aliases:
@@ -49,7 +49,7 @@ services:
     pids_limit: 1000
 
   retail-cams:
-    image: linuxserver/ffmpeg:version-9.0-cli
+    image: linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702
     command: -nostdin -re -stream_loop -1 -i /workspace/media/apriltag-cam1.ts -re -stream_loop -1 -i /workspace/media/apriltag-cam2.ts -map 0:v -c copy -f rtsp -rtsp_transport tcp rtsp://mediaserver:8554/retail-cam1 -map 1:v -c copy -f rtsp -rtsp_transport tcp rtsp://mediaserver:8554/retail-cam2
     volumes:
       - ./sample_data/demo_scenes/Retail/video:/workspace/media:ro
@@ -61,7 +61,7 @@ services:
     pids_limit: 1000
 
   retail-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e
     networks:
       scenescape:
     tty: true

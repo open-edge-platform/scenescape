@@ -6,7 +6,7 @@ networks:
 
 services:
   vdms-b:
-    image: intellabs/vdms:v2.12.0
+    image: intellabs/vdms:v2.12.0@sha256:7b8a655ac3d42e5e86daa012762bd4d7f6e6a9faf842b0db7857fd39ea9eb45f
     init: true
     ports:
       - "${REID_B_PORT}:55555"
