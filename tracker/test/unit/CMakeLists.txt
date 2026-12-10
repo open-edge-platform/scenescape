@@ -35,13 +35,16 @@ set(TRACKER_LIB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/telemetry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/metrics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/observability_context.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_assignments.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_consumer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_pose.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_pose_parser.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_registry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_shadow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_sources.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/positioning_time.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_config.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_consumer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_dwell.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_pose_parser.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_registry.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_shadow.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ptz_time.cpp
 )
 
 add_executable(tracker_tests
@@ -79,11 +82,12 @@ add_executable(tracker_tests
     metrics_test.cpp
     ptz_conformance_test.cpp
     ptz_dwell_test.cpp
-    ptz_pose_parser_test.cpp
-    ptz_registry_test.cpp
+    positioning_pose_parser_test.cpp
+    positioning_registry_test.cpp
+    positioning_sources_test.cpp
     ptz_config_test.cpp
     ptz_message_handler_test.cpp
-    ptz_shadow_test.cpp
+    positioning_shadow_test.cpp
     ptz_pipeline_test.cpp
     ptz_allocation_test.cpp
     z_reference_test.cpp

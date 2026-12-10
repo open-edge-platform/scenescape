@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "ptz_registry.hpp"
+#include "positioning_registry.hpp"
 
 #include <array>
 #include <bitset>
@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 inline constexpr const char* kShadowRecordType = "ptz_shadow";
 inline constexpr const char* kShadowProfile = "tracker";
@@ -69,7 +69,7 @@ public:
      * @param residuals Candidate residual source (shadow mode, admitted), or nullptr
      * @return Whether a line was written
      */
-    virtual bool record(const DecisionContext& context, const PtzAdmission& admission,
+    virtual bool record(const DecisionContext& context, const PoseAdmission& admission,
                         const ResidualSource* residuals) = 0;
 };
 
@@ -90,12 +90,12 @@ public:
     ShadowRecorder(std::string run_id, int sample_every_n, LineSink sink = {});
 
     /// @copydoc DecisionRecorder::record
-    bool record(const DecisionContext& context, const PtzAdmission& admission,
+    bool record(const DecisionContext& context, const PoseAdmission& admission,
                 const ResidualSource* residuals) override;
 
     /// @brief Serialize one decision as a `ptz_shadow` JSON record (no trailing newline).
     [[nodiscard]] std::string formatRecord(const DecisionContext& context,
-                                           const PtzAdmission& admission,
+                                           const PoseAdmission& admission,
                                            const ShadowDetections& detections) const;
 
 private:
@@ -130,7 +130,7 @@ public:
     explicit SummaryRecorder(int sample_every_n, LineSink sink = {});
 
     /// @copydoc DecisionRecorder::record
-    bool record(const DecisionContext& context, const PtzAdmission& admission,
+    bool record(const DecisionContext& context, const PoseAdmission& admission,
                 const ResidualSource* residuals) override;
 
 private:
@@ -159,11 +159,11 @@ private:
         }
     };
 
-    [[nodiscard]] std::string summary(const DecisionContext& context, const PtzAdmission& admission,
-                                      const Period& period) const;
+    [[nodiscard]] std::string summary(const DecisionContext& context,
+                                      const PoseAdmission& admission, const Period& period) const;
     /// Counts the decision into @p period; returns true when residuals should be sampled.
     [[nodiscard]] bool add(Period& period, const DecisionContext& context,
-                           const PtzAdmission& admission, bool has_residuals) const;
+                           const PoseAdmission& admission, bool has_residuals) const;
     Source& sourceFor(std::string_view source_id);
 
     uint64_t sample_every_n_;
@@ -186,4 +186,4 @@ private:
  */
 [[nodiscard]] double percentile(const std::vector<double>& sorted, double q);
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

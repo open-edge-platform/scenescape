@@ -1,24 +1,24 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ptz_consumer.hpp"
+#include "positioning_consumer.hpp"
 
 #include "logger.hpp"
 #include "metrics.hpp"
-#include "ptz_time.hpp"
+#include "positioning_time.hpp"
 
 #include <chrono>
 #include <cmath>
 #include <format>
 #include <span>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 namespace {
 
 class MessageResiduals : public ResidualSource {
 public:
-    MessageResiduals(const PtzConsumer& consumer, const std::string& camera_id,
+    MessageResiduals(const PoseConsumer& consumer, const std::string& camera_id,
                      const CameraMessage& message, const PoseView& candidate)
         : consumer_(consumer), camera_id_(camera_id), message_(message), candidate_(candidate) {}
 
@@ -27,7 +27,7 @@ public:
     }
 
 private:
-    const PtzConsumer& consumer_;
+    const PoseConsumer& consumer_;
     const std::string& camera_id_;
     const CameraMessage& message_;
     const PoseView& candidate_;
@@ -54,27 +54,23 @@ const char* toString(PtzMode mode) {
     }
 }
 
-PtzConsumer::PtzConsumer(PtzMode mode, std::unique_ptr<PtzPoseRegistry> registry,
-                         std::unique_ptr<DecisionRecorder> recorder,
-                         const std::vector<Scene>& scenes, ObjectClassMap object_classes)
+PoseConsumer::PoseConsumer(PtzMode mode, std::unique_ptr<PoseRegistry> registry,
+                           std::unique_ptr<DecisionRecorder> recorder,
+                           const std::vector<PositionedSource>& sources,
+                           ObjectClassMap object_classes)
     : mode_(mode), registry_(std::move(registry)), recorder_(std::move(recorder)),
       object_classes_(std::move(object_classes)) {
-    for (const auto& scene : scenes) {
-        for (const auto& camera : scene.cameras) {
-            if (!camera.ptz.has_value()) {
-                continue;
-            }
-            cameras_.emplace(camera.uid, camera);
-            home_poses_.emplace(
-                camera.uid,
-                CoordinateTransformer(camera.intrinsics, camera.extrinsics).staticPose());
-        }
+    for (const auto& source : sources) {
+        cameras_.emplace(source.source_id, source.camera);
+        home_poses_.emplace(
+            source.source_id,
+            CoordinateTransformer(source.camera.intrinsics, source.camera.extrinsics).staticPose());
     }
 }
 
-GateResult PtzConsumer::gate(const Scene& scene, const std::string& camera_id,
-                             const CameraMessage& message,
-                             std::chrono::system_clock::time_point acquisition_time) {
+GateResult PoseConsumer::gate(const Scene& scene, const std::string& camera_id,
+                              const CameraMessage& message,
+                              std::chrono::system_clock::time_point acquisition_time) {
     const auto gate_start = std::chrono::steady_clock::now();
     const int64_t observation_ns =
         parseIsoTimestampNs(message.timestamp).value_or(toNs(acquisition_time));
@@ -127,7 +123,7 @@ GateResult PtzConsumer::gate(const Scene& scene, const std::string& camera_id,
     return {GateAction::Project, admission.pose};
 }
 
-void PtzConsumer::onPositioningMessage(std::string_view topic, std::string_view payload) {
+void PoseConsumer::onPositioningMessage(std::string_view topic, std::string_view payload) {
     std::optional<PoseRejectStage> stage;
     if (topic.starts_with(kPoseTopicPrefix)) {
         stage = registry_->onPoseMessage(topic, payload);
@@ -141,7 +137,7 @@ void PtzConsumer::onPositioningMessage(std::string_view topic, std::string_view 
     }
 }
 
-std::vector<std::string> PtzConsumer::subscriptionTopics() const {
+std::vector<std::string> PoseConsumer::subscriptionTopics() const {
     std::vector<std::string> topics;
     for (const auto& source_id : registry_->poseSourceIds()) {
         topics.push_back(std::format(kPoseTopicPattern, source_id));
@@ -152,8 +148,8 @@ std::vector<std::string> PtzConsumer::subscriptionTopics() const {
     return topics;
 }
 
-const CoordinateTransformer* PtzConsumer::staticTransformer(const std::string& camera_id,
-                                                            const std::string& category) const {
+const CoordinateTransformer* PoseConsumer::staticTransformer(const std::string& camera_id,
+                                                             const std::string& category) const {
     auto camera = cameras_.find(camera_id);
     if (camera == cameras_.end()) {
         return nullptr;
@@ -174,8 +170,8 @@ const CoordinateTransformer* PtzConsumer::staticTransformer(const std::string& c
     return &it->second;
 }
 
-ShadowDetections PtzConsumer::residuals(const std::string& camera_id, const CameraMessage& message,
-                                        const PoseView& candidate) const {
+ShadowDetections PoseConsumer::residuals(const std::string& camera_id, const CameraMessage& message,
+                                         const PoseView& candidate) const {
     ShadowDetections results;
     for (const auto& [category, detections] : message.objects) {
         const size_t budget = kMaxRecordDetections - results.size();
@@ -209,4 +205,4 @@ ShadowDetections PtzConsumer::residuals(const std::string& camera_id, const Came
     return results;
 }
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

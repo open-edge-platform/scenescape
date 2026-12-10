@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ptz_shadow.hpp"
+#include "positioning_shadow.hpp"
 
 #include "logger.hpp"
 
@@ -13,7 +13,7 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 namespace {
 
@@ -68,7 +68,7 @@ void writeDetections(JsonWriter& writer, const ShadowDetections& detections) {
     writer.EndArray();
 }
 
-std::string_view decisionKey(const PtzAdmission& admission) {
+std::string_view decisionKey(const PoseAdmission& admission) {
     if (admission.admitted) {
         return kAdmittedKey;
     }
@@ -106,7 +106,7 @@ bool ShadowRecorder::shouldEmit(std::string_view source_id, bool admitted, Reaso
     return true;
 }
 
-bool ShadowRecorder::record(const DecisionContext& context, const PtzAdmission& admission,
+bool ShadowRecorder::record(const DecisionContext& context, const PoseAdmission& admission,
                             const ResidualSource* residuals) {
     {
         std::lock_guard lock(mutex_);
@@ -120,7 +120,7 @@ bool ShadowRecorder::record(const DecisionContext& context, const PtzAdmission& 
 }
 
 std::string ShadowRecorder::formatRecord(const DecisionContext& context,
-                                         const PtzAdmission& admission,
+                                         const PoseAdmission& admission,
                                          const ShadowDetections& detections) const {
     rapidjson::StringBuffer buffer;
     JsonWriter writer(buffer);
@@ -191,7 +191,7 @@ SummaryRecorder::Source& SummaryRecorder::sourceFor(std::string_view source_id) 
     return it->second;
 }
 
-bool SummaryRecorder::record(const DecisionContext& context, const PtzAdmission& admission,
+bool SummaryRecorder::record(const DecisionContext& context, const PoseAdmission& admission,
                              const ResidualSource* residuals) {
     std::string line;
     bool sample = false;
@@ -226,7 +226,7 @@ bool SummaryRecorder::record(const DecisionContext& context, const PtzAdmission&
 }
 
 bool SummaryRecorder::add(Period& period, const DecisionContext& context,
-                          const PtzAdmission& admission, bool has_residuals) const {
+                          const PoseAdmission& admission, bool has_residuals) const {
     if (context.observation_ns) {
         if (!period.first_ns) {
             period.first_ns = context.observation_ns;
@@ -249,7 +249,7 @@ bool SummaryRecorder::add(Period& period, const DecisionContext& context,
     return has_residuals && period.admitted_decisions++ % sample_every_n_ == 0;
 }
 
-std::string SummaryRecorder::summary(const DecisionContext& context, const PtzAdmission& admission,
+std::string SummaryRecorder::summary(const DecisionContext& context, const PoseAdmission& admission,
                                      const Period& period) const {
     std::string offset = "offset from home unknown";
     if (context.home_pose && admission.pose && admission.pose->view) {
@@ -331,4 +331,4 @@ double percentile(const std::vector<double>& sorted, double q) {
            (sorted[upper] - sorted[lower]) * (position - static_cast<double>(lower));
 }
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

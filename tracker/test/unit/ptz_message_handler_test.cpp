@@ -4,7 +4,7 @@
 #include "logger.hpp"
 #include "message_handler.hpp"
 #include "metrics.hpp"
-#include "ptz_consumer.hpp"
+#include "positioning_consumer.hpp"
 #include "ptz_test_utils.hpp"
 #include "scene_registry.hpp"
 #include "telemetry.hpp"
@@ -54,15 +54,16 @@ private:
 struct RecordedDecision {
     std::string source_id;
     bool admitted = false;
-    ptz::ReasonDetail detail = ptz::ReasonDetail::None;
+    positioning::ReasonDetail detail = positioning::ReasonDetail::None;
     size_t residuals = 0;
     bool had_residual_source = false;
 };
 
-class CapturingRecorder : public ptz::DecisionRecorder {
+class CapturingRecorder : public positioning::DecisionRecorder {
 public:
-    bool record(const ptz::DecisionContext& context, const ptz::PtzAdmission& admission,
-                const ptz::ResidualSource* residuals) override {
+    bool record(const positioning::DecisionContext& context,
+                const positioning::PoseAdmission& admission,
+                const positioning::ResidualSource* residuals) override {
         RecordedDecision decision{std::string(context.source_id), admission.admitted,
                                   admission.reason_detail, 0, residuals != nullptr};
         if (residuals) {
@@ -76,7 +77,7 @@ public:
 
     std::shared_ptr<std::vector<RecordedDecision>> decisions =
         std::make_shared<std::vector<RecordedDecision>>();
-    ptz::ShadowDetections last_residuals;
+    positioning::ShadowDetections last_residuals;
 };
 
 std::string detectionMessage(const std::string& camera_id, int64_t timestamp_ns, int count = 1) {
@@ -111,12 +112,13 @@ protected:
         if (mode != PtzMode::Off) {
             auto recorder = std::make_unique<CapturingRecorder>();
             recorder_ = recorder.get();
-            auto pose_registry = std::make_unique<ptz::PtzPoseRegistry>(
-                scenes_, ptz::Assignments{{ptz::test::kSourceId, ptz::test::kResolverId}},
-                ptz::test::dwellConfig(0.5, 0.2, 0.0), ptz::PtzMessageParser(TRACKER_SCHEMA_DIR),
-                [this] { return clock_; });
-            consumer_ = std::make_shared<ptz::PtzConsumer>(mode, std::move(pose_registry),
-                                                           std::move(recorder), scenes_);
+            auto pose_registry = ptz::test::poseRegistry(
+                scenes_, positioning::Assignments{{ptz::test::kSourceId, ptz::test::kResolverId}},
+                ptz::test::dwellConfig(0.5, 0.2, 0.0), [this] { return clock_; },
+                TRACKER_SCHEMA_DIR);
+            consumer_ = std::make_shared<positioning::PoseConsumer>(
+                mode, std::move(pose_registry), std::move(recorder),
+                positioning::positionedSources(scenes_, {}));
         }
         handler_ =
             std::make_unique<MessageHandler>(client_, registry_, buffer_, config_, false,
@@ -152,10 +154,10 @@ protected:
     TimeChunkBuffer buffer_;
     TrackingConfig config_;
     std::shared_ptr<FakeMqttClient> client_ = std::make_shared<FakeMqttClient>();
-    std::shared_ptr<ptz::PtzConsumer> consumer_;
+    std::shared_ptr<positioning::PoseConsumer> consumer_;
     CapturingRecorder* recorder_ = nullptr;
     std::unique_ptr<MessageHandler> handler_;
-    ptz::PtzClockReading clock_{kBaseNs, true};
+    positioning::PoseClockReading clock_{kBaseNs, true};
 };
 
 TEST_F(MessageHandlerPtzTest, OffModeAddsNoSubscriptionsAndKeepsStaticBatches) {
@@ -195,7 +197,7 @@ TEST_F(MessageHandlerPtzTest, EnforceGatesRejectedBatchesAsHeartbeats) {
     client_->deliver("scenescape/data/camera/ptz-cam", detectionMessage("ptz-cam", kBaseNs));
     EXPECT_EQ(handler_->getPtzGatedCount(), 1);
     ASSERT_EQ(recorder_->decisions->size(), 1u);
-    EXPECT_EQ(recorder_->decisions->back().detail, ptz::ReasonDetail::NoSample);
+    EXPECT_EQ(recorder_->decisions->back().detail, positioning::ReasonDetail::NoSample);
 
     auto snapshot = buffer_.pop_all();
     const auto* gated = slot(snapshot, "ptz-cam");
@@ -259,7 +261,7 @@ TEST_F(MessageHandlerPtzTest, ObservationTimeIsTheAcquisitionTimestampNotArrival
     // Acquired after the latest stationary pose: the pose at acquisition is unknown.
     client_->deliver("scenescape/data/camera/ptz-cam", detectionMessage("ptz-cam", last + ms(10)));
     ASSERT_EQ(recorder_->decisions->size(), 1u);
-    EXPECT_EQ(recorder_->decisions->back().detail, ptz::ReasonDetail::NoSample);
+    EXPECT_EQ(recorder_->decisions->back().detail, positioning::ReasonDetail::NoSample);
     EXPECT_EQ(handler_->getPtzGatedCount(), 1);
 }
 
@@ -330,10 +332,10 @@ TEST_F(MessageHandlerPtzTest, PositioningTopicsAreConsumedNotTreatedAsCameras) {
     EXPECT_EQ(handler_->getReceivedCount(), 0);
 }
 
-TEST(PtzConsumerTest, ModeNames) {
-    EXPECT_STREQ(ptz::toString(PtzMode::Enforce), "enforce");
-    EXPECT_STREQ(ptz::toString(PtzMode::Shadow), "shadow");
-    EXPECT_STREQ(ptz::toString(PtzMode::Off), "off");
+TEST(PoseConsumerTest, ModeNames) {
+    EXPECT_STREQ(positioning::toString(PtzMode::Enforce), "enforce");
+    EXPECT_STREQ(positioning::toString(PtzMode::Shadow), "shadow");
+    EXPECT_STREQ(positioning::toString(PtzMode::Off), "off");
 }
 
 } // namespace

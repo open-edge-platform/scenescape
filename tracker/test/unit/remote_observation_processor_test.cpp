@@ -6,7 +6,7 @@
 #include "config_loader.hpp"
 #include "logger.hpp"
 #include "metrics.hpp"
-#include "ptz_dwell.hpp"
+#include "positioning_pose.hpp"
 #include "telemetry.hpp"
 
 #include <cmath>
@@ -325,7 +325,7 @@ TEST_F(RemoteObservationProcessorTest, PtzBatchesKeepLocalGeometry) {
                                            makeBatch("cam-2", {pixelDetection()}),
                                            makeBatch("cam-3", {pixelDetection()})};
     batches[1].ptz.preserve = true;
-    batches[2].ptz.pose = std::make_shared<ptz::PoseSnapshot>();
+    batches[2].ptz.pose = std::make_shared<positioning::PoseSnapshot>();
 
     auto processed = processor.process(batches);
 

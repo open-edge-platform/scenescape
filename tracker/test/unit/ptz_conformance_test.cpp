@@ -6,7 +6,7 @@
 // (tests/sscape_tests/scenescape/test_controller_ptz_conformance.py), so both consumers
 // produce identical decisions for every shared vector.
 
-#include "ptz_registry.hpp"
+#include "positioning_registry.hpp"
 #include "ptz_test_utils.hpp"
 
 #include <gtest/gtest.h>
@@ -59,7 +59,7 @@ PtzConfig consumerConfig(const rapidjson::Value& config) {
     return ptz;
 }
 
-std::unique_ptr<PtzPoseRegistry> buildRegistry(const rapidjson::Value& vector) {
+std::unique_ptr<PoseRegistry> buildRegistry(const rapidjson::Value& vector) {
     const auto& consumer = vector["consumer"];
     const std::string frame_id = consumer["expected_frame_id"].GetString();
     EXPECT_TRUE(frame_id.starts_with(kSceneFramePrefix));
@@ -72,9 +72,9 @@ std::unique_ptr<PtzPoseRegistry> buildRegistry(const rapidjson::Value& vector) {
         test::scene({test::camera(source_id, true, calibration)},
                     frame_id.substr(std::strlen(kSceneFramePrefix)))};
     const Assignments assignments = {{source_id, consumer["resolver_id"].GetString()}};
-    return std::make_unique<PtzPoseRegistry>(
+    return test::poseRegistry(
         scenes, assignments, dwellConfigFrom(consumerConfig(vector["config"])),
-        PtzMessageParser(TRACKER_SCHEMA_DIR), [] { return PtzClockReading{0, true}; });
+        [] { return PoseClockReading{0, true}; }, TRACKER_SCHEMA_DIR);
 }
 
 /// Returns the number of observations checked.
@@ -122,14 +122,14 @@ int replay(const rapidjson::Value& vector) {
     return checked;
 }
 
-TEST(PtzPoseRegistryConformanceTest, FixtureIsVersionOneAndNonEmpty) {
+TEST(PoseRegistryConformanceTest, FixtureIsVersionOneAndNonEmpty) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject()) << "cannot read " << TRACKER_PTZ_CONFORMANCE_FILE;
     EXPECT_EQ(doc["fixture_version"].GetInt(), 1);
     EXPECT_GT(doc["vectors"].Size(), 0u);
 }
 
-TEST(PtzPoseRegistryConformanceTest, TrackerMatchesEveryVector) {
+TEST(PoseRegistryConformanceTest, TrackerMatchesEveryVector) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject());
     for (const auto& vector : doc["vectors"].GetArray()) {
@@ -138,7 +138,7 @@ TEST(PtzPoseRegistryConformanceTest, TrackerMatchesEveryVector) {
     }
 }
 
-TEST(PtzPoseRegistryConformanceTest, FixtureCoversEveryReasonDetail) {
+TEST(PoseRegistryConformanceTest, FixtureCoversEveryReasonDetail) {
     const auto& doc = fixture();
     ASSERT_TRUE(doc.IsObject());
     std::set<std::string> seen;

@@ -377,7 +377,7 @@ All detections from a single camera frame. This is the unit stored in `TimeChunk
 
 ```cpp
 struct PtzContext {
-    std::shared_ptr<const ptz::PoseSnapshot> pose;  // admitting PoseContext (PTZ only)
+    std::shared_ptr<const positioning::PoseSnapshot> pose;  // admitting PoseContext (PTZ only)
     bool preserve = false;  // PTZ enforcing mode: multi-batch slot semantics
     bool gated = false;     // rejected PTZ batch: detection-less heartbeat
 };
@@ -397,6 +397,15 @@ struct DetectionBatch {
 `transformDetections(batch.detections, pose)`, where `pose` is the batch's PoseContext
 view when `ptz.pose` is set and the transformer's static pose otherwise. The view is
 precomputed once per PoseContext. See [PTZ Pose Consumption](ptz-pose-consumption.md).
+
+The pose that fills `ptz.pose` comes from the pose consumer, which is split by what depends
+on the source type. The core lives in `namespace tracker::positioning`
+(`positioning_*` files): `PositionedSource` and `positionedSources()` (which cameras),
+`PoseRegistry` (routing, schema validation, and the clock rule), `PoseConsumer` (the gate and
+the decision recorder), and the `AdmissionPolicy` interface with one policy per source.
+PTZ is the only source type: `Camera::ptz` is read only in `positionedSources()`, and
+`ptz::DwellTracker` (`ptz_dwell.*`) is its policy. See
+[Adding a pose source type](ptz-pose-consumption.md#adding-a-pose-source-type).
 
 ### Chunk
 

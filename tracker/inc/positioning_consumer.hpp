@@ -6,8 +6,8 @@
 #include "config_loader.hpp"
 #include "coordinate_transformer.hpp"
 #include "object_class.hpp"
-#include "ptz_registry.hpp"
-#include "ptz_shadow.hpp"
+#include "positioning_registry.hpp"
+#include "positioning_shadow.hpp"
 #include "scene_loader.hpp"
 #include "tracking_types.hpp"
 
@@ -19,18 +19,18 @@
 #include <unordered_map>
 #include <vector>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 inline constexpr const char* kPositioningTopicPrefix = "scenescape/positioning/";
 
-/// How a PTZ camera's detection message continues after the dwell gate.
+/// How a positioned camera's detection message continues after the admission gate.
 enum class GateAction {
-    Static,  ///< Not a PTZ decision that changes tracking (static camera or shadow mode)
+    Static,  ///< Not a decision that changes tracking (shadow mode)
     Gated,   ///< Rejected: buffered as a detection-less heartbeat; tracks keep aging
     Project, ///< Admitted: buffered with the admitting pose
 };
 
-/// Outcome of PtzConsumer::gate().
+/// Outcome of PoseConsumer::gate().
 struct GateResult {
     GateAction action = GateAction::Static;
     PoseSnapshotPtr pose; ///< Admitting pose (Project only)
@@ -40,7 +40,7 @@ struct GateResult {
 [[nodiscard]] const char* toString(PtzMode mode);
 
 /**
- * @brief Tracker side of the PTZ PoseContext contract.
+ * @brief Tracker side of the PoseContext contract.
  *
  * Owns the pose registry and the decision recorder. All entry points run on the MQTT
  * callback thread and never block or queue: a detection is admitted or rejected at once.
@@ -48,35 +48,35 @@ struct GateResult {
  * candidate projection for sampled admitted decisions here so that tracking workers and
  * MOT are never involved.
  */
-class PtzConsumer {
+class PoseConsumer {
 public:
     /**
      * @param mode Enforce gates batches; Shadow only observes and records
      * @param registry Pose registry; owned by the consumer
      * @param recorder Decision recorder; may be null
-     * @param scenes Loaded scenes (PTZ cameras give the home poses and shadow projections)
+     * @param sources Positioned cameras (they give the home poses and shadow projections)
      * @param object_classes Per-category projection settings for shadow residuals
      */
-    PtzConsumer(PtzMode mode, std::unique_ptr<PtzPoseRegistry> registry,
-                std::unique_ptr<DecisionRecorder> recorder, const std::vector<Scene>& scenes,
-                ObjectClassMap object_classes = {});
+    PoseConsumer(PtzMode mode, std::unique_ptr<PoseRegistry> registry,
+                 std::unique_ptr<DecisionRecorder> recorder,
+                 const std::vector<PositionedSource>& sources, ObjectClassMap object_classes = {});
 
     /// @brief Configured mode.
     [[nodiscard]] PtzMode mode() const { return mode_; }
 
-    /// @brief Whether @p camera_id is a PTZ camera that goes through the dwell gate.
-    [[nodiscard]] bool isPtzCamera(const std::string& camera_id) const {
-        return registry_->isPtzCamera(camera_id);
+    /// @brief Whether @p camera_id is a positioned camera that goes through the admission gate.
+    [[nodiscard]] bool isPositioned(const std::string& camera_id) const {
+        return registry_->isPositioned(camera_id);
     }
 
     /**
-     * @brief Apply the dwell contract to one PTZ camera message.
+     * @brief Apply the admission contract to one positioned camera message.
      *
      * The observation time is the message's acquisition timestamp (ns precision); the
      * parsed @p acquisition_time is used only when the text cannot be parsed exactly.
      *
      * @param scene Scene of the camera
-     * @param camera_id PTZ camera UID
+     * @param camera_id Positioned camera UID
      * @param message Parsed detection message
      * @param acquisition_time Parsed message timestamp
      * @return What the message handler does with the batch
@@ -92,12 +92,12 @@ public:
      */
     void onPositioningMessage(std::string_view topic, std::string_view payload);
 
-    /// Pose topics of the assigned PTZ sources and status topics of their resolvers.
+    /// Pose topics of the assigned sources and status topics of their resolvers.
     [[nodiscard]] std::vector<std::string> subscriptionTopics() const;
 
     /**
      * @brief Candidate versus static projection of a message's detections (bounded).
-     * @param camera_id PTZ camera UID
+     * @param camera_id Positioned camera UID
      * @param message Parsed detection message
      * @param candidate Pose to compare with the static (home) pose
      */
@@ -110,13 +110,13 @@ private:
                                                    const std::string& category) const;
 
     PtzMode mode_;
-    std::unique_ptr<PtzPoseRegistry> registry_;
+    std::unique_ptr<PoseRegistry> registry_;
     std::unique_ptr<DecisionRecorder> recorder_;
     ObjectClassMap object_classes_;
-    std::unordered_map<std::string, Camera> cameras_;      ///< PTZ cameras by id
+    std::unordered_map<std::string, Camera> cameras_;      ///< Positioned cameras by id
     std::unordered_map<std::string, PoseView> home_poses_; ///< Static pose by camera id
     mutable std::mutex transformers_mutex_;
     mutable std::unordered_map<std::string, CoordinateTransformer> transformers_;
 };
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

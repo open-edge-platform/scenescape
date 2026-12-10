@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ptz_time.hpp"
+#include "positioning_time.hpp"
 
 #include <cmath>
 #include <limits>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 namespace {
 
@@ -159,4 +159,4 @@ int64_t secondsToNs(double seconds) {
     return static_cast<int64_t>(std::nearbyint(seconds * static_cast<double>(kNsPerS)));
 }
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

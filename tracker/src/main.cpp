@@ -19,9 +19,10 @@
 #include "message_handler.hpp"
 #include "mqtt_client.hpp"
 #include "object_class.hpp"
-#include "ptz_config.hpp"
-#include "ptz_consumer.hpp"
-#include "ptz_time.hpp"
+#include "positioning_assignments.hpp"
+#include "positioning_consumer.hpp"
+#include "positioning_time.hpp"
+#include "ptz_dwell.hpp"
 #include "remote_observation_processor.hpp"
 #include "scene_loader.hpp"
 #include "scene_registry.hpp"
@@ -55,23 +56,30 @@ void signal_handler(int /*signal*/) {
  * @brief Build the PTZ consumer when either PTZ mode is on; null when off.
  * @throws std::runtime_error when the assignment manifest or PTZ schemas are unusable
  */
-std::shared_ptr<tracker::ptz::PtzConsumer>
+std::shared_ptr<tracker::positioning::PoseConsumer>
 create_ptz_consumer(const tracker::ServiceConfig& config, const std::vector<tracker::Scene>& scenes,
                     const tracker::ObjectClassMap& object_classes,
                     const std::filesystem::path& schema_dir, tracker::NtpClock& ntp_clock) {
-    using namespace tracker::ptz;
+    using namespace tracker::positioning;
     const auto& ptz = config.ptz;
     if (ptz.mode() == tracker::PtzMode::Off) {
         return nullptr;
     }
     const double max_offset_s = ptz.max_clock_offset_s.value_or(0.0);
-    PtzClock clock = [&ntp_clock, max_offset_s]() {
-        return PtzClockReading{toNs(ntp_clock.now()),
-                               ntp_clock.synced() && std::abs(ntp_clock.offset()) <= max_offset_s};
+    PoseClock clock = [&ntp_clock, max_offset_s]() {
+        return PoseClockReading{toNs(ntp_clock.now()),
+                                ntp_clock.synced() && std::abs(ntp_clock.offset()) <= max_offset_s};
     };
-    auto registry = std::make_unique<PtzPoseRegistry>(
-        scenes, loadAssignments(ptz.assignments_path), dwellConfigFrom(ptz),
-        PtzMessageParser(schema_dir), std::move(clock));
+    const auto sources = positionedSources(scenes, loadAssignments(ptz.assignments_path));
+    // PTZ is the only source type: its cameras are admitted by the dwell contract.
+    const AdmissionPolicyFactory make_policy = [dwell = tracker::ptz::dwellConfigFrom(ptz)](
+                                                   const PositionedSource& source) {
+        return std::make_unique<tracker::ptz::DwellTracker>(source.source_id, *source.resolver_id,
+                                                            dwell, source.expected_frame_id,
+                                                            source.expected_calibration_version);
+    };
+    auto registry = std::make_unique<PoseRegistry>(sources, make_policy,
+                                                   PoseMessageParser(schema_dir), std::move(clock));
     std::unique_ptr<DecisionRecorder> recorder;
     if (ptz.shadow.per_decision) {
         recorder = std::make_unique<ShadowRecorder>(ptz.shadow.run_id, ptz.shadow.sample_every_n);
@@ -80,8 +88,8 @@ create_ptz_consumer(const tracker::ServiceConfig& config, const std::vector<trac
     }
     LOG_INFO("PTZ pose consumption: {} mode ({} assigned sources, run_id={})", toString(ptz.mode()),
              registry->poseSourceIds().size(), ptz.shadow.run_id);
-    return std::make_shared<PtzConsumer>(ptz.mode(), std::move(registry), std::move(recorder),
-                                         scenes, object_classes);
+    return std::make_shared<PoseConsumer>(ptz.mode(), std::move(registry), std::move(recorder),
+                                          sources, object_classes);
 }
 
 void update_readiness() {
@@ -190,7 +198,7 @@ int main(int argc, char* argv[]) {
             track_publisher->publish(scene_id, scene_name, category, timestamp, tracks);
         };
 
-    std::shared_ptr<tracker::ptz::PtzConsumer> ptz_consumer;
+    std::shared_ptr<tracker::positioning::PoseConsumer> ptz_consumer;
     try {
         ptz_consumer = create_ptz_consumer(config, scenes, object_classes,
                                            cli_config.schema_path.parent_path(), ntp_clock);

@@ -84,8 +84,10 @@ Run `make test-unit-coverage` to verify locally. New code MUST maintain these th
 `scenescape/positioning/pose/{source_id}` for the assigned PTZ cameras of its scenes and to
 `scenescape/positioning/status/{resolver_id}` for their Resolvers. The dwell contract is a
 port of `scene_common.positioning_dwell` and must stay decision-identical with the
-Controller: both replay `tests/data/ptz/dwell_conformance.json` unmodified. Keep the PTZ hot
-path (`isPtzCamera` + `admit`) allocation-free (`ptz_allocation_test.cpp`) and keep
+Controller: both replay `tests/data/ptz/dwell_conformance.json` unmodified. The consumer core
+is source-agnostic (`positioning_*` files, `namespace tracker::positioning`); `Camera::ptz`
+is read only in `positionedSources()` and the PTZ admission is `ptz::DwellTracker`. Keep the
+PTZ hot path (`isPositioned` + `admit`) allocation-free (`ptz_allocation_test.cpp`) and keep
 `schema/pose-context.schema.json` and `schema/positioning-status.schema.json` verbatim
 copies of the Controller definitions (`ptz_schema_sync_test`). See
 [PTZ Pose Consumption](docs/ptz-pose-consumption.md).

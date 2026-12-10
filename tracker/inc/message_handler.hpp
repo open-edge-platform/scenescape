@@ -5,7 +5,7 @@
 
 #include "config_loader.hpp"
 #include "mqtt_client.hpp"
-#include "ptz_consumer.hpp"
+#include "positioning_consumer.hpp"
 #include "scene_registry.hpp"
 #include "time_chunk_buffer.hpp"
 #include "time_utils.hpp"
@@ -79,7 +79,7 @@ public:
                             const TrackingConfig& tracking_config, bool schema_validation = true,
                             const std::filesystem::path& schema_dir = "/scenescape/schema",
                             ClockFn clock_fn = makeSystemClock(),
-                            std::shared_ptr<ptz::PtzConsumer> ptz = nullptr);
+                            std::shared_ptr<positioning::PoseConsumer> ptz = nullptr);
 
     /**
      * @brief Enable dynamic mode for database update notifications.
@@ -221,7 +221,7 @@ private:
     std::atomic<int> ptz_gated_count_{0};
 
     ClockFn clock_fn_; ///< Provides current time (NTP-adjusted or system clock)
-    std::shared_ptr<ptz::PtzConsumer> ptz_; ///< Null when PTZ consumption is off
+    std::shared_ptr<positioning::PoseConsumer> ptz_; ///< Null when PTZ consumption is off
 
     /// Cache of validated category names (validated once on first use)
     /// Active scopes accumulated as new (scene, category) pairs are seen.

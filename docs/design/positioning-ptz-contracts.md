@@ -167,7 +167,8 @@ source resets that source's dwell. A PTZ camera without a Resolver in the assign
 manifest, a clock outside `max_clock_offset_s`, or a clock that has not synchronized
 yet fails closed (`no_sample` or `sample_stale`).
 
-The C++ Tracker ports the same rules line by line (`tracker/src/ptz_dwell.cpp`), with the
+The C++ Tracker ports the same rules line by line (`tracker/src/ptz_dwell.cpp`; the reason
+names and canonical reasons are in `tracker/src/positioning_pose.cpp`), with the
 same check order, resets, and integer-nanosecond comparisons. It also routes by topic and
 fails closed in the same cases; see
 [PTZ Pose Consumption in the Tracker](../../tracker/docs/ptz-pose-consumption.md). Its

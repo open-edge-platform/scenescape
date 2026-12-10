@@ -8,7 +8,7 @@
 
 #include "logger.hpp"
 #include "observation_processor.hpp"
-#include "ptz_dwell.hpp"
+#include "positioning_pose.hpp"
 #include "reid_sighting.hpp"
 #include "tracking_types.hpp"
 
@@ -119,7 +119,7 @@ TEST(CameraModelProcessorTest, PtzBatchProjectsWithItsPoseAndNeverWithHomeWithou
     Logger::init("warn");
     CameraModelProcessor processor({{"atag-qcam1", make_camera()}}, {});
     const auto detection = make_detection(590.0f, 260.0f, 100.0f, 200.0f);
-    auto pose = std::make_shared<ptz::PoseSnapshot>();
+    auto pose = std::make_shared<positioning::PoseSnapshot>();
     pose->view = make_transformer().staticPose();
     pose->view->origin.x += 1.0;
     pose->view->pose_matrix(0, 3) += 1.0;

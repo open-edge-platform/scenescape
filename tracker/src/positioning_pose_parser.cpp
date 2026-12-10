@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ptz_pose_parser.hpp"
+#include "positioning_pose_parser.hpp"
 
-#include "ptz_time.hpp"
+#include "positioning_time.hpp"
 
 #include <array>
 #include <cmath>
@@ -14,7 +14,7 @@
 #include <rapidjson/istreamwrapper.h>
 #include <rapidjson/schema.h>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 namespace {
 
@@ -162,11 +162,11 @@ const char* toString(PoseRejectStage stage) {
     return "unknown";
 }
 
-PtzMessageParser::PtzMessageParser(const std::filesystem::path& schema_dir)
+PoseMessageParser::PoseMessageParser(const std::filesystem::path& schema_dir)
     : pose_schema_(loadSchema(schema_dir / kPoseContextSchemaFile)),
       status_schema_(loadSchema(schema_dir / kPositioningStatusSchemaFile)) {}
 
-PoseParseResult PtzMessageParser::parsePose(std::string_view payload) const {
+PoseParseResult PoseMessageParser::parsePose(std::string_view payload) const {
     if (payload.size() > kMaxPoseContextBytes) {
         return {nullptr, PoseRejectStage::Size};
     }
@@ -202,7 +202,7 @@ PoseParseResult PtzMessageParser::parsePose(std::string_view payload) const {
     return {std::move(pose), std::nullopt};
 }
 
-StatusParseResult PtzMessageParser::parseStatus(std::string_view payload) const {
+StatusParseResult PoseMessageParser::parseStatus(std::string_view payload) const {
     if (payload.size() > kMaxStatusBytes) {
         return {std::nullopt, PoseRejectStage::Size};
     }
@@ -222,4 +222,4 @@ StatusParseResult PtzMessageParser::parseStatus(std::string_view payload) const 
             std::nullopt};
 }
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

@@ -8,7 +8,7 @@
 #include <optional>
 #include <string_view>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 inline constexpr int64_t kNsPerS = 1'000'000'000;
 
@@ -38,4 +38,4 @@ inline constexpr int64_t kNsPerS = 1'000'000'000;
         .count();
 }
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

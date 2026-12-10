@@ -49,9 +49,9 @@ struct CameraMessage {
     std::map<std::string, std::vector<Detection>> objects; // category -> detections
 };
 
-namespace ptz {
+namespace positioning {
 struct PoseSnapshot;
-} // namespace ptz
+} // namespace positioning
 
 /**
  * @brief Composite key for worker routing.
@@ -73,7 +73,7 @@ struct TrackingScope {
 struct PtzContext {
     /// PoseContext that admitted the batch; projection uses it instead of the static
     /// extrinsics. Null for static cameras, shadow mode, and gated batches.
-    std::shared_ptr<const ptz::PoseSnapshot> pose;
+    std::shared_ptr<const positioning::PoseSnapshot> pose;
     /// PTZ batch (enforcing mode): kept alongside earlier same-camera batches with distinct
     /// timestamps in one chunk, because each carries its own dwell decision and pose.
     bool preserve = false;

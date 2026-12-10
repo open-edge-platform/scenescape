@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "ptz_dwell.hpp"
+#include "positioning_pose.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -13,7 +13,7 @@
 
 #include <rapidjson/fwd.h>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 inline constexpr size_t kMaxPoseContextBytes = 4096;
 inline constexpr size_t kMaxStatusBytes = 1024;
@@ -42,13 +42,13 @@ struct ParsedStatus {
     int64_t session_ns = 0;
 };
 
-/// Outcome of PtzMessageParser::parsePose(): exactly one of the two members is set.
+/// Outcome of PoseMessageParser::parsePose(): exactly one of the two members is set.
 struct PoseParseResult {
     PoseSnapshotPtr pose;                 ///< Set when the payload passed every check
     std::optional<PoseRejectStage> stage; ///< Set when the payload was rejected
 };
 
-/// Outcome of PtzMessageParser::parseStatus(): exactly one of the two members is set.
+/// Outcome of PoseMessageParser::parseStatus(): exactly one of the two members is set.
 struct StatusParseResult {
     std::optional<ParsedStatus> status;
     std::optional<PoseRejectStage> stage;
@@ -61,13 +61,13 @@ struct StatusParseResult {
  * (finite numbers, rigid row-major 4x4 matrix) → timestamp parsing. A valid pose gets its
  * PoseView precomputed here, once per PoseContext. Thread-safe (const, stateless).
  */
-class PtzMessageParser {
+class PoseMessageParser {
 public:
     /**
      * @param schema_dir Directory with pose-context.schema.json and positioning-status.schema.json
      * @throws std::runtime_error when a schema file is missing or invalid
      */
-    explicit PtzMessageParser(const std::filesystem::path& schema_dir);
+    explicit PoseMessageParser(const std::filesystem::path& schema_dir);
 
     /**
      * @brief Validate a PoseContext payload.
@@ -88,4 +88,4 @@ private:
     std::shared_ptr<const rapidjson::SchemaDocument> status_schema_;
 };
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

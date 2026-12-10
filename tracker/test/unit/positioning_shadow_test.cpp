@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "logger.hpp"
-#include "ptz_shadow.hpp"
+#include "positioning_shadow.hpp"
 #include "ptz_test_utils.hpp"
 #include "utils/test_sink.hpp"
 
@@ -44,8 +44,8 @@ PoseSnapshotPtr pose(int64_t sequence, double yaw_deg = 0.0) {
     return snapshot;
 }
 
-PtzAdmission admitted(int64_t since_ns, int64_t sequence = 4, double yaw_deg = 0.0) {
-    PtzAdmission admission;
+PoseAdmission admitted(int64_t since_ns, int64_t sequence = 4, double yaw_deg = 0.0) {
+    PoseAdmission admission;
     admission.admitted = true;
     admission.pose = pose(sequence, yaw_deg);
     admission.pose_age_s = 0.02;
@@ -55,8 +55,8 @@ PtzAdmission admitted(int64_t since_ns, int64_t sequence = 4, double yaw_deg = 0
     return admission;
 }
 
-PtzAdmission rejected(ReasonDetail detail, bool managed = true) {
-    PtzAdmission admission;
+PoseAdmission rejected(ReasonDetail detail, bool managed = true) {
+    PoseAdmission admission;
     admission.managed = managed;
     admission.reason_detail = detail;
     admission.invalid_reason = canonicalReason(detail);

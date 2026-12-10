@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-// Verifies that the per-detection PTZ hot path (isPtzCamera + admit) does not allocate.
+// Verifies that the per-detection PTZ hot path (isPositioned + admit) does not allocate.
 // Replaces the global operator new/delete for this test binary with counting wrappers
 // around malloc/free; counting is enabled only inside the measured region.
 
-#include "ptz_registry.hpp"
+#include "positioning_registry.hpp"
 #include "ptz_test_utils.hpp"
 
 #include <gtest/gtest.h>
@@ -53,7 +53,7 @@ namespace {
 using test::kBaseNs;
 using test::ms;
 
-TEST(PtzPoseRegistryAllocationTest, AllocationCounterDetectsAllocations) {
+TEST(PoseRegistryAllocationTest, AllocationCounterDetectsAllocations) {
     g_allocations = 0;
     g_counting = true;
     auto* probe = new std::string(64, 'x');
@@ -62,12 +62,13 @@ TEST(PtzPoseRegistryAllocationTest, AllocationCounterDetectsAllocations) {
     EXPECT_GE(g_allocations, 1u);
 }
 
-TEST(PtzPoseRegistryAllocationTest, AdmissionDoesNotAllocate) {
+TEST(PoseRegistryAllocationTest, AdmissionDoesNotAllocate) {
     const std::vector<Scene> scenes = {
         test::scene({test::camera(test::kSourceId, true), test::camera("static", false)})};
-    PtzPoseRegistry registry(scenes, {{test::kSourceId, test::kResolverId}}, test::dwellConfig(),
-                             PtzMessageParser(TRACKER_SCHEMA_DIR),
-                             [] { return PtzClockReading{0, true}; });
+    auto registry_ptr = test::poseRegistry(
+        scenes, {{test::kSourceId, test::kResolverId}}, test::dwellConfig(),
+        [] { return PoseClockReading{0, true}; }, TRACKER_SCHEMA_DIR);
+    auto& registry = *registry_ptr;
     for (int i = 0; i < 4; ++i) {
         test::PoseJson json;
         json.sequence = i + 1;
@@ -76,7 +77,7 @@ TEST(PtzPoseRegistryAllocationTest, AdmissionDoesNotAllocate) {
     }
     const std::string ptz_camera = test::kSourceId;
     const std::string static_camera = "static";
-    const PtzClockReading clock{kBaseNs + ms(310), true};
+    const PoseClockReading clock{kBaseNs + ms(310), true};
 
     g_allocations = 0;
     g_counting = true;
@@ -84,8 +85,8 @@ TEST(PtzPoseRegistryAllocationTest, AdmissionDoesNotAllocate) {
     bool rejected_admitted = true;
     bool static_is_ptz = true;
     for (int i = 0; i < 1000; ++i) {
-        static_is_ptz = registry.isPtzCamera(static_camera);
-        if (registry.isPtzCamera(ptz_camera)) {
+        static_is_ptz = registry.isPositioned(static_camera);
+        if (registry.isPositioned(ptz_camera)) {
             admitted = registry.admitAt(ptz_camera, kBaseNs + ms(250), clock).admitted;
         }
         rejected_admitted = registry.admitAt(ptz_camera, kBaseNs + ms(301), clock).admitted;

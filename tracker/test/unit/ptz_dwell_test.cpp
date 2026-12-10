@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
+#include "positioning_time.hpp"
 #include "ptz_dwell.hpp"
 #include "ptz_test_utils.hpp"
-#include "ptz_time.hpp"
 
 #include <gtest/gtest.h>
 

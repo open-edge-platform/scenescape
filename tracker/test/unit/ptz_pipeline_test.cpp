@@ -3,7 +3,7 @@
 
 #include "coordinate_transformer.hpp"
 #include "logger.hpp"
-#include "ptz_pose_parser.hpp"
+#include "positioning_pose_parser.hpp"
 #include "ptz_test_utils.hpp"
 #include "scene_parser.hpp"
 #include "time_chunk_buffer.hpp"
@@ -74,7 +74,7 @@ TEST(CoordinateTransformerPtzTest, HomePoseAsPoseContextMatchesStaticProjection)
             json.matrix[static_cast<size_t>(r * 4 + c)] = home(r, c);
         }
     }
-    const ptz::PtzMessageParser parser(TRACKER_SCHEMA_DIR);
+    const positioning::PoseMessageParser parser(TRACKER_SCHEMA_DIR);
     const auto parsed = parser.parsePose(json.json());
     ASSERT_TRUE(parsed.pose && parsed.pose->view) << "home pose must be a valid rigid transform";
 
@@ -241,7 +241,7 @@ DetectionBatch timedBatch(int index) {
 }
 
 TEST_F(TrackingWorkerPtzTest, AdmittedBatchProjectsWithItsOwnPose) {
-    auto shifted = std::make_shared<ptz::PoseSnapshot>();
+    auto shifted = std::make_shared<positioning::PoseSnapshot>();
     auto matrix = ptz::test::lookDownMatrix(0.0);
     matrix[3] = 5.0; // camera moved 5 m along x
     shifted->valid = true;

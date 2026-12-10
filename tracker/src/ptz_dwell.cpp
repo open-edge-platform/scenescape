@@ -3,46 +3,15 @@
 
 #include "ptz_dwell.hpp"
 
-#include "ptz_time.hpp"
+#include "positioning_time.hpp"
 
-#include <array>
 #include <utility>
 
 namespace tracker::ptz {
 
+using namespace positioning;
+
 namespace {
-
-constexpr std::array<const char*, kReasonDetailCount> kDetailNames = {
-    "",
-    "no_sample",
-    "sample_stale",
-    "moving",
-    "settling",
-    "calibration_missing",
-    "calibration_changed",
-    "invalid_sample",
-    "backlash_unknown",
-    "dwell_incomplete",
-    "observation_before_dwell",
-    "detection_too_old",
-    "frame_mismatch",
-};
-
-constexpr std::array<InvalidReason, kReasonDetailCount> kDetailReasons = {
-    InvalidReason::None,
-    InvalidReason::NoPoseAvailable, // no_sample
-    InvalidReason::PoseExpired,     // sample_stale
-    InvalidReason::InvalidPose,     // moving
-    InvalidReason::InvalidPose,     // settling
-    InvalidReason::InvalidPose,     // calibration_missing
-    InvalidReason::InvalidPose,     // calibration_changed
-    InvalidReason::InvalidPose,     // invalid_sample
-    InvalidReason::InvalidPose,     // backlash_unknown
-    InvalidReason::InvalidPose,     // dwell_incomplete
-    InvalidReason::InvalidPose,     // observation_before_dwell
-    InvalidReason::PoseExpired,     // detection_too_old
-    InvalidReason::InvalidPose,     // frame_mismatch
-};
 
 AdmissionDecision reject(ReasonDetail detail, PoseSnapshotPtr pose = nullptr,
                          std::optional<double> dwell_elapsed_s = std::nullopt) {
@@ -63,60 +32,12 @@ ReasonDetail motionDetail(MotionState state) {
 
 } // namespace
 
-const char* toString(InvalidReason reason) {
-    switch (reason) {
-        case InvalidReason::NoPoseAvailable:
-            return "no_pose_available";
-        case InvalidReason::PoseExpired:
-            return "pose_expired";
-        case InvalidReason::InvalidPose:
-            return "invalid_pose";
-        default:
-            return "";
-    }
-}
-
-const char* toString(ReasonDetail detail) {
-    return kDetailNames[static_cast<size_t>(detail)];
-}
-
-std::optional<InvalidReason> parseInvalidReason(std::string_view text) {
-    for (auto reason :
-         {InvalidReason::NoPoseAvailable, InvalidReason::PoseExpired, InvalidReason::InvalidPose}) {
-        if (text == toString(reason)) {
-            return reason;
-        }
-    }
-    return std::nullopt;
-}
-
-std::optional<ReasonDetail> parseReasonDetail(std::string_view text) {
-    for (size_t i = 1; i < kDetailNames.size(); ++i) {
-        if (text == kDetailNames[i]) {
-            return static_cast<ReasonDetail>(i);
-        }
-    }
-    return std::nullopt;
-}
-
-std::optional<MotionState> parseMotionState(std::string_view text) {
-    if (text == "stationary") {
-        return MotionState::Stationary;
-    }
-    if (text == "slewing") {
-        return MotionState::Slewing;
-    }
-    if (text == "settling") {
-        return MotionState::Settling;
-    }
-    if (text == "unknown") {
-        return MotionState::Unknown;
-    }
-    return std::nullopt;
-}
-
-InvalidReason canonicalReason(ReasonDetail detail) {
-    return kDetailReasons[static_cast<size_t>(detail)];
+DwellConfig dwellConfigFrom(const PtzConfig& config) {
+    return DwellConfig{
+        secondsToNs(config.max_pose_age_s.value_or(0.0)),
+        secondsToNs(config.max_detection_pipeline_latency_s.value_or(0.0)),
+        secondsToNs(config.max_detection_timestamp_uncertainty_s.value_or(0.0)),
+    };
 }
 
 DwellTracker::DwellTracker(std::string source_id, std::string resolver_id, DwellConfig config,
@@ -220,7 +141,8 @@ AdmissionDecision DwellTracker::evaluate(int64_t observation_timestamp_ns,
     if (observation_timestamp_ns - config_.max_detection_timestamp_uncertainty_ns < since) {
         return reject(ReasonDetail::ObservationBeforeDwell, stationary, elapsed_s);
     }
-    return AdmissionDecision{true, InvalidReason::None, ReasonDetail::None, stationary, elapsed_s};
+    return AdmissionDecision{true,       InvalidReason::None, ReasonDetail::None,
+                             stationary, elapsed_s,           since};
 }
 
 std::optional<AdmissionDecision> DwellTracker::poseRejection() const {

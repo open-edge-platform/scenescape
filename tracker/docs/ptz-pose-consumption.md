@@ -74,9 +74,10 @@ that mapping from it.
 
 ## Which cameras are managed
 
-A camera is a PTZ camera when its Manager `ptz_calibration` is not null. Camera-to-scene
-membership comes from the scenes the Tracker loads from Manager. The Tracker subscribes only
-to these topics:
+`positionedSources()` (`src/positioning_sources.cpp`) is the only code that decides which
+cameras take their pose from the Positioning service. Today a camera is such a source when
+its Manager `ptz_calibration` is not null. Camera-to-scene membership comes from the scenes
+the Tracker loads from Manager. The Tracker subscribes only to these topics:
 
 - `scenescape/positioning/pose/{source_id}` for each PTZ camera of its scenes that has a
   Resolver in the manifest.
@@ -190,10 +191,11 @@ nothing when it is off and close to nothing for static cameras when it is on.
 
 - **PTZ off:** one null check per message, plus an empty pose pointer in each batch.
 - **PTZ on, static camera:** one hash lookup per message.
-- **PTZ camera:** one timestamp parse, an uncontended lock, and an integer-nanosecond
-  dwell evaluation per message. A unit test (`ptz_allocation_test.cpp`) asserts that this
-  path does not allocate. The decision recorder (which also runs in enforce mode) adds one
-  short mutex hold and one heterogeneous map lookup per message, without string copies.
+- **PTZ camera:** one timestamp parse, an uncontended lock, one virtual call to the
+  source's admission policy, and an integer-nanosecond dwell evaluation per message. A unit
+  test (`ptz_allocation_test.cpp`) asserts that this path does not allocate. The decision
+  recorder (which also runs in enforce mode) adds one short mutex hold and one heterogeneous
+  map lookup per message, without string copies.
 - **Each PoseContext:** size-bounded, schema-validated, and checked for finite, rigid
   matrices once. Its projection pose, including the precomputed rotation, origin, and
   horizon, is built once and shared by every batch it admits.
@@ -203,15 +205,49 @@ nothing when it is off and close to nothing for static cameras when it is on.
   times the dwell gate of every PTZ camera message, recorder and shadow residuals included.
   Compare its p99 with the chunk period (66.7 ms at the default 15 FPS) under
   `make -C tracker test-load` before enabling a PTZ mode on a busy deployment.
-- **Measured cost (-O2, one core, 50 detections in the message):** timestamp parse
-  0.29 µs; `admit` 0.30 µs; whole gate in enforce mode 1.4 µs (summary or per-decision
-  recorder, no telemetry exporter); in shadow mode 17.6 µs on average with
-  `sample_every_n=100`, that is about 1.7 ms for each sampled decision. Even a sampled
-  decision is under 3% of the 66.7 ms chunk period.
+- **Measured cost (-O2, one core, 50 detections in the message, the same micro-benchmark
+  before and after the admission policy was introduced):** `admit` 40 ns before, 43 ns after
+  (the virtual call); whole gate in enforce mode with the summary recorder and no telemetry
+  exporter 0.63 µs before, 0.65 µs after. A timestamp parse costs 0.29 µs. In shadow mode the
+  gate averages 17.6 µs with `sample_every_n=100`, that is about 1.7 ms for each sampled
+  decision. Even a sampled decision is under 3% of the 66.7 ms chunk period.
 - **Several frames of one camera in a chunk:** the worker assigns frames to waves with a
   pairwise camera-id comparison. A chunk with one frame per camera takes a fast path with no
   extra allocation (0.15 µs for four cameras; 0.76 µs for four cameras plus two repeated
   frames).
+
+## Adding a pose source type
+
+The consumer core (`positioning_*` files, namespace `tracker::positioning`) does not depend
+on PTZ. A new source type differs from PTZ in two places, and each has one place in the code:
+
+- **Which cameras are managed.** `positionedSources()` returns one `PositionedSource` per
+  camera: its source id, scene, Resolver (empty when the camera is not in the manifest, which
+  fails closed), the frame and calibration version a pose must carry, and the static camera.
+  It is the only code that reads `Camera::ptz`. Add a marker field to the scene model
+  (`scene_loader.hpp`, parsed in `scene_parser.hpp`) and one branch there.
+- **How a detection is admitted.** `positioning::AdmissionPolicy` has three methods:
+  `onPose()`, `onStatus()`, and `evaluate()`. The registry owns one policy per source,
+  created by the factory that `create_ptz_consumer()` in `src/main.cpp` passes to it, and
+  reads nothing else of the policy. The factory branches on the same marker.
+  `ptz::DwellTracker` is the PTZ policy. `evaluate()` runs once per message under the
+  registry lock, so it must not allocate.
+
+| New source                                       | Tracker changes                                                                                                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parks between moves and publishes v1 PoseContext | A marker field in the scene model and one branch in `positionedSources()`. A reasons row if it has its own `reason_detail`. A config block if it needs its own flags. |
+| Moves continuously                               | The above, plus a new `AdmissionPolicy` and a factory branch. It also needs contract and Controller changes outside the Tracker.                                      |
+
+A new `reason_detail` needs an enumerator in `ReasonDetail`, a larger `kReasonDetailCount`,
+and one row in `kPublisherReasons` (published by the Resolver) or `kConsumerReasons` (made
+only by the admission) in `src/positioning_pose.cpp`. A detail without a row, or with two,
+does not compile.
+
+The external names stay those of the PTZ capability: the `ptz.*` configuration,
+`TRACKER_PTZ_*`, the `tracker.ptz.*` metrics, and `record_type: "ptz_shadow"`. The mode and
+the bounds are global. They move into the source descriptor when a second source type needs
+different values. A camera that is in the manifest but has no `ptz_calibration` is not a
+source, so it is projected statically, as in the Controller.
 
 ## Deploy
 

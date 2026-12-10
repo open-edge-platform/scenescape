@@ -69,7 +69,7 @@ MessageHandler::MessageHandler(std::shared_ptr<IMqttClient> mqtt_client,
                                const SceneRegistry& scene_registry, TimeChunkBuffer& buffer,
                                const TrackingConfig& tracking_config, bool schema_validation,
                                const std::filesystem::path& schema_dir, ClockFn clock_fn,
-                               std::shared_ptr<ptz::PtzConsumer> ptz)
+                               std::shared_ptr<positioning::PoseConsumer> ptz)
     : mqtt_client_(std::move(mqtt_client)), scene_registry_(scene_registry), buffer_(buffer),
       tracking_config_(tracking_config), schema_validation_(schema_validation),
       clock_fn_(std::move(clock_fn)), ptz_(std::move(ptz)) {
@@ -210,7 +210,7 @@ void MessageHandler::stop() {
 void MessageHandler::routeMessage(const std::string& topic, const std::string& payload) {
     if (dynamic_mode_ && topic == TOPIC_DATABASE_UPDATE) {
         handleDatabaseUpdateMessage(topic, payload);
-    } else if (ptz_ && topic.starts_with(ptz::kPositioningTopicPrefix)) {
+    } else if (ptz_ && topic.starts_with(positioning::kPositioningTopicPrefix)) {
         ptz_->onPositioningMessage(topic, payload);
     } else {
         handleCameraMessage(topic, payload);
@@ -334,11 +334,11 @@ void MessageHandler::handleCameraMessage(const std::string& topic, const std::st
     obs_ctx.scene_id = scene->uid;
 
     // PTZ dwell gate: decided per message, from its acquisition timestamp, never queued.
-    ptz::GateResult ptz_gate;
-    if (ptz_ && ptz_->isPtzCamera(camera_id)) {
+    positioning::GateResult ptz_gate;
+    if (ptz_ && ptz_->isPositioned(camera_id)) {
         ptz_gate = ptz_->gate(*scene, camera_id, *message, *msg_time);
     }
-    const bool ptz_gated = ptz_gate.action == ptz::GateAction::Gated;
+    const bool ptz_gated = ptz_gate.action == positioning::GateAction::Gated;
 
     // Push detections to buffer for each active scope in this scene.
     // Active scopes are accumulated as new (scene, category) pairs are seen in messages.
@@ -390,7 +390,7 @@ void MessageHandler::handleCameraMessage(const std::string& topic, const std::st
         if (det_it != message->objects.end() && !ptz_gated) {
             batch.detections = std::move(det_it->second);
         }
-        if (ptz_gate.action != ptz::GateAction::Static) {
+        if (ptz_gate.action != positioning::GateAction::Static) {
             batch.ptz = {ptz_gate.pose, true, ptz_gated};
         }
 

@@ -8,7 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace tracker::ptz {
+namespace tracker::positioning {
 
 /// source_id (Manager camera UID) -> resolver_id
 using Assignments = std::unordered_map<std::string, std::string>;
@@ -31,4 +31,4 @@ using Assignments = std::unordered_map<std::string, std::string>;
  */
 [[nodiscard]] Assignments loadAssignments(const std::filesystem::path& path);
 
-} // namespace tracker::ptz
+} // namespace tracker::positioning

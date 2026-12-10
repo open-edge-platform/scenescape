@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ptz_pose_parser.hpp"
+#include "positioning_pose_parser.hpp"
 #include "ptz_test_utils.hpp"
 
 #include <gtest/gtest.h>
@@ -17,12 +17,12 @@ namespace {
 
 using test::PoseJson;
 
-class PtzMessageParserTest : public ::testing::Test {
+class PoseMessageParserTest : public ::testing::Test {
 protected:
-    PtzMessageParser parser_{TRACKER_SCHEMA_DIR};
+    PoseMessageParser parser_{TRACKER_SCHEMA_DIR};
 };
 
-TEST_F(PtzMessageParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
+TEST_F(PoseMessageParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
     PoseJson json;
     json.matrix = test::yawMatrix(90.0, {1.0, 2.0, 4.0});
     auto result = parser_.parsePose(json.json());
@@ -42,7 +42,7 @@ TEST_F(PtzMessageParserTest, ParsesValidStationaryPoseAndPrecomputesView) {
     EXPECT_DOUBLE_EQ(pose.view->horizon_distance, PoseView::horizonDistanceFor(4.0));
 }
 
-TEST_F(PtzMessageParserTest, ParsesInvalidPoseReasons) {
+TEST_F(PoseMessageParserTest, ParsesInvalidPoseReasons) {
     PoseJson json;
     json.valid = false;
     json.motion_state = "slewing";
@@ -57,7 +57,7 @@ TEST_F(PtzMessageParserTest, ParsesInvalidPoseReasons) {
     EXPECT_FALSE(result.pose->frame_id.has_value());
 }
 
-TEST_F(PtzMessageParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) {
+TEST_F(PoseMessageParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) {
     EXPECT_EQ(parser_.parsePose(std::string(kMaxPoseContextBytes + 1, ' ')).stage,
               PoseRejectStage::Size);
     EXPECT_EQ(parser_.parsePose("{not json").stage, PoseRejectStage::Json);
@@ -79,7 +79,7 @@ TEST_F(PtzMessageParserTest, RejectsOversizedMalformedAndSchemaInvalidPayloads) 
     EXPECT_EQ(parser_.parsePose(mixed).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzMessageParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
+TEST_F(PoseMessageParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("\"timestamp\":\"") + 13;
@@ -87,7 +87,7 @@ TEST_F(PtzMessageParserTest, RejectsUnparseableTimestampsAtSchemaStage) {
     EXPECT_EQ(parser_.parsePose(text).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzMessageParserTest, RejectsNonRigidMatrices) {
+TEST_F(PoseMessageParserTest, RejectsNonRigidMatrices) {
     PoseJson scaled;
     scaled.matrix = test::yawMatrix(0.0);
     scaled.matrix[0] = 2.0;
@@ -109,7 +109,7 @@ TEST_F(PtzMessageParserTest, RejectsNonRigidMatrices) {
     EXPECT_FALSE(parser_.parsePose(within_tolerance.json()).stage.has_value());
 }
 
-TEST_F(PtzMessageParserTest, RejectsNonFiniteNumbersAsJson) {
+TEST_F(PoseMessageParserTest, RejectsNonFiniteNumbersAsJson) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("\"sample_age_s\":") + 15;
@@ -120,7 +120,7 @@ TEST_F(PtzMessageParserTest, RejectsNonFiniteNumbersAsJson) {
     EXPECT_EQ(parser_.parsePose(nan_text).stage, PoseRejectStage::Json);
 }
 
-TEST_F(PtzMessageParserTest, RejectsOversizedMatrixArrays) {
+TEST_F(PoseMessageParserTest, RejectsOversizedMatrixArrays) {
     PoseJson json;
     auto text = json.json();
     const auto at = text.find("[[") + 1;
@@ -128,7 +128,7 @@ TEST_F(PtzMessageParserTest, RejectsOversizedMatrixArrays) {
     EXPECT_EQ(parser_.parsePose(text).stage, PoseRejectStage::Schema);
 }
 
-TEST_F(PtzMessageParserTest, ParsesStatusAndRejectsBadStatus) {
+TEST_F(PoseMessageParserTest, ParsesStatusAndRejectsBadStatus) {
     auto online = parser_.parseStatus(test::statusJson("positioning", "online", test::kBaseNs));
     ASSERT_TRUE(online.status.has_value());
     EXPECT_TRUE(online.status->online);
@@ -148,8 +148,8 @@ TEST_F(PtzMessageParserTest, ParsesStatusAndRejectsBadStatus) {
               PoseRejectStage::Schema);
 }
 
-TEST(PtzMessageParserSetupTest, MissingSchemaThrowsAndStagesHaveLabels) {
-    EXPECT_THROW(PtzMessageParser("/nonexistent"), std::runtime_error);
+TEST(PoseMessageParserSetupTest, MissingSchemaThrowsAndStagesHaveLabels) {
+    EXPECT_THROW(PoseMessageParser("/nonexistent"), std::runtime_error);
     EXPECT_STREQ(toString(PoseRejectStage::Size), "size");
     EXPECT_STREQ(toString(PoseRejectStage::Json), "json");
     EXPECT_STREQ(toString(PoseRejectStage::Schema), "schema");

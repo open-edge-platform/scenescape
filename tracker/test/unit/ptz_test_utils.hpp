@@ -3,20 +3,28 @@
 
 #pragma once
 
-#include "ptz_registry.hpp"
-#include "ptz_time.hpp"
+#include "positioning_registry.hpp"
+#include "positioning_time.hpp"
+#include "ptz_dwell.hpp"
 #include "scene_loader.hpp"
 
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
+
+namespace tracker::ptz {
+// The PTZ tests exercise the source-agnostic core through the PTZ source.
+using namespace tracker::positioning;
+} // namespace tracker::ptz
 
 namespace tracker::ptz::test {
 
@@ -184,6 +192,25 @@ inline DwellConfig dwellConfig(double max_pose_age_s = 0.5, double latency_s = 0
                                double observation_uncertainty_s = 0.0) {
     return DwellConfig{secondsToNs(max_pose_age_s), secondsToNs(latency_s),
                        secondsToNs(observation_uncertainty_s)};
+}
+
+/// Dwell admission for every source, as the service wires it for PTZ cameras.
+inline AdmissionPolicyFactory dwellPolicies(DwellConfig config = dwellConfig()) {
+    return [config](const PositionedSource& source) {
+        return std::make_unique<DwellTracker>(source.source_id, *source.resolver_id, config,
+                                              source.expected_frame_id,
+                                              source.expected_calibration_version);
+    };
+}
+
+/// Registry of the PTZ cameras of @p scenes with dwell admission.
+inline std::unique_ptr<PoseRegistry> poseRegistry(const std::vector<Scene>& scenes,
+                                                  const Assignments& assignments,
+                                                  DwellConfig config, PoseClock clock,
+                                                  const std::filesystem::path& schema_dir) {
+    return std::make_unique<PoseRegistry>(positionedSources(scenes, assignments),
+                                          dwellPolicies(config), PoseMessageParser(schema_dir),
+                                          std::move(clock));
 }
 
 } // namespace tracker::ptz::test

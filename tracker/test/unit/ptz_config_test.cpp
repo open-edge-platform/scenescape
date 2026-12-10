@@ -3,7 +3,7 @@
 
 #include "config_loader.hpp"
 #include "env_vars.hpp"
-#include "ptz_config.hpp"
+#include "positioning_assignments.hpp"
 #include "utils/scoped_env.hpp"
 
 #include <gtest/gtest.h>
@@ -192,8 +192,8 @@ TEST(PtzConfigTest, SchemaRejectsUnknownPtzKeys) {
 // --- Assignment manifest ---
 
 TEST(PtzAssignmentsTest, ParsesManifestAndIgnoresComments) {
-    const auto assignments =
-        ptz::parseAssignments(R"({"$comment": "x", "cam-a": "positioning", "cam-b": "r2"})");
+    const auto assignments = positioning::parseAssignments(
+        R"({"$comment": "x", "cam-a": "positioning", "cam-b": "r2"})");
     EXPECT_EQ(assignments.size(), 2u);
     EXPECT_EQ(assignments.at("cam-a"), "positioning");
     EXPECT_EQ(assignments.at("cam-b"), "r2");
@@ -202,23 +202,23 @@ TEST(PtzAssignmentsTest, ParsesManifestAndIgnoresComments) {
 TEST(PtzAssignmentsTest, RejectsInvalidManifests) {
     for (const char* text : {"[]", "{", R"({"cam": 1})", R"({"cam/x": "r"})", R"({"cam": "r+"})",
                              R"({"": "r"})", R"({"cam": "#"})"}) {
-        EXPECT_THROW(ptz::parseAssignments(text), std::runtime_error) << text;
+        EXPECT_THROW(positioning::parseAssignments(text), std::runtime_error) << text;
     }
-    EXPECT_THROW(ptz::parseAssignments(R"({"cam": ")" + std::string(257, 'r') + "\"}"),
+    EXPECT_THROW(positioning::parseAssignments(R"({"cam": ")" + std::string(257, 'r') + "\"}"),
                  std::runtime_error);
 }
 
 TEST(PtzAssignmentsTest, LoadsFromFileAndReportsUnreadableFiles) {
     TempJson file(R"({"cam": "positioning"})");
-    EXPECT_EQ(ptz::loadAssignments(file.path()).at("cam"), "positioning");
-    EXPECT_THROW(ptz::loadAssignments("/nonexistent/assignments.json"), std::runtime_error);
+    EXPECT_EQ(positioning::loadAssignments(file.path()).at("cam"), "positioning");
+    EXPECT_THROW(positioning::loadAssignments("/nonexistent/assignments.json"), std::runtime_error);
     TempJson bad("not json");
-    EXPECT_THROW(ptz::loadAssignments(bad.path()), std::runtime_error);
+    EXPECT_THROW(positioning::loadAssignments(bad.path()), std::runtime_error);
 }
 
 TEST(PtzAssignmentsTest, RepositoryManifestIsValid) {
-    EXPECT_NO_THROW(ptz::loadAssignments(std::string(TRACKER_CONFIG_DIR) +
-                                         "/../../deployment/positioning-assignments.json"));
+    EXPECT_NO_THROW(positioning::loadAssignments(std::string(TRACKER_CONFIG_DIR) +
+                                                 "/../../deployment/positioning-assignments.json"));
 }
 
 } // namespace
