@@ -14,8 +14,9 @@ import pytest
 import requests
 
 from scene_common.mqtt import PubSub
-from tests.utils.profiles import TRACK_ANNOTATION_CONTROLLER, TRACK_ANNOTATION_TRACKER
+from tests.utils.profiles import TRACK_ANNOTATION_CONTROLLER
 from tests.utils.spec import AUTH_CONTROLLER, FuncTestSpec
+from tests.utils.stacks import both_stacks
 
 
 CAMERA_ID = 'atag-qcam1'
@@ -131,14 +132,7 @@ def _requested_image(client, images, snapshots, enabled):
 
 
 @pytest.mark.test_name('NEX-T30954')
-@pytest.mark.parametrize('_env_matrix_setup', [
-  pytest.param(
-    FuncTestSpec(profile=TRACK_ANNOTATION_CONTROLLER, auth=AUTH_CONTROLLER),
-    id='scene-controller'),
-  pytest.param(
-    FuncTestSpec(profile=TRACK_ANNOTATION_TRACKER, auth=AUTH_CONTROLLER),
-    id='cpp-tracker'),
-], indirect=True)
+@both_stacks(TRACK_ANNOTATION_CONTROLLER)
 def test_requested_image_track_ids(
     _env_matrix_setup, annotation_pipeline, rest, params, result_recorder):
   """

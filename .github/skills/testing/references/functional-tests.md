@@ -51,6 +51,21 @@ Baseline scenes are selected per-profile via `_PROFILE_SCENE_ARCHIVES` in
 `tests/conftest.py` (keys into `tests/utils/scene_baseline.SCENE_ARCHIVES`),
 not via a `FuncTestSpec` field.
 
+## Running one test on both tracking stacks
+
+A black-box test (REST and MQTT only) can run on the Scene Controller and on the C++ Tracker:
+
+- `tracker_variant(profile)` in `tests/utils/profiles.py` swaps `compose.scene.yml` for `compose.tracker.yml`
+  and the `scene` readiness entry for a `tracker` one. `FULL_STACK_TRACKER` is the variant of `FULL_STACK`.
+- `both_stacks(profile, tracker=...)` in `tests/utils/stacks.py` parametrizes `_env_matrix_setup` with both stacks
+  (ids `scene-controller` and `cpp-tracker`). `tracker` is the parity state of the Tracker case:
+  `"required"`, `"xfail:<phase>"` (strict, so an unexpected pass fails and the feature change must flip it) or
+  `"skip:<reason>"`.
+- Publish `bounding_box_px`, not the normalized `bounding_box`; the Tracker accepts pixel boxes only.
+  `tests/utils/camera_boxes.py` converts exactly (`to_pixel_boxes`, `set_box_y`), and `apply_demo_sweep_box` accepts either form.
+- Wait for an observable condition, not a fixed sleep: `wait_for_tracker_ready(..., observe_scene_uid=parent)`
+  returns once a probe object reaches the parent of a freshly linked child.
+
 ## Integration-style tests
 
 Same `SCENESCAPE_SPEC` + live services pattern. Use when asserting cross-service flows (MQTT → controller → REST/DB). Prefer existing helpers (`SceneObjectMqtt`, `RESTClient`) over duplicating boilerplate.

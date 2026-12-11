@@ -26,6 +26,7 @@ from tests.functional.common_child import (
 from scene_common import log
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time
+from tests.utils.camera_boxes import to_pixel_boxes
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
 from tests.utils.profiles import FULL_STACK
 import pytest
@@ -34,6 +35,12 @@ SCENESCAPE_SPEC = FuncTestSpec(
   profile=FULL_STACK,
   auth=AUTH_CONTROLLER,
 )
+
+@pytest.fixture
+def objData(objData):
+  """Camera payload template with pixel boxes, the form both stacks accept."""
+  return to_pixel_boxes(objData)
+
 
 
 @pytest.mark.test_name("NEX-T21477")
@@ -637,7 +644,7 @@ def test_regulated_data_stops_after_child_unlinked(
     for iteration in range(NUM_PUBLISH_ITERATIONS):
       for i in range(5):
         obj_data["timestamp"] = get_iso_time()
-        obj_data["objects"][obj_category][0]["bounding_box"]["y"] = 100 + (i * 20)
+        obj_data["objects"][obj_category][0]["bounding_box_px"]["y"] = 100 + (i * 20)
         obj_data["objects"][obj_category][0]["category"] = obj_category
         client.publish(topic, json.dumps(obj_data))
         log.info(

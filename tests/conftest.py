@@ -1165,6 +1165,7 @@ def pytest_configure(config):
 # ---------------------------------------------------------------------------
 
 from tests.common_test_utils import record_test_result
+from tests.utils.camera_boxes import DEMO_CAMERA_INTRINSICS, DEMO_CAMERA_RESOLUTION
 
 
 @pytest.fixture(scope="function", autouse=True)
@@ -1204,14 +1205,6 @@ DEMO_SCENE_MAP = "tests/resources/maps/HazardZoneSceneLarge.png"
 DEMO_SCENE_SCALE = 100.0
 DEMO_SCENE_CAMERAS = ("camera1", "camera2", "camera3")
 DEMO_CAMERA_TRANSFORM_TYPE = "3d-2d point correspondence"
-# Resolution and intrinsics of the seeded demo cameras.
-DEMO_CAMERA_RESOLUTION = [640, 480]
-DEMO_CAMERA_INTRINSICS = {
-  'fx': 571.2592026968458,
-  'fy': 571.2592026968458,
-  'cx': 320.0,
-  'cy': 240.0,
-}
 # Each seeded camera views the map from a different angle, so they must not
 # share one calibration.  Used for any camera name not listed here.
 DEMO_CAMERA_TRANSFORMS = [278.0, 61.0, 621.0, 132.0, 559.0, 460.0, 66.0, 289.0,

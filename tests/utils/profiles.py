@@ -104,6 +104,34 @@ _MAPPING = WaitConfig(timeout=600)
 _MAPPING_STABILITY = WaitConfig(timeout=6000)
 _ANALYTICS = WaitConfig(log_pattern="Subscribed to")
 _CLUSTER_ANALYTICS = WaitConfig(log_pattern="Subscribed to")
+_TRACKER = WaitConfig(log_pattern="MQTT connected")
+
+
+def tracker_variant(profile, name=None, extra_compose_files=()):
+  """Return *profile* with the C++ Tracker in place of the Scene Controller.
+
+  The Tracker serves the same scenes on the same topics, so a test written
+  against the black-box contract can run on either stack. ``compose.scene.yml``
+  is replaced by ``compose.tracker.yml``, the ``scene`` readiness entry is
+  replaced by a ``tracker`` entry, and *extra_compose_files* (for example the
+  Analytics override that enables hierarchy publishing) are appended.
+  """
+  scene_compose = f"{COMPOSE}/compose.scene.yml"
+  if scene_compose not in profile.compose_files:
+    raise ValueError(f"Profile '{profile.name}' has no Scene Controller to replace")
+  wait_for = {
+    service: readiness
+    for service, readiness in profile.wait_for.items()
+    if service != "scene"
+  }
+  wait_for["tracker"] = _TRACKER
+  return ServiceProfile(
+    name=name or f"{profile.name}_tracker",
+    compose_files=tuple(
+      path for path in profile.compose_files if path != scene_compose
+    ) + (f"{COMPOSE}/compose.tracker.yml", *extra_compose_files),
+    wait_for=wait_for,
+  )
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +156,8 @@ FULL_STACK = ServiceProfile(
     "analytics": _ANALYTICS,
   },
 )
+
+FULL_STACK_TRACKER = tracker_variant(FULL_STACK, name="full_stack_tracker")
 
 FULL_STACK_WITH_MAPPING = ServiceProfile(
   name="full_stack_with_mapping",
@@ -234,21 +264,8 @@ TRACK_ANNOTATION_CONTROLLER = ServiceProfile(
   wait_for=FULL_STACK_WITH_VIDEO_AND_RETAIL.wait_for,
 )
 
-TRACK_ANNOTATION_TRACKER = ServiceProfile(
-  name="track_annotation_tracker",
-  compose_files=tuple(
-    path for path in TRACK_ANNOTATION_CONTROLLER.compose_files
-    if path != f"{COMPOSE}/compose.scene.yml"
-  ) + (f"{COMPOSE}/compose.tracker.yml",),
-  wait_for={
-    **{
-      service: readiness
-      for service, readiness in TRACK_ANNOTATION_CONTROLLER.wait_for.items()
-      if service != "scene"
-    },
-    "tracker": WaitConfig(log_pattern="MQTT connected"),
-  },
-)
+TRACK_ANNOTATION_TRACKER = tracker_variant(
+  TRACK_ANNOTATION_CONTROLLER, name="track_annotation_tracker")
 
 REID_NO_VIDEO = ServiceProfile(
   name="reid_no_video",
@@ -698,6 +715,7 @@ PROFILE_REGISTRY: dict = {
   p.name: p
   for p in [
     FULL_STACK,
+    FULL_STACK_TRACKER,
     FULL_STACK_WITH_MAPPING,
     FULL_STACK_WITH_MAPPING_AND_VIDEO,
     FULL_STACK_WITH_RETAIL_VIDEO,
