@@ -107,12 +107,14 @@ public:
      * Detections with a sensor-frame translation and size are pose-transformed
      * directly, keeping their measured z.
      *
+     * Rays at or above the horizon are projected to the horizon distance
+     * rather than rejected, so every detection gets geometry.
      * When present, rotation must be a finite sensor-frame [x, y, z, w]
      * quaternion with norm > 1e-12, as guaranteed by the message parser.
      *
      * @param detections Span of detections (pixel bbox, or sensor-frame translation and size)
-     * @return Geometry with one entry per detection; has_geometry is 0 where the projection
-     *         failed. x, y, z, length, width, height are set. Velocity is zero.
+     * @return Geometry with one entry per detection, in input order; has_geometry is
+     *         set for every entry. x, y, z, length, width, height are set. Velocity is zero.
      *         z_measured is true for translation detections, false for ground-plane projections.
      *         Supplied rotation sets world yaw and attributes["has_orientation"].
      *         id stays InvalidObjectId and no other attributes are set.
@@ -129,6 +131,14 @@ public:
      * @return Quaternion as [x, y, z, w]
      */
     static std::array<double, 4> yawToQuaternion(double yaw_radians);
+
+    /**
+     * @brief Distance (metres) at which rays at or above the horizon are projected.
+     *
+     * sqrt(2 * Earth radius * camera height) for camera heights above 0.1 m,
+     * otherwise a fixed 1000 m fallback, matching the legacy Python behavior.
+     */
+    double getHorizonDistance() const;
 
     /**
      * @brief Get the camera position in world coordinates.
@@ -156,12 +166,14 @@ private:
      *
      * Parallel pose-transform + ray-plane intersection.
      *
+     * Every point yields a world coordinate: rays at or above the horizon are
+     * projected to the horizon distance instead of being rejected.
+     *
      * @param normalized Undistorted normalized image-plane coordinates
      * @param[out] world Output world coordinates (same size as normalized)
-     * @param[out] valid Output validity flags (same size as normalized)
      */
     void batchNormalizedToWorld(const std::vector<cv::Point2f>& normalized,
-                                std::vector<cv::Point2d>& world, std::vector<uint8_t>& valid) const;
+                                std::vector<cv::Point2d>& world) const;
 
     /**
      * @brief Compute 3x3 rotation matrix from Euler angles (XYZ intrinsic, degrees).
@@ -173,11 +185,6 @@ private:
      */
     static double degToRad(double degrees) { return degrees * std::numbers::pi / 180.0; }
 
-    /**
-     * @brief Calculate horizon distance based on camera height (Earth curvature).
-     */
-    double getHorizonDistance() const;
-
     cv::Matx33d intrinsics_matrix_;
     cv::Vec4d distortion_coeffs_;
     cv::Matx33d camera_rotation_;
@@ -186,7 +193,7 @@ private:
     int shift_type_;
     std::optional<double> footprint_half_; // metres
 
-    static constexpr double kFallbackHorizonDistance = 100.0;
+    static constexpr double kFallbackHorizonDistance = 1000.0; // Match legacy Python behavior.
     static constexpr double kEarthRadius = 6371000.0;
     static constexpr double kMinHeightForHorizon = 0.1;
     static constexpr double kRayEpsilon = 1e-6;
