@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# SkillSpector baseline — findings listed here are suppressed on future scans.
+# Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
+version: 2
+scanner_version: 2.5.1
+rules: []
+fingerprints:
+- hash: sha256:b22e78dd8e553dc7e6fb5472052e88b05300f95fe92d6c29b14753af9f9855cf
+  rule_id: AST4
+  file: scripts/fetch_release_checkout.py
+  reason: 'Reviewed: subprocess calls use argv lists (no shell); required to clone
+    the hop target SceneScape release for upgrade tooling; no credential harvesting.'
+- hash: sha256:55bb4cdf669bcdc07dd80e26b0f10b0004efd82c5a60084467467f8f4719d5c8
+  rule_id: LP1
+  file: scripts/fetch_release_checkout.py
+  reason: 'Reviewed: reads XDG_CACHE_HOME only to choose a cache directory for release
+    checkouts; does not exfiltrate secrets or environment contents.'
+- hash: sha256:ef939856d16553aa57787cdc89021c53cd3781b4fc2f9b8a51d68ac9a8140a8b
+  rule_id: LP1
+  file: scripts/fetch_release_checkout.py
+  reason: 'Reviewed: writes only the fetched release checkout and a ref marker under
+    the cache/output directory; required for reusable upgrade tooling downloads.'

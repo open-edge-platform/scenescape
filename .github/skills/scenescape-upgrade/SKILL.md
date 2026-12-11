@@ -4,18 +4,18 @@ description: >-
   Safely plan, execute, resume, verify, or roll back SceneScape release upgrades and renew
   deployment TLS certificates without losing data or rotating unrelated credentials. Route all
   mutating work through tools/upgrade/scenescape-upgrade and tools/upgrade/compatibility.json.
-  USE FOR: upgrading or updating SceneScape between releases, adjacent multi-hop upgrades,
-  database or Django migrations for a release hop, expired or expiring certificates, upgrade
-  backup/restore/rollback, PostgreSQL engine upgrades in the release workflow, and Helm or
-  Kubernetes upgrade readiness reports.
+  USE FOR: upgrading or updating SceneScape between releases (including scenescape-setup deploys
+  with no local repo), adjacent multi-hop upgrades, database or Django migrations for a release
+  hop, expired or expiring certificates, upgrade backup/restore/rollback, PostgreSQL engine
+  upgrades in the release workflow, and Helm or Kubernetes upgrade readiness reports.
   DO NOT USE FOR: first-time SceneScape installs, camera/scene bootstrap, recalibration, scene
   reconstruction, tracker/ReID tuning, wiping and redeploying with --fresh, or general Docker
   Compose troubleshooting unrelated to a release upgrade or certificate renewal.
 license: Apache-2.0
 compatibility: >-
-  Requires a SceneScape checkout containing tools/upgrade/scenescape-upgrade. Docker Compose is
-  required for mutating deployment operations. Helm and kubectl are required for the read-only
-  Kubernetes report.
+  Requires network access to fetch SceneScape release checkouts when tools/upgrade is not already
+  on disk, plus git and Docker Compose for mutating upgrades. Helm and kubectl are required only
+  for the read-only Kubernetes report.
 allowed-tools: Bash, Read, Glob, Grep, AskUserQuestion
 metadata:
   author: Intel Open Edge Platform Team
@@ -39,16 +39,18 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 
 ## Canonical sources
 
-- CLI and behavior: `tools/upgrade/scenescape-upgrade`
-- Supported release transitions: `tools/upgrade/compatibility.json`
-- Unit tests: `tools/upgrade/tests/` (`make run_upgrade_tests`)
-- Operator guide: `docs/user-guide/additional-resources/how-to-upgrade.md`
+- CLI and behavior: `<target-checkout>/tools/upgrade/scenescape-upgrade`
+- Supported release transitions: `<target-checkout>/tools/upgrade/compatibility.json`
+- Fetch helper: [scripts/fetch_release_checkout.py](scripts/fetch_release_checkout.py)
+- Setup-deploy / no-repo path: [references/fetch-release-checkout.md](references/fetch-release-checkout.md)
+- Operator guide (checkout or GitHub): `docs/user-guide/additional-resources/how-to-upgrade.md`
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
 - Disclosure card: [references/skill-card.md](references/skill-card.md)
 
-Read the compatibility manifest before discussing release support. Do not copy its transition
-matrix into this skill or infer support from version ordering. A newer `version.txt` value does
-not authorize hops that are absent from the manifest.
+Read the **target hop's** compatibility manifest before discussing release support. Do not copy
+its transition matrix into this skill or infer support from version ordering. A newer
+`version.txt` value does not authorize hops that are absent from the manifest. This skill is not
+pinned to one tooling build: each adjacent hop uses that hop's target-release CLI and manifest.
 
 ## Safety rules
 
@@ -72,6 +74,21 @@ not authorize hops that are absent from the manifest.
 - Stop on malformed JSON, `failed`, `unsupported`, missing backup verification, or unresolved
   blockers. Do not invent a workaround that bypasses the repository tooling.
 
+## Resolve skill and upgrade tooling
+
+Resolve `SKILL_DIR` first (skill folder containing this `SKILL.md`). Then resolve
+`UPGRADE_TOOL` for the hop being performed:
+
+1. If `<target-root>/tools/upgrade/scenescape-upgrade` exists, use that target root.
+2. Else fetch the hop's **target version** with
+   `python3 "$SKILL_DIR/scripts/fetch_release_checkout.py" --version <target-version>` and use the
+   printed path as the target checkout.
+3. Fail closed if the CLI or `compatibility.json` is still missing. Do not improvise migrations.
+
+For multi-hop upgrades, fetch and run **each adjacent target** in order. Do not keep using an
+older hop's tooling for a later hop. Details for setup-style deploys without a repo:
+[references/fetch-release-checkout.md](references/fetch-release-checkout.md).
+
 ## Gather inputs
 
 Reuse values already supplied in the conversation. Ask only for missing information needed by the
@@ -80,14 +97,14 @@ selected route:
 1. Operation: release plan/apply/resume/verify/rollback, certificate check/renewal, standalone
    backup/verification/restore, database check/migration, or Kubernetes readiness.
 2. Deployment type: Docker Compose or Kubernetes/Helm.
-3. Separate deployment roots for the running source release and target release. Run the tooling
-   from the target checkout.
-4. For release/database work: installed source version and desired target version.
+3. Source deployment root (running install). This may be a repo checkout or a `scenescape-setup`
+   deploy directory (`deploy-inputs.json` + Compose + `secrets/`).
+4. Desired final target version, and for each hop the intermediate target when multi-hop.
 5. For Compose: project name, source and target Compose files in precedence order, source and
    target profiles, and custom secrets directory. Use shared defaults only when the user confirms
    the definitions are identical across both releases.
-6. For separate checkouts: confirm the target `.env` preserves the deployment settings and points
-   `SECRETSDIR` at the existing source secrets directory. Never regenerate secrets as preparation.
+6. Confirm the target `.env` preserves deployment settings and points `SECRETSDIR` at the existing
+   source secrets directory. Never regenerate secrets as preparation.
 7. For stateful operations: protected backup parent and operation-state directory.
 8. For certificate work: minimum validity threshold, certificate domain, and existing extra broker,
    web, and ReID server SAN host labels.
@@ -98,13 +115,13 @@ in the terminal.
 
 ## Build the common CLI arguments
 
-Run the CLI from the target checkout. Prefer it over Make wrappers when custom Compose files,
-profiles, deployment roots, or secrets directories are involved.
+Run the CLI from the resolved target checkout. Prefer it over Make wrappers when custom Compose
+files, profiles, deployment roots, or secrets directories are involved.
 
 ```bash
-cd <deployment-root>
-tools/upgrade/scenescape-upgrade <command> \
-  --deployment-root <deployment-root> \
+cd <target-checkout>
+./tools/upgrade/scenescape-upgrade <command> \
+  --deployment-root <target-checkout> \
   --source-deployment-root <source-deployment-root> \
   --source-compose-file <source-base-compose-file> \
   --source-profile <source-profile> \
@@ -123,9 +140,11 @@ used for image preparation, recreation, migration, and verification.
 
 ### Release upgrade
 
-1. Read `tools/upgrade/compatibility.json` and confirm the exact adjacent transition exists.
-  Supported multi-release upgrades must run each listed hop independently; never skip directly
-  from an older source to the final target.
+1. Resolve tooling for this hop's target version (local checkout or
+   `scripts/fetch_release_checkout.py`). Read that checkout's
+   `tools/upgrade/compatibility.json` and confirm the exact adjacent transition exists.
+   Supported multi-release upgrades must run each listed hop independently; never skip directly
+   from an older source to the final target.
 2. Run `release-plan` with source/target versions and the common Compose arguments.
 3. Present `blockers`, `warnings`, both source and target service/volume inventories, both Git
    states, image action, expected downtime, and backup destination. Highlight added, removed,
@@ -167,7 +186,7 @@ volumes overwrites target data and that the source release must subsequently be 
 saved deployment configuration. After explicit destructive confirmation, run:
 
 ```bash
-tools/upgrade/scenescape-upgrade release-rollback \
+./tools/upgrade/scenescape-upgrade release-rollback \
   --operation-dir <operation-dir> \
   --confirm-destructive-restore \
   --overwrite
@@ -205,7 +224,7 @@ upgrades remain unsupported unless the manifest and canonical tooling explicitly
 Run only:
 
 ```bash
-tools/upgrade/scenescape-upgrade kubernetes-report \
+./tools/upgrade/scenescape-upgrade kubernetes-report \
   --release <release> \
   --namespace <namespace>
 ```

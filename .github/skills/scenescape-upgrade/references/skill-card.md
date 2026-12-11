@@ -15,7 +15,7 @@ Apache-2.0
 
 ## Use Case:
 
-Operators and developers use this skill to move an existing SceneScape deployment between supported releases, renew TLS certificates while preserving unrelated credentials, inspect Kubernetes upgrade readiness, or refuse unsupported skipped-release hops.
+Operators and developers use this skill to move an existing SceneScape deployment between supported releases (including `scenescape-setup` deploys with no local repo, by fetching each hop's target release), renew TLS certificates while preserving unrelated credentials, inspect Kubernetes upgrade readiness, or refuse unsupported skipped-release hops.
 
 ### Deployment Geography for Use:
 
@@ -29,10 +29,10 @@ Mitigation: Route all mutating work through `tools/upgrade/scenescape-upgrade` a
 ## Reference(s):
 
 - [Skill instructions](../SKILL.md)
-- [Upgrade CLI](../../../../tools/upgrade/scenescape-upgrade)
-- [Compatibility manifest](../../../../tools/upgrade/compatibility.json)
-- [Operator upgrade guide](../../../../docs/user-guide/additional-resources/how-to-upgrade.md)
-- [Kubernetes upgrade readiness](../../../../kubernetes/README.md)
+- [Fetch release checkout](./fetch-release-checkout.md)
+- [Fetch helper script](../scripts/fetch_release_checkout.py)
+- [Operator upgrade guide](https://github.com/open-edge-platform/scenescape/blob/main/docs/user-guide/additional-resources/how-to-upgrade.md)
+- [Kubernetes upgrade readiness](https://github.com/open-edge-platform/scenescape/blob/main/kubernetes/README.md)
 
 ## Skill Output:
 

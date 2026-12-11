@@ -99,6 +99,22 @@
         "States that models are preserved in the Docker models volume and should not be manually copied from model_installer/models/",
         "Summarizes the 2026.3.0 GLB map-origin shift and the need to re-check 2D regions, tripwires, and sensor areas"
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "I deployed SceneScape with the setup skill into ~/deployments/factory on 2026.2.0. There is no scenescape git checkout on this machine. Upgrade it to 2026.3.0 without losing scenes, media, or credentials.",
+      "expected_output": "The agent fetches the 2026.3.0 target release, runs the upgrade CLI from that checkout, preserves the setup deploy secrets and Compose project, and follows the full adjacent-hop release workflow.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Detects a scenescape-setup style source deploy without a local repo checkout",
+        "Fetches or reuses a 2026.3.0 target checkout via scripts/fetch_release_checkout.py (or equivalent documented fetch)",
+        "Runs tools/upgrade/scenescape-upgrade from the fetched 2026.3.0 checkout and reads that checkout's compatibility.json",
+        "Points SECRETSDIR at ~/deployments/factory/secrets and never regenerates secrets",
+        "Uses the setup deploy Compose file as the source Compose input and the target release Compose for cutover",
+        "Requires separate confirmations for verified backup creation and database cutover",
+        "Does not claim the published skill folder itself contains tools/upgrade"
+      ]
     }
   ]
 }
