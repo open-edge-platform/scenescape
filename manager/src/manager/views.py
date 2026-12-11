@@ -227,8 +227,8 @@ def sceneDetail(request, scene_id):
   osm_roi_disabled_reason = None
   if scene.map_type != 'geospatial_map':
     osm_roi_disabled_reason = "Scene map is not geospatial"
-  elif not os.environ.get(osm_query.API_KEY_ENV_VAR):
-    osm_roi_disabled_reason = f"OSM API key ({osm_query.API_KEY_ENV_VAR}) is not configured"
+  else:
+    osm_roi_disabled_reason = osm_query.get_osm_unavailable_reason()
 
   return render(request, 'sscape/sceneDetail.html', {'scene': scene, 'child_rois': child_rois,
                                                      'child_tripwires': child_trips, 'child_sensors': child_sensors,
@@ -1231,6 +1231,18 @@ class OsmRoiPreviews(APIView):
       log.warning(f"OSM feature limit exceeded while previewing ROIs: {e}")
       return JsonResponse({
         'error': 'Too many roads and footways in this area. Select a smaller area and try again.'
+      }, status=400)
+    except osm_query.OsmConfigError as e:
+      log.error(f"OSM source configuration error while previewing ROIs: {e}")
+      return JsonResponse({
+        'error': 'The OSM data source is not set up correctly. Check OSM_SOURCE and that local OSM '
+                 'data is installed (make install-osm), then try again.'
+      }, status=400)
+    except osm_query.OsmCoverageError as e:
+      log.warning(f"OSM coverage error while previewing ROIs: {e}")
+      return JsonResponse({
+        'error': 'This scene is outside the area covered by the installed local OSM data. '
+                 'Install an extract that covers it, or use the ohsome source.'
       }, status=400)
     except osm_query.OsmQueryError as e:
       log.error(f"OSM query error while previewing ROIs: {e}")
