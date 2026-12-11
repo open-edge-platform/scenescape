@@ -17,6 +17,7 @@ from visualization.plot_scenario import (
   PLOTS,
   TRACKEVAL_ALPHAS,
   TrackEvalEvaluator,
+  break_gaps,
   ground_truth_fps,
   main,
   pair_tracks,
@@ -48,17 +49,23 @@ def assert_png(path):
   assert path.read_bytes()[:8] == PNG_SIGNATURE
 
 
+# Plots that need an observation replay: observation-data.jsonl and the estimator internals.
+REPLAY_PLOTS = ("consistency", "ray_uncertainty", "gain", "innovation")
+
+
 def test_writes_all_plots(recording):
-  """A recording with all four files produces every plot in PLOTS; altitude is skipped for planar."""
+  """A recording with all four files produces every plot in PLOTS; altitude is skipped for planar.
+
+  The replay plots are skipped too: the recording predates the estimator internals.
+  """
   written = plot_scenario(recording)
 
   assert list(written) == list(PLOTS)
-  # For the planar recording, altitude should be None (no vertical motion)
-  assert written["altitude"] is None
-  # All other plots should be PNG files
+  skipped = {"altitude", *REPLAY_PLOTS}
+  assert all(written[name] is None for name in skipped)
   for name, path in written.items():
-    if name == "altitude":
-      continue  # Already checked as None
+    if name in skipped:
+      continue
     assert path == recording / "plots" / f"{name}.png"
     assert_png(path)
   assert (recording / "metrics" / "tracker_eval" / "pedestrian_detailed.csv").is_file()
@@ -559,3 +566,23 @@ def test_plot_scenario_rejects_unknown_space(recording):
   """The space is checked before anything is written."""
   with pytest.raises(ValueError, match="space"):
     plot_scenario(recording, space="xz")
+
+
+def test_writes_the_replay_plots(observation_replay):
+  """An observation replay recording gets the consistency, ray, gain and innovation plots."""
+  written = plot_scenario(observation_replay, plots=list(REPLAY_PLOTS))
+
+  for name in REPLAY_PLOTS:
+    assert written[name] == observation_replay / "plots" / f"{name}.png"
+    assert_png(written[name])
+
+
+def test_break_gaps_splits_lines_where_a_camera_has_no_measurements():
+  table = pd.DataFrame({"t": [0.0, 0.1, 0.2, 1.0, 1.1], "value": [1.0, 2.0, 3.0, 4.0, 5.0]})
+
+  broken = break_gaps(table)
+
+  assert len(broken) == 6
+  assert broken["t"].iloc[3] == pytest.approx(0.6)
+  assert math.isnan(broken["value"].iloc[3])
+  assert len(break_gaps(table.iloc[:3])) == 3

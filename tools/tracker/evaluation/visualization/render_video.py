@@ -6,8 +6,8 @@
 Usage (from tools/tracker/evaluation):
   python visualization/render_video.py <scenario dir> [--zoom ID] [--speed F] [--trail S]
                                        [--zoom-size M] [--side-views MODE] [--zoom-side] [--gif]
-                                       [--detection-gates] [--output DIR] [--fps FPS]
-                                       [--xy-only | --z-only]
+                                       [--detection-gates] [--uncertainty] [--output DIR]
+                                       [--fps FPS] [--xy-only | --z-only]
 
 Writes <scenario dir>/videos/overview.mp4: all ground-truth objects (black, dashed)
 and tracks (one colour each) as boxes with position, size and heading, and their
@@ -26,6 +26,11 @@ euclidean. Without an association config it is the 99% confidence ellipse of S.
 With --detection-gates the zoom videos also draw, for each detection of the followed
 object that carries its own R, that detection's gate: the same ellipse of HPHt + R
 (dashed, one per sensor), which is what the tracker gates it on instead of S.
+With --uncertainty the zoom videos of an observation replay (observation-data.jsonl and
+estimator internals) also draw, top-down, each camera's ray through the followed object with
+its measurement (x) and R (dashed, camera colour), the fused measurement (diamond) with R_f (solid
+black), the track's prior (z_pred, HPHt; orange, dash-dot) and posterior (x, P; filled, track
+colour), all as 95% ellipses.
 Objects without a size are drawn as points. With --zoom-side each --zoom ID also adds
 zoom_<ID>_xz.mp4 and zoom_<ID>_yz.mp4: the x-z and y-z side views, true to scale, following
 the object. Tracks are paired with ground-truth objects by x, y and z distance (--xy-only: the
@@ -46,6 +51,7 @@ import matplotlib.pyplot as plt  # noqa: E402 pylint: disable=wrong-import-posit
 import numpy as np  # noqa: E402 pylint: disable=wrong-import-position
 import pandas as pd  # noqa: E402 pylint: disable=wrong-import-position
 from matplotlib import animation  # noqa: E402 pylint: disable=wrong-import-position
+from matplotlib.colors import to_rgba  # noqa: E402 pylint: disable=wrong-import-position
 from matplotlib.patches import Ellipse, Polygon  # noqa: E402 pylint: disable=wrong-import-position
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -53,6 +59,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # pylint: disable=wrong-import-position
 from visualization.plot_scenario import Pairs, label, pair_tracks, track_color  # noqa: E402
 from utils.tracks import add_space_arguments  # noqa: E402
+from visualization.uncertainty import has_internals, object_observations  # noqa: E402
 from visualization.scenario_data import (  # noqa: E402
   EstimatorTrace,
   Scenario,
@@ -73,6 +80,13 @@ Z_MARGIN = 0.5  # [m] around the z range of the side views, besides half the lar
 DPI = 100
 TRUTH_COLOR = "black"
 DETECTION_GATE_LABEL = "detection gate (HPHt + R)"
+UNCERTAINTY_PROBABILITY = 0.95
+CAMERA_COLORS = ("tab:purple", "tab:brown", "tab:olive", "tab:cyan", "tab:pink", "tab:gray")
+# Prior ellipse: neither the truth box's colour and dashes nor the track colour of the posterior.
+PRIOR_COLOR = "darkorange"
+PRIOR_LINESTYLE = "-."
+POSTERIOR_FILL_ALPHA = 0.2  # the filled posterior ellipse is told apart from the outlined track box
+RAY_LENGTH_M = 500.0  # drawn ray length; the axes clip it
 
 
 class RenderError(ValueError):
@@ -347,12 +361,96 @@ class ZoomArtist:  # pylint: disable=too-few-public-methods,too-many-instance-at
       ellipse.set_visible(True)
 
 
+def _set_ellipse(ellipse: Ellipse, centre, covariance) -> bool:
+  """Place a 95% ellipse of a 2x2 covariance; hide it and return False for missing values."""
+  centre = np.asarray(centre, dtype=float)
+  covariance = np.asarray(covariance, dtype=float)
+  visible = bool(np.all(np.isfinite(centre)) and np.all(np.isfinite(covariance)))
+  ellipse.set_visible(visible)
+  if visible:
+    width, height, angle = confidence_ellipse(covariance, UNCERTAINTY_PROBABILITY)
+    ellipse.set_center(centre)
+    ellipse.set_width(width)
+    ellipse.set_height(height)
+    ellipse.set_angle(angle)
+  return visible
+
+
+class UncertaintyArtist:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
+  """Camera rays with measurement and R, fused R_f, prior and posterior P of the followed track."""
+
+  def __init__(self, ax, color: str, trace: EstimatorTrace, observations: pd.DataFrame):
+    self.trace = trace
+    self.observations = {camera: rows.sort_values("t") for camera, rows in observations.groupby("camera_id")}
+    self.cameras = {}
+    for index, camera in enumerate(sorted(self.observations)):
+      camera_color = CAMERA_COLORS[index % len(CAMERA_COLORS)]
+      (ray,) = ax.plot([], [], "-", color=camera_color, linewidth=0.8, alpha=0.6)
+      (mean,) = ax.plot([], [], "x", color=camera_color, markersize=8, label=f"{camera} ray, R")
+      ellipse = Ellipse((0, 0), 0, 0, fill=False, edgecolor=camera_color, linestyle="--", linewidth=1.0)
+      ax.add_patch(ellipse)
+      self.cameras[camera] = (ray, mean, ellipse)
+    (self.fused,) = ax.plot([], [], "D", color="black", markersize=5)
+    self.fused_ellipse = Ellipse((0, 0), 0, 0, fill=False, edgecolor="black", linewidth=1.0,
+                                 label="fused z (◆), R_f")
+    self.prior = Ellipse((0, 0), 0, 0, fill=False, edgecolor=PRIOR_COLOR, linestyle=PRIOR_LINESTYLE,
+                         linewidth=1.5, label="prior P (HPHt)")
+    self.posterior = Ellipse((0, 0), 0, 0, facecolor=to_rgba(color, POSTERIOR_FILL_ALPHA), edgecolor=color,
+                             linewidth=1.5, label=f"posterior P ({UNCERTAINTY_PROBABILITY:.0%})")
+    for patch in (self.fused_ellipse, self.prior, self.posterior):
+      ax.add_patch(patch)
+    self._states = [trace.state_index(name) for name in ("x", "y")]
+
+  def update(self, t: float, hold: float) -> None:
+    """Show the measurements and the estimator step at t."""
+    self._update_cameras(t, hold)
+    self._update_estimate(sample_index(self.trace.t, t, hold))
+
+  def _update_cameras(self, t: float, hold: float) -> None:
+    for camera, (ray, mean, ellipse) in self.cameras.items():
+      rows = self.observations[camera]
+      index = sample_index(rows["t"].to_numpy(), t, hold)
+      visible = index is not None
+      for artist in (ray, mean):
+        artist.set_visible(visible)
+      if not visible:
+        ellipse.set_visible(False)
+        continue
+      row = rows.iloc[index]
+      direction = row["ray"][:2] / max(float(np.linalg.norm(row["ray"][:2])), 1e-9)
+      end = row["ray_origin"][:2] + RAY_LENGTH_M * direction
+      ray.set_data([row["ray_origin"][0], end[0]], [row["ray_origin"][1], end[1]])
+      mean.set_data([row["x"]], [row["y"]])
+      _set_ellipse(ellipse, (row["x"], row["y"]), row["noise_cov"][:2, :2])
+
+  def _update_estimate(self, step: Optional[int]) -> None:
+    """Fused measurement, prior and posterior of a step; all hidden without one."""
+    trace = self.trace
+    missing_centre, missing = (math.nan, math.nan), np.full((2, 2), math.nan)
+    measured = step is not None and bool(trace.measured[step])
+    self.fused.set_visible(measured)
+    if measured:
+      self.fused.set_data([trace.measurement[step, 0]], [trace.measurement[step, 1]])
+      _set_ellipse(self.fused_ellipse, trace.measurement[step, :2], trace.measurement_noise[step][:2, :2])
+    else:
+      self.fused_ellipse.set_visible(False)
+    if step is None:
+      for ellipse in (self.prior, self.posterior):
+        _set_ellipse(ellipse, missing_centre, missing)
+      return
+    hpht = trace.predicted_state_measurement_cov
+    _set_ellipse(self.prior, trace.predicted_measurement[step, :2],
+                 hpht[step][:2, :2] if hpht is not None else missing)
+    _set_ellipse(self.posterior, trace.state[step, self._states],
+                 trace.covariance[step][np.ix_(self._states, self._states)])
+
+
 def render_video(directory, *, output=None,  # pylint: disable=too-many-arguments,too-many-locals
                  zoom: Optional[Sequence[str]] = None, speed: float = 1.0, trail: float = 2.0,
                  zoom_size: Optional[float] = None, gif: bool = False,
                  fps: Optional[float] = None, side_views: str = "auto",
                  zoom_side: bool = False, space: str = "xyz",
-                 detection_gates: bool = False) -> List[Path]:
+                 detection_gates: bool = False, uncertainty: bool = False) -> List[Path]:
   """Render the overview video and one zoom video per id in `zoom`.
 
   Args:
@@ -371,6 +469,8 @@ def render_video(directory, *, output=None,  # pylint: disable=too-many-argument
     space: Axes of the pairing of tracks with ground truth: "xyz" (default), "xy" or "z".
     detection_gates: In the zoom videos, also draw the gate HPHt + R of each detection of the
       followed object that carries its own R.
+    uncertainty: In the zoom videos of an observation replay, also draw the camera rays with
+      their measurements and R, the fused R_f, and the prior and posterior P.
 
   Returns:
     Written files.
@@ -398,7 +498,7 @@ def render_video(directory, *, output=None,  # pylint: disable=too-many-argument
   show_side_views = side_views == "always" or (side_views == "auto"
                                                and scenario.has_vertical_motion)
   renderer = _Renderer(scenario, pairs, speed, trail, side_views=show_side_views,
-                       detection_gates=detection_gates)
+                       detection_gates=detection_gates, uncertainty=uncertainty)
   written = [renderer.render(output / f"overview{suffix}", gif)]
   for item_id, object_id, track_id in targets:
     name = re.sub(r"[^A-Za-z0-9_-]", "_", item_id)
@@ -415,8 +515,9 @@ class _Renderer:  # pylint: disable=too-many-instance-attributes,too-few-public-
 
   # pylint: disable-next=too-many-arguments
   def __init__(self, scenario: Scenario, pairs: Pairs, speed: float, trail: float, *,
-               side_views: bool = False, detection_gates: bool = False):
+               side_views: bool = False, detection_gates: bool = False, uncertainty: bool = False):
     self.scenario = scenario
+    self.uncertainty = uncertainty
     self.pairs = pairs
     self.trail = trail
     self.side_views = side_views
@@ -440,7 +541,7 @@ class _Renderer:  # pylint: disable=too-many-instance-attributes,too-few-public-
     zoomed = object_id is not None or track_id is not None
     if side_axis:
       fig, ax, side_axes = self._side_zoom_figure(label(object_id or track_id), side_axis)
-      truth_artists, track_artists, zoom_artist = {}, {}, None
+      truth_artists, track_artists, zoom_artist, uncertainty_artist = {}, {}, None, None
     else:
       fig, ax, side_axes = self._figure(label(object_id or track_id) if zoomed else None,
                                         self.side_views and not zoomed)
@@ -451,6 +552,7 @@ class _Renderer:  # pylint: disable=too-many-instance-attributes,too-few-public-
       zoom_artist = (ZoomArtist(ax, track_color(self.pairs, track_id),
                                 self.scenario.estimator.get(track_id),
                                 self._zoom_detections(object_id)) if track_id else None)
+      uncertainty_artist = self._uncertainty_artist(ax, object_id, track_id)
       handles, _ = ax.get_legend_handles_labels()
       if len(handles) <= 12:
         ax.legend(loc="upper right", fontsize="small")
@@ -470,14 +572,32 @@ class _Renderer:  # pylint: disable=too-many-instance-attributes,too-few-public-
           artist.update(self.tracks[key], t, self.hold, self.trail)
         for series, artist in side_artists:
           artist.update(series, t, self.hold, self.trail)
-        if zoom_artist is not None:
-          zoom_artist.update(track, t, self.hold)
+        self._update_overlays(zoom_artist, uncertainty_artist, track, t)
         if zoomed:
           self._follow(ax, target, track, t, window, side_axis)
         clock.set_text(f"t = {t:6.2f} s")
         writer.grab_frame()
     plt.close(fig)
     return path
+
+  def _update_overlays(self, zoom_artist: Optional[ZoomArtist],
+                       uncertainty_artist: Optional[UncertaintyArtist], track: Optional[Series],
+                       t: float) -> None:
+    """Zoom-view overlays of the followed track at t."""
+    if zoom_artist is not None:
+      zoom_artist.update(track, t, self.hold)
+    if uncertainty_artist is not None:
+      uncertainty_artist.update(t, self.hold)
+
+  def _uncertainty_artist(self, ax, object_id: Optional[str],
+                          track_id: Optional[str]) -> Optional[UncertaintyArtist]:
+    """Uncertainty overlay of the followed track; None unless drawn and the recording has the data."""
+    trace = self.scenario.estimator.get(track_id) if track_id else None
+    if not self.uncertainty or not has_internals(trace):
+      return None
+    observations = (object_observations(self.scenario, object_id) if object_id is not None
+                    else self.scenario.observations.iloc[0:0])
+    return UncertaintyArtist(ax, track_color(self.pairs, track_id), trace, observations)
 
   def _zoom_detections(self, object_id: Optional[str]) -> Optional[pd.DataFrame]:
     """Detections of the followed object for its detection gates; None unless they are drawn.
@@ -630,6 +750,9 @@ def main(argv: Optional[List[str]] = None) -> int:
   parser.add_argument("--zoom-side", action="store_true",
                       help="with --zoom, also write zoom_<ID>_xz and zoom_<ID>_yz: the x-z and "
                       "y-z side views following the object")
+  parser.add_argument("--uncertainty", action="store_true",
+                      help="with --zoom on an observation replay, also draw the camera rays with their "
+                           "measurements and R, the fused R_f and the prior and posterior P")
   parser.add_argument("--detection-gates", action="store_true",
                       help="with --zoom, also draw the gate HPHt + R of each detection of the "
                       "followed object that carries its own R (dashed, one per sensor)")
@@ -643,7 +766,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     written = render_video(args.directory, output=args.output, zoom=args.zoom, speed=args.speed,
                            trail=args.trail, zoom_size=args.zoom_size, gif=args.gif,
                            fps=args.fps, side_views=args.side_views, zoom_side=args.zoom_side,
-                           space=args.space, detection_gates=args.detection_gates)
+                           space=args.space, detection_gates=args.detection_gates,
+                           uncertainty=args.uncertainty)
   except (FileNotFoundError, RenderError) as error:
     parser.error(str(error))
   for path in written:

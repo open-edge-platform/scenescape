@@ -30,6 +30,7 @@ struct Association
   double threshold = 0.0;       // matching cost threshold: meters, or chi-squared for PositionMahalanobis
   double maxRadiusM = 0.0;      // hard Euclidean ceiling
   double gateProbability = 0.0; // PositionMahalanobis only
+  double birthClusterRadiusM = kDefaultBirthClusterRadiusM; // groups new detections of different cameras
 };
 
 // Legacy meter gate: association.method euclidean with max_radius_m 2.
@@ -151,7 +152,8 @@ public:
                    mAssociation.distanceType,
                    mAssociation.threshold,
                    kScoreThreshold,
-                   mAssociation.maxRadiusM);
+                   mAssociation.maxRadiusM,
+                   mAssociation.birthClusterRadiusM);
     recordUpdates(t);
     for (const Id id : reliableTrackIds())
     {
@@ -249,6 +251,15 @@ public:
   const MultiModelKalmanEstimator &estimator(Id id) const
   {
     return mTracker.mTrackManager.mKalmanEstimators.at(id);
+  }
+
+  // The (fused) measurement the track was corrected with in the last frame; nullptr when it coasted. Valid until the
+  // next step: track() clears the measurements when it predicts.
+  const TrackedObject *measurementOf(Id id) const
+  {
+    const auto &measurements = mTracker.mTrackManager.mMeasurementMap;
+    const auto found = measurements.find(id);
+    return found != measurements.end() ? &found->second : nullptr;
   }
 
   // Ground-truth object of the detection that last updated the track; 0 if unknown.

@@ -1,0 +1,31 @@
+{
+  "category": "person",
+  "footprint_z": true,
+  "split_timestamps": [
+    "2026-11-17T15:21:09.242Z"
+  ],
+  "camera_order": [],
+  "variants": [
+    {
+      "name": "baseline",
+      "measurement_noise_scale": 1.0,
+      "tracking": {
+        "time_chunking_rate_fps": 15,
+        "max_unreliable_time_s": 1.0,
+        "non_measurement_time_dynamic_s": 0.8,
+        "non_measurement_time_static_s": 1.6,
+        "association": {
+          "method": "position_mahalanobis",
+          "gate_probability": 0.99,
+          "max_radius_m": 10.0,
+          "birth_cluster_radius_m": 2.0
+        },
+        "filter": {
+          "process_noise": 0.0001,
+          "base_measurement_noise": 0.2,
+          "init_state_covariance": 1.0
+        }
+      }
+    }
+  ]
+}
