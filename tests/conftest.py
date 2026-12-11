@@ -602,7 +602,7 @@ def _compose_lifecycle(profile, repo_root, secrets_dir, supass, tmp_path_factory
     env_lines += f"DLSTREAMER_VERSION={dlstreamer_version}\n"
 
   hierarchy_ports = None
-  if profile.name.startswith("reid_hier"):
+  if profile.multi_instance:
     from tests.functional.hierarchy_ports import allocate_hierarchy_ports
     hierarchy_ports = allocate_hierarchy_ports()
     for key, value in hierarchy_ports.items():

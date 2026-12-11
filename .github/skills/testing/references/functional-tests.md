@@ -70,6 +70,30 @@ A black-box test (REST and MQTT only) can run on the Scene Controller and on the
 
 Same `SCENESCAPE_SPEC` + live services pattern. Use when asserting cross-service flows (MQTT → controller → REST/DB). Prefer existing helpers (`SceneObjectMqtt`, `RESTClient`) over duplicating boilerplate.
 
+## Hierarchy black-box tests (`test_hierarchy_*.py`)
+
+These tests use only REST and MQTT, so the same scenario runs against either tracking stack. The helpers are in
+`tests/functional/common_hierarchy.py`; the `hierarchy` fixture (`tests/functional/conftest.py`) hands one test its scenes, links,
+recorders and feeds and removes them afterwards. A scene can be created with `hierarchy.scene(role)`; camera IDs must come from
+`hierarchy.camera_id()` because the Manager limits them to 20 characters.
+
+- **Drive a child at wire level** with `hierarchy.child(child_uid)`: it publishes `external/{child_uid}/{type}` for a child scene
+  that has no camera, so the exact input is known. Use `hierarchy.camera(...)` when the child stack is part of what is tested
+  (events, sensors, publish rate).
+- **Wait for conditions, not time.** `Recorder.wait_for(predicate, timeout)` polls what the parent published. `wait_for_link`
+  proves a link is live with empty child frames, which leave no object behind. `Links` and `Hierarchy.region/sensor/set_scene`
+  wait for the Manager's `CMD_DATABASE` announcement.
+- **Compute expected values independently.** `apply_pose`, `compose_rotation` and friends are plain numpy and must not call
+  `scene_common.transform`, otherwise a wrong transform in the product would also be wrong in the test.
+- **Never assert on log lines or ID formats.** Compare sets and equality of IDs only.
+- **Multi-instance** tests use `HIER_CONTROLLER` (parent, two children, each with its own Manager, broker, Scene Controller and
+  Analytics) and `Hierarchy.for_instance(hierarchy_env["parent"], prefix)` for each instance. A profile with
+  `multi_instance=True` gets its own host ports.
+- A new hierarchy test passes three runs in a row on a fresh stack before it is merged.
+
+Legacy facts these tests rely on: a parent without camera publishes only when a child frame arrives; `retrack=False` keeps the
+child's ID, rotation, confidence, `metadata`, `angular_velocity` and `uncertainty` but not its velocity; the size is the category default.
+
 ## Multi-controller hierarchy fixtures
 
 Use when a functional test needs **literal** remote children (separate Scene

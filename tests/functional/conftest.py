@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import os
+import re
 import sys
 import logging
 from pathlib import Path
@@ -60,6 +61,15 @@ def rest(params):
     f"status={res.statusCode}, errors={res.errors}"
   )
   return client
+
+@pytest.fixture(scope="function")
+def hierarchy(request, params, rest, scene_factory):
+  """Scenes, links, recorders and feeds of a hierarchy test, cleaned up afterwards."""
+  from tests.functional.common_hierarchy import Hierarchy
+  prefix = re.sub(r"[^a-z0-9]+", "-", request.node.name.lower()).strip("-")[:60]
+  harness = Hierarchy(params, rest, scene_factory, prefix)
+  yield harness
+  harness.close()
 
 @pytest.fixture(scope="function")
 def scene_uid(demo_scene):

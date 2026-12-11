@@ -37,6 +37,9 @@ class ServiceProfile:
   name: str
   compose_files: tuple[str, ...]
   wait_for: dict[str, WaitConfig] = field(default_factory=dict)
+  # One Manager, broker and Scene Controller per role (parent, child1, child2), each on
+  # its own host ports.
+  multi_instance: bool = False
 
 
 def _host_has_dri(dri_path="/dev/dri"):
@@ -408,6 +411,26 @@ _HIER_WAIT = {
   "parent-analytics": _ANALYTICS,
 }
 
+# All three controllers without ReID and without a vector database: the multi-instance
+# profile of the hierarchy tests that are not about ReID. Every instance has its own
+# Analytics, since regions, sensors and their catalogs are published by Analytics.
+HIER_CONTROLLER = ServiceProfile(
+  name="hier_controller",
+  compose_files=_HIER_BASE + (
+    f"{HIER}/compose.parent-scene.yml",
+    f"{HIER}/compose.child1-scene.yml",
+    f"{HIER}/compose.child2-scene.yml",
+    f"{HIER}/compose.child1-analytics.yml",
+    f"{HIER}/compose.child2-analytics.yml",
+  ),
+  wait_for={
+    **_HIER_WAIT,
+    "child1-analytics": _ANALYTICS,
+    "child2-analytics": _ANALYTICS,
+  },
+  multi_instance=True,
+)
+
 # All three controllers share one VDMS (priority 1).
 REID_HIER_SHARED = ServiceProfile(
   name="reid_hier_shared",
@@ -419,6 +442,7 @@ REID_HIER_SHARED = ServiceProfile(
     f"{HIER}/compose.deps-vdms-shared.yml",
   ),
   wait_for={**_HIER_WAIT, "vdms-shared": WaitConfig()},
+  multi_instance=True,
 )
 
 # Children share VDMS; parent has no ReID (priority 2).
@@ -432,6 +456,7 @@ REID_HIER_CHILDREN_ONLY = ServiceProfile(
     f"{HIER}/compose.deps-vdms-shared-children.yml",
   ),
   wait_for={**_HIER_WAIT, "vdms-shared": WaitConfig()},
+  multi_instance=True,
 )
 
 # Parent has VDMS; children have no ReID (priority 3).
@@ -445,6 +470,7 @@ REID_HIER_PARENT_ONLY = ServiceProfile(
     f"{HIER}/compose.deps-vdms-shared-parent.yml",
   ),
   wait_for={**_HIER_WAIT, "vdms-shared": WaitConfig()},
+  multi_instance=True,
 )
 
 # Parent+child1 share reid-a; child2 has no ReID (priority 4).
@@ -458,6 +484,7 @@ REID_HIER_PARTIAL = ServiceProfile(
     f"{HIER}/compose.deps-partial.yml",
   ),
   wait_for={**_HIER_WAIT, "vdms-a": WaitConfig()},
+  multi_instance=True,
 )
 
 # Parent+child1 on reid-a; child2 on reid-b (priority 5 negative).
@@ -472,6 +499,7 @@ REID_HIER_SPLIT = ServiceProfile(
     f"{HIER}/compose.deps-split.yml",
   ),
   wait_for={**_HIER_WAIT, "vdms-a": WaitConfig(), "vdms-b": WaitConfig()},
+  multi_instance=True,
 )
 
 REID_SEMANTIC = ServiceProfile(
@@ -727,6 +755,7 @@ PROFILE_REGISTRY: dict = {
     REID_CORE,
     REID_QDRANT,
     REID_CORE_QDRANT,
+    HIER_CONTROLLER,
     REID_HIER_SHARED,
     REID_HIER_CHILDREN_ONLY,
     REID_HIER_PARENT_ONLY,
