@@ -34,8 +34,6 @@ services:
   # if a scene with this name already exists (e.g. on a restart without a
   # volume reset), so it's safe to run on every `make demo-lidar`.
   lidar-scene-init:
-    # Image ships with curl/sed/grep so we do not need apk (often blocked by
-    # corporate proxies against dl-cdn.alpinelinux.org).
     image: curlimages/curl:8.16.0
     networks:
       scenescape:
@@ -86,8 +84,6 @@ services:
   # Only the `image/`/`velodyne/` subdirectories are mounted (not the full
   # `infrastructure-side/` tree).
   lidar-data-init:
-    # Stay on 3.12: pypcd4's python-neo-lzf has no 3.15 wheels and needs a
-    # compiler in slim images. Dependabot previously bumped this to 3.15-slim.
     image: python:3.12-slim
     environment:
       - HTTPS_PROXY=${HTTPS_PROXY}
