@@ -3,82 +3,79 @@ SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Plan: Security Skill Value Measurement (Per-Repo, Online, Non-Disturbing)
+# Plan: Security Skill Value Measurement
 
 - **Author(s)**: [Sarat Poluri](https://github.com/spoluri)
 - **Date**: 2026-12-07
 - **Status**: Design / not implemented
-- **Scope**: OEP repos that ship `security` or `security-review` agent skills (and control repos without them)
-- **Related**: `.github/skills/security/SKILL.md` (Scenescape); peer `security-review` skills in suite / libraries repos
+- **Next action**: Freeze schema + sentinel (Phase 0, step 1) — ~30 min
+- **Scope**: OEP repos with `security` / `security-review` skills; control repos without them
+- **Related**: `.github/skills/security/SKILL.md`; peer `security-review` skills
 
-This plan captures the agreed design for establishing **development-time value** of security guidance in agent context: per repository, without changing developer workflow, using **real online signals** (not synthetic toy evals), with honest separation of **activation / decision provenance** vs **scanner corroboration / correlation**.
+**One-line goal:** Per repo, measure whether the security skill helps during real agent work — without changing developer workflow, without growing git history.
 
 ---
 
-## 1. Problem
+## Do this first (Phase 0) — ~1 hour
 
-We need to answer, per repo:
+1. Freeze provenance schema (`schema_version: 1`) and PR-comment sentinel `<!-- oep-security-influence:v1 -->`
+2. Publish the canonical `rule_id` list (table in §Scanner matrix)
+3. Pick transport for Scenescape pilot: **PR comment upsert** (default) or central sink
 
-> When the security skill is available to coding agents during development, does it produce measurable value?
+Then start Phase 1 on Scenescape.
 
-Constraints:
+---
+
+## Problem (why this exists)
+
+Answer per repo: *When the security skill is available, does it produce measurable value?*
 
 | Constraint | Implication |
 | --- | --- |
-| Per-repo assessment | Panel data and scorecards keyed by `open-edge-platform/<repo>` |
-| Do not disturb developer workflow | No required checklists, no mandatory human forms, no toy eval rituals in the inner loop |
-| Real metrics, not dumb eval examples | Prefer PR/session/release evidence over synthetic `evals.json` prompts |
-| Repo size must not grow | Do **not** commit influence records into product git history |
-| Causation honesty | Alert-rate movement alone is correlation; online ROI needs activation + decision provenance |
+| Per-repo | Scorecards keyed by `open-edge-platform/<repo>` |
+| No workflow disturbance | No checklists, forms, or toy evals in the inner loop |
+| Real signals | PR / session / release evidence — not synthetic `evals.json` |
+| No repo growth | Influence records stay out of product git history |
+| Honest causation | Alert-rate alone = correlation; ROI needs activation + decision provenance |
 
-Non-goals for this plan:
-
-- Catalog install attestation / skill-card signing (ADR-003) — different “provenance”
-- Runtime, host, cluster, or org security controls (out of skill scope)
-- Model-internal attention heatmaps (unavailable / non-portable across Copilot, Cursor, Claude)
-- Claiming hard lab causation without controlled with/without experiments
+**Out of scope:** catalog attestation (ADR-003); runtime/host/cluster controls; model attention heatmaps; hard lab causation without with/without experiments.
 
 ---
 
-## 2. Design summary
-
-**Primary online value unit** = decision-provenance record (item 3), produced when the skill fires (item 4), optionally joined to host load telemetry (item 5), harvested outside git (option 2 + item 7).
-
-**Corroboration** = section-scoped scanner / rule-pack signals, including **pinned postmortems on prior releases**, only where the mapped scanner actually exists for that repo.
+## How the pipeline works
 
 ```text
 Skill activates on security-sensitive work
         │
         ▼
-[3] Decision provenance record (schema)
+Decision provenance record (schema below)
         │
         ▼
-[4] Skill instructs agent to emit the record
+Skill tells agent to emit the record
         │
         ▼
 Local gitignored file  (.oep/security-influence.local.json)
         │
         ▼
-Non-git transport (PR comment upsert or metrics sink)   ← Option 2
+Non-git transport (PR comment upsert or metrics sink)
         │
         ▼
-[7] Collector aggregates per repo (activation, rule_ids, ROI proxy)
+Collector aggregates per repo (activation, rule_ids, ROI proxy)
         │
-        ├── optional [5] host “skill loaded” join key
+        ├── optional: host “skill loaded” join
         │
         ▼
 Section-scoped scanner corroboration + release postmortem
 ```
 
+**Primary value unit** = decision-provenance record (when skill fires).  
+**Corroboration** = section-scoped scanner / rule-pack signals, including pinned postmortems on prior releases — only where that scanner exists for the repo.
+
 ---
 
-## 3. Building blocks (agreed items)
+## Provenance schema (freeze this)
 
-### 3.1 Item 3 — Decision provenance schema
-
-Canonical machine record of *what the agent decided under security guidance* (not catalog trust).
-
-Minimum fields:
+One logical record **per PR** (upsert). Paths + short summaries + `rule_ids` only — no source, secrets, or diffs.
 
 ```json
 {
@@ -99,59 +96,38 @@ Minimum fields:
 }
 ```
 
-Rules:
-
-- One **logical record per PR** (replace/upsert), not unbounded append across time in product repos
-- No source code, secrets, or large diffs in the payload — paths + short summaries + `rule_ids` only
-- `rule_ids` must map to the clause→scanner matrix in §5
-
-### 3.2 Item 4 — In-skill emission contract
-
-Extend `security` / `security-review` `SKILL.md` so that when the skill applies, the agent must:
-
-1. Consider whether an insecure alternative was in play
-2. State the secure alternative chosen
-3. Map to one or more `rule_ids`
-4. Write/update the local influence file (§4)
-5. Publish via the non-git transport (§4)
-
-Without (4), item (3) never appears in the wild.
-
-### 3.3 Item 5 — Optional host telemetry join
-
-If/when Cursor, Copilot, or Claude expose “skill loaded” (or equivalent) events, join on `repo + pr + time window` (or session id) to strengthen `activated`.
-
-**Do not block** the program on host telemetry; treat it as an optional confidence upgrade.
-
-### 3.4 Item 7 — Online harvest and per-repo reporting
-
-A collector (Actions in an internal/metrics repo, or scheduled job) that:
-
-- Scrapes PR comments (or reads the metrics sink)
-- Builds per-repo monthly scorecards
-- Computes activation and ROI proxies (§6)
-- Never requires developers to operate a new UI
+`rule_ids` must map to the scanner matrix below.
 
 ---
 
-## 4. Transport: Option 2 (no git growth)
+## Emission contract (put in SKILL.md)
 
-### 4.1 Local artifact (never committed)
+When the skill applies, the agent must:
+
+1. Note if an insecure alternative was in play
+2. State the secure alternative chosen
+3. Map to one or more `rule_ids`
+4. Write/update `.oep/security-influence.local.json`
+5. Publish via the non-git transport
+
+Skip step 4 → no records in the wild.
+
+**Optional later:** join host “skill loaded” events on `repo + pr + time` to strengthen `activated`. Do not block the program on this.
+
+---
+
+## Transport (Option 2 — no git growth)
+
+**Local file (never committed):**
 
 ```text
 .oep/security-influence.local.json
 ```
 
-- Listed in `.gitignore` (and CI rejects accidental adds of `.oep/security-influence*`)
-- Agent creates/updates this file during the session
+- Add to `.gitignore`; CI rejects `.oep/security-influence*`
+- Gitignored files are invisible to Actions on push/PR → need a bridge
 
-### 4.2 Why a bridge is required
-
-A gitignored file is **invisible to GitHub Actions on push/PR**. Option 2 therefore requires a **non-git transport** from the agent session to a harvestable surface.
-
-### 4.3 Chosen transport pattern
-
-**Default: upsert a single PR comment** marked with a stable sentinel, e.g.:
+**Default bridge: one PR comment** with sentinel:
 
 ```html
 <!-- oep-security-influence:v1 -->
@@ -161,104 +137,94 @@ A gitignored file is **invisible to GitHub Actions on push/PR**. Option 2 theref
 { ...provenance record... }
 ```
 
-- Agent uses `gh pr comment` / API to **create or edit** that comment (one comment per PR; edit in place)
-- Collector harvests comment bodies matching the sentinel
-- **Product repo size unchanged**; PR comment history is outside git objects
+1. Agent creates or edits that comment (`gh pr comment` / API) — one comment per PR
+2. Collector scrapes bodies matching the sentinel
+3. Product repo size stays unchanged
 
-**Alternative (same size property):** POST the JSON to a central metrics sink keyed by `repo + pr_number` (private collector service or private metrics repo via API). Prefer this if PR-comment noise becomes a concern.
+**Alt:** POST JSON to a central metrics sink keyed by `repo + pr_number` if comment noise is a problem.
 
-### 4.4 Explicitly rejected (for this plan)
-
-| Approach | Why rejected |
-| --- | --- |
-| Per-session files under `.oep/security-influence/<uuid>.json` committed on the PR | File explosion |
-| Single append-only committed `.oep/security-influence.json` | Repo size / history growth |
-| Required human checklist or manual paste | Disturbs workflow |
+**Rejected:** committed per-session UUID files; append-only committed JSON; required human paste/checklist.
 
 ---
 
-## 5. Skill clause → scanner matrix
+## Scanner matrix (clause → detector)
 
-The skill is **multi-scanner**. ROI claims must name which detector a `rule_id` is intended to move. Alert correlation without this binding is invalid.
+ROI claims must name which detector a `rule_id` should move. No binding → invalid alert correlation.
 
-| Skill section | Example `rule_id`s | Primary corroborating scan | Secondary |
+| Skill section | Example `rule_id`s | Primary scan | Secondary |
 | --- | --- | --- | --- |
-| Secrets / no ENV secrets / no logged creds | `secrets.no-env`, `secrets.no-log-creds` | Gitleaks / secret scanning | CodeQL hardcoded creds; Trivy config |
-| Deps / pin / suspicious packages | `deps.pin`, `deps.avoid-shell-out` | Dependabot / OSV / Trivy vuln | Scorecard dependency pins |
-| Dockerfile pin / non-root / no ADD / multi-stage | `container.pin-digest`, `container.non-root` | Trivy config (+ Dockerfile lint) | docker-bench; Scorecard |
-| Compose privileged / docker.sock / host net | `compose.no-privileged`, `compose.no-docker-sock` | Trivy config on compose | Diff rule-pack |
-| Helm non-root / no priv-esc / no templated secrets | `helm.run-as-non-root`, `helm.no-templated-secrets` | Trivy config on charts | kube-linter / checkov if present |
-| Injection / unsafe deser / dynamic exec | `code.no-injection`, `code.no-dynamic-exec` | CodeQL (+ Bandit for Python) | Semgrep if present |
-| Authz server-side | `code.authz-server-side` | CodeQL (partial) + diff rule-pack | Often **no good scanner** → provenance is primary |
-| CI / workflow hardening | `ci.pin-actions` | Scorecard + action pinning checks | Trivy on workflow YAML |
+| Secrets / no ENV / no logged creds | `secrets.no-env`, `secrets.no-log-creds` | Gitleaks | CodeQL hardcoded creds; Trivy config |
+| Deps / pin / suspicious packages | `deps.pin`, `deps.avoid-shell-out` | Dependabot / OSV / Trivy vuln | Scorecard pins |
+| Dockerfile pin / non-root / no ADD | `container.pin-digest`, `container.non-root` | Trivy config (+ Dockerfile lint) | docker-bench; Scorecard |
+| Compose privileged / docker.sock | `compose.no-privileged`, `compose.no-docker-sock` | Trivy on compose | Diff rule-pack |
+| Helm non-root / no priv-esc / secrets | `helm.run-as-non-root`, `helm.no-templated-secrets` | Trivy on charts | kube-linter / checkov |
+| Injection / unsafe deser / dynamic exec | `code.no-injection`, `code.no-dynamic-exec` | CodeQL (+ Bandit) | Semgrep |
+| Authz server-side | `code.authz-server-side` | CodeQL (partial) + diff pack | Often **no scanner** → provenance is primary |
+| CI / workflow hardening | `ci.pin-actions` | Scorecard + action pinning | Trivy on workflow YAML |
 
-### 5.1 Coverage confidence (per repo)
+### Coverage confidence (2026-12-07 snapshot — re-verify at implement)
 
-Observed default-branch scanner surface (2026-12-07 snapshot; re-verify in implementation):
-
-| Repo | Security skill | Scanner surface (workflow names) | Postmortem confidence |
+| Repo | Skill | Scanner surface | Confidence |
 | --- | --- | --- | --- |
-| `scenescape` | `security` | Bandit, CodeQL, Dependabot coverage, docker-bench, Gitleaks, Scorecard, Trivy | High (most clauses) |
+| `scenescape` | `security` | Bandit, CodeQL, Dependabot, docker-bench, Gitleaks, Scorecard, Trivy | High |
 | `edge-ai-libraries` | `security-review` | CodeQL, Trivy config | Medium |
-| `geti`, `anomalib` | none (controls) | CodeQL / Scorecard / Trivy / secret-scan variants | Control only |
-| Most `*-ai-suite` with `security-review` | yes | Little/no matching security workflow filenames | **Activation-only** until scanners exist |
+| `geti`, `anomalib` | none (controls) | CodeQL / Scorecard / Trivy / secret-scan | Control only |
+| Most `*-ai-suite` with skill | yes | Little/no matching workflows | **Activation-only** until scanners exist |
 | `dlstreamer`, `retail-ai-suite`, etc. | none / partial | Varies | Control or invalid for alert ROI |
 
-**Rule:** If the mapped scanner does not run in repo `R`, do not use alert rates in `R` for that clause; report activation/`rule_id` metrics only.
+**Rule:** No mapped scanner in repo `R` → report activation/`rule_id` only; do not use alert rates for that clause.
 
 ---
 
-## 6. Metrics
+## Metrics
 
-### 6.1 Primary online KPIs (activation + ROI)
-
-Computed from harvested provenance records:
+### Primary (from provenance)
 
 | KPI | Definition |
 | --- | --- |
 | Activation rate | PRs with `activated=true` / security-sensitive PRs |
-| Rule histogram | Counts of `rule_ids` per repo per month |
+| Rule histogram | `rule_ids` counts per repo per month |
 | Secure-delta landed | Records whose PR merged with claimed `secure_alternative` |
-| ROI proxy | \(\sum \mathrm{severity}(\mathrm{rule\_ids})\) over activated merged PRs, optionally normalized by agent session count or tokens if available |
+| ROI proxy | \(\sum \mathrm{severity}(\mathrm{rule\_ids})\) over activated merged PRs (optional: normalize by sessions/tokens) |
 
-Security-sensitive PRs are classified **automatically** from diff paths (Dockerfile/Compose/Helm, auth/crypto, workflows, lockfiles, parsers, etc.) — no human tagging required.
+Security-sensitive PRs = automatic path classification (Dockerfile/Compose/Helm, auth/crypto, workflows, lockfiles, parsers, …). No human tagging.
 
-### 6.2 Corroboration KPIs (correlation; section-scoped)
+### Corroboration (correlation; section-scoped)
 
 | KPI | Definition |
 | --- | --- |
-| Section-scoped new finding rate | New findings whose tool rule maps to a skill clause, per security-sensitive PR or per KLOC |
-| Before/after skill introduction | Same KPI around `T_skill` |
-| Diff-in-diff vs controls | Repos without the skill but with comparable scanners |
+| Section-scoped new finding rate | New findings mapped to a skill clause, per sensitive PR or KLOC |
+| Before/after skill intro | Same KPI around `T_skill` |
+| Diff-in-diff vs controls | Repos without skill, comparable scanners |
 
-Do **not** roll all Trivy CVEs into skill ROI — prefer config/misconfig and clause-mapped rules; upstream CVE lag is mostly not “agent ignored non-root.”
+Do **not** roll all Trivy CVEs into skill ROI. Prefer config/misconfig and clause-mapped rules.
 
-### 6.3 Exposure / denominator metrics
+### Denominators
 
 - Security-sensitive PR rate
-- Scanner coverage set for the repo at each time `T`
-- Skill present? name? `skill_since` commit date?
+- Scanner coverage set at each time `T`
+- Skill present? name? `skill_since`?
 
 ---
 
-## 7. Per-repo release postmortem
+## Release postmortem (offline; no developer work)
 
-Offline, no developer involvement. For each repo `R` and release tag/commit `T_i` (plus skill-introduction commit `T_skill`):
+For each repo `R` and release tag `T_i` (plus skill-intro `T_skill`):
 
-1. **Inventory** — skill presence/name/pin date; which scanners existed *at that tag* (workflow history, not only today’s main)
-2. **Pinned replay** — checkout `T_i`; run clause-mapped tools at **pinned versions** (Trivy, Gitleaks, CodeQL/Bandit as applicable); store SARIF per `(R, T_i, scanner)`
-3. **Section slice** — score only findings mapped in §5
-4. **Before/after** — compare section-scoped density around `T_skill`
-5. **Controls** — same replay on repos without the skill (e.g. `dlstreamer`, `geti`, `anomalib`, suites lacking the skill)
-6. **Confidence label** — `high` | `medium` | `activation-only` | `invalid` per §5.1
+1. **Inventory** — skill presence/name/pin; scanners that existed *at that tag*
+2. **Pinned replay** — checkout `T_i`; run clause-mapped tools at pinned versions; store SARIF per `(R, T_i, scanner)`
+3. **Section slice** — score only matrix-mapped findings
+4. **Before/after** — section-scoped density around `T_skill`
+5. **Controls** — same replay on repos without the skill
+6. **Confidence** — `high` | `medium` | `activation-only` | `invalid`
 
-Open alerts on current `main` are insufficient (backlog + triage policy + CVE floods). Prefer tag replay.
+Open alerts on `main` are insufficient. Prefer tag replay.
 
 ---
 
-## 8. Per-repo scorecard (collector output)
+## Scorecard row (collector output)
 
-Monthly (or per release) row per repo:
+Monthly (or per release), one row per repo:
 
 ```text
 repo
@@ -275,69 +241,67 @@ confidence
 
 ---
 
-## 9. Implementation phases
+## Implementation phases
 
-### Phase 0 — Foundations (design lock)
+### Phase 0 — Foundations — ~1 hour
 
-- [ ] Freeze provenance schema (`schema_version: 1`) and sentinel comment format
-- [ ] Publish canonical `rule_id` list aligned to §5
-- [ ] Confirm Option 2 transport (PR comment upsert vs central sink) for first pilot repo
+- [ ] Freeze schema + sentinel
+- [ ] Publish canonical `rule_id` list
+- [ ] Confirm Option 2 transport for first pilot
 
-### Phase 1 — Pilot on Scenescape
+### Phase 1 — Pilot Scenescape — ~1–2 days
 
-- [ ] Add `.gitignore` entries + CI guard against committing influence files
-- [ ] Update `.github/skills/security/SKILL.md` with emission + transport instructions (item 4)
-- [ ] Implement comment upsert helper (script the agent can run, or document `gh` sequence)
-- [ ] Implement collector that scrapes open/merged PRs for the sentinel and writes scorecard JSON
-- [ ] Validate end-to-end on a few real security-sensitive PRs (no toy eval suite required)
+- [ ] `.gitignore` + CI guard against committing influence files
+- [ ] Update `.github/skills/security/SKILL.md` with emission + transport
+- [ ] Comment-upsert helper (script or documented `gh` sequence)
+- [ ] Collector: scrape sentinel comments → scorecard JSON
+- [ ] Validate on a few real security-sensitive PRs
 
-### Phase 2 — Release postmortem (Scenescape first)
+### Phase 2 — Scenescape postmortem — ~half day to 1 day
 
-- [ ] Enumerate recent release tags + `T_skill`
-- [ ] Pin tool versions; replay §5-mapped scanners; produce section-scoped before/after report
-- [ ] Document confidence and which clauses lack scanner coverage
+- [ ] Enumerate recent tags + `T_skill`
+- [ ] Pin tools; replay matrix scanners; section-scoped before/after
+- [ ] Document confidence + unscanned clauses
 
-### Phase 3 — Roll out to other skill-bearing repos
+### Phase 3 — Other skill-bearing repos — ~1 day per repo class
 
-- [ ] Align `security-review` skills with the same schema + `rule_ids` (naming may stay `security` vs `security-review`)
-- [ ] Enable collector for each repo
-- [ ] For suite repos without scanners: ship **activation-only** scorecards; optionally add minimal Trivy config / secret scan before claiming alert ROI
+- [ ] Align `security-review` skills to same schema + `rule_ids`
+- [ ] Enable collector per repo
+- [ ] Suites without scanners: **activation-only** scorecards (add minimal scanners before claiming alert ROI)
 
-### Phase 4 — Controls and org view
+### Phase 4 — Controls + org view — ~1–2 days
 
 - [ ] Postmortem + scorecards for control repos
 - [ ] Org dashboard: activation, rule histogram, confidence-gated corroboration
-- [ ] Optional: join host telemetry (item 5) when available
+- [ ] Optional: host telemetry join when portable
 
 ---
 
-## 10. Exit criteria
+## Done when
 
-This plan is successful when:
-
-1. At least one pilot repo (Scenescape) emits **PR-visible, non-git** provenance records for security-sensitive agent work without developers performing a new ritual
-2. A collector produces a **per-repo scorecard** with activation rate and `rule_id` histogram
-3. A **clause→scanner postmortem** exists for Scenescape prior releases with pinned tools and an explicit confidence label
-4. Product git history shows **no** accumulation of influence JSON
-5. Claims about scanner movement are **section-scoped** and omitted where scanners are absent
+1. Scenescape emits PR-visible, non-git provenance on security-sensitive agent work — no new developer ritual
+2. Collector produces per-repo scorecard: activation rate + `rule_id` histogram
+3. Clause→scanner postmortem exists for Scenescape prior releases (pinned tools + confidence label)
+4. Product git history has **no** influence JSON pile-up
+5. Scanner claims are section-scoped; omitted where scanners are absent
 
 ---
 
-## 11. Open decisions
+## Open decisions (pick when blocking)
 
-| Decision | Options | Notes |
+| Decision | Default / options | Notes |
 | --- | --- | --- |
-| Transport | PR comment upsert (default) vs central sink | Sink if comment noise is unacceptable |
-| Severity weights for ROI proxy | Map Critical/High/Medium/Low → numeric weights | Keep stable across repos |
-| Security-sensitive path classifier | Shared regex/path ruleset versioned next to collector | Must be deterministic and documented |
-| Skill rename alignment | Keep `security` (Scenescape) vs `security-review` (peers) | Schema field `skill` carries the name; no need to rename for measurement |
-| Host telemetry | Defer until a portable signal exists | Optional join only |
+| Transport | PR comment upsert vs central sink | Sink if comment noise hurts |
+| ROI severity weights | Critical/High/Medium/Low → numbers | Keep stable across repos |
+| Path classifier | Shared regex/path ruleset next to collector | Deterministic + documented |
+| Skill names | Keep `security` vs `security-review` | Schema `skill` field carries the name |
+| Host telemetry | Defer | Optional join only |
 
 ---
 
-## 12. References
+## References
 
-- Scenescape skill: `.github/skills/security/SKILL.md`
-- Always-on secure defaults: `.github/copilot-instructions.md` (security sections)
-- OEP skill eval harness (offline A/B; **out of primary scope** here): `open-edge-platform/skills` `tools/run_multi_cli_eval.py`
-- Catalog attestation (install trust; not decision provenance): `architecture/decisions/003-skills-attestation.md`
+- `.github/skills/security/SKILL.md`
+- `.github/copilot-instructions.md` (security sections)
+- Offline A/B harness (out of primary scope): `open-edge-platform/skills` `tools/run_multi_cli_eval.py`
+- Catalog attestation (not decision provenance): `architecture/decisions/003-skills-attestation.md`
