@@ -46,6 +46,7 @@ from scene_common.reid_constants import (
   DEFAULT_CONFIG_SIMILARITY_METRIC,
   DEFAULT_MINIMUM_BBOX_AREA,
   QUERY_K_NEIGHBORS,
+  RESERVED_ENTRY_KEYS,
   is_higher_better_metric,
   is_similarity_match,
   is_upstream_enrollment_claim,
@@ -284,8 +285,8 @@ class TrackMatcher:
 
       state.observation_count += 1
       _append_unique(state.quality, obs.embedding)
-      self._rememberSighting(obs, state)
       if self._mayContributeEnrollment(obs):
+        self._rememberSighting(obs, state)
         if _append_unique(state.enrollment, obs.embedding) and self._isEnrollable(obs):
           _append_unique(state.local_enrollment, obs.embedding)
 
@@ -443,6 +444,9 @@ class TrackMatcher:
   def _rememberSighting(self, obs, state):
     if not obs.camera_id or not isinstance(obs.timestamp, str):
       return
+    key = np.asarray(obs.embedding, dtype=np.float32).reshape(-1).tobytes()
+    if key in state.sightings:
+      return
     try:
       timestamp = datetime.datetime.fromisoformat(obs.timestamp.replace("Z", "+00:00"))
       if timestamp.tzinfo is None:
@@ -451,12 +455,11 @@ class TrackMatcher:
     except (ValueError, OverflowError):
       self.stats["sightings_invalid_timestamp"] += 1
       return
-    key = np.asarray(obs.embedding, dtype=np.float32).reshape(-1).tobytes()
-    state.sightings.setdefault(key, {
+    state.sightings[key] = {
       "camera_id": obs.camera_id,
       "sighting_timestamp": obs.timestamp,
       "timestamp": epoch,
-    })
+    }
 
   def _runQuery(self, obs, state, vectors, metadata):
     started = self.clock()
@@ -671,35 +674,21 @@ class TrackMatcher:
       return
 
     epoch = self.write_epoch
-    batches = {}
-    for vector in vectors:
-      key = np.asarray(vector, dtype=np.float32).reshape(-1).tobytes()
-      sighting = entry["sightings"].get(key, {})
-      batch_key = (sighting.get("camera_id"), sighting.get("sighting_timestamp"))
-      batch = batches.setdefault(batch_key, ([], sighting))
-      batch[0].append(vector)
+    sightings = [entry["sightings"].get(np.asarray(vector, dtype=np.float32).reshape(-1).tobytes())
+                 for vector in vectors]
     future = self.executor.submit(
       self._writeEntry, epoch, entry["gid"], track_id, entry["category"],
-      list(batches.values()), entry["metadata"])
+      vectors, sightings, entry["metadata"])
     future.add_done_callback(self._onWriteComplete)
 
-  def _writeEntry(self, epoch, gid, track_id, category, batches, metadata):
+  def _writeEntry(self, epoch, gid, track_id, category, vectors, sightings, metadata):
     with self._write_lock:
       if epoch != self.write_epoch or not self.write_healthy:
         raise ReidWriteSupersededError(f"superseded ReID write for track {track_id}")
-      completed = 0
-      for vectors, sighting in batches:
-        try:
-          self.adapter.addEntry(gid, track_id, category, vectors, persist=sighting, **metadata)
-        except ReidNoValidVectorsError:
-          continue
-        except Exception as err:
-          if completed:
-            raise ReidPartialWriteError("sighting batch partially persisted") from err
-          raise
-        completed += 1
-      if not completed:
-        raise ReidNoValidVectorsError("no valid vectors in sighting batches")
+      reserved = RESERVED_ENTRY_KEYS | {"set_name", "object_type", "reid_vectors", "vector_sightings"}
+      metadata = {key: value for key, value in metadata.items() if key not in reserved}
+      self.adapter.addEntry(gid, track_id, category, vectors,
+                            vector_sightings=sightings, **metadata)
 
   def _onWriteComplete(self, future):
     if future.cancelled():

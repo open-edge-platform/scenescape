@@ -315,6 +315,36 @@ def test_transport_baseline_success(transport):
   transport.backend.create_collection.assert_not_called()
 
 
+def test_sighting_batch_preserves_persist_and_first_normalized_vector(transport):
+  adapter = transport.adapter
+  adapter.addEntry("gid-1", "track", "person", [[0, 0, 1]],
+                   persist={"timestamp": 1, "gender": "female"})
+  assert adapter.getPersistedAttributes("gid-1") == {"gender": "female"}
+  transport.backend.reset_mock()
+  sightings = [{"camera_id": camera, "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+                "timestamp": 1796644800.0 + index}
+               for index, camera in enumerate(["first", "duplicate", "invalid", "last"])]
+  adapter.addEntry("gid-1", "track", "person",
+                   [[1, 0, 0], [2, 0, 0], [0, 0, 0], [0, 1, 0]],
+                   vector_sightings=sightings, sighting="untrusted")
+  if transport.backend_name == "VDMS":
+    transport.backend.query.assert_called_once()
+    stored = transport.records[-2:]
+  else:
+    transport.backend.upsert.assert_called_once()
+    stored = [point.payload for point in transport.records[-2:]]
+  assert len(transport.records) == 3
+  assert [json.loads(record["sighting"]) for record in stored] == [sightings[0], sightings[3]]
+  assert all("persist" not in record and "persist_timestamp" not in record for record in stored)
+  assert adapter.getPersistedAttributes("gid-1") == {"gender": "female"}
+
+
+def test_sighting_batch_rejects_misaligned_metadata(transport):
+  with pytest.raises(ValueError, match="vector_sightings"):
+    transport.adapter.addEntry("gid", "track", "person", [[1, 0, 0]], vector_sightings=[])
+  assert transport.records == []
+
+
 def test_transport_l2_accepts_zero_vectors_and_disabled_purge(transport):
   transport.adapter.similarity_metric = "L2"
   transport.adapter.descriptor_ttl_secs = 0

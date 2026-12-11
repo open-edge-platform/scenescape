@@ -23,9 +23,10 @@ trajectory export are follow-on work.
 When ingest writes are enabled, each enrolled descriptor with valid Tracker
 `reid_sighting` provenance stores the camera ID and the original frame timestamp,
 not the scene envelope or service write time. Both VDMS and Qdrant append descriptor
-records keyed by the ReID GID (`uuid`). Their JSON `persist` property includes
-`camera_id` and `sighting_timestamp` (timezone-qualified frame time);
-`persist_timestamp` holds the same time as Unix epoch seconds for ordering.
+records keyed by the ReID GID (`uuid`). Their JSON `sighting` property includes
+`camera_id`, `sighting_timestamp` (timezone-qualified frame time), and `timestamp`
+(the same time as Unix epoch seconds). This property is separate from `persist`
+and does not affect `getPersistedAttributes` or published persistent data.
 Earlier records are retained rather than replaced by the latest sighting.
 
 Sighting properties share the general-gallery descriptor retention, default

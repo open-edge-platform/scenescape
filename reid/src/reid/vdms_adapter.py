@@ -262,7 +262,7 @@ class VDMSDatabase(ReIDDatabase):
     return True, dimensions, metric
 
   def addEntry(self, uuid, rvid, object_type, reid_vectors, set_name=None,
-               persist=None, **metadata):
+               persist=None, vector_sightings=None, **metadata):
     """
     Add entries to database with visual embeddings and optional semantic metadata.
     """
@@ -273,12 +273,12 @@ class VDMSDatabase(ReIDDatabase):
     # VDMS API expects: query([q1, q2, ...], [blob1, blob2, ...])
     descriptor_blobs = []
     add_query = []
-    for vec_array in self._prepareVectorsForAddEntry(reid_vectors):
+    for vec_array, sighting in self._prepareVectorsWithSightings(reid_vectors, vector_sightings):
       descriptor_blobs.append(vec_array.tobytes())
       add_query.append({
         "AddDescriptor": {
           "set": f"{set_name}",
-          "properties": properties.copy()
+          "properties": self._propertiesWithSighting(properties, sighting)
         }
       })
 

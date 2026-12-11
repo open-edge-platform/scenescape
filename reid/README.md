@@ -61,8 +61,8 @@ APIs are follow-on work.
 
 With ingest writes enabled, enrolled descriptors retain the authoritative
 Tracker `reid_sighting.camera_id` and frame timestamp. Each descriptor stores
-`camera_id` and `sighting_timestamp` in its JSON `persist` property, with the
-frame's Unix epoch seconds in `persist_timestamp` for chronological ordering.
+`camera_id`, `sighting_timestamp`, and the frame's Unix epoch seconds (`timestamp`)
+in a JSON `sighting` property, separate from legacy persistent attributes.
 VDMS and Qdrant append records rather than overwriting a GID's earlier sightings.
 These properties survive a Re-ID service restart when backend storage persists,
 and expire with the general-gallery descriptor TTL (default 24 hours).
