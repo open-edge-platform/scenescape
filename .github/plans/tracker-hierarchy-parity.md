@@ -1125,8 +1125,15 @@ investigation; not a complete audit; the parent plan covers the first two):
 | OQ-7  | Legacy rejects child objects carrying both `translation` and `lat_long_alt` (D9)                                                                            | (a) Tracker uses `translation` and ignores the other; (b) reproduce the rejection                                                                                           | (a). Confirm the legacy behaviour with a child that has `output_lla` set in Phase 0                                                                        |
 | OQ-8  | Thresholds of deduplication                                                                                                                                 | (a) merge radius = `birth_cluster_radius_m`, release distance = 1.5 × merge radius; (b) dedicated options                                                                   | (a) as a starting point; decided by the evaluation scenario                                                                                                |
 | OQ-9  | Which ID a deduplicated group gets                                                                                                                          | (a) a parent ID (own track's ID or a new one), as legacy does and NEX-T21493 asserts; (b) the ID of its oldest member, the "first UUID persists" rule of ADR 13             | (a) for parity. (b) is a change of rule 6 only, once ADR 15's question and the test contract are decided                                                   |
-| OQ-10 | Order of work with external agents (PR #1984), which needs the same track structures                                                                        | (a) hierarchy builds the common track-pipeline pieces first, as the parent plan orders, and PR #1984 is rebased onto them; (b) land PR #1984's subset first                 | (a). Agree the common structures (`Track` batches, held sets, aging chunks) with the owners of PR #1984 and PR #2316 before PR 2.2                         |
 | OQ-11 | Acceptance margin for deduplication on the evaluation scenario                                                                                              | Set from the baselines of PR 0.5                                                                                                                                            | Not worse than the legacy hierarchy baseline on HOTA and IDF1; the gap to the flat baseline is reported and accepted by the owners                         |
+
+### Resolved decisions
+
+- **OQ-10: Implementation order.** Scene hierarchy lands the shared track structures
+  first. External-agent ingestion
+  ([PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984)) lands afterward,
+  once it has been adapted to reuse them. Agree on the shared structures (`Track`
+  batches, held sets, aging chunks) with the owners of PR #1984 and PR #2316 before PR 2.2.
 
 ### Risks
 

@@ -173,6 +173,12 @@ copied from them, so a child's crop cannot be enrolled again by the parent. The
 provenance and passthrough behaviour of ADR 15 is not ported here; it follows
 `reid-service` and ADR 15's open questions.
 
+### 9. Implementation order
+
+The scene hierarchy work lands the shared track structures first. External-agent
+ingestion ([PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984)) lands
+afterward, once it has been adapted to reuse those structures.
+
 ### Relationship to other decisions
 
 - **ADR 13.** Delivers hierarchy migration (phase 6) before the Scene Graph (phase 2):
@@ -278,9 +284,6 @@ code that already exists in Python.
   objects. Proposed: publish the child velocity in the parent frame.
 - **Hold time.** Whether child tracks can share `max_unreliable_time_s` or need their own
   option.
-- **Order of work.** External-agent ingestion
-  ([PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984)) needs the same
-  track structures; which change lands them first.
 
 ## References
 
