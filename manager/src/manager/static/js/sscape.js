@@ -2174,12 +2174,11 @@ function setupSceneRotationTranslationFields(event = null) {
   );
 }
 
-function setupGenerateMesh() {
-  const generateMeshButton = document.getElementById("generate_mesh");
+function blockVideoMapSave(message) {
   const saveButton = document.getElementById("save");
   const mapInput = document.getElementById("id_map");
 
-  saveButton?.addEventListener("click", async (e) => {
+  saveButton?.addEventListener("click", (e) => {
     const allowedExtensions = ["mp4", "mov", "avi", "webm", "mkv"];
 
     const file = mapInput?.files?.[0];
@@ -2192,12 +2191,17 @@ function setupGenerateMesh() {
     const isVideoMime = file.type.startsWith("video/");
     const isVideoExt = allowedExtensions.includes(extension);
 
-    if (isVideoMime && isVideoExt) {
+    if (isVideoMime || isVideoExt) {
       e.preventDefault();
-      alert("Please click generate mesh when uploading video file.");
-      return;
+      alert(message);
     }
   });
+}
+
+function setupGenerateMesh() {
+  const generateMeshButton = document.getElementById("generate_mesh");
+
+  blockVideoMapSave("Please click generate mesh when uploading video file.");
 
   if (!generateMeshButton) return;
 
@@ -3004,6 +3008,10 @@ $(document).ready(function () {
 
   if (document.getElementById("createSceneForm")) {
     document.getElementById("id_scale").required = true;
+    blockVideoMapSave(
+      "Video files cannot be used as a scene map. Create the scene first, " +
+        "then upload the video with Generate Mesh on the scene's edit page.",
+    );
     $("#id_map").on("change", (e) => {
       var uploaded_file_name = e.target.files[0].name;
       var uploaded_file_ext = uploaded_file_name.split(".").pop();
