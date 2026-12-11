@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 """
-SceneScape GStreamer element that stands in for an inference element: it
+Scenescape GStreamer element that stands in for an inference element: it
 attaches recorded detections to each video frame as GVA regions of interest,
 so downstream gvametaconvert and sscape_post_inference_data_publish publish
 them as if a detection model had produced them.
@@ -30,7 +30,7 @@ from sscape_gst_log import (  # noqa: E402  pylint: disable=wrong-import-positio
 # `GST_DEBUG=sscape_detection_replay:5` logs the record used for each frame.
 _GST_LOG = GstCategoryLogger(
   "sscape_detection_replay",
-  "SceneScape recorded detection replay element",
+  "Scenescape recorded detection replay element",
 )
 
 
@@ -38,10 +38,10 @@ class SscapeDetectionReplay(GstBase.BaseTransform):
   """Attach recorded detections to video frames in place of inference."""
 
   __gstmetadata__ = (
-    "SceneScape Detection Replay",
+    "Scenescape Detection Replay",
     "Filter/Metadata/Video",
     "Attach recorded detections as GVA regions of interest",
-    "Intel SceneScape",
+    "Intel Scenescape",
   )
 
   __gsttemplates__ = (
@@ -57,7 +57,7 @@ class SscapeDetectionReplay(GstBase.BaseTransform):
     "metadata": (
       str,
       "Detection metadata",
-      "JSON Lines file with one SceneScape camera message per frame.",
+      "JSON Lines file with one Scenescape camera message per frame.",
       None,
       GObject.ParamFlags.READWRITE,
     ),
