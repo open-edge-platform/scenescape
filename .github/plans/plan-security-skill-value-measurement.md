@@ -8,7 +8,6 @@ SPDX-License-Identifier: Apache-2.0
 - **Author(s)**: [Sarat Poluri](https://github.com/spoluri)
 - **Date**: 2026-12-07
 - **Status**: Design / not implemented
-- **Next action**: Freeze schema + sentinel (Phase 0, step 1) — ~30 min
 - **Scope**: OEP repos with `security` / `security-review` skills; control repos without them
 - **Related**: `.github/skills/security/SKILL.md`; peer `security-review` skills
 
@@ -75,16 +74,19 @@ Section-scoped scanner corroboration + release postmortem
 
 ## Provenance schema (freeze this)
 
-One logical record **per PR** (upsert). Paths + short summaries + `rule_ids` only — no source, secrets, or diffs.
+One logical record **per PR** (upsert). Paths + short summaries + `rule_ids` only — **no source, secrets, line hunks, or patched diffs**.
+
+Emit **only when the security skill is loaded and applies**. No record ⇒ not activated for that PR. Do **not** include an `activated` boolean (redundant and gameable).
 
 ```json
 {
   "schema_version": 1,
   "repo": "open-edge-platform/scenescape",
   "pr_number": 1234,
+  "head_sha": "<pr-head-commit-sha>",
+  "base_sha": "<optional-pr-base-sha>",
   "skill": "security",
   "skill_pin": "<git-sha-or-ref>",
-  "activated": true,
   "trigger_tags": ["dockerfile", "secrets"],
   "rule_ids": ["container.pin-digest", "secrets.no-env"],
   "insecure_candidate": "short summary of rejected approach",
@@ -96,23 +98,43 @@ One logical record **per PR** (upsert). Paths + short summaries + `rule_ids` onl
 }
 ```
 
+| Field | Required | Notes |
+| --- | --- | --- |
+| `head_sha` | yes | Binds the claim to the PR head the agent reviewed |
+| `base_sha` | no | Makes the diff range explicit for the collector |
+| `files` | yes | Paths only — never line ranges or hunks |
+| Narrative fields | yes | Soft claim only; not accepted as proof alone |
+
 `rule_ids` must map to the scanner matrix below.
+
+### Anti-bias / corroboration (agents grade themselves poorly)
+
+Narrative fields (`insecure_candidate`, `secure_alternative`, `confidence`) are **claims**. ROI counts a record only after collector-side verification:
+
+1. Read `rule_ids` + `files` + `head_sha` (and `base_sha` if present)
+2. Fetch `base…head` (or compare against `head_sha` tree) for those paths
+3. Run the section-scoped rule-pack / mapped scanner on that diff or tree
+4. Mark the record `corroborated` | `unverified` | `contradicted`
+
+Phase 1: schema + `head_sha` required; corroboration status may stay `unverified`.  
+Phase 2: collector marks status via minimal rule-pack / scanners (strict path).
 
 ---
 
 ## Emission contract (put in SKILL.md)
 
-When the skill applies, the agent must:
+Emit **iff** the security skill is loaded and applies. When it does, the agent must:
 
 1. Note if an insecure alternative was in play
 2. State the secure alternative chosen
 3. Map to one or more `rule_ids`
-4. Write/update `.oep/security-influence.local.json`
-5. Publish via the non-git transport
+4. Set `head_sha` to the current PR head (and `base_sha` if known)
+5. Write/update `.oep/security-influence.local.json`
+6. Publish via the non-git transport
 
-Skip step 4 → no records in the wild.
+No emit when the skill did not apply. Skip local write / publish → no activation signal for that PR.
 
-**Optional later:** join host “skill loaded” events on `repo + pr + time` to strengthen `activated`. Do not block the program on this.
+**Optional later:** join host “skill loaded” events on `repo + pr + time` as an independent exposure signal (not a model-filled field). Do not block the program on this.
 
 ---
 
@@ -182,12 +204,12 @@ ROI claims must name which detector a `rule_id` should move. No binding → inva
 
 | KPI | Definition |
 | --- | --- |
-| Activation rate | PRs with `activated=true` / security-sensitive PRs |
+| Activation rate | PRs with a harvested influence record / security-sensitive PRs |
 | Rule histogram | `rule_ids` counts per repo per month |
-| Secure-delta landed | Records whose PR merged with claimed `secure_alternative` |
-| ROI proxy | \(\sum \mathrm{severity}(\mathrm{rule\_ids})\) over activated merged PRs (optional: normalize by sessions/tokens) |
+| Secure-delta landed | Merged PRs whose record is **corroborated** (not narrative-only) |
+| ROI proxy | \(\sum \mathrm{severity}(\mathrm{rule\_ids})\) over **corroborated** merged records (optional: normalize by sessions/tokens) |
 
-Security-sensitive PRs = automatic path classification (Dockerfile/Compose/Helm, auth/crypto, workflows, lockfiles, parsers, …). No human tagging.
+Security-sensitive PRs = automatic path classification (Dockerfile/Compose/Helm, auth/crypto, workflows, lockfiles, parsers, …). No human tagging. Untagged / no-record sensitive PRs lower activation rate (correct).
 
 ### Corroboration (correlation; section-scoped)
 
@@ -252,16 +274,18 @@ confidence
 ### Phase 1 — Pilot Scenescape — ~1–2 days
 
 - [ ] `.gitignore` + CI guard against committing influence files
-- [ ] Update `.github/skills/security/SKILL.md` with emission + transport
+- [ ] Update `.github/skills/security/SKILL.md` with emission + transport (`head_sha`; emit-only-when-loaded)
 - [ ] Comment-upsert helper (script or documented `gh` sequence)
-- [ ] Collector: scrape sentinel comments → scorecard JSON
+- [ ] Collector: scrape sentinel comments → scorecard JSON (status may be `unverified`)
 - [ ] Validate on a few real security-sensitive PRs
 
-### Phase 2 — Scenescape postmortem — ~half day to 1 day
+### Phase 2 — Corroboration + Scenescape postmortem — ~1–2 days
 
+- [ ] Collector marks `corroborated` / `contradicted` via minimal rule-pack on `base…head` for claimed `files`
 - [ ] Enumerate recent tags + `T_skill`
 - [ ] Pin tools; replay matrix scanners; section-scoped before/after
 - [ ] Document confidence + unscanned clauses
+- [ ] ROI proxy uses corroborated records only
 
 ### Phase 3 — Other skill-bearing repos — ~1 day per repo class
 
@@ -281,9 +305,9 @@ confidence
 
 1. Scenescape emits PR-visible, non-git provenance on security-sensitive agent work — no new developer ritual
 2. Collector produces per-repo scorecard: activation rate + `rule_id` histogram
-3. Clause→scanner postmortem exists for Scenescape prior releases (pinned tools + confidence label)
-4. Product git history has **no** influence JSON pile-up
-5. Scanner claims are section-scoped; omitted where scanners are absent
+3. Claims bind to `head_sha`; ROI prefers **corroborated** records (anti self-grade bias)
+4. Clause→scanner postmortem exists for Scenescape prior releases (pinned tools + confidence label)
+5. Product git history has **no** influence JSON pile-up; scanner claims section-scoped or omitted
 
 ---
 
@@ -295,7 +319,8 @@ confidence
 | ROI severity weights | Critical/High/Medium/Low → numbers | Keep stable across repos |
 | Path classifier | Shared regex/path ruleset next to collector | Deterministic + documented |
 | Skill names | Keep `security` vs `security-review` | Schema `skill` field carries the name |
-| Host telemetry | Defer | Optional join only |
+| Host telemetry | Defer | Optional join only; not a schema `activated` field |
+| Corroboration timing | Light in Phase 1; strict in Phase 2 | Default: do not block pilot on full diff grader |
 
 ---
 
