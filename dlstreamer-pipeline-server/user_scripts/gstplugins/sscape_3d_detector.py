@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: (C) 2025 Intel Corporation
+# SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
 import cv2
@@ -226,7 +226,7 @@ class Object3DChainedDataProcessor:
         associations_created += 1
 
       if associated_secondary:
-        primary_obj[f'{secondary_type}s'] = associated_secondary
+        primary_obj[secondary_type] = associated_secondary
 
     remaining_secondary = [obj for idx, obj in enumerate(secondary_objects) if idx not in used_secondary]
     if remaining_secondary:
@@ -259,9 +259,8 @@ class Object3DChainedDataProcessor:
 
       self.annotate3DObject(img, obj, intrinsics, color=obj_colors[1])
 
-      secondary_key = f'{secondary_type}s'
-      if secondary_key in obj:
-        for secondary_obj in obj[secondary_key]:
+      if secondary_type in obj:
+        for secondary_obj in obj[secondary_type]:
           bounds = {key: value * scale for key, value in secondary_obj['bounding_box_px'].items()}
           secondary_topleft = (int(bounds['x']), int(bounds['y']))
           secondary_bottomright = (int(bounds['x'] + bounds['width']), int(bounds['y'] + bounds['height']))
