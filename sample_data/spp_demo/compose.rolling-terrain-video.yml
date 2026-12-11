@@ -24,7 +24,7 @@ services:
   rolling-terrain-replay:
     # The DL Streamer Pipeline Server image provides GStreamer, the GVA
     # elements and gst-python; its pipeline server is not used.
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu26-2.0@sha256:7bba469e89f575582a34af4c0042e85bcd0e068041eeae5961e2049585b5e4ee
     networks:
       scenescape:
     entrypoint: ["python3", "/home/detection_replay/detection_replay.py"]
