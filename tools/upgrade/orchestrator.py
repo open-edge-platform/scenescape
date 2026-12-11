@@ -128,7 +128,8 @@ def begin_upgrade(plan, operation_dir, secrets_dir, output_dir,
      "volumes": volumes},
     source_deployment["root"],
     [Path(path) for path in source_deployment["compose_files"]],
-    source_deployment["profiles"], secrets_dir, output_dir)
+    source_deployment["profiles"], secrets_dir, output_dir,
+    leave_stopped=True)
   verifier(backup_dir)
   return write_operation_state(operation_dir, {
     "schema_version": 1,
@@ -203,7 +204,11 @@ def resume_upgrade(operation_dir, manifest_path, image_action="pull",
                    postgres_upgrader=upgrade_postgres_engine):
   """Prepare target images, recreate services, migrate, and verify health."""
   state = read_operation_state(operation_dir)
-  if state["phase"] not in ("awaiting_database_cutover", "failed"):
+  if state["phase"] == "failed":
+    raise ValueError(
+      "upgrade cannot resume from a failed cutover; restore the verified backup "
+      "with release-rollback, then start a new release-apply")
+  if state["phase"] != "awaiting_database_cutover":
     raise ValueError(f"upgrade cannot resume from phase {state['phase']}")
   transition = find_transition(load_compatibility(manifest_path),
                                state["source_version"], state["target_version"])

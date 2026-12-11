@@ -75,8 +75,8 @@ def prestart_migration_command(compose, operation):
   """Build a manager command without triggering entrypoint migrations."""
   bootstrap = (
     "cp /run/secrets/django/secrets.py "
-    "/home/scenescape/SceneScape/manager/secrets.py; "
-    "exec /home/scenescape/SceneScape/manage.py \"$@\"")
+    "/home/scenescape/Scenescape/manager/secrets.py; "
+    "exec /home/scenescape/Scenescape/manage.py \"$@\"")
   return compose + [
     "run", "--rm", "--no-deps", "--entrypoint", "sh", "web",
     "-ec", bootstrap, "manage.py", *operation,
@@ -184,6 +184,12 @@ def apply_migrations(compose_files, profiles, project_name, transition,
   plan = migration_plan(transition, applied)
   write_state(operation_dir, transition["source"], transition["target"],
               "planned", plan)
+  if plan["strategy"] in ("legacy_runtime", "fake_initial"):
+    # Standalone database-migrate must run preparation here. Resume may have
+    # already prepared before starting web; these strategies are idempotent.
+    prepare_migrations(
+      compose_files, profiles, project_name, transition, deployment_root,
+      runner=runner)
   if plan["strategy"] == "legacy_runtime":
     verify_no_model_changes(
       compose_files, profiles, project_name, deployment_root, runner=runner)

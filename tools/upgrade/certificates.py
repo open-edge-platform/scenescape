@@ -151,6 +151,19 @@ def replace_trust_set(secrets_dir, staged_dir, backup_dir):
       shutil.rmtree(rollback)
 
 
+def restore_trust_set(secrets_dir, backup_dir):
+  """Copy a previous TLS trust set back into the secrets directory."""
+  secrets_dir = Path(secrets_dir)
+  backup_dir = Path(backup_dir)
+  for name in ("certs", "ca"):
+    current = secrets_dir / name
+    previous = backup_dir / name
+    if current.exists():
+      shutil.rmtree(current)
+    if previous.exists():
+      shutil.copytree(previous, current)
+
+
 def renew_certificates(repository_root, secrets_dir, compose_files, profiles,
                        project_name, output_parent, certdomain, extra_hosts,
                        runner=subprocess.run):
@@ -166,6 +179,13 @@ def renew_certificates(repository_root, secrets_dir, compose_files, profiles,
                           runner=runner)
     validate_trust_set(staged_dir, runner=runner)
     replace_trust_set(secrets_dir, staged_dir, backup_dir)
-  compose = compose_base(compose_files, profiles, project_name)
-  runner(compose + ["up", "-d", "--force-recreate"], check=True)
+  compose = compose_base(
+    compose_files, profiles, project_name, repository_root)
+  try:
+    runner(compose + ["up", "-d", "--force-recreate"], check=True)
+  except Exception:
+    # Activation failed after install; restore the previous trust set so TLS
+    # services are not left with an unactivated CA/leaf replacement.
+    restore_trust_set(secrets_dir, backup_dir)
+    raise
   return backup_dir

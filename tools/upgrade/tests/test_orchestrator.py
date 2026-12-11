@@ -200,8 +200,8 @@ def test_begin_requires_verified_backup_before_cutover(tmp_path):
   backup_dir = tmp_path / "backup"
   backup_calls = []
 
-  def backup(*args, **_kwargs):
-    backup_calls.append((args, _kwargs))
+  def backup(*args, **kwargs):
+    backup_calls.append((args, kwargs))
     return backup_dir, {}
 
   def reject_backup(_path):
@@ -213,7 +213,29 @@ def test_begin_requires_verified_backup_before_cutover(tmp_path):
 
   assert backup_calls[0][0][1] == str(tmp_path)
   assert backup_calls[0][0][2] == [tmp_path / "2026.1/compose.yml"]
+  assert backup_calls[0][1]["leave_stopped"] is True
   assert not (tmp_path / "state" / "upgrade-state.json").exists()
+
+
+def test_resume_rejects_failed_cutover(tmp_path):
+  write_operation_state(tmp_path, {
+    "schema_version": 1, "source_version": "2026.1.0",
+    "target_version": "2026.2.0", "phase": "failed", "status": "failed",
+    "backup_dir": "/backup", "rollback_available": True,
+    "source_deployment": {
+      "root": "2026.1", "project_name": "custom",
+      "compose_files": ["2026.1/compose.yml"], "profiles": [],
+    },
+    "target_deployment": {
+      "root": "2026.2", "project_name": "custom",
+      "compose_files": ["2026.2/compose.yml"], "profiles": [],
+      "services": [{"name": "web"}],
+    },
+  })
+
+  with pytest.raises(ValueError, match="release-rollback"):
+    resume_upgrade(tmp_path, "tools/upgrade/compatibility.json",
+                   migrator=lambda *_a, **_k: None)
 
 
 def test_rollback_stops_source_and_target_stacks(tmp_path):

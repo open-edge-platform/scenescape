@@ -1226,12 +1226,18 @@ upgrade-database:
 	echo "  - Database: scenescape_vol-db"; \
 	echo "  - Migrations: scenescape_vol-migrations"
 
+# Translate `.scenescape-profile` (written by `make deploy`) into CLI flags so
+# backup/upgrade Make targets resolve the same Compose files and profiles.
+UPGRADE_STACK_ARGS = $(shell python3 $(CURDIR)/tools/upgrade/compose_make_args.py \
+	.scenescape-profile "$(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS)")
+
 .PHONY: backup backupdb backup-verify restore
 backup:
 	@tools/upgrade/scenescape-upgrade backup \
 		--project-name $(COMPOSE_PROJECT_NAME) \
 		--secrets-dir $(SECRETSDIR) \
-		--output-dir $(or $(BACKUP_DIR),$(CURDIR))
+		--output-dir $(or $(BACKUP_DIR),$(CURDIR)) \
+		$(UPGRADE_STACK_ARGS)
 
 # Compatibility alias; use `make backup` for new automation.
 backupdb: backup
@@ -1243,7 +1249,8 @@ backup-verify:
 restore:
 	@test -n "$(BACKUP_DIR)" || (echo "BACKUP_DIR is required"; exit 2)
 	@tools/upgrade/scenescape-upgrade restore $(BACKUP_DIR) \
-		$(if $(filter true 1 yes,$(OVERWRITE)),--overwrite,)
+		$(if $(filter true 1 yes,$(OVERWRITE)),--overwrite,) \
+		$(UPGRADE_STACK_ARGS)
 
 .PHONY: database-check database-migrate
 database-check database-migrate:
@@ -1252,7 +1259,8 @@ database-check database-migrate:
 	@tools/upgrade/scenescape-upgrade $@ \
 		--source-version $(SOURCE_VERSION) --target-version $(TARGET_VERSION) \
 		--project-name $(COMPOSE_PROJECT_NAME) \
-		--operation-dir $(or $(UPGRADE_STATE_DIR),$(CURDIR)/upgrade-state)
+		--operation-dir $(or $(UPGRADE_STATE_DIR),$(CURDIR)/upgrade-state) \
+		$(UPGRADE_STACK_ARGS)
 
 .PHONY: certificate-check certificate-renew
 certificate-check certificate-renew:
@@ -1264,7 +1272,8 @@ certificate-check certificate-renew:
 		--certdomain $(CERTDOMAIN) \
 		--broker-extra-hosts "$(BROKER_EXTRA_HOSTS)" \
 		--web-extra-hosts "$(WEB_EXTRA_HOSTS)" \
-		--reid-s-extra-hosts "$(REID_S_EXTRA_HOSTS)"
+		--reid-s-extra-hosts "$(REID_S_EXTRA_HOSTS)" \
+		$(UPGRADE_STACK_ARGS)
 
 .PHONY: upgrade-plan upgrade-apply
 upgrade-plan upgrade-apply:
@@ -1277,7 +1286,8 @@ upgrade-plan upgrade-apply:
 		--secrets-dir $(SECRETSDIR) \
 		--operation-dir $(or $(UPGRADE_STATE_DIR),$(CURDIR)/upgrade-state) \
 		--output-dir $(or $(BACKUP_DIR),$(CURDIR)) \
-		$(if $(filter true 1 yes,$(ALLOW_DIRTY)),--allow-dirty,)
+		$(if $(filter true 1 yes,$(ALLOW_DIRTY)),--allow-dirty,) \
+		$(UPGRADE_STACK_ARGS)
 
 .PHONY: upgrade-resume upgrade-verify upgrade-rollback
 upgrade-resume upgrade-verify upgrade-rollback:

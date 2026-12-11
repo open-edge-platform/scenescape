@@ -9,6 +9,10 @@ from pathlib import Path
 import pytest
 
 from tools.upgrade.backup import compose_base
+from tools.upgrade.backup import configuration_backup_path
+from tools.upgrade.backup import copy_deployment_files
+from tools.upgrade.backup import create_backup
+from tools.upgrade.backup import persistent_bind_mounts
 from tools.upgrade.backup import restore_backup
 from tools.upgrade.backup import restore_volume
 from tools.upgrade.backup import sha256
@@ -116,6 +120,118 @@ def test_restore_volume_mounts_archive_at_fixed_path(tmp_path, monkeypatch):
   shell_command = docker_run[docker_run.index("-c") + 1]
   assert shell_command.endswith("tar xzpf /backup/archive.tar.gz -C /volume")
   assert "evil" not in shell_command
+
+
+def test_configuration_backup_avoids_basename_collisions(tmp_path):
+  root = tmp_path / "deploy"
+  (root / "a").mkdir(parents=True)
+  (root / "b").mkdir()
+  first = root / "a" / "compose.yml"
+  second = root / "b" / "compose.yml"
+  outside = tmp_path / "outside" / "compose.yml"
+  other = tmp_path / "other" / "compose.yml"
+  outside.parent.mkdir()
+  other.parent.mkdir()
+  for path, body in ((first, "one"), (second, "two"), (outside, "three"),
+                     (other, "four")):
+    path.write_text(body, encoding="utf-8")
+  config_dir = tmp_path / "configuration"
+  config_dir.mkdir()
+  used_paths = set()
+
+  destinations = [
+    configuration_backup_path(config_dir, path, root, used_paths)
+    for path in (first, second, outside, other)
+  ]
+
+  assert [path.relative_to(config_dir).as_posix() for path in destinations] == [
+    "a/compose.yml", "b/compose.yml", "compose.yml", "compose-2.yml"]
+
+
+def test_copy_deployment_files_keeps_distinct_compose_inputs(tmp_path):
+  root = tmp_path / "deploy"
+  (root / "overlays").mkdir(parents=True)
+  base = root / "compose.yml"
+  overlay = root / "overlays" / "compose.yml"
+  base.write_text("base", encoding="utf-8")
+  overlay.write_text("overlay", encoding="utf-8")
+  secrets = root / "secrets"
+  secrets.mkdir()
+  (secrets / "token").write_text("secret", encoding="utf-8")
+
+  copied = copy_deployment_files(root, [base, overlay], secrets, tmp_path / "out")
+
+  texts = {
+    path.relative_to(tmp_path / "out").as_posix(): path.read_text(encoding="utf-8")
+    for path in copied if "secrets" not in path.parts
+  }
+  assert texts["configuration/compose.yml"] == "base"
+  assert texts["configuration/overlays/compose.yml"] == "overlay"
+
+
+def test_persistent_bind_mounts_fail_closed_for_data_paths():
+  mounts = persistent_bind_mounts({
+    "services": {
+      "web": {
+        "volumes": [
+          "./media:/home/scenescape/media",
+          "/opt/models:/models:ro",
+          "./secrets:/run/secrets:ro",
+          "vol-db:/var/lib/postgresql/data",
+        ]
+      }
+    }
+  })
+
+  assert [(item["source"], item["target"]) for item in mounts] == [
+    ("./media", "/home/scenescape/media"),
+    ("/opt/models", "/models"),
+  ]
+
+
+def test_create_backup_refuses_data_bind_mounts(tmp_path):
+  with pytest.raises(ValueError, match="persistent bind mounts"):
+    create_backup(
+      {"name": "custom", "services": {
+        "web": {"volumes": ["./media:/data/media"]}}, "volumes": {}},
+      tmp_path, [tmp_path / "compose.yml"], [], tmp_path / "secrets", tmp_path)
+
+
+def test_create_backup_quiesces_before_dump(tmp_path, monkeypatch):
+  compose_file = tmp_path / "compose.yml"
+  compose_file.write_text("services: {}\n", encoding="utf-8")
+  secrets = tmp_path / "secrets"
+  secrets.mkdir()
+  commands = []
+
+  def runner(command, **kwargs):
+    commands.append(list(command))
+    if "pg_dump" in command:
+      stdout = kwargs.get("stdout")
+      if stdout is not None:
+        stdout.write(b"dump")
+    return type("Result", (), {"returncode": 0, "stdout": ""})()
+
+  monkeypatch.setattr("tools.upgrade.backup.archive_volume",
+                      lambda *_a, **_k: None)
+  monkeypatch.setattr("tools.upgrade.backup.classify_volumes", lambda _config: [])
+  monkeypatch.setattr("tools.upgrade.backup.sha256", lambda _path: "digest")
+
+  backup_dir, manifest = create_backup(
+    {"name": "custom", "services": {}, "volumes": {}},
+    tmp_path, [compose_file], [], secrets, tmp_path / "backups",
+    leave_stopped=True, runner=runner)
+
+  assert commands[0][-1] == "stop"
+  assert commands[1][-3:] == ["up", "-d", "pgserver"]
+  dump_index = next(index for index, command in enumerate(commands)
+                    if "pg_dump" in command)
+  down_index = next(index for index, command in enumerate(commands)
+                    if command[-2:] == ["down", "--remove-orphans"])
+  assert dump_index < down_index
+  assert not any(command[-2:] == ["up", "-d"] for command in commands[down_index:])
+  assert manifest["artifacts"]
+  assert backup_dir.is_dir()
 
 
 def test_restore_stops_all_project_containers(tmp_path, monkeypatch):

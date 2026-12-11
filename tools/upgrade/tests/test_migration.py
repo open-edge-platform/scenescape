@@ -92,10 +92,41 @@ def test_prepare_runs_transition_strategy(strategy, expected_command):
       "--dbport", "5432", "--nointerface", "bash",
       "/workspace/manager/tools/migration"][-10:]
   else:
+    assert all(any("/home/scenescape/Scenescape/manage.py" in item
+                   for item in command) for command in commands)
     assert all(any("/run/secrets/django/secrets.py" in item for item in command)
                for command in commands)
     assert all(command[command.index("--entrypoint") + 1] == "sh"
                for command in commands)
+
+
+@pytest.mark.parametrize("strategy, expected_token", [
+  ("legacy_runtime", "/workspace/manager/tools/migration"),
+  ("fake_initial", "--fake-initial"),
+])
+def test_apply_runs_preparation_strategies(tmp_path, monkeypatch, strategy,
+                                           expected_token):
+  commands = []
+  transition = {
+    **TRANSITION, "django_strategy": strategy,
+    "django_migrations": ["0001_initial"] if strategy == "fake_initial" else [],
+  }
+  applied = iter([[], ["0001_initial"] if strategy == "fake_initial" else []])
+
+  monkeypatch.setattr(
+    "tools.upgrade.migration.read_applied_migrations",
+    lambda *_args, **_kwargs: next(applied))
+  monkeypatch.setattr(
+    "tools.upgrade.migration.verify_no_model_changes",
+    lambda *_args, **_kwargs: None)
+
+  def runner(command, **_kwargs):
+    commands.append(command)
+
+  apply_migrations(
+    ["target.yml"], [], "factory", transition, tmp_path, "/target", runner=runner)
+
+  assert any(expected_token in item for command in commands for item in command)
 
 
 def test_engine_upgrade_restores_verified_logical_dump(tmp_path, monkeypatch):
@@ -113,6 +144,7 @@ def test_engine_upgrade_restores_verified_logical_dump(tmp_path, monkeypatch):
 
   def runner(command, **kwargs):
     commands.append((command, kwargs))
+    return type("Result", (), {"returncode": 0})()
 
   upgrade_postgres_engine(
     deployment, deployment,

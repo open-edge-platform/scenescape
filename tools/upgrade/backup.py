@@ -11,9 +11,11 @@ import shutil
 import subprocess
 
 try:
+  from .preflight import DATA_VOLUME_HINTS
   from .preflight import classify_volumes
   from .preflight import compose_command
 except ImportError:
+  from preflight import DATA_VOLUME_HINTS
   from preflight import classify_volumes
   from preflight import compose_command
 
@@ -82,17 +84,47 @@ def restore_volume(volume_name, archive, overwrite=False, runner=subprocess.run)
   ], runner=runner)
 
 
+def configuration_backup_path(config_dir, source, deployment_root, used_paths):
+  """Return a collision-free destination path for one deployment input file."""
+  source = Path(source).resolve()
+  root = Path(deployment_root).resolve()
+  try:
+    relative = source.relative_to(root)
+    destination = config_dir / relative
+  except ValueError:
+    # Outside the deployment root: keep basename uniqueness with a counter.
+    destination = config_dir / source.name
+  key = str(destination.relative_to(config_dir))
+  if destination.exists() or key in used_paths:
+    stem = destination.stem
+    suffix = destination.suffix
+    index = 2
+    while True:
+      candidate = destination.with_name(f"{stem}-{index}{suffix}")
+      candidate_key = str(candidate.relative_to(config_dir))
+      if not candidate.exists() and candidate_key not in used_paths:
+        destination = candidate
+        key = candidate_key
+        break
+      index += 1
+  destination.parent.mkdir(parents=True, exist_ok=True)
+  used_paths.add(key)
+  return destination
+
+
 def copy_deployment_files(deployment_root, compose_files, secrets_dir, output_dir):
   """Copy deployment inputs and secrets into the protected backup bundle."""
   config_dir = output_dir / "configuration"
   config_dir.mkdir(parents=True)
   copied = []
+  used_paths = set()
   candidates = list(compose_files) + [deployment_root / ".env",
                                      deployment_root / ".scenescape-profile"]
   for source in candidates:
     source = Path(source)
     if source.is_file():
-      destination = config_dir / source.name
+      destination = configuration_backup_path(
+        config_dir, source, deployment_root, used_paths)
       shutil.copy2(source, destination)
       copied.append(destination)
   if secrets_dir.is_dir():
@@ -102,16 +134,66 @@ def copy_deployment_files(deployment_root, compose_files, secrets_dir, output_di
   return copied
 
 
+def persistent_bind_mounts(compose_config):
+  """Return service bind mounts that look like durable application data."""
+  mounts = []
+  for service_name, service in sorted(compose_config.get("services", {}).items()):
+    for index, volume in enumerate(service.get("volumes", [])):
+      source = None
+      target = None
+      read_only = False
+      if isinstance(volume, str):
+        parts = volume.split(":")
+        if len(parts) >= 2 and not parts[0].startswith(("/", ".", "~")):
+          # named volume short syntax: vol:/path
+          continue
+        if len(parts) >= 2:
+          source, target = parts[0], parts[1]
+          read_only = len(parts) > 2 and parts[2] == "ro"
+      elif isinstance(volume, dict) and volume.get("type", "volume") == "bind":
+        source = volume.get("source")
+        target = volume.get("target")
+        read_only = bool(volume.get("read_only"))
+      if not source or not target:
+        continue
+      text = f"{source} {target}".lower()
+      if not any(hint in text for hint in DATA_VOLUME_HINTS):
+        continue
+      mounts.append({
+        "service": service_name,
+        "source": source,
+        "target": target,
+        "read_only": read_only,
+        "index": index,
+      })
+  return mounts
+
+
 def create_backup(compose_config, deployment_root, compose_files, profiles,
                   secrets_dir, output_parent, leave_stopped=False,
                   runner=subprocess.run):
   """Create a logical database dump and cold archives of persistent volumes."""
+  bind_mounts = persistent_bind_mounts(compose_config)
+  if bind_mounts:
+    details = ", ".join(
+      f"{item['service']}:{item['source']}->{item['target']}" for item in bind_mounts)
+    raise ValueError(
+      "persistent bind mounts are not backed up; refuse upgrade/backup until "
+      f"they are converted to named volumes or excluded: {details}")
   operation_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
   output_dir = Path(output_parent).resolve() / f"scenescape-backup-{operation_id}"
   output_dir.mkdir(parents=True, mode=0o700)
   output_dir.chmod(0o700)
   compose = compose_base(
     compose_files, profiles, compose_config.get("name"), deployment_root)
+  # Quiesce writers before the authoritative dump so dump + cold archives share
+  # one maintenance window. Keep only PostgreSQL available for pg_dump.
+  run_command(compose + ["stop"], runner=runner)
+  run_command(compose + ["up", "-d", "pgserver"], runner=runner)
+  run_command(compose + [
+    "exec", "-T", "pgserver", "sh", "-c",
+    "until pg_isready -U scenescape -d scenescape; do sleep 1; done",
+  ], runner=runner)
   logical_dump = output_dir / "scenescape.psql"
   with logical_dump.open("wb") as dump_handle:
     run_command(compose + ["exec", "-T", "pgserver", "pg_dump", "-U",

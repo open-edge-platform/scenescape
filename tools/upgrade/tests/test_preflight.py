@@ -62,6 +62,17 @@ def test_rejects_unknown_migration_strategy(tmp_path):
     load_compatibility(manifest_path)
 
 
+def test_rejects_non_object_transition_entries(tmp_path):
+  manifest_path = tmp_path / "compatibility.json"
+  manifest_path.write_text(json.dumps({
+    "schema_version": 1,
+    "transitions": [None, "broken"],
+  }), encoding="utf-8")
+
+  with pytest.raises(ValueError, match="must be an object"):
+    load_compatibility(manifest_path)
+
+
 def test_compose_command_preserves_files_and_profiles():
   assert compose_command([Path("base.yml"), Path("reid.yml")], ["controller"]) == [
     "docker", "compose", "-f", "base.yml", "-f", "reid.yml",

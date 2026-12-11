@@ -12,6 +12,7 @@ metadata:
   name: {{ .Release.Name }}-tracker
   labels:
     app: {{ .Release.Name }}-tracker
+    {{ include "releaseLabels" . | indent 4 }}
 spec:
   replicas: 1
   selector:
