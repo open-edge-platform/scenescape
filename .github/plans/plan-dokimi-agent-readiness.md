@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: [Sarat Poluri](https://github.com/spoluri)
 - **Date**: 2026-12-11
-- **Status**: In progress (scan + Cursor live reach done; Phase 1 rename done; reach issue 1 deferred)
+- **Status**: In progress (Phases 1 + 4 done; reach #1 deferred; Phase 3 CI gate next)
 - **Tooling**: [intel/dokimi](https://github.com/intel/dokimi) (`dokimi` 0.2.0)
 - **Primary harness**: Cursor Agent CLI via [`.github/dokimi/cursor.yaml`](../dokimi/cursor.yaml)
 - **Baseline evidence**: `/tmp/dokimi-scenescape-eval/` (`scan.json`, `inspect.json`, catalog check outputs, `reach-cursor/reach.json`)
@@ -217,16 +217,16 @@ catalog.
 | `testing`                                                                            | link escapes to sibling skill          | Prefer in-catalog wording; keep pointer without fragile `../` for standalone install |
 | `testing` ↔ `test-verification-gate`                                                 | merge hint                             | Keep separate; sharpen disjoint triggers (author tests vs run/diagnose)              |
 
-- [ ] Descriptions have clear when-to-use phrasing
-- [ ] `makefile` / `shell` under ~500 lines or justified with bundled refs
-- [ ] `scenescape-setup` Bash/tools scoped
-- [ ] Escaping links fixed or accepted with reason
-- [ ] Re-run `dokimi catalog check --root .github/skills --kind skills`
+- [x] Descriptions have clear when-to-use phrasing
+- [x] `makefile` / `shell` under ~500 lines (detail in `references/`)
+- [x] `scenescape-setup` Bash/tools scoped (dropped `Env`; patterned `Bash(...)`)
+- [x] Escaping links fixed or accepted with reason
+- [x] Re-run `dokimi catalog check --root .github/skills --kind skills` (10 ok / 0 warn)
 
 ### Phase 4 exit criteria
 
-- [ ] Catalog check: no unresolved safety warnings we intend to enforce
-- [ ] Routing descriptions distinguishable for overlapping skills
+- [x] Catalog check: no unresolved safety warnings we intend to enforce
+- [x] Routing descriptions distinguishable for overlapping skills
 
 ---
 

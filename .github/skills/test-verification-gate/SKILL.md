@@ -1,6 +1,10 @@
 ---
 name: test-verification-gate
-description: Runtime test verification gate for Scenescape — use when running tests, diagnosing a failing test or test-job CI failure, or after adding/modifying tests. Covers image freshness checks, rebuild-before-test requirements, and retry policy. Not for lint/format/license-only failures.
+description: >-
+  Use when running Scenescape tests, diagnosing a failing test or test-job CI failure,
+  or verifying after tests were added/changed: image freshness, rebuild-before-test,
+  and retry policy. Not for writing new test cases (use testing) and not for
+  lint/format/license-only failures.
 ---
 
 <!--
