@@ -5,13 +5,16 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import OperationalError, connection, transaction
+from rest_framework.test import APIClient
 
 from manager import models
 from manager.models import Asset3D
@@ -40,6 +43,40 @@ def _submit_form_value(asset, value):
   """Apply a model_3d form value the way ModelForm does (False means Clear was ticked)."""
   Asset3D._meta.get_field("model_3d").save_form_data(asset, value)
   asset.save()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_asset_api_model_file_lifecycle(admin_user, repo_root):
+  """API writes must release old storage names when the request commits."""
+  client = APIClient()
+  client.force_authenticate(admin_user)
+  glb = (Path(repo_root) / 'tests/ui/test_media/box.glb').read_bytes()
+  def upload(name):
+    return SimpleUploadedFile(name, glb, content_type='model/gltf-binary')
+
+  collection = '/api/v1/asset'
+  created = client.post(collection, {'name': 'box', 'model_3d': upload('box.glb')}, format='multipart')
+  assert created.status_code == 201, created.content
+  detail = f"{collection}/{created.json()['uid']}"
+  original = Path(_media_path('box.glb'))
+  assert original.read_bytes() == glb
+
+  cleared = client.put(detail, {'name': 'box', 'model_3d': None}, format='json')
+  assert cleared.status_code == 200, cleared.content
+  assert not original.exists()
+
+  for filename in ('box.glb', 'replacement.glb'):
+    updated = client.put(detail, {'name': 'box', 'model_3d': upload(filename)}, format='multipart')
+    assert updated.status_code == 200, updated.content
+    stored = client.get(detail)
+    assert stored.status_code == 200, stored.content
+    assert stored.json()['model_3d'].endswith('/' + filename)
+    assert Path(_media_path(filename)).read_bytes() == glb
+  assert not original.exists()
+
+  deleted = client.delete(detail)
+  assert deleted.status_code == 200, deleted.content
+  assert not Path(_media_path('replacement.glb')).exists()
 
 
 def test_clear_removes_model_file(django_capture_on_commit_callbacks):
