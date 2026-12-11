@@ -18,10 +18,9 @@ SCENESCAPE_SPEC = FuncTestSpec(
 )
 
 @pytest.mark.test_name("NEX-T10403")
-def test_camera_deletion_main(demo_scene, params, record_xml_attribute):
+def test_camera_deletion_main(demo_scene, params):
   """! Checks that a camera which is not attached to a scene can be deleted.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10403"

@@ -31,8 +31,8 @@ DRAG_REGION_MARGIN_PX = 30
 class WillOurShipGo(UserInterfaceTest):
   BROWSER_WEBGL = True
 
-  def __init__(self, testName, request, recordXMLAttribute):
-    super().__init__(testName, request, recordXMLAttribute)
+  def __init__(self, testName, request):
+    super().__init__(testName, request)
     self.params['scene'] = "Retail"
 
   def setUpCalibrationTest(self):
@@ -192,9 +192,6 @@ class WillOurShipGo(UserInterfaceTest):
       image1[yMin: yMax, xMin: xMax, :], image2[yMin: yMax, xMin: xMax, :])
 
   def checkForMalfunctions(self):
-    if self.testName and self.recordXMLAttribute:
-      self.recordXMLAttribute("name", self.testName)
-
     try:
       assert self.login()
       assert self.checkDbStatus()
@@ -330,13 +327,12 @@ class WillOurShipGo(UserInterfaceTest):
 
 @pytest.mark.test_name("NEX-T10473")
 @common.mock_display
-def test_3d_ui_calibration(scenescape_env, request, record_xml_attribute):
+def test_3d_ui_calibration(scenescape_env, request):
   """! Test the 3D UI calibration points.
   @param    request                 Pytest request object with test parameters
-  @param    record_xml_attribute    Function for recording test name.
   @return   exit_code               Boolean representing whether the test passed or failed.
   """
-  test = WillOurShipGo(TEST_NAME, request, record_xml_attribute)
+  test = WillOurShipGo(TEST_NAME, request)
   test.checkForMalfunctions()
   assert test.exitCode == 0
   return test.exitCode

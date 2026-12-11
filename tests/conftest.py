@@ -1164,15 +1164,26 @@ def pytest_configure(config):
 # Common test fixtures
 # ---------------------------------------------------------------------------
 
+from _pytest.junitxml import xml_key
+
 from tests.common_test_utils import record_test_result
 
 
 @pytest.fixture(scope="function", autouse=True)
-def record_test_name(request, record_xml_attribute):
-  """Record test name from marker if provided; otherwise do nothing."""
+def record_test_name(request):
+  """Set the JUnit XML test name from the env-matrix ID or test_name marker, if any."""
+  callspec = getattr(request.node, "callspec", None)
+  spec = callspec.params.get("_env_matrix_setup") if callspec else None
   marker = request.node.get_closest_marker("test_name")
-  if marker and marker.args:
-    record_xml_attribute("name", marker.args[0])
+  if spec is not None and spec.test_name:
+    name = spec.test_name
+  elif marker and marker.args:
+    name = marker.args[0]
+  else:
+    return
+  xml = request.config.stash.get(xml_key, None)
+  if xml is not None:
+    xml.node_reporter(request.node.nodeid).add_attribute("name", name)
 
 
 @pytest.fixture(scope="function")

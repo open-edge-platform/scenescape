@@ -48,8 +48,8 @@ MAP_RESOLUTION = [900, 643]
 MAP_SCALE = 100.0
 
 class GeospatialIngestPublish(FunctionalTest):
-  def __init__(self, testName, request, recordXMLAttribute, repo_root, scene_uid=None):
-    super().__init__(testName, request, recordXMLAttribute)
+  def __init__(self, testName, request, repo_root, scene_uid=None):
+    super().__init__(testName, request)
     self.repoRoot = repo_root
 
     self.exitCode = 1
@@ -311,9 +311,6 @@ class GeospatialIngestPublish(FunctionalTest):
     return
 
   def verifyFunction(self):
-    if self.testName and self.recordXMLAttribute:
-      self.recordXMLAttribute("name", self.testName)
-
     try:
       self.check_geospatial_constants()
       self.prepareScene()
@@ -352,8 +349,8 @@ def _verifyLLA(detected_object):
     raise ValueError(f"LLA verification failed! Expected LLA: {EXPECTED_DETECTION_LLA}, got: {detected_object['lat_long_alt']}")
 
 @pytest.mark.test_name("NEX-T10490")
-def test_geospatial_ingest_publish(scenescape_env, demo_scene, request, record_xml_attribute, repo_root):
-  test = GeospatialIngestPublish(TEST_NAME, request, record_xml_attribute, repo_root, scene_uid=demo_scene)
+def test_geospatial_ingest_publish(scenescape_env, demo_scene, request, repo_root):
+  test = GeospatialIngestPublish(TEST_NAME, request, repo_root, scene_uid=demo_scene)
   test.verifyFunction()
   assert test.exitCode == 0
   return

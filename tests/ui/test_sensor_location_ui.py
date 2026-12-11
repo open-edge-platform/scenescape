@@ -73,10 +73,9 @@ def verify_sensor_location(browser, sensor_name):
   return retVal
 
 @pytest.mark.test_name("NEX-T10400")
-def test_sensor_location_main(demo_scene, params, record_xml_attribute):
+def test_sensor_location_main(demo_scene, params):
   """! Checks that a sensor can be created and it location changed.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10400"

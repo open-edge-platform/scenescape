@@ -70,10 +70,10 @@ def resolve_duration():
 
 
 class REIDPerformanceDegradation(BackendFunctionalTest):
-  def __init__(self, testName, request, recordXMLAttribute,
+  def __init__(self, testName, request,
                docker=None, project_name=None,
                duration=SMOKE_DURATION_S, mode="smoke"):
-    super().__init__(testName, request, recordXMLAttribute)
+    super().__init__(testName, request)
     self.reid_connect(use_tls=False)
 
     self.docker = docker
@@ -437,7 +437,7 @@ class REIDPerformanceDegradation(BackendFunctionalTest):
     return
 
 @pytest.mark.test_name(TEST_NAME)
-def test_reid_performance_degradation(scenescape_env, request, record_xml_attribute, result_recorder):
+def test_reid_performance_degradation(scenescape_env, request, result_recorder):
   """! Test that the system hasn't suffered a significant performance degradation.
 
   Runs the short "smoke" variant by default; set REID_PERF_MODE=full for the
@@ -448,7 +448,6 @@ def test_reid_performance_degradation(scenescape_env, request, record_xml_attrib
 
   @param    scenescape_env           Compose environment (Docker client).
   @param    request                  Dict of test parameters.
-  @param    record_xml_attribute     Pytest fixture recording the test name.
   @param    result_recorder          Pytest fixture recording test pass/fail.
   @return   exit_code                Indicates test success or failure.
   """
@@ -456,7 +455,7 @@ def test_reid_performance_degradation(scenescape_env, request, record_xml_attrib
   log.info(f"Starting RE-ID performance degradation test ({mode} variant).")
 
   test = REIDPerformanceDegradation(
-    TEST_NAME, request, record_xml_attribute,
+    TEST_NAME, request,
     docker=scenescape_env.docker,
     project_name=scenescape_env.project_name,
     duration=duration,
