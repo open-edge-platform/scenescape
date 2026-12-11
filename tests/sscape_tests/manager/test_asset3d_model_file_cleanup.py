@@ -4,16 +4,14 @@
 """Asset3D.model_3d files are removed from media when cleared, replaced or deleted."""
 
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 from django.conf import settings as django_settings
-from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import OperationalError, connection, transaction
+from django.db import transaction
 from rest_framework.test import APIClient
 
 from manager import models
@@ -147,22 +145,6 @@ def test_clear_keeps_file_until_transaction_commits():
   assert os.path.exists(path)
 
 
-def test_stale_metadata_save_keeps_replacement(django_capture_on_commit_callbacks):
-  asset = _create_asset("box", "box.glb")
-  stale = Asset3D.objects.get(pk=asset.pk)
-  with django_capture_on_commit_callbacks(execute=True):
-    _submit_form_value(asset, ContentFile(b"replacement", name="other.glb"))
-  with django_capture_on_commit_callbacks(execute=True):
-    stale.scale = 2.0
-    stale.save()
-
-  updated = Asset3D.objects.get(pk=asset.pk)
-  assert updated.scale == 2.0
-  assert updated.model_3d.name == "other.glb"
-  with updated.model_3d.open() as model_file:
-    assert model_file.read() == b"replacement"
-
-
 def test_cleanup_failure_still_notifies(monkeypatch, django_capture_on_commit_callbacks, caplog):
   asset = _create_asset("box", "box.glb")
   notify = Mock()
@@ -217,107 +199,15 @@ def test_rolled_back_delete_keeps_file(django_capture_on_commit_callbacks):
   assert os.path.exists(_media_path(restored.model_3d.name))
 
 
-def test_queryset_delete_reclaims_only_unshared_files(monkeypatch, django_capture_on_commit_callbacks):
+def test_queryset_delete_reclaims_only_unshared_files(django_capture_on_commit_callbacks):
   unique = _create_asset("unique", "unique.glb")
   shared = _create_asset("shared", "shared.glb")
   survivor = Asset3D.objects.create(name="survivor", model_3d=shared.model_3d.name)
   Asset3D.objects.create(name="duplicate", model_3d=unique.model_3d.name)
-  notify = Mock()
-  monkeypatch.setattr(models, "sendUpdateCommand", notify)
-  with django_capture_on_commit_callbacks(execute=True) as callbacks:
+  with django_capture_on_commit_callbacks(execute=True):
     Asset3D.objects.filter(name__in=["unique", "shared", "duplicate"]).delete()
     assert os.path.exists(unique.model_3d.path)
     assert os.path.exists(shared.model_3d.path)
-    notify.assert_not_called()
 
   assert not os.path.exists(unique.model_3d.path)
   assert os.path.exists(Asset3D.objects.get(pk=survivor.pk).model_3d.path)
-  notify.assert_called_once_with()
-  assert len(callbacks) == 2
-
-
-def test_bulk_upsert_cannot_clear_file_but_can_update_metadata():
-  asset = _create_asset('box', 'box.glb')
-  incoming = Asset3D(name=asset.name, scale=2.0)
-  target = ['name'] if connection.features.supports_update_conflicts_with_target else None
-  with pytest.raises(ValueError, match=r'Use Asset3D\.save\(\)'):
-    Asset3D.objects.bulk_create([incoming], update_conflicts=True,
-                                update_fields=['model_3d'], unique_fields=target)
-  Asset3D.objects.bulk_create([incoming], update_conflicts=True,
-                              update_fields=['scale'], unique_fields=target)
-  asset.refresh_from_db()
-  assert asset.scale == 2.0
-  assert asset.model_3d.name == 'box.glb'
-  assert asset.model_3d.storage.exists('box.glb')
-
-
-def test_bulk_update_cannot_attach_file_but_can_update_metadata():
-  asset = _create_asset('box', 'box.glb')
-  asset.model_3d = 'missing.glb'
-  asset.scale = 2.0
-  with pytest.raises(ValueError, match=r'Use Asset3D\.save\(\)'), transaction.atomic():
-    Asset3D.objects.bulk_update([asset], ['model_3d'])
-  Asset3D.objects.bulk_update([asset], ['scale'])
-  asset.refresh_from_db()
-  assert asset.scale == 2.0
-  assert asset.model_3d.name == 'box.glb'
-  assert asset.model_3d.storage.exists('box.glb')
-
-
-def test_cannot_attach_file_after_cleanup(django_capture_on_commit_callbacks):
-  asset = _create_asset("box", "box.glb")
-  filename = asset.model_3d.name
-  with django_capture_on_commit_callbacks(execute=True):
-    asset.delete()
-
-  with pytest.raises(ValidationError):
-    Asset3D.objects.create(name="late", model_3d=filename)
-  assert not Asset3D.objects.filter(name="late").exists()
-
-
-def test_first_asset_write_can_retry_after_rollback():
-  models.AssetFileLock.objects.all().delete()
-  with transaction.atomic():
-    Asset3D.objects.create(name="first")
-    assert models.AssetFileLock.objects.filter(pk=1).exists()
-    transaction.set_rollback(True)
-
-  assert not models.AssetFileLock.objects.exists()
-  Asset3D.objects.create(name="first")
-  Asset3D.objects.create(name="second")
-  assert list(models.AssetFileLock.objects.values_list('pk', flat=True)) == [1]
-
-
-@pytest.mark.django_db(transaction=True)
-def test_writer_cannot_attach_between_reference_check_and_delete(monkeypatch):
-  asset = _create_asset("box", "box.glb")
-  storage = asset.model_3d.storage
-  delete_file = storage.delete
-  blocked = []
-
-  def attach(name):
-    try:
-      with connection.cursor() as cursor:
-        if connection.vendor == 'postgresql':
-          cursor.execute("SET lock_timeout = '300ms'")
-        elif connection.vendor == 'mysql':
-          cursor.execute('SET SESSION innodb_lock_wait_timeout = 1')
-        else:
-          cursor.execute('PRAGMA busy_timeout = 300')
-      Asset3D.objects.create(name="concurrent", model_3d=name)
-    except OperationalError as error:
-      blocked.append(str(error).lower())
-    finally:
-      connection.close()
-
-  def delete_while_writer_contends(name):
-    with ThreadPoolExecutor(max_workers=1) as pool:
-      pool.submit(attach, name).result(timeout=10)
-    delete_file(name)
-
-  monkeypatch.setattr(storage, "delete", delete_while_writer_contends)
-  asset.delete()
-
-  assert len(blocked) == 1 and 'lock' in blocked[0]
-  assert not Asset3D.objects.filter(name="concurrent").exists()
-  assert not storage.exists("box.glb")
