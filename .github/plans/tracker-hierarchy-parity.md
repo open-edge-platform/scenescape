@@ -21,47 +21,10 @@ SPDX-License-Identifier: Apache-2.0
 Citations use paths from the repository root and `file::function` where a function exists.
 Section numbers 3 to 10 follow the eight items of the task brief.
 
-### Changes since the first draft
-
-- `retrack=true` no longer re-tracks child objects as detections. Child tracks take a
-  second pipeline, the track pipeline, and are deduplicated against the scene's own
-  tracks. [Section 4.3](#43-inside-the-tracker-how-child-tracks-are-handled) gives the
-  reasons. The first draft's route is kept as the fallback.
-- Phases 2 and 3 are reordered: the track pipeline first, deduplication second.
-- The evaluation-pipeline scenario is now required, because deduplication is new tracking
-  behaviour.
-- The hold time for child tracks is now `max_unreliable_time_s` (was
-  `non_measurement_time_dynamic_s`), so that child tracks and external tracks (PR #1984)
-  share one hold time.
-- The proposed legacy fix for velocity is dropped: the parent plan adds nothing to the
-  Controller.
-- The ADR is drafted and numbered 21, because number 20 is claimed by open PRs.
-- Work in flight is recorded in [Section 2.5](#25-work-in-flight).
-
 ## 1. Summary
 
-### The design in seven points
-
-1. **The wire does not change.** A child scene publishes its tracked objects on
-   `scenescape/external/{child_scene_uid}/{thing_type}`, exactly as the legacy Controller
-   does today. Legacy and C++ stacks can therefore sit in the same hierarchy.
-2. **The Tracker gets a second pipeline.** The observation pipeline, which exists today,
-   turns detections without identity into tracks. The new track pipeline takes tracks
-   that already have an identity and moves them into the scene's frame. Which pipeline a
-   message takes depends on what it contains, not on who sent it.
-3. **A child link is a track source of the parent scene**: a publisher, a pose (the link
-   transform) and the `retrack` flag. The Tracker subscribes only to linked children.
-4. **`retrack=false` publishes child tracks as they are**, with the child's ID and state,
-   in the parent frame. No tracker runs on them.
-5. **`retrack=true` gives child tracks a parent ID and deduplicates them** against the
-   scene's own tracks and against other `retrack=true` sources. Deduplication selects one
-   track per object. It does not filter or fuse. This is the only new tracking behaviour
-   in the plan; it is delivered last and has a fallback.
-6. **Everything that needs identity, sensors or events stays in Analytics**, which already
-   owns them: publishing `external/`, republishing child events to the parent, and relaying
-   remote children. One flag turns all three on.
-7. **Link changes need no runtime reconfiguration.** The Tracker already restarts on every
-   `scenescape/cmd/database` message and reloads scenes, so it reloads links too.
+The design is in [ADR 21](../../docs/adr/0021-scene-hierarchy-on-tracker-service.md)
+(Decision, sections 1 to 9). This section keeps the cost and the data flow.
 
 ### What it costs
 
@@ -101,26 +64,8 @@ For a remote child, the parent's Analytics copies the remote broker's
 `external/{remote_child_id}/+` onto the local broker unchanged. From there on, the Tracker
 treats local and remote children identically.
 
-### Inside the parent Tracker
-
-```mermaid
-flowchart LR
-  MH[Message handling]
-  subgraph OPL["Observation pipeline (unchanged)"]
-    O1[Time-chunk batching] --> O2[Observation processing] --> O3[Multi-object tracking]
-  end
-  subgraph TPL["Track pipeline (new)"]
-    T1["Rate regulation: latest set per source, per chunk"] --> T2[Transform with link pose]
-  end
-  MH -->|detections from cameras| O1
-  MH -->|tracks from linked children| T1
-  O3 -->|own tracks| DD[Deduplication]
-  T2 -->|retrack = true| DD
-  T2 -->|retrack = false| PUB[Publish]
-  DD --> PUB
-```
-
-Both pipelines run on the same time chunks and end in one publish per scope and chunk.
+The two pipelines inside the parent Tracker are drawn in
+[ADR 21, Decision 2](../../docs/adr/0021-scene-hierarchy-on-tracker-service.md).
 
 ## 2. Verified current state
 
@@ -481,14 +426,11 @@ form available (C2). It needs one flag, because in the `controller` profile the
 Controller already publishes `external/` and Analytics runs next to it
 (`tests/utils/profiles.py::FULL_STACK`).
 
-**ADR open questions.**
-
-| Question                                                                              | Blocks this work? | Position taken                                                                                                                                                                            |
-| ------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ADR 13 "Retracking redesign"                                                          | No                | Answered in part: child tracks are not tracked again, overlap is removed by deduplication. The per-link flag is kept. A policy per object type and "first UUID persists" stay open (OQ-9) |
-| ADR 13 "Temporal fidelity control"                                                    | No                | Keep the child-side `external_update_rate`. The parent additionally samples to its chunk rate for free                                                                                    |
-| ADR 13 "Scene Graph ownership" (phase 2)                                              | No                | Links are read from the Manager REST API. When the Scene Graph exists, only the loader changes                                                                                            |
-| ADR 15 "How should a retracking parent use the child's global ID?" and the other five | No for parity     | They concern cross-level ReID under `retrack=True`. They block only that, and it is deferred ([Section 8](#8-reid-scope))                                                                 |
+Open questions from ADR 13 and ADR 15 are listed in
+[ADR 21, Open Questions and Relationship to other decisions](../../docs/adr/0021-scene-hierarchy-on-tracker-service.md).
+Their answers that affect this plan are: child tracks are not tracked again, the per-link
+`retrack` flag is kept, and cross-level ReID under `retrack=True` is deferred
+([Section 8](#8-reid-scope)).
 
 ### 4.6 What bypasses the data-oriented, time-chunked design
 
@@ -500,20 +442,6 @@ Controller already publishes `external/` and Analytics runs next to it
 | Link changes                                 | No                        | Restart, as for every other configuration change                                                                                          |
 | Remote children, events, `external/` publish | Not in the Tracker        | All in Analytics                                                                                                                          |
 | Forwarding child data on arrival             | Deliberately not done     | It would bypass chunking. The price is up to one chunk period (67 ms at 15 fps) of extra latency per hierarchy level compared with legacy |
-
-### 4.7 ADR impact
-
-The decision is recorded in
-[ADR 21](../../docs/adr/0021-scene-hierarchy-on-tracker-service.md), status `Proposed`.
-A new ADR is needed because two accepted ADRs are extended and two design-doc non-goals
-are reversed:
-
-- ADR 13: hierarchy migration (phase 6) is delivered before the Scene Graph (phase 2);
-  Analytics gains the hierarchy publish, event republish and remote relay; the retracking
-  question is answered in part.
-- ADR 16: the Tracker becomes a binder for `static_child`; the binding's `retrack` gets a
-  defined meaning for children; the "root scenes must not emit" sentence is relaxed (D5).
-- `docs/design/tracker-service.md`: non-goals "Scene hierarchy" and "Multi-scene fusion".
 
 ## 5. Contracts
 
@@ -1078,7 +1006,7 @@ place to change (OQ-9).
 
 | Area                                                                                 | Update                                                                                                                                                                                                         | Phase |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `docs/adr/0021-scene-hierarchy-on-tracker-service.md`                                | Drafted with this revision ([Section 4.7](#47-adr-impact)); decisions and evaluation numbers added in Phase 0; `Accepted` in Phase 6                                                                           | 0, 6  |
+| `docs/adr/0021-scene-hierarchy-on-tracker-service.md`                                | Drafted with this revision; decisions and evaluation numbers added in Phase 0; `Accepted` in Phase 6                                                                                                           | 0, 6  |
 | Parent plan (PR #2316)                                                               | Link this plan from its scene-hierarchy section                                                                                                                                                                | 0     |
 | `docs/design/tracker-service.md`                                                     | Remove non-goals "Scene hierarchy" and "Multi-scene fusion"; fix D1 and D2; add the `external/` subscription, the two pipelines, held sets and deduplication to the data flow; note the metric attribute reuse | 2, 3  |
 | `tracker/Agents.md`, `tracker/docs/implementation.md`                                | Track sources and track batches in "Core Data Structures"; the track pipeline in "Time-Chunk Processing Pipeline" and "Message Flow"; the deduplication rules                                                  | 2, 3  |

@@ -139,7 +139,8 @@ members taken to be the same object.
 3. A member stays in its group until it disappears or moves further away than the release
    distance. Groups are never merged with each other.
 4. A group publishes the state of one member, unchanged: the scene's own track when it
-   has one, otherwise the member it published last. Nothing is averaged.
+   has one, otherwise the member it published last while it remains in the group,
+   otherwise the most recently updated member. Nothing is averaged or extrapolated.
 5. A group started by an own track uses that track's ID. A group started by a child track
    gets a new parent ID. The ID stays with the group while it has members.
 
