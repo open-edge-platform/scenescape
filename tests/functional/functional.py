@@ -8,6 +8,7 @@ import time
 import json
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time, get_epoch_time
+from tests.utils.camera_boxes import normalized_to_pixel_box, pixel_to_normalized_box
 from tests.utils.log import get_logger
 
 log = get_logger(__name__)
@@ -33,14 +34,24 @@ def demo_sweep_locations(step=DEMO_SWEEP_Y_STEP, y_max=DEMO_SWEEP_Y_MAX):
 
 
 def apply_demo_sweep_box(jdata, y, category="person"):
-  """Stamp a schema-valid box whose foot follows the Demo crossing sweep."""
-  box = jdata["objects"][category][0]["bounding_box"]
+  """Stamp a schema-valid box whose foot follows the Demo crossing sweep.
+
+  The sweep is defined on the normalized image plane. A detection that carries
+  ``bounding_box_px`` (the form both tracking stacks accept) gets the same box
+  expressed in Demo camera pixels.
+  """
+  detection = jdata["objects"][category][0]
+  pixels = "bounding_box_px" in detection
+  box = (pixel_to_normalized_box(detection["bounding_box_px"]) if pixels
+         else detection["bounding_box"])
   box["height"] = DEMO_SWEEP_BOX_HEIGHT
   y = float(y)
   if not 0.0 <= y <= 1.0 or y + box["height"] > 1.0:
     raise ValueError(
       f"sweep box leaves normalized image plane: y={y} height={box['height']}")
   box["y"] = y
+  if pixels:
+    detection["bounding_box_px"] = normalized_to_pixel_box(box)
   return jdata
 
 class FunctionalTest(Diagnostic):

@@ -23,6 +23,7 @@ from scene_common.rest_client import RESTClient
 from scene_common.mqtt import PubSub
 from scene_common import log
 import tests.common_test_utils as common
+from tests.utils.camera_boxes import to_pixel_boxes
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
 from tests.utils.profiles import FULL_STACK
 
@@ -32,6 +33,12 @@ SCENESCAPE_SPEC = FuncTestSpec(
   profile=FULL_STACK,
   auth=AUTH_CONTROLLER,
 )
+
+@pytest.fixture
+def objData(objData):
+  """Camera payload template with pixel boxes, the form both stacks accept."""
+  return to_pixel_boxes(objData)
+
 
 @pytest.mark.test_name("NEX-T21491")
 def test_scene_retrack_disabled_objects_propagate_to_parent(demo_scene,

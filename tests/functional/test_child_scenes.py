@@ -14,9 +14,10 @@ from scene_common.mqtt import PubSub
 from scene_common import log
 from scene_common.transform import CameraPose
 from scene_common.geometry import Point
-from controller.tools.analytics.library import metrics
 from scene_common.timestamp import get_iso_time
 import tests.common_test_utils as common
+from tests.utils.camera_boxes import DEMO_CAMERA_INTRINSICS, DEMO_CAMERA_RESOLUTION, box_height, set_box_y, to_pixel_boxes
+from tests.utils.scene_ready import wait_for_tracker_ready
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
 from tests.utils.profiles import FULL_STACK
 
@@ -24,6 +25,11 @@ SCENESCAPE_SPEC = FuncTestSpec(
   profile=FULL_STACK,
   auth=AUTH_CONTROLLER,
 )
+
+@pytest.fixture
+def objData(objData):
+  """Camera payload template with pixel boxes, the form both stacks accept."""
+  return to_pixel_boxes(objData)
 
 FRAME_RATE = 10
 MAX_DELAYS = 3
@@ -37,8 +43,8 @@ CHILD_SCENE_SCALE = 100.0
 CAMERA_TRANSFORMS = [278.0, 61.0, 621.0, 132.0, 559.0, 460.0, 66.0, 289.0,
                      0.1, 5.38, 3.04, 5.35, 3.05, 2.42, 0.1, 2.45]
 CAMERA_TRANSFORM_TYPE = "3d-2d point correspondence"
-# Seconds to let the scene controller pick up the new scene/camera/link.
-CONTROLLER_SYNC_DELAY = 5
+# Seconds to wait for the child scene to track a probe object after it was linked.
+CHILD_READY_TIMEOUT = 60
 
 recent_data = []
 parent_translation = {}
@@ -202,18 +208,21 @@ def transform_data(data, parent_translation, cur_category, count, pose):
 def calculate_mse(parent_translation):
   """! Function to calulcate mse based on expected and predicted object location
   @param    parent_translation           Dict of expected and actual object locations.
-  @return   mse                          Dict containing mse.
+  @return   mse                          Dict containing mse, or None without samples.
   """
   assert len(parent_translation['expected_x']) == len(parent_translation['expected_y'])
   assert len(parent_translation['predicted_x']) == len(parent_translation['predicted_y'])
+  assert len(parent_translation['expected_x']) == len(parent_translation['predicted_x'])
 
-  length = [parent_translation['expected_x'].index(i) for i in parent_translation['expected_x']]
-  expected = metrics.Track(parent_translation['expected_x'],\
-                           parent_translation['expected_y'], None, length, None)
-  predicted = metrics.Track(parent_translation['predicted_x'],\
-                            parent_translation['predicted_y'], None, length, None)
-  mse = metrics.getMSE(expected, predicted)
-  return mse
+  squared_errors = [
+    (ex - px) ** 2 + (ey - py) ** 2
+    for ex, ey, px, py in zip(
+      parent_translation['expected_x'], parent_translation['expected_y'],
+      parent_translation['predicted_x'], parent_translation['predicted_y'])
+  ]
+  if not squared_errors:
+    return None
+  return {'euclidean_mse': sum(squared_errors) / len(squared_errors)}
 
 def create_child_scene(rest_client, name, map_image, map_data):
   """! Create the child scene together with its own dedicated camera.
@@ -241,6 +250,10 @@ def create_child_scene(rest_client, name, map_image, map_data):
     'scene': child_scene['uid'],
     'transform_type': CAMERA_TRANSFORM_TYPE,
     'transforms': CAMERA_TRANSFORMS,
+    # Detections are published as pixel boxes; known intrinsics keep the
+    # object position independent of the Manager's defaults.
+    'resolution': DEMO_CAMERA_RESOLUTION,
+    'intrinsics': DEMO_CAMERA_INTRINSICS,
   })
   assert camera, (camera.statusCode, camera.errors)
   return child_scene
@@ -257,9 +270,10 @@ def publish_data(obj_data, obj_location, client, obj_cat):
     obj_data["timestamp"] = get_iso_time()
     # Keep the box inside the normalized image plane. This camera is not the
     # Demo pose, so only clamp; do not force the Demo crossing height.
-    height = obj_data["objects"][obj_cat][0]["bounding_box"]["height"]
-    obj_data["objects"][obj_cat][0]["bounding_box"]["y"] = min(float(y_loc), max(0.0, 1.0 - height))
-    obj_data["objects"][obj_cat][0]["category"] = obj_cat
+    detection = obj_data["objects"][obj_cat][0]
+    height = box_height(detection)
+    set_box_y(detection, min(float(y_loc), max(0.0, 1.0 - height)))
+    detection["category"] = obj_cat
     line = json.dumps(obj_data)
 
     topic = PubSub.formatTopic(PubSub.DATA_CAMERA, camera_id=cam_id)
@@ -342,7 +356,10 @@ def test_child_scenes(objData, obj_location, \
       'transform': pose.asDict,
     })
     assert result
-    time.sleep(CONTROLLER_SYNC_DELAY)
+    assert wait_for_tracker_ready(
+      params, child_id, camera_id=CHILD_CAMERA_ID, timeout=CHILD_READY_TIMEOUT,
+      observe_scene_uid=parent_id), \
+      "Linked child object did not reach the parent scene"
 
     client.loopStart()
     objData["id"] = CHILD_CAMERA_ID

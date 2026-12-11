@@ -21,6 +21,7 @@ import threading
 
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time, get_epoch_time
+from tests.utils.camera_boxes import normalized_to_pixel_box
 from tests.utils.log import get_logger
 
 log = get_logger(__name__)
@@ -35,13 +36,18 @@ PROBE_FRAME_RATE = 10
 EMPTY_SCENE_CONFIRMATIONS = 2
 
 
+# Pixel box: the C++ Tracker accepts bounding_box_px only.
+PROBE_BOX_PX = normalized_to_pixel_box(
+  {"x": 0.56, "y": 0.0, "width": 0.24, "height": 0.49})
+
+
 def _probe_detection(camera_id):
   return {
     "id": camera_id,
     "objects": {
       "person": [{
         "id": 1, "category": "person",
-        "bounding_box": {"x": 0.56, "y": 0.0, "width": 0.24, "height": 0.49},
+        "bounding_box_px": dict(PROBE_BOX_PX),
       }],
     },
     "rate": 9.8,
@@ -84,15 +90,21 @@ def _person_count(scene_data):
 
 def wait_for_tracker_ready(params, scene_uid, camera_id="camera1",
                            timeout=DEFAULT_TIMEOUT_S,
-                           drain_timeout=DEFAULT_DRAIN_TIMEOUT_S):
+                           drain_timeout=DEFAULT_DRAIN_TIMEOUT_S,
+                           observe_scene_uid=None):
   """Wait until the tracker responds and the readiness-probe track ages out.
 
   The probe first publishes a synthetic person until DATA_SCENE reports
   tracking output. It then publishes empty camera frames until DATA_SCENE
   reports no active person tracks for multiple consecutive updates.
 
+  By default the output of *scene_uid* is observed. Pass *observe_scene_uid*
+  (for example the parent of a freshly linked child) to wait until the probe
+  shows up in that scene instead, which proves the link is live end to end.
+
   @return True when the tracker responded and the probe track drained.
   """
+  observed_uid = observe_scene_uid or scene_uid
   tracker_seen_event = threading.Event()
   probe_drained_event = threading.Event()
 
@@ -139,7 +151,7 @@ def wait_for_tracker_ready(params, scene_uid, camera_id="camera1",
 
   wait_topic = PubSub.formatTopic(
     PubSub.DATA_SCENE,
-    scene_id=scene_uid,
+    scene_id=observed_uid,
     thing_type="person",
   )
   publish_topic = PubSub.formatTopic(
