@@ -651,7 +651,7 @@ check-unit-coverage:
 .PHONY: run_upgrade_tests
 run_upgrade_tests: init-secrets setup-pytest
 	@echo "Running upgrade tooling tests..."
-	$(PYTEST) $(TESTS_DIR)/sscape_tests/upgrade/ $(PYTEST_FLAGS) || (echo "Upgrade tooling tests failed" && exit 1)
+	$(PYTEST) $(CURDIR)/tools/upgrade/tests/ $(PYTEST_FLAGS) || (echo "Upgrade tooling tests failed" && exit 1)
 	@echo "DONE ==> Running upgrade tooling tests"
 
 .PHONY: run_basic_acceptance_tests

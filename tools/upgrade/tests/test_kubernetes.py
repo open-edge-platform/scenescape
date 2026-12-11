@@ -8,8 +8,8 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from tools.upgrade.kubernetes import kubernetes_report
-from tools.upgrade.kubernetes import require_compose
+from tools.upgrade.k8s_guardrails import kubernetes_report
+from tools.upgrade.k8s_guardrails import require_compose
 
 
 def test_report_identifies_ephemeral_storage_and_never_mutates():

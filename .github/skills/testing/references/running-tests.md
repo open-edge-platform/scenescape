@@ -17,12 +17,14 @@ make run_standard_tests
 make run_functional_tests
 make run_ui_tests
 make run_unit_tests
+make run_upgrade_tests
 make run_metric_tests
 make run_performance_tests
 make run_stability_tests HOURS=24
 
 # Narrow pytest (tests/.venv activated)
 pytest tests/sscape_tests/geometry/test_point.py
+pytest tools/upgrade/tests/
 pytest tests/functional/test_roi_mqtt.py
 pytest tests/ui/test_out_of_box.py
 pytest tests/ -m basic_acceptance

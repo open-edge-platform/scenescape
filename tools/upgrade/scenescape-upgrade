@@ -15,8 +15,8 @@ from backup import restore_backup
 from backup import verify_backup
 from certificates import certificate_status
 from certificates import renew_certificates
-from kubernetes import kubernetes_report
-from kubernetes import require_compose
+from k8s_guardrails import kubernetes_report
+from k8s_guardrails import require_compose
 from migration import apply_migrations
 from migration import migration_plan
 from migration import read_applied_migrations

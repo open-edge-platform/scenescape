@@ -300,9 +300,9 @@ explicitly promoted:
 - `tools/upgrade/preflight.py`
 - `tools/upgrade/migration.py`
 - `tools/upgrade/certificates.py`
-- `tools/upgrade/kubernetes.py`
+- `tools/upgrade/k8s_guardrails.py`
 - `tools/upgrade/compatibility.json`
-- `tests/sscape_tests/upgrade/`
+- `tools/upgrade/tests/`
 - `tests/functional/` or `tests/system/`
 - `Makefile`
 - `.github/skills/scenescape-upgrade/`

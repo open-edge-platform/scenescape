@@ -45,7 +45,8 @@ Before adding imports or path setup in a new or modified test file:
 
 | Category | Location | When | Infrastructure | Read |
 | --- | --- | --- | --- | --- |
-| Unit | `tests/sscape_tests/` or service `*/tests/` | Isolated functions/classes; no live services | Mocks; host pytest | [unit-tests.md](references/unit-tests.md) |
+| Unit (product) | `tests/sscape_tests/` or product service `*/tests/` | Isolated product functions/classes; no live services | Mocks; host pytest | [unit-tests.md](references/unit-tests.md) |
+| Unit (tools / misc) | Next to the code (`tools/<name>/tests/`, etc.) | Unit tests for non-product code (tools, scripts, harnesses) | Mocks; host pytest | [unit-tests.md](references/unit-tests.md) |
 | Functional | `tests/functional/` | Workflows with live REST/MQTT/DB | `SCENESCAPE_SPEC` + `scenescape_env` | [functional-tests.md](references/functional-tests.md) |
 | Integration | `tests/functional/` or `tests/system/` | Cross-service pipelines | Same as functional | [functional-tests.md](references/functional-tests.md) |
 | UI | `tests/ui/` | Browser/Selenium flows | `SCENESCAPE_SPEC` + `AUTH_BROWSER` | [ui-and-bat-tests.md](references/ui-and-bat-tests.md) |
@@ -63,11 +64,12 @@ Read only the reference for your category; load the rest only if needed:
 
 CI enforces this via `make check-zephyr-ids` → `tests/scripts/check_zephyr_mapping.py`.
 That check **excludes** `tests/sscape_tests/` and fails on missing / invalid / duplicate
-`NEX-T#####` markers for every other collected test.
+`NEX-T#####` markers for every other collected test under `tests/`. Colocated tool/misc
+unit trees outside `tests/` are also out of scope (not collected).
 
 | Category | `@pytest.mark.test_name("NEX-T#####")` |
 | -------- | ------------------------------------- |
-| Unit (`tests/sscape_tests/`, service `*/tests/`) | **Do not add.** CI does not require or check it. |
+| Unit (product `tests/sscape_tests/`, product service `*/tests/`, or colocated `tools/*/tests/`) | **Do not add.** CI does not require or check it. |
 | Functional, integration, UI, non_functional, BAT, perf | **Required** — unique per test method |
 
 - **Non-unit**: every test method needs its own unique `NEX-T#####`, plus `result_recorder`

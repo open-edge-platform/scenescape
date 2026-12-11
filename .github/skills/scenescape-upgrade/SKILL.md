@@ -35,6 +35,7 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 
 - CLI and behavior: `tools/upgrade/scenescape-upgrade`
 - Supported release transitions: `tools/upgrade/compatibility.json`
+- Unit tests: `tools/upgrade/tests/` (`make run_upgrade_tests`)
 - Operator guide: `docs/user-guide/additional-resources/how-to-upgrade.md`
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
 
