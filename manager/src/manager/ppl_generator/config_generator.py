@@ -155,8 +155,7 @@ class PipelineConfigGenerator:
               "undistort_config": "",
               "cameraid": "",
               "metadatagenpolicy": "",
-              "publish_image": False,
-              "detection_labels": ""
+              "publish_image": False
             }
           }
         }
@@ -195,7 +194,9 @@ class PipelineConfigGenerator:
     if camera_settings.get('annotate_track_ids', False):
       pipeline_cfg["payload"]["parameters"]["annotate_track_ids"] = True
 
-    # Add detection_labels if provided in camera_settings.
+    # Add detection_labels if provided in camera_settings. It must stay out of the payload
+    # when empty: DLSPS2 renders payload values as "property=value", and an empty value
+    # makes the GStreamer parser swallow the following "!" and leave the pipeline unlinked.
     # The new sscape_post_inference_data_publish element takes a comma-separated string;
     # it splits on comma+whitespace internally.
     if 'detection_labels' in camera_settings and camera_settings['detection_labels']:
