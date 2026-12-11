@@ -143,7 +143,11 @@ def upgrade_postgres_engine(source_deployment, target_deployment, transition,
     target_deployment["compose_files"], target_deployment["profiles"],
     target_deployment["project_name"], target_deployment["root"])
   runner(compose + ["down", "--remove-orphans"], check=True)
-  runner(["docker", "volume", "rm", source_volume], check=True)
+  # Idempotent: a prior failed cutover may already have removed the volume.
+  removed = runner(["docker", "volume", "rm", source_volume], check=False)
+  if removed.returncode not in (0, 1):
+    raise subprocess.CalledProcessError(
+      removed.returncode, removed.args, removed.stdout, removed.stderr)
   runner(compose + ["up", "-d", "pgserver"], check=True)
   runner(compose + ["exec", "-T", "pgserver", "sh", "-c",
                     "until pg_isready -U scenescape -d scenescape; do sleep 1; done"],

@@ -111,6 +111,20 @@ def test_compose_health_ignores_non_expected_exited_containers():
   assert len(services) == 2
 
 
+def test_compose_health_accepts_successful_oneshot_exit():
+  class Result:
+    stdout = json.dumps([
+      {"Service": "web", "State": "running", "Health": "healthy"},
+      {"Service": "init-models", "State": "exited", "ExitCode": 0},
+    ])
+
+  services = compose_health(
+    ["docker", "compose"], expected_services=["web", "init-models"],
+    runner=lambda *_a, **_k: Result())
+
+  assert len(services) == 2
+
+
 def test_resume_runs_only_safe_target_commands(tmp_path):
   state = {
     "schema_version": 1, "source_version": "2026.1.0",

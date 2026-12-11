@@ -150,14 +150,32 @@ def compose_inventory_changes(source_config, target_config):
 
 
 def git_inventory(deployment_root, runner=subprocess.run):
-  """Read the deployment checkout revision and worktree state."""
-  revision = runner(
-    ["git", "-C", str(deployment_root), "rev-parse", "HEAD"], check=True,
-    capture_output=True, text=True).stdout.strip()
-  status = runner(
-    ["git", "-C", str(deployment_root), "status", "--porcelain"], check=True,
-    capture_output=True, text=True).stdout.splitlines()
-  return {"revision": revision, "dirty": bool(status), "changed_path_count": len(status)}
+  """Read the deployment checkout revision and worktree state.
+
+  Setup-style deploy directories (no `.git`) are valid upgrade sources; report an
+  empty inventory instead of failing preflight.
+  """
+  root = Path(deployment_root)
+  try:
+    revision = runner(
+      ["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
+      capture_output=True, text=True).stdout.strip()
+    status = runner(
+      ["git", "-C", str(root), "status", "--porcelain"], check=True,
+      capture_output=True, text=True).stdout.splitlines()
+  except (OSError, subprocess.CalledProcessError):
+    return {
+      "available": False,
+      "revision": None,
+      "dirty": False,
+      "changed_path_count": 0,
+    }
+  return {
+    "available": True,
+    "revision": revision,
+    "dirty": bool(status),
+    "changed_path_count": len(status),
+  }
 
 
 def build_report(source_version, target_version, transition, compose_config,

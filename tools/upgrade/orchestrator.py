@@ -168,11 +168,21 @@ def compose_health(compose, expected_services, runner=subprocess.run):
   if missing:
     raise ValueError(
       f"Compose services are missing from status: {', '.join(missing)}")
-  failures = [
-    name for name in expected_services
-    if by_service[name].get("State") != "running"
-    or by_service[name].get("Health") == "unhealthy"
-  ]
+  failures = []
+  for name in expected_services:
+    item = by_service[name]
+    state = item.get("State")
+    health = item.get("Health")
+    exit_code = item.get("ExitCode", 0)
+    # One-shot init containers exit 0 after success and are not "running".
+    if health == "unhealthy":
+      failures.append(name)
+    elif state == "running":
+      continue
+    elif state == "exited" and exit_code in (0, "0"):
+      continue
+    else:
+      failures.append(name)
   if failures:
     raise ValueError(f"Compose services are not healthy: {', '.join(failures)}")
   return services

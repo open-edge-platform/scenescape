@@ -14,6 +14,7 @@ from tools.upgrade.preflight import classify_volumes
 from tools.upgrade.preflight import compose_command
 from tools.upgrade.preflight import compose_inventory_changes
 from tools.upgrade.preflight import find_transition
+from tools.upgrade.preflight import git_inventory
 from tools.upgrade.preflight import load_compatibility
 from tools.upgrade.preflight import redact
 from tools.upgrade.preflight import resolve_compose_paths
@@ -150,3 +151,12 @@ def test_report_fails_closed_for_unsupported_transition(tmp_path):
   assert report["status"] == "unsupported"
   assert report["blockers"][0]["code"] == "unsupported_transition"
   assert report["deployment"]["git"]["dirty"] is True
+
+
+def test_git_inventory_tolerates_setup_deploy_without_git(tmp_path):
+  inventory = git_inventory(tmp_path)
+
+  assert inventory["available"] is False
+  assert inventory["revision"] is None
+  assert inventory["dirty"] is False
+  assert inventory["changed_path_count"] == 0
