@@ -21,8 +21,13 @@ sudo apt-get update && sudo apt-get install -y \
   python3.12-venv \
   xvfb \
   libopencv-dev \
-  libeigen3-dev
+  libeigen3-dev \
+  libtbb-dev
 ```
+
+`make setup-pytest` builds the `robot_vision` and `observation_conditioning` C++ extensions into
+`tests/.venv`. The first `observation_conditioning` build also builds the pinned Embree from its
+source release (a few minutes, network access needed); later builds are incremental.
 
 **Note:** Firefox must be set up separately (see [Firefox Setup](#firefox-setup) below).
 

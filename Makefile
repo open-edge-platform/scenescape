@@ -118,7 +118,7 @@ COMPLEXITY_SOURCES := analytics/src/analytics autocalibration/src cluster_analyt
 	manager/src/manager mapping/src observation_processor/src/observation_processor  reid/src/reid \
 	scene_common/src/scene_common model_download/src \
 	spatial_performance_primitives/frustum_gaussian/python/frustum_gaussian \
-	spatial_performance_primitives/observation_conditioning
+	spatial_performance_primitives/observation_conditioning/python/observation_conditioning
 COMPLEXITY_SERVICES := $(sort $(foreach tree,$(COMPLEXITY_SOURCES),$(firstword $(subst /, ,$(tree)))))
 COMPLEXITY_REPORT_DIR ?= $(BUILD_DIR)/complexity
 COMPLEXITY_TOP ?= 20
@@ -461,7 +461,7 @@ SPATIAL_PERFORMANCE_UNIT_TESTS := \
 	$(CURDIR)/spatial_performance_primitives/frustum_gaussian/tests \
 	$(CURDIR)/spatial_performance_primitives/observation_conditioning/tests
 SPATIAL_PERFORMANCE_PYTHONPATH := \
-	$(CURDIR)/spatial_performance_primitives/frustum_gaussian/python:$(CURDIR)/spatial_performance_primitives
+	$(CURDIR)/spatial_performance_primitives/frustum_gaussian/python:$(CURDIR)/spatial_performance_primitives/observation_conditioning/python
 UNIT_COV_SOURCES_CMD := $(CURDIR)/tests/.venv/bin/python -c 'import configparser, sys; \
 	c = configparser.ConfigParser(); c.read(sys.argv[1]); print(c["run"]["source"])' $(UNIT_COV_CONFIG)
 UNIT_TEST_EXTRA_ARGS ?=
@@ -469,6 +469,14 @@ RV_DIR := $(CURDIR)/controller/src/robot_vision
 RV_BUILD_STAMP := $(CURDIR)/tests/.venv/.robot_vision.built
 RV_BUILD_INPUTS := $(RV_DIR)/include $(RV_DIR)/src $(RV_DIR)/python $(RV_DIR)/cmake \
 	$(RV_DIR)/CMakeLists.txt $(RV_DIR)/pyproject.toml
+# observation_conditioning's C++ extension, built next to the package sources for the venv
+# interpreter (the unit suite imports the package from its sources), so both backends are tested.
+OC_DIR := $(CURDIR)/spatial_performance_primitives/observation_conditioning
+OC_BUILD_STAMP := $(CURDIR)/tests/.venv/.observation_conditioning.built
+OC_BUILD_INPUTS := $(OC_DIR)/cpp $(OC_DIR)/pyproject.toml
+# Run again with the Python reference conditioning backend (the main run uses the native one),
+# without UNIT_TEST_EXTRA_ARGS: the JUnit report and coverage data are the main run's.
+OC_REFERENCE_UNIT_TESTS := $(TESTS_DIR)/sscape_tests/observation_processor $(OC_DIR)/tests
 
 .PHONY: setup-tests
 setup-tests: init-secrets .env setup-pytest build-common
@@ -507,6 +515,16 @@ setup-pytest:
 		OpenCV_DIR="/usr/lib/x86_64-linux-gnu/cmake/opencv4" \
 			$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir --no-build-isolation $(RV_DIR) \
 			&& touch $(RV_BUILD_STAMP); \
+	fi
+	@if [ ! -f "$(OC_BUILD_STAMP)" ] \
+		|| [ -n "$$(find $(OC_BUILD_INPUTS) -newer "$(OC_BUILD_STAMP)" -print -quit)" ] \
+		|| ! PYTHONPATH="$(OC_DIR)/python" $(CURDIR)/tests/.venv/bin/python3 -c "import observation_conditioning._native" 2>/dev/null; then \
+		echo "Building observation_conditioning C++ extension (the first build includes Embree)..."; \
+		dpkg -s libtbb-dev > /dev/null 2>&1 || { echo "ERROR: libtbb-dev is required to build observation_conditioning. See tests/README.md for installation instructions."; exit 1; }; \
+		$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir cmake \
+			&& $(MAKE) -C $(OC_DIR) build-extension PYTHON=$(CURDIR)/tests/.venv/bin/python \
+				CMAKE=$(CURDIR)/tests/.venv/bin/cmake \
+			&& touch $(OC_BUILD_STAMP); \
 	fi
 	@FF_LOCATIONS="$$(which -a firefox 2>/dev/null || true)"; \
 	if [ -z "$$FF_LOCATIONS" ]; then \
@@ -623,6 +641,10 @@ run_sscape_unit_suite:
 	$(PYTEST) $(TESTS_DIR)/sscape_tests/ $(SPATIAL_PERFORMANCE_UNIT_TESTS) \
 	$(PYTEST_FLAGS) $(UNIT_TEST_EXTRA_ARGS) \
 		|| { echo "Unit tests failed"; exit 1; }
+	OBSERVATION_CONDITIONING_BACKEND=python PYTHONDONTWRITEBYTECODE=1 \
+	PYTHONPATH="$(SPATIAL_PERFORMANCE_PYTHONPATH)$${PYTHONPATH:+:$${PYTHONPATH}}" \
+	$(PYTEST) $(OC_REFERENCE_UNIT_TESTS) $(PYTEST_FLAGS) -p no:cacheprovider \
+		|| { echo "Unit tests with the Python conditioning backend failed"; exit 1; }
 
 .PHONY: check-unit-coverage
 check-unit-coverage:
