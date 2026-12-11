@@ -6,7 +6,9 @@
  * @brief Unit tests for CameraModelProcessor and toTrackerInputs().
  */
 
+#include "logger.hpp"
 #include "observation_processor.hpp"
+#include "positioning_pose.hpp"
 #include "reid_sighting.hpp"
 #include "tracking_types.hpp"
 
@@ -16,6 +18,7 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -110,6 +113,38 @@ TEST(CameraModelProcessorTest, ProcessesEachBatchWithItsCameraCalibration) {
             EXPECT_EQ(actual.z_measured, expected.objects[j].z_measured);
         }
     }
+}
+
+TEST(CameraModelProcessorTest, PtzBatchProjectsWithItsPoseAndNeverWithHomeWithoutOne) {
+    Logger::init("warn");
+    CameraModelProcessor processor({{"atag-qcam1", make_camera()}}, {});
+    const auto detection = make_detection(590.0f, 260.0f, 100.0f, 200.0f);
+    auto pose = std::make_shared<positioning::PoseSnapshot>();
+    pose->view = make_transformer().staticPose();
+    pose->view->origin.x += 1.0;
+    pose->view->pose_matrix(0, 3) += 1.0;
+
+    std::vector<DetectionBatch> batches(3);
+    for (auto& batch : batches) {
+        batch.camera_id = "atag-qcam1";
+        batch.detections = {detection};
+        batch.ptz.preserve = true;
+    }
+    batches[0].ptz.pose = pose;
+    batches[2].ptz.gated = true;
+
+    const auto processed = processor.process(batches);
+
+    ASSERT_EQ(processed.size(), 3u);
+    const auto home = make_transformer().transformDetections(batches[2].detections);
+    const auto moved = make_transformer().transformDetections(batches[0].detections, *pose->view);
+    ASSERT_TRUE(processed[0] && processed[1] && processed[2]);
+    EXPECT_DOUBLE_EQ(processed[0]->objects[0].x, moved.objects[0].x);
+    EXPECT_NE(processed[0]->objects[0].x, home.objects[0].x);
+    EXPECT_TRUE(processed[1]->covers(1));
+    EXPECT_EQ(processed[1]->has_geometry, std::vector<uint8_t>{0});
+    EXPECT_DOUBLE_EQ(processed[2]->objects[0].x, home.objects[0].x);
+    Logger::shutdown();
 }
 
 TEST(CameraModelProcessorTest, UnknownCameraHasNoResult) {

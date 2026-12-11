@@ -201,7 +201,15 @@ struct std::hash<TrackingScope> {
     }
 };
 
-using CameraMap = std::unordered_map<std::string, DetectionBatch>;   // camera_id → batch
+// Static cameras keep only `latest`. PTZ batches (enforcing mode) with distinct
+// timestamps move the previous batch into `earlier` (at most 8 per camera and chunk);
+// a gated PTZ heartbeat never displaces a batch with detections.
+struct CameraSlot {
+    DetectionBatch latest;
+    std::vector<DetectionBatch> earlier;  // empty, no allocation, for static cameras
+};
+
+using CameraMap = std::unordered_map<std::string, CameraSlot>;       // camera_id → batches
 using BufferMap = std::unordered_map<TrackingScope, CameraMap>;      // scope → cameras
 
 struct TimeChunkBuffer {
@@ -368,14 +376,36 @@ struct Detection {
 All detections from a single camera frame. This is the unit stored in `TimeChunkBuffer`.
 
 ```cpp
+struct PtzContext {
+    std::shared_ptr<const positioning::PoseSnapshot> pose;  // admitting PoseContext (PTZ only)
+    bool preserve = false;  // PTZ enforcing mode: multi-batch slot semantics
+    bool gated = false;     // rejected PTZ batch: detection-less heartbeat
+};
+
 struct DetectionBatch {
     std::string camera_id;
     std::chrono::steady_clock::time_point receive_time;
     std::string timestamp_iso;  // Original ISO 8601 timestamp from message
+    std::chrono::system_clock::time_point timestamp;  // Parsed acquisition time
     std::vector<Detection> detections;
     ObservabilityContext obs_ctx;
+    PtzContext ptz;  // PTZ pose-consumption state (default for static cameras)
 };
 ```
+
+`TrackingWorker` projects each batch with
+`transformDetections(batch.detections, pose)`, where `pose` is the batch's PoseContext
+view when `ptz.pose` is set and the transformer's static pose otherwise. The view is
+precomputed once per PoseContext. See [PTZ Pose Consumption](ptz-pose-consumption.md).
+
+The pose that fills `ptz.pose` comes from the pose consumer, which is split by what depends
+on the source type. The core lives in `namespace tracker::positioning`
+(`positioning_*` files): `PositionedSource` and `positionedSources()` (which cameras),
+`PoseRegistry` (routing, schema validation, and the clock rule), `PoseConsumer` (the gate and
+the decision recorder), and the `AdmissionPolicy` interface with one policy per source.
+PTZ is the only source type: `Camera::ptz` is read only in `positionedSources()`, and
+`ptz::DwellTracker` (`ptz_dwell.*`) is its policy. See
+[Adding a pose source type](ptz-pose-consumption.md#adding-a-pose-source-type).
 
 ### Chunk
 
@@ -410,6 +440,12 @@ struct Chunk {
     bool is_sentinel() const { return scene_id.empty(); }
 };
 ```
+
+`TrackingWorker` runs one tracking update per wave: the chunk's batches are split so that a
+camera appears at most once per wave (frames of one camera are right-aligned in capture
+order). Chunks with at most one frame per camera form a single wave. Tracks are published
+once per chunk after the last wave. See
+[Multiple batches of one camera in a chunk](ptz-pose-consumption.md#multiple-batches-of-one-camera-in-a-chunk).
 
 ### Track (Output)
 

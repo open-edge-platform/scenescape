@@ -28,6 +28,19 @@ opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> tc_unique_camer
 opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> tc_non_empty_chunks_counter;
 opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> tc_empty_chunks_counter;
 
+// PTZ PoseContext consumption counters
+opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> ptz_admitted_counter;
+opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> ptz_rejected_counter;
+opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>> ptz_pose_rejected_counter;
+
+void add_one(opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>>& counter,
+             MetricAttributes attrs) {
+    if (counter) {
+        counter->Add(1, opentelemetry::common::KeyValueIterableView<MetricAttributes>(attrs),
+                     opentelemetry::context::Context{});
+    }
+}
+
 opentelemetry::nostd::unique_ptr<metrics_api::Counter<uint64_t>>
     observation_processor_failed_counter;
 
@@ -38,6 +51,7 @@ opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_queue_his
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_transform_histogram;
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_track_histogram;
 opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_publish_histogram;
+opentelemetry::nostd::unique_ptr<metrics_api::Histogram<double>> stage_ptz_gate_histogram;
 
 /**
  * @brief Get the histogram for a given metric name.
@@ -58,6 +72,8 @@ metrics_api::Histogram<double>& get_histogram(const char* metric_name) {
         return *stage_track_histogram;
     } else if (std::strcmp(metric_name, kMetricStagePublish) == 0) {
         return *stage_publish_histogram;
+    } else if (std::strcmp(metric_name, kMetricStagePtzGate) == 0) {
+        return *stage_ptz_gate_histogram;
     }
     throw std::invalid_argument("Invalid metric name: " + std::string(metric_name));
 }
@@ -99,6 +115,16 @@ void Metrics::ensure_initialized() {
             kMetricTimeChunkingEmptyChunks,
             "Time-chunking dispatch intervals with no buffered data", "{chunk}");
 
+        ptz_admitted_counter = meter->CreateUInt64Counter(
+            kMetricPtzDetectionsAdmitted, "PTZ detection messages admitted by the dwell contract",
+            "{message}");
+        ptz_rejected_counter = meter->CreateUInt64Counter(
+            kMetricPtzDetectionsRejected, "PTZ detection messages rejected by the dwell contract",
+            "{message}");
+        ptz_pose_rejected_counter = meter->CreateUInt64Counter(
+            kMetricPtzPoseMessagesRejected,
+            "PoseContext and resolver status payloads rejected before use", "{message}");
+
         observation_processor_failed_counter = meter->CreateUInt64Counter(
             kMetricObservationProcessorFailedCalls,
             "Observation processor calls that failed or returned an invalid response", "{call}");
@@ -119,6 +145,8 @@ void Metrics::ensure_initialized() {
             kMetricStageTrack, "Hungarian matching and Kalman filter duration", "ms");
         stage_publish_histogram = meter->CreateDoubleHistogram(
             kMetricStagePublish, "MQTT serialize and publish duration", "ms");
+        stage_ptz_gate_histogram = meter->CreateDoubleHistogram(
+            kMetricStagePtzGate, "PTZ dwell gate duration per PTZ camera message", "ms");
 
         active_tracks_gauge->AddCallback(
             [](metrics_api::ObserverResult result, void* /* state */) {
@@ -233,6 +261,21 @@ void Metrics::inc_time_chunking_empty_chunks(MetricAttributes attrs) {
     }
 }
 
+void Metrics::inc_ptz_admitted(MetricAttributes attrs) {
+    ensure_initialized();
+    add_one(ptz_admitted_counter, attrs);
+}
+
+void Metrics::inc_ptz_rejected(MetricAttributes attrs) {
+    ensure_initialized();
+    add_one(ptz_rejected_counter, attrs);
+}
+
+void Metrics::inc_ptz_pose_rejected(MetricAttributes attrs) {
+    ensure_initialized();
+    add_one(ptz_pose_rejected_counter, attrs);
+}
+
 void Metrics::inc_observation_processor_failed_calls(MetricAttributes attrs) {
     ensure_initialized();
     if (observation_processor_failed_counter) {
@@ -264,12 +307,16 @@ void Metrics::reset() {
     tc_unique_cameras_counter = nullptr;
     tc_non_empty_chunks_counter = nullptr;
     tc_empty_chunks_counter = nullptr;
+    ptz_admitted_counter = nullptr;
+    ptz_rejected_counter = nullptr;
+    ptz_pose_rejected_counter = nullptr;
     observation_processor_failed_counter = nullptr;
     stage_parse_histogram = nullptr;
     stage_buffer_histogram = nullptr;
     stage_queue_histogram = nullptr;
     stage_track_histogram = nullptr;
     stage_publish_histogram = nullptr;
+    stage_ptz_gate_histogram = nullptr;
 
     // Clear gauge state
     std::lock_guard<std::mutex> lock(gauge_mutex_);

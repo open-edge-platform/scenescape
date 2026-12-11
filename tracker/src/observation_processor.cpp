@@ -4,6 +4,8 @@
 #include "observation_processor.hpp"
 
 #include "json_utils.hpp"
+#include "logger.hpp"
+#include "positioning_pose.hpp"
 
 #include <charconv>
 #include <stdexcept>
@@ -83,7 +85,24 @@ CameraModelProcessor::process(std::span<const DetectionBatch> batches) {
             processed.emplace_back();
             continue;
         }
-        processed.emplace_back(transformer->second.transformDetections(batch.detections));
+        const auto& transformer_for_camera = transformer->second;
+        // An admitted PTZ batch projects with the PoseContext that admitted it; the
+        // transformer keeps the camera's static intrinsics. A PTZ batch without a pose is
+        // never projected with the home pose: it has no geometry and only ages tracks.
+        if (batch.ptz.pose && batch.ptz.pose->view) {
+            processed.emplace_back(transformer_for_camera.transformDetections(
+                batch.detections, *batch.ptz.pose->view));
+        } else if (batch.ptz.preserve && !batch.ptz.gated) {
+            if (reported_poseless_.insert(batch.camera_id).second) {
+                LOG_ERROR("Admitted PTZ batch for camera '{}' has no pose, treating as gated",
+                          batch.camera_id);
+            }
+            const auto n = batch.detections.size();
+            processed.emplace_back(ProcessedObservations{
+                std::vector<rv::tracking::TrackedObject>(n), std::vector<uint8_t>(n, 0)});
+        } else {
+            processed.emplace_back(transformer_for_camera.transformDetections(batch.detections));
+        }
     }
     return processed;
 }
