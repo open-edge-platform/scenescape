@@ -222,25 +222,25 @@ rotation selection; do not invent `uncertainty.angular_velocity` until a consume
 
 ## Non-planar Z / `vz` tracking (controller + tracker)
 
-**Status:** Controller + tracker Z/`vz` tracking merged to `release-2026.3.0` (#2109). Tracker 3D detection input (`translation` / `size` / `rotation`) came through main (#2050) and is merged.  
+**Status:** Controller + tracker Z/`vz` tracking merged to `release-2026.3.0` (#2109). Tracker 3D detection input (`translation` / `size` / `rotation`) came through main (#2050) and is merged.
 **Out of scope here:** mesh/DEM foot-ray for plain 2D cameras (separate PR). Issue 1 from the `vz` review (ground-plane pixel path) stays deferred.
 
 ### Shared (`robot_vision`) — done with controller
 
 Tracker builds `controller/src/robot_vision` in-tree (`tracker/CMakeLists.txt`), so these apply on tracker rebuild:
 
-| Item                    | Detail                                                                                                                                                                                                      | Commit / notes |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| State `vz`              | Layout `[… z, vz, length, width, height, yaw, yaw_rate]`; CV/CA/CTRV integrate `z += vz·dt`; CP zeros `vz`                                                                                                  |                |
-| Process noise           | `Q[vz,vz]` scales with `                                                                                                                                                                                    | vz             | ` like planar along-track with speed (`qVel·(1+\|vz\|)·Δt`); independent of planar heading |     |
-| Sticky `z_measured`     | Track keeps measured-z once any update measured it (like `orientation_observed`)                                                                                                                            |                |
-| `position_gate` helpers | `PositionGate.hpp`: `gatesZ` / `positionDof` / `positionChi2` / `appendPositionMeasurementRows` / `xyCostScaleForChi2Threshold3` — single XY-vs-XYZ policy for association, birth, UKF rows, and UI windows |                |
-| Planar UKF update       | `observedMeasurementRows` includes z when the detection measured it **or** the track has never measured z (floor lock); omits z only to protect sticky measured height from later planar ground points      |                |
-| 3D association          | Euclidean + `PositionMahalanobis` via `position_gate::gatesZ`; birth clustering by the same rule                                                                                                            |                |
-| χ² gate                 | `positionChi2(p, includeZ)` — df=3 (~11.34 @ p=0.99) or df=2 (~9.21); UI ellipse uses `trackCanGateZ`                                                                                                       |                |
-| Named indices           | `StateIndex` / `MeasurementIndex`                                                                                                                                                                           |                |
-| `isDynamic`             | `vx²+vy²+vz² > 1` (vertical counts toward coast aging)                                                                                                                                                      |                |
-| Unit tests              | Climb, coast, `                                                                                                                                                                                             | vz             | ≈0`, stacked-floor association; sticky planar correct / planar handover keep height; `     | vz  | `alone uses the dynamic coast timeout;`position_gate`helpers; birth fusion ORs`z_measured` |     |
+| Item                    | Detail                                                                                                                                                                                                                       | Commit / notes |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| State `vz`              | Layout `[… z, vz, length, width, height, yaw, yaw_rate]`; CV/CA/CTRV integrate `z += vz·dt`; CP zeros `vz`                                                                                                                   |                |
+| Process noise           | `Q[vz,vz]` scales with `abs(vz)` like planar along-track noise and with `dt`; it is independent of planar heading.                                                                                                           |                |
+| Sticky `z_measured`     | Track keeps measured-z once any update measured it (like `orientation_observed`)                                                                                                                                             |                |
+| `position_gate` helpers | `PositionGate.hpp`: `gatesZ` / `positionDof` / `positionChi2` / `appendPositionMeasurementRows` / `xyCostScaleForChi2Threshold3` — single XY-vs-XYZ policy for association, birth, UKF rows, and UI windows                  |                |
+| Planar UKF update       | `observedMeasurementRows` includes z when the detection measured it **or** the track has never measured z (floor lock); omits z only to protect sticky measured height from later planar ground points                       |                |
+| 3D association          | Euclidean + `PositionMahalanobis` via `position_gate::gatesZ`; birth clustering by the same rule                                                                                                                             |                |
+| χ² gate                 | `positionChi2(p, includeZ)` — df=3 (~11.34 @ p=0.99) or df=2 (~9.21); UI ellipse uses `trackCanGateZ`                                                                                                                        |                |
+| Named indices           | `StateIndex` / `MeasurementIndex`                                                                                                                                                                                            |                |
+| `isDynamic`             | `vx²+vy²+(z_measured ? vz² : 0) > 1`                                                                                                                                                                                         |                |
+| Unit tests              | Climb, coast, near-zero vertical speed, stacked-floor association; sticky planar correct / planar handover keep height; measured `vz` uses the dynamic coast timeout; `position_gate` helpers; birth fusion ORs `z_measured` |                |
 
 ### Controller-only — done (skip for tracker)
 
