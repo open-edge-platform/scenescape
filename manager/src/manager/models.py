@@ -16,7 +16,7 @@ from PIL import Image
 
 from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
-from django.db import models, transaction
+from django.db import models, router, transaction
 from django.db.models import Q
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
@@ -1389,22 +1389,36 @@ class Asset3D(models.Model):
     return self.name
 
   def delete(self, *args, **kwargs):
-    # Check if a 3D model also needs to be deleted
-    if self.model_3d:
-      storage, path = self.model_3d.storage, self.model_3d.path
-      # Delete the model before the file
-      super().delete(*args, **kwargs)
-      # Delete the file after the model
-      storage.delete(path)
-    else:
-      super().delete(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
-    return
+    using = self._state.db or router.db_for_write(type(self), instance=self)
+    result = super().delete(*args, **kwargs)
+    transaction.on_commit(sendUpdateCommand, using=kwargs.get('using') or using)
+    return result
 
-  def save(self, *args, **kwargs):
-    super().save(*args, **kwargs)
-    transaction.on_commit(sendUpdateCommand)
-    return
+  def save(self, force_insert=False, force_update=False, using=None, update_fields=None):
+    """Clean up a cleared or replaced file after commit. Bulk writes bypass save()."""
+    using = using or router.db_for_write(type(self), instance=self)
+    update_fields = None if update_fields is None else frozenset(update_fields)
+    old_name = None
+    if self.pk and (update_fields is None or 'model_3d' in update_fields):
+      old_name = Asset3D.objects.using(using).filter(pk=self.pk).values_list('model_3d', flat=True).first()
+    super().save(force_insert=force_insert, force_update=force_update, using=using, update_fields=update_fields)
+    if old_name and old_name != self.model_3d.name:
+      _schedule_asset_file_cleanup(old_name, using)
+    transaction.on_commit(sendUpdateCommand, using=using)
+
+
+def _schedule_asset_file_cleanup(name, using):
+  def delete_if_unreferenced():
+    if not Asset3D.objects.using(using).filter(model_3d=name).exists():
+      Asset3D._meta.get_field('model_3d').storage.delete(name)
+
+  transaction.on_commit(delete_if_unreferenced, using=using, robust=True)
+
+
+@receiver(post_delete, sender=Asset3D)
+def delete_asset_file_after_commit(sender, instance, using, **kwargs):
+  if instance.model_3d:
+    _schedule_asset_file_cleanup(instance.model_3d.name, using)
 
 class DatabaseStatus(models.Model):
   is_ready = models.BooleanField(default=False)
