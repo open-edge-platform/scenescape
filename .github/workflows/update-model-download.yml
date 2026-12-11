@@ -30,7 +30,7 @@ jobs:
           TAGS=$(curl -fsSL --retry 3 "https://registry.hub.docker.com/v2/repositories/intel/model-download/tags?page_size=100")
           LATEST=$(echo "$TAGS" | jq -er '
             .results | map(select(.name | test(
-              "^[0-9]{4}\\.[0-9]+\\.[0-9]+(-ww[0-9]+|-[0-9]{8}-weekly|-rc[0-9]+(-ww[0-9]+r[0-9]+)?)$"
+              "^[0-9]{4}\\.[0-9]+\\.[0-9]+(-ww[0-9]+|-[0-9]{8}-weekly|-rc[0-9]+(-ww[0-9]+r[0-9]+)?)?$"
             ))) | sort_by(.last_updated) | last | .name // empty
           ')
           echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
