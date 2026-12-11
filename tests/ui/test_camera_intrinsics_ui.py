@@ -35,13 +35,20 @@ def enter_and_validate_parameters(browser, button_id, initial_value, step):
   # Enter parameters
   assert common.wait_for_elements(browser, "id_intrinsics_fx", findBy=By.ID)
   parameter_elems = browser.find_elements(By.CSS_SELECTOR, "[id^=id_intrinsics], [id^=id_distortion]")
+  expected_values = {}
   value = initial_value
   for elem in parameter_elems:
+    field_id = elem.get_attribute("id")
+    if field_id in {"id_intrinsics_cx", "id_intrinsics_cy"}:
+      continue
     readonly = elem.get_attribute("readonly")
     disabled = elem.get_attribute("disabled")
-    if not readonly and not disabled:
-      elem.clear()
-      elem.send_keys('{:.1f}'.format(value))
+    if readonly or disabled:
+      continue
+    formatted_value = "{:.1f}".format(value)
+    elem.clear()
+    elem.send_keys(formatted_value)
+    expected_values[field_id] = formatted_value
     value += step
 
   log.info("Saving changes...")
@@ -56,33 +63,34 @@ def enter_and_validate_parameters(browser, button_id, initial_value, step):
 
   # Validate parameters
   assert common.wait_for_elements(browser, "id_intrinsics_fx", findBy=By.ID)
-  parameter_elems = browser.find_elements(By.CSS_SELECTOR, "[id^=id_intrinsics], [id^=id_distortion]")
-  value = initial_value
-  for elem in parameter_elems:
-    current_value = elem.get_attribute('value')
-    readonly = elem.get_attribute("readonly")
-    disabled = elem.get_attribute("disabled")
-    if not readonly and not disabled:
-      print(f"Expected value: {value}, Current value: {current_value}")
-      if current_value != '{:.1f}'.format(value):
-        raise RuntimeError(f"Value mismatch: Expected {value}, but current {current_value}.")
-      value += step
+  for field_id, expected_value in expected_values.items():
+    current_value = browser.find_element(By.ID, field_id).get_attribute("value")
+    assert current_value == expected_value, (
+      f"{field_id} did not persist: expected {expected_value}, got {current_value}"
+    )
+
+  resolution = browser.find_element(By.ID, "detected_resolution").get_attribute("value")
+  width, height = (float(dimension.strip()) for dimension in resolution.lower().split("x", 1))
+  for field_id, expected_center in (
+    ("id_intrinsics_cx", width / 2),
+    ("id_intrinsics_cy", height / 2),
+  ):
+    current_center = float(browser.find_element(By.ID, field_id).get_attribute("value"))
+    assert current_center == pytest.approx(expected_center), (
+      f"{field_id} should be centered for image resolution {resolution}, "
+      f"got {current_center}"
+    )
   return True
 
 @pytest.mark.test_name("NEX-T10415")
-def test_camera_intrinsics_main(demo_scene, params, record_xml_attribute):
+def test_camera_intrinsics_main(demo_scene, params, result_recorder):
   """! Checks that the camera parameters in the web UI can be updated and
   that they persist after saving, for both Camera Save buttons.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
-  @return   exit_code               Indicates test success or failure.
+  @param    result_recorder         Pytest fixture recording the test result.
   """
-  TEST_NAME = "NEX-T10415"
-  exit_code = 1
-
   browser = None
   try:
-    log.info("Executing: " + TEST_NAME)
     browser = Browser()
     assert common.check_page_login(browser, params)
     buttons = {
@@ -94,12 +102,9 @@ def test_camera_intrinsics_main(demo_scene, params, record_xml_attribute):
       assert common.navigate_to_scene(browser, common.TEST_SCENE_NAME)
       assert enter_and_validate_parameters(browser, button_id, initial_value, 5)
 
-    exit_code = 0
-
   finally:
     if browser is not None:
       browser.close()
-    common.record_test_result(TEST_NAME, exit_code)
 
-  assert exit_code == 0
+  result_recorder.success()
   return

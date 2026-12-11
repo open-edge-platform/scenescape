@@ -3,13 +3,10 @@
 # SPDX-FileCopyrightText: (C) 2022 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-from tests.functional import FunctionalTest
 from http import HTTPStatus
-from scene_common.rest_client import RESTClient
 from tests.functional.rest_test_cases import testCases
 import string
 import random
-import os
 import uuid
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
 from tests.utils.profiles import FULL_STACK
@@ -23,18 +20,14 @@ SCENESCAPE_SPEC = FuncTestSpec(
   auth=AUTH_CONTROLLER,
 )
 
-TEST_NAME = 'NEX-T10464'
-
-class TestAPI(FunctionalTest):
-  def __init__(self, testName, request, recordXMLAttribute):
-    super().__init__(testName, request, recordXMLAttribute)
-    self.sceneName = self.params['scene']
+class TestAPI:
+  def __init__(self, rest):
+    self.sceneName = 'test_scene_1'
     self.sceneID = None
     self.allThings = None
     self.nameField = 'name'
     self.uidField = 'uid'
-    self.rest = RESTClient(self.params['resturl'], rootcert=self.params['rootcert'])
-    assert self.rest.authenticate(self.params['user'], self.params['password'])
+    self.rest = rest
     return
 
   def verifyData(self, actualData, expectedData):
@@ -54,7 +47,12 @@ class TestAPI(FunctionalTest):
     keysMatched = 0
     for key in expectedKeys:
       if key not in actualData:
-        break
+        if key == 'scale' and actualData.get('transform_type') in ('euler', 'quaternion'):
+          transforms = actualData.get('transforms') or []
+          if len(transforms) >= 9:
+            actualData[key] = transforms[-3:]
+        if key not in actualData:
+          break
       if key == 'rotation' or key == 'scale':
         actualData[key] = [round(val) for val in actualData[key]]
       if key in toList:
@@ -148,6 +146,12 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.CREATED:
+        if thing == 'CalibrationMarker':
+          result = self.rest.getCalibrationMarker(data[self.nameField])
+          assert result.statusCode == HTTPStatus.OK, (
+            result.statusCode, result.errors, thing, data[self.nameField])
+          assert self.verifyData(result, data)
+          continue
         res = getThings({self.nameField: data[self.nameField]})
         if len(res['results']) > 0:
           thing = res['results'][0]
@@ -185,6 +189,12 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.OK:
+        if thing == 'CalibrationMarker':
+          result = self.rest.getCalibrationMarker(data[self.nameField])
+          assert result.statusCode == HTTPStatus.OK, (
+            result.statusCode, result.errors, thing, data[self.nameField])
+          assert self.verifyData(result, data)
+          continue
         res = getThings({self.nameField: data[self.nameField]})
         if len(res['results']) > 0:
           thing = res['results'][0]
@@ -245,15 +255,8 @@ class TestAPI(FunctionalTest):
     return
 
 @pytest.mark.test_name("NEX-T10464")
-def test_api(scenescape_env, demo_scene, request, record_xml_attribute, result_recorder):
-  test = TestAPI(TEST_NAME, request, record_xml_attribute)
-  test.sceneName = 'test_scene_1'
+def test_api(scenescape_env, demo_scene, rest, result_recorder):
+  test = TestAPI(rest)
   test.verifyThings()
   result_recorder.success()
   return
-
-def main():
-  return test_api(None, None)
-
-if __name__ == '__main__':
-  os._exit(main() or 0)
