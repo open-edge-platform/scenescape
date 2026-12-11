@@ -84,7 +84,17 @@ jobs:
             echo "Error: No valid DLStreamer tag found from DockerHub; aborting update." >&2
             exit 1
           fi
-          echo "latest_version=${SELECTED_VERSION}" >> $GITHUB_OUTPUT
+
+          # Images are pinned by digest (tag@sha256:...), so resolve the digest of the selected tag
+          SELECTED_DIGEST=$(echo "$ALL_TAGS" | jq -r --arg name "$SELECTED_VERSION" '.results[] | select(.name == $name) | .digest' | head -1)
+          if [[ ! "$SELECTED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Error: Could not resolve a valid digest for ${SELECTED_VERSION}; aborting update." >&2
+            exit 1
+          fi
+          echo "Selected image: ${SELECTED_VERSION}@${SELECTED_DIGEST}"
+
+          echo "latest_tag=${SELECTED_VERSION}" >> $GITHUB_OUTPUT
+          echo "latest_version=${SELECTED_VERSION}@${SELECTED_DIGEST}" >> $GITHUB_OUTPUT
           echo "selected_type=${SELECTED_TYPE}" >> $GITHUB_OUTPUT
 
       - name: "Get current version from repository"
@@ -106,8 +116,8 @@ jobs:
           # Exclude .github/ to avoid the workflow file falsely matching its own PR body template
           OUTDATED_FILES=$(find . -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.md' \) \( -regex '\./\.github/skills/.*' -o -not -path './.github/*' \) -print  2>/dev/null \
           | while read f; do
-            if grep -qE "(docker\.io/)?intel/dlstreamer-pipeline-server:[^ \"']+" "$f" 2>/dev/null && \
-               ! grep -qE "(docker\.io/)?intel/dlstreamer-pipeline-server:${LATEST}([[:space:]\"']|$)" "$f" 2>/dev/null; then
+            if grep -qE "(docker\.io/)?intel/dlstreamer-pipeline-server:[A-Za-z0-9._@:-]+" "$f" 2>/dev/null && \
+               ! grep -qE "(docker\.io/)?intel/dlstreamer-pipeline-server:${LATEST}([^A-Za-z0-9._@:-]|$)" "$f" 2>/dev/null; then
               echo "$f"
             fi
           done)
@@ -142,7 +152,7 @@ jobs:
           echo "${STEPS_COMPARE_OUTPUTS_OUTDATED_FILES}" | while read file; do
             if [ -n "$file" ]; then
               echo "Updating $file"
-              sed -i -E "s|(docker\.io/)?intel/dlstreamer-pipeline-server:[^ \"']+|\1intel/dlstreamer-pipeline-server:${NEW_VERSION}|g" "$file"
+              sed -i -E "s|(docker\.io/)?intel/dlstreamer-pipeline-server:[A-Za-z0-9._@:-]+|\1intel/dlstreamer-pipeline-server:${NEW_VERSION}|g" "$file"
             fi
           done
 
@@ -185,8 +195,8 @@ jobs:
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ secrets.GH_PAT }}
-          commit-message: "DLStreamer: Update intel/dlstreamer-pipeline-server to ${{ steps.dockerhub.outputs.latest_version }}"
-          title: "[DLStreamer] Update to ${{ steps.dockerhub.outputs.latest_version }}"
+          commit-message: "DLStreamer: Update intel/dlstreamer-pipeline-server to ${{ steps.dockerhub.outputs.latest_tag }}"
+          title: "[DLStreamer] Update to ${{ steps.dockerhub.outputs.latest_tag }}"
           body: |
             ## DLStreamer Pipeline Server Update
 
@@ -196,19 +206,20 @@ jobs:
             - **Latest Stable**: `${{ steps.dockerhub.outputs.latest_stable }}` (published: `${{ steps.dockerhub.outputs.stable_date }}`)
             - **Latest Weekly**: `${{ steps.dockerhub.outputs.latest_weekly }}` (published: `${{ steps.dockerhub.outputs.weekly_date }}`)
             - **Latest RC**: `${{ steps.dockerhub.outputs.latest_rc }}` (published: `${{ steps.dockerhub.outputs.rc_date }}`)
-            - **Selected**: `${{ steps.dockerhub.outputs.latest_version }}` (${{ steps.dockerhub.outputs.selected_type }} - chosen as the newest available)
+            - **Selected**: `${{ steps.dockerhub.outputs.latest_tag }}` (${{ steps.dockerhub.outputs.selected_type }} - chosen as the newest available)
+            - **Pinned image**: `${{ steps.dockerhub.outputs.latest_version }}`
 
             ### Files Updated
             ${{ steps.update.outputs.changed_files_list }}
 
             ### DockerHub Reference
             - [Release Notes](https://hub.docker.com/r/intel/dlstreamer-pipeline-server/tags)
-            - [Image: intel/dlstreamer-pipeline-server:${{ steps.dockerhub.outputs.latest_version }}](https://hub.docker.com/layers/intel/dlstreamer-pipeline-server/${{ steps.dockerhub.outputs.latest_version }}/images)
+            - [Image: intel/dlstreamer-pipeline-server:${{ steps.dockerhub.outputs.latest_tag }}](https://hub.docker.com/layers/intel/dlstreamer-pipeline-server/${{ steps.dockerhub.outputs.latest_tag }}/images)
 
             ---
             *This PR was automatically created by the DLStreamer update workflow.*
           base: ${{ github.ref_name }}
-          branch: dlstreamer-update-${{ steps.dockerhub.outputs.latest_version }}
+          branch: dlstreamer-update-${{ steps.dockerhub.outputs.latest_tag }}
           delete-branch: true
           labels: |
             dlstreamer

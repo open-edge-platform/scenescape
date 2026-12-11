@@ -131,7 +131,7 @@ services:
   # generic model_download flow since PointPillars is built from source
   # (openvino_contrib), not downloaded from OMZ.
   lidar-model-init:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu26-2.0
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu26-2.0@sha256:7bba469e89f575582a34af4c0042e85bcd0e068041eeae5961e2049585b5e4ee
     user: root
     entrypoint: ["/bin/bash", "/model_installer/install-pointpillars"]
     environment:
@@ -149,7 +149,7 @@ services:
     pids_limit: 1000
 
   lidar-stream:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu26-2.0
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu26-2.0@sha256:7bba469e89f575582a34af4c0042e85bcd0e068041eeae5961e2049585b5e4ee
     networks:
       scenescape:
     tty: true
