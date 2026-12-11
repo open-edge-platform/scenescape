@@ -66,6 +66,7 @@ For GitHub PR reviews adding a service, always signal missing `.github/workflows
 - Keep this file focused on high-level routing and references to canonical skill documents.
 - Avoid duplicating policy/checklist text across this file and skills.
 - If overlap is found, retain one canonical source and replace duplicates with a short pointer.
+- Service/component agent guides must be named exactly `AGENTS.md` (all caps). Never create `Agents.md` or `agents.md`; coding-agent harnesses discover only `AGENTS.md`.
 
 ## Security Defaults (Always-On)
 
@@ -163,7 +164,7 @@ for image freshness checks, rebuild-before-test requirements, and retry policy
 for containerized test targets.
 
 Service-specific examples belong in each service guide (for controller, see
-`controller/Agents.md`).
+`controller/AGENTS.md`).
 
 ### Required Python Complexity Check
 

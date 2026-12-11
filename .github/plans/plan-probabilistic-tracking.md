@@ -42,7 +42,7 @@ This plan tracks **tasks, validation, and exit criteria**. Architecture and desi
 | Wire method + gate                           | `src/tracking_worker.cpp`                                                                           |
 | Remove hardcoded 2.0 m association threshold | `src/tracking_worker.cpp`                                                                           |
 
-Follow [Tracker Agents.md](../../tracker/Agents.md) config checklist.
+Follow [Tracker AGENTS.md](../../tracker/AGENTS.md) config checklist.
 
 ### 1.3 Controller
 

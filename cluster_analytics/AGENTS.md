@@ -344,7 +344,7 @@ cluster_analytics/
 ├── Dockerfile
 ├── Makefile
 ├── README.md
-├── Agents.md
+├── AGENTS.md
 ├── requirements-runtime.txt
 ├── requirements-build.txt
 ├── src/

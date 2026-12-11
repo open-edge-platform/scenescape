@@ -86,4 +86,4 @@ shared with children, parent-only passthrough, or none):
 - Demo fixture UUID collides across child stacks—create a dedicated scene (+ camera) per child before linking, via `scene_factory`.
 - Hierarchy host ports are written to `os.environ` for Compose interpolation and
   cleared on stack teardown (`clear_hierarchy_port_env`).
-- Controller product notes (remote `parent` recovery): `controller/Agents.md` hierarchy section.
+- Controller product notes (remote `parent` recovery): `controller/AGENTS.md` hierarchy section.

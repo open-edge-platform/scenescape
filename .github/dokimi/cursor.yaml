@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# Cursor Agent CLI harness profile for Dokimi (`repo budget`, `repo reach`).
+# Measured against Cursor Agent CLI 2026.12.10-bbb5732 (`agent` / `cursor-agent`).
+# There is no built-in Dokimi profile for Cursor; pass this file as --harness.
+#
+# Install CLI: https://cursor.com/install  (binaries: agent, cursor-agent)
+# Auth: CURSOR_API_KEY / GROK_BUILD_API_KEY, or `agent login`
+#
+# Example:
+#   dokimi repo budget . --harness .github/dokimi/cursor.yaml
+#   dokimi repo reach . --harness .github/dokimi/cursor.yaml --model <id> --dry-run
+#   dokimi repo reach . --harness .github/dokimi/cursor.yaml --model <id> --bin cursor-agent
+
+schema: harness_profile.v1
+name: cursor
+bin: cursor-agent
+version_cmd: ["{bin}", "--version"]
+# --print is non-interactive. Prompt is positional after options. {max_turns} and
+# {budget} have no CLI flags; the process timeout bounds the run.
+invoke:
+  - "{bin}"
+  - "--print"
+  - "--output-format"
+  - "text"
+  - "--model"
+  - "{model}"
+  - "--trust"
+  - "--workspace"
+  - "."
+  - "{tools}"
+  - "{prompt}"
+tools:
+  # ask/plan are read-only modes; good for reach probes that only need to report loaded guidance.
+  none: ["--mode", "ask"]
+  read: ["--mode", "ask"]
+  all: ["--force", "--sandbox", "disabled"]
+config_dir_env: CURSOR_CONFIG_DIR
+env_allow:
+  - PATH
+  - HOME
+  - LANG
+  - SYSTEMROOT
+  - CURSOR_API_KEY
+  - GROK_BUILD_API_KEY
+  - CURSOR_API_ENDPOINT
+  - http_proxy
+  - https_proxy
+  - no_proxy
+  - HTTP_PROXY
+  - HTTPS_PROXY
+  - NO_PROXY
+egress:
+  - api2.cursor.sh
+  - api.cursor.com
+endpoint_env: CURSOR_API_ENDPOINT
+# Cursor stream-json is not a Dokimi-native trace converter; text still supports
+# reach token detection for which guidance files loaded.
+trace: text
+guidance:
+  # Basename match for repo budget. Include each root .cursor/rules/*.mdc basename
+  # that should count (Dokimi has no cursor_rules flag analogous to claude_rules).
+  names: [AGENTS.md, .cursorrules, scenescape.mdc]
+  resolution: root-alwaysApply-rules + AGENTS.md + lazy-nested-AGENTS + on-demand-skills
+  imports: null
+  notes: >-
+    Declared for Cursor Agent CLI / IDE agents (not a Dokimi-measured built-in).
+    Root `.cursor/rules/*.mdc` with alwaysApply (or matching globs) load at
+    session start in Cursor; root AGENTS.md also loads. Nested AGENTS.md is
+    expected when working under that subtree (confirm with repo reach). Cursor
+    does not auto-load `.github/copilot-instructions.md`; Scenescape's root
+    rule tells the agent to read it. `.cursor/skills` (symlink to
+    `.github/skills` here) are on-demand. Update `guidance.names` when adding
+    new root `.mdc` basenames so `repo budget` counts them. Caveat: `repo
+    budget` classifies non-root paths as lazy, so `.cursor/rules/scenescape.mdc`
+    appears lazy in the inventory even though Cursor alwaysApply loads it at
+    start — trust `repo reach` over budget timing for that file.
+skills:
+  project_dirs: [.cursor/skills]
+  notes: >-
+    Project skills live under .cursor/skills (Scenescape symlinks to
+    .github/skills). Selection is model-driven from SKILL.md descriptions.
+overlay: cursor

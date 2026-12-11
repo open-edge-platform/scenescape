@@ -172,7 +172,7 @@ Before submitting changes:
 
 - [Tracker Service Design](../docs/design/tracker-service.md) — High-level design document
 - [Implementation Guide](docs/implementation.md)
-- [Controller Agents.md](../controller/Agents.md) — Scene Controller integration
+- [Controller AGENTS.md](../controller/AGENTS.md) — Scene Controller integration
 - [ADR-0003](../docs/adr/0003-scaling-controller-performance.md) — C++ Implementation Decision
 - [ADR-0007](../docs/adr/0007-tracker-service.md) — Tracker Service Design
 - [ADR-0008](../docs/adr/0008-tracker-service-horizontal-scaling.md) — Horizontal Scaling Strategy
