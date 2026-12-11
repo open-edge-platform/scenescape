@@ -1,12 +1,16 @@
 ---
 name: scenescape-upgrade
 description: >-
-  Safely plan, execute, resume, verify, or roll back SceneScape upgrades and renew deployment
-  certificates without losing data or rotating unrelated credentials. Use this skill whenever a
-  user mentions upgrading or updating SceneScape, moving between releases, database or Django
-  migrations, expired or expiring certificates, backup/restore for an upgrade, rollback, or Helm
-  and Kubernetes upgrade readiness. Route all operations through tools/upgrade/scenescape-upgrade;
-  never improvise destructive Docker, volume, database, or secret commands.
+  Safely plan, execute, resume, verify, or roll back SceneScape release upgrades and renew
+  deployment TLS certificates without losing data or rotating unrelated credentials. Route all
+  mutating work through tools/upgrade/scenescape-upgrade and tools/upgrade/compatibility.json.
+  USE FOR: upgrading or updating SceneScape between releases, adjacent multi-hop upgrades,
+  database or Django migrations for a release hop, expired or expiring certificates, upgrade
+  backup/restore/rollback, PostgreSQL engine upgrades in the release workflow, and Helm or
+  Kubernetes upgrade readiness reports.
+  DO NOT USE FOR: first-time SceneScape installs, camera/scene bootstrap, recalibration, scene
+  reconstruction, tracker/ReID tuning, wiping and redeploying with --fresh, or general Docker
+  Compose troubleshooting unrelated to a release upgrade or certificate renewal.
 license: Apache-2.0
 compatibility: >-
   Requires a SceneScape checkout containing tools/upgrade/scenescape-upgrade. Docker Compose is
@@ -14,7 +18,9 @@ compatibility: >-
   Kubernetes report.
 allowed-tools: Bash, Read, Glob, Grep, AskUserQuestion
 metadata:
+  author: Intel Open Edge Platform Team
   argument-hint: "<operation> <deployment-root> [source-version] [target-version]"
+  tags: "scenescape, upgrade, certificates, docker-compose, kubernetes"
 ---
 
 <!--
@@ -38,6 +44,7 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 - Unit tests: `tools/upgrade/tests/` (`make run_upgrade_tests`)
 - Operator guide: `docs/user-guide/additional-resources/how-to-upgrade.md`
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
+- Disclosure card: [references/skill-card.md](references/skill-card.md)
 
 Read the compatibility manifest before discussing release support. Do not copy its transition
 matrix into this skill or infer support from version ordering. A newer `version.txt` value does
