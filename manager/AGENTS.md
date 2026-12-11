@@ -36,7 +36,7 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
    - Admin utilities
    - Data import/export tools
 
-4. **Static Assets** (`src/manager/static/` and `src/static/`):
+4. **Static Assets** (`src/manager/static/`):
    - Frontend JavaScript/CSS
    - UI components
    - Visualization tools

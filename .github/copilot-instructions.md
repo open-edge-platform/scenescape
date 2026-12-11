@@ -102,7 +102,7 @@ For detailed security review guidance, follow:
 - **Manager** (`manager/`): Django-based web UI, REST API, PostgreSQL schema management
 - **Auto Camera Calibration** (`autocalibration/`): Computes camera intrinsics/extrinsics from sensor feeds (docker-compose still references as `camcalibration`)
 - **DL Streamer Pipeline Server**: Video analytics pipeline integration (external service config in `dlstreamer-pipeline-server/`)
-- **Mapping & Cluster Analytics** (`mapping/`, `cluster_analytics/`): Built by `make build-all` (or individually via `make mapping` / `make cluster_analytics`); enable in Compose with `--profile mapping` and/or `--profile cluster-analytics`
+- **Mapping & Cluster Analytics** (`mapping/`, `cluster_analytics/`): Built by `make build-all` (folder targets under `IMAGE_FOLDERS`, e.g. mapping and cluster_analytics); enable in Compose with `--profile mapping` and/or `--profile cluster-analytics`
 - **Model Download** (`model_download/`): Manages OpenVINO Zoo model installation
 
 **Message Flow:**
@@ -212,7 +212,7 @@ pubsub.publish(topic, json_payload)
 **Modifying a Microservice** (e.g., controller):
 
 1. Edit source in `controller/src/`
-2. Rebuild: `make rebuild-controller` (cleans old image, rebuilds)
+2. Rebuild: `make controller` (or `make rebuild-core` to clean and rebuild all core services)
 3. Restart containers: `docker compose up -d scene` (or full `docker compose up`)
 4. Check logs: `docker compose logs scene -f`
 
@@ -224,7 +224,7 @@ pubsub.publish(topic, json_payload)
 
 **Debugging Tests**:
 
-- Run specific test: `pytest tests/sscape_tests/geometry/test_point.py::TestPoint::test_constructor`
+- Run specific test: `pytest tests/sscape_tests/geometry/test_point.py::test_point_init`
 - Per-test logs: `tests/.test_logs/<group>/<test_id>/<test_id>-<timestamp>.log`
   (container logs for failures are written to a `...-containers/` sibling directory)
 - Container log collection: `--collect-container-logs {failed,all,none}` (default: `failed`)

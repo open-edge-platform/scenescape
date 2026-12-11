@@ -85,7 +85,7 @@ All input frames undergo automatic image enhancement before inference:
 
 - Currently REST-only
 - Future: Subscribe to detector streams for continuous mapping
-- Potential topics: `mapping/request`, `mapping/result/<map_id>`
+- Potential MQTT topics: `scenescape/mapping/request`, `scenescape/mapping/result/<map_id>` (topic names, not filesystem paths)
 
 ### Data Flow
 

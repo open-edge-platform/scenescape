@@ -89,7 +89,7 @@ The **Auto Camera Calibration** service (formerly `camcalibration`) computes cam
 ```bash
 # From root directory
 make autocalibration                    # Build image
-make rebuild-autocalibration            # Clean + rebuild
+make rebuild-core                       # Clean + rebuild core services (includes autocalibration)
 
 # Build with dependencies
 make build-core                         # Includes autocalibration
@@ -177,13 +177,13 @@ pubsub.publish(f"calibration/result/{camera_id}", json.dumps(calibration_result)
 2. Implement calibration algorithm following existing patterns
 3. Update `auto_camera_calibration_controller.py` to support new mode
 4. Add configuration schema in `config/`
-5. Add unit tests in `tests/sscape_tests/autocalibration/`
+5. Add unit tests in `tests/sscape_tests/autocamcalib/`
 
 ### Modifying API Endpoints
 
 1. Edit `src/auto_camera_calibration_api.py`
-2. Update OpenAPI spec in `docs/user-guide/api-docs/autocalibration-api.yaml`
-3. Rebuild image: `make rebuild-autocalibration`
+2. Update OpenAPI spec in `docs/user-guide/microservices/auto-calibration/_assets/autocalibration-api.yaml`
+3. Rebuild image: `make autocalibration` (or `make rebuild-core` to clean and rebuild core services)
 4. Test with curl/Postman against running container
 
 ### Debugging Calibration Issues

@@ -7,10 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 
 - **Author(s)**: [Sarat Poluri](https://github.com/spoluri)
 - **Date**: 2026-12-11
-- **Status**: Proposed (free Dokimi scan complete; Cursor harness profile added; paid live reach optional)
+- **Status**: In progress (scan + Cursor live reach done; Phase 1 rename done; reach issue 1 deferred)
 - **Tooling**: [intel/dokimi](https://github.com/intel/dokimi) (`dokimi` 0.2.0)
 - **Primary harness**: Cursor Agent CLI via [`.github/dokimi/cursor.yaml`](../dokimi/cursor.yaml)
-- **Baseline evidence**: `/tmp/dokimi-scenescape-eval/` (`scan.json`, `inspect.json`, catalog check outputs)
+- **Baseline evidence**: `/tmp/dokimi-scenescape-eval/` (`scan.json`, `inspect.json`, catalog check outputs, `reach-cursor/reach.json`)
 
 This plan tracks fixes from a Dokimi free-tier evaluation of Scenescape’s agent
 guidance (instructions, skills, delivery across harnesses). It does **not**
@@ -26,8 +26,17 @@ readiness work so coding agents load true, routable guidance.
 | `dokimi repo budget`                      | Root `AGENTS.md` ≈393 chars at start; Copilot lazily loads `copilot-instructions.md`; Claude Code / Codex do **not** |
 | `dokimi catalog check` (`.github/skills`) | 2 ok / 8 warn (routing, body size, Bash scope, escaping links)                                                       |
 
-Cursor harness profile added under `.github/dokimi/cursor.yaml`. Live
-`repo reach`, skill novelty, task A/B, and AI-Ready scorecard remain optional.
+Cursor harness profile added under `.github/dokimi/cursor.yaml`. Live Cursor
+`repo reach` recorded 2026-12-11 (`model=auto`). Skill novelty, task A/B, and
+AI-Ready scorecard remain optional.
+
+### Cursor reach findings (2026-12-11)
+
+| #   | Finding                                                                                                                      | Disposition                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `.github/copilot-instructions.md` never auto-loaded; start context is only root `AGENTS.md` + `.cursor/rules/scenescape.mdc` | **Deferred** — keep thin router + rule that points agents at `copilot-instructions.md`; do not fold always-on policy into start files for now |
+| 2   | Nested `AGENTS.md` loads only in that subtree                                                                                | Working as designed; mixed-case rename done so service guides participate                                                                     |
+| 3   | `cwd=.` `ECONNRESET` and `read=.github` provider block                                                                       | Probe noise; re-run later if needed, not a guidance redesign                                                                                  |
 
 ---
 
@@ -47,6 +56,10 @@ Cursor harness profile added under `.github/dokimi/cursor.yaml`. Live
 - Paid novelty or task-outcome A/B unless a follow-on phase is approved.
 - Rewriting product architecture docs or replacing the thin root `AGENTS.md`
   router pattern (keep it; fix delivery around it).
+- **Deferred (reach #1):** Expanding always-on start context so
+  `copilot-instructions.md` content is embedded or auto-injected. Revisit only
+  if agents repeatedly miss always-on policy despite the rule’s “read first”
+  pointer.
 
 ---
 
@@ -72,21 +85,22 @@ discovery. Only SPP trees already use `AGENTS.md`.
 
 ### 1.2 Fix failing and false guidance claims
 
-| Task                                    | Location                              | Notes                                                                                        |
-| --------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Replace stale pytest node example       | `.github/copilot-instructions.md:226` | `TestPoint::test_constructor` does not exist; use a real node (e.g. `test_point_init`)       |
-| Fix or remove `make rebuild-controller` | `.github/copilot-instructions.md:214` | Target does not exist; point at a real rebuild/clean+build flow                              |
-| Review unresolved make targets          | `.github/copilot-instructions.md:104` | `mapping`, `cluster_analytics` exist but scan marked unresolved — confirm adapter vs wording |
-| Settle generated/gitignored paths       | `.dokimi/scan.toml` (new)             | `build/`, `manager/secrets/**`, `docker-compose.yml`, test log globs                         |
+| Task                                    | Location                          | Notes                                                                                 |
+| --------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
+| Replace stale pytest node example       | `.github/copilot-instructions.md` | Use `test_point_init` (module-level; no `TestPoint` class)                            |
+| Fix or remove `make rebuild-controller` | `.github/copilot-instructions.md` | Use `make controller` / `make rebuild-core`                                           |
+| Review unresolved make targets          | `.github/copilot-instructions.md` | Pattern-rule targets settled in `.dokimi/scan.toml`; wording avoids false make claims |
+| Settle generated/gitignored paths       | `.dokimi/scan.toml`               | `gitignored = "ignore"` plus ignores for templated paths / IMAGE_FOLDERS targets      |
+| Fix stale paths in service `AGENTS.md`  | service trees                     | Surfaced after rename (tests dir, OpenAPI, ptz, schemas, mqtt handler, etc.)          |
 
-- [ ] Zero `fail` claims on intentional examples
-- [ ] `rebuild-controller` claim resolved or removed
-- [ ] Expected unresolved paths documented in `.dokimi/scan.toml`
+- [x] Zero `fail` claims (`dokimi repo scan .` → fail 0; 884 claims, 21 ignored)
+- [x] `rebuild-controller` claim resolved or removed
+- [x] Expected unresolved paths documented in `.dokimi/scan.toml`
 
 ### Phase 1 exit criteria
 
-- [ ] `dokimi repo scan .` reports `fail 0` (or only ignored/settled unresolved)
-- [ ] Service `AGENTS.md` files appear in `repo inspect` instruction list
+- [x] `dokimi repo scan .` reports `fail 0` (or only ignored/settled unresolved)
+- [x] Service `AGENTS.md` files appear in `repo inspect` instruction list
 
 ---
 
@@ -102,13 +116,13 @@ Dokimi has no built-in `cursor` profile. Scenescape ships one at
 
 ### 2.1 Cursor profile and budget
 
-| Task                                          | Location / command                                          | Notes                                                                         |
-| --------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Keep harness profile current                  | `.github/dokimi/cursor.yaml`                                | `guidance.names` must list each root `.mdc` basename (`scenescape.mdc` today) |
-| Budget with Cursor profile                    | `dokimi repo budget . --harness .github/dokimi/cursor.yaml` | Expect start: `AGENTS.md` + `scenescape.mdc`; skills on demand                |
-| Install CLI when measuring live               | https://cursor.com/install                                  | Bins: `~/.local/bin/agent`, `cursor-agent`                                    |
-| Auth                                          | `CURSOR_API_KEY` / `GROK_BUILD_API_KEY` or `agent login`    | Required only for live reach, not dry-run                                     |
-| Keep `.cursor/rules/scenescape.mdc` always-on | already `alwaysApply`                                       | Points at `copilot-instructions.md` and service `AGENTS.md`                   |
+| Task                                          | Location / command                                          | Notes                                                                                                    |
+| --------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Keep harness profile current                  | `.github/dokimi/cursor.yaml`                                | `guidance.names` must list each root `.mdc` basename (`scenescape.mdc` today)                            |
+| Budget with Cursor profile                    | `dokimi repo budget . --harness .github/dokimi/cursor.yaml` | Expect start: `AGENTS.md` + `scenescape.mdc`; skills on demand                                           |
+| Install CLI when measuring live               | https://cursor.com/install                                  | Bins: `~/.local/bin/agent`, `cursor-agent`                                                               |
+| Auth                                          | `CURSOR_API_KEY` / `GROK_BUILD_API_KEY` or `agent login`    | Required only for live reach, not dry-run                                                                |
+| Keep `.cursor/rules/scenescape.mdc` always-on | already `alwaysApply`                                       | Points at `copilot-instructions.md` and service `AGENTS.md` (reach #1 deferred: do not inline that file) |
 
 - [x] Cursor `harness_profile.v1` committed (`.github/dokimi/cursor.yaml`)
 - [x] Budget + reach dry-run succeed with the Cursor profile (pre-rename baseline)
@@ -121,18 +135,20 @@ Dokimi has no built-in `cursor` profile. Scenescape ships one at
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | Dry-run (free)                 | `dokimi repo reach . --harness .github/dokimi/cursor.yaml --model <id> --bin cursor-agent --dry-run`                           |
 | Live probe (auth + spend)      | Same without `--dry-run`; profile uses `trace: text` (Cursor stream-json is not a Dokimi converter)                            |
-| Confirm start load set         | Expect tokens from root `AGENTS.md` and `scenescape.mdc`; nested `AGENTS.md` after path scenarios                              |
+| Confirm start load set         | Root `AGENTS.md` + `scenescape.mdc` loaded when scenarios succeeded; nested `AGENTS.md` path-scoped                            |
+| `copilot-instructions.md` gap  | Confirmed `not_loaded` in all successful cells → **deferred** (reach #1); keep pointer-from-rule model                         |
 | Secondary harnesses (optional) | Claude: add `CLAUDE.md` `@AGENTS.md` bridges only if Claude Code is supported; Copilot already loads `copilot-instructions.md` |
 
 - [x] Cursor reach dry-run reviewed (argv plans `cursor-agent --print --mode ask`)
-- [ ] Live Cursor reach recorded once, or deferred with auth reason
+- [x] Live Cursor reach recorded (`/tmp/dokimi-scenescape-eval/reach-cursor/`; 18 loaded / 17 not_loaded / 10 error)
+- [x] Reach #1 deferred (do not expand always-on start set to embed `copilot-instructions.md`)
 - [ ] Optional: Claude/Codex/Copilot reach only if those harnesses are in scope
 
 ### Phase 2 exit criteria
 
-- [ ] Cursor is the documented primary harness for Scenescape agent guidance
-- [ ] `repo budget` / `repo reach --dry-run` succeed with `.github/dokimi/cursor.yaml`
-- [ ] Live reach confirms always-on rule + root `AGENTS.md` load (or gap filed)
+- [x] Cursor is the documented primary harness for Scenescape agent guidance
+- [x] `repo budget` / `repo reach --dry-run` succeed with `.github/dokimi/cursor.yaml`
+- [x] Live reach confirms always-on rule + root `AGENTS.md` load; `copilot-instructions.md` gap deferred (reach #1)
 
 ---
 

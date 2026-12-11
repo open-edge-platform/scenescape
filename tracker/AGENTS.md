@@ -145,7 +145,7 @@ Key entry points: `src/main.cpp` (service startup), `src/config_loader.cpp` (con
 ### Adding New MQTT Message Types
 
 1. Create/update schema in `schema/`
-2. Update message handling in `src/mqtt_dispatcher.cpp`
+2. Update message handling in `src/message_handler.cpp` / `src/mqtt_client.cpp`
 3. Add unit tests maintaining coverage thresholds
 4. Update design docs in `docs/`
 
