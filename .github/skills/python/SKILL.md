@@ -1,6 +1,9 @@
 ---
 name: python
-description: Python coding standards for Scenescape — imports, indentation, patterns, and conventions.
+description: >-
+  Use when editing Scenescape Python services or libraries (.py): 2-space indent,
+  import order, cognitive-complexity checks, Django/controller patterns. Backend
+  Python only — not browser JavaScript, Bash scripts, or Makefiles.
 ---
 
 # Python Coding Standards for Scenescape
@@ -86,7 +89,8 @@ Legacy scores live in `.github/resources/cognitive-complexity-baseline.txt` and 
 - When a listed function is simplified, renamed, or removed, lower or delete its entry; the check fails on stale entries.
 - Do not add inline `# complexipy: ignore` suppressions; the check does not honor them.
 
-Usage and report: [cognitive complexity](../../../tests/README.md#cognitive-complexity).
+Usage and report: see the cognitive-complexity section of `tests/README.md` in the
+Scenescape repository (do not rely on a relative link from this skill alone).
 
 ### Design Guidelines
 

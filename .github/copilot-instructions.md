@@ -66,6 +66,7 @@ For GitHub PR reviews adding a service, always signal missing `.github/workflows
 - Keep this file focused on high-level routing and references to canonical skill documents.
 - Avoid duplicating policy/checklist text across this file and skills.
 - If overlap is found, retain one canonical source and replace duplicates with a short pointer.
+- Service/component agent guides must be named exactly `AGENTS.md` (all caps). Never create `Agents.md` or `agents.md`; coding-agent harnesses discover only `AGENTS.md`.
 
 ## Security Defaults (Always-On)
 
@@ -101,7 +102,7 @@ For detailed security review guidance, follow:
 - **Manager** (`manager/`): Django-based web UI, REST API, PostgreSQL schema management
 - **Auto Camera Calibration** (`autocalibration/`): Computes camera intrinsics/extrinsics from sensor feeds (docker-compose still references as `camcalibration`)
 - **DL Streamer Pipeline Server**: Video analytics pipeline integration (external service config in `dlstreamer-pipeline-server/`)
-- **Mapping & Cluster Analytics** (`mapping/`, `cluster_analytics/`): Built by `make build-all` (or individually via `make mapping` / `make cluster_analytics`); enable in Compose with `--profile mapping` and/or `--profile cluster-analytics`
+- **Mapping & Cluster Analytics** (`mapping/`, `cluster_analytics/`): Built by `make build-all` (folder targets under `IMAGE_FOLDERS`, e.g. mapping and cluster_analytics); enable in Compose with `--profile mapping` and/or `--profile cluster-analytics`
 - **Model Download** (`model_download/`): Manages OpenVINO Zoo model installation
 
 **Message Flow:**
@@ -128,7 +129,8 @@ Sensors → MQTT (broker) → Scene Controller → Manager/Web UI
 ```bash
 make build-core                    # Default: core services (autocalibration, controller, manager, analytics)
 make build-all                     # All services (adds mapping, cluster_analytics, tracker)
-make rebuild-core                  # Clean + build (useful after code changes)
+make rebuild-core-images           # Clean + rebuild core images only (safe after code changes)
+make rebuild-core                  # Also removes volumes, secrets, models, .env, and test data — avoid unless intentional
 make deploy                        # Start Compose stack; DEPLOY_PROFILES selects profiles (default: controller)
 ```
 
@@ -163,7 +165,7 @@ for image freshness checks, rebuild-before-test requirements, and retry policy
 for containerized test targets.
 
 Service-specific examples belong in each service guide (for controller, see
-`controller/Agents.md`).
+`controller/AGENTS.md`).
 
 ### Required Python Complexity Check
 
@@ -211,7 +213,7 @@ pubsub.publish(topic, json_payload)
 **Modifying a Microservice** (e.g., controller):
 
 1. Edit source in `controller/src/`
-2. Rebuild: `make rebuild-controller` (cleans old image, rebuilds)
+2. Rebuild: `make controller` (or `make rebuild-core-images` to clean and rebuild core images only; do not use `make rebuild-core` unless you intend to delete volumes, secrets, models, `.env`, and test data)
 3. Restart containers: `docker compose up -d scene` (or full `docker compose up`)
 4. Check logs: `docker compose logs scene -f`
 
@@ -223,7 +225,7 @@ pubsub.publish(topic, json_payload)
 
 **Debugging Tests**:
 
-- Run specific test: `pytest tests/sscape_tests/geometry/test_point.py::TestPoint::test_constructor`
+- Run specific test: `pytest tests/sscape_tests/geometry/test_point.py::test_point_init`
 - Per-test logs: `tests/.test_logs/<group>/<test_id>/<test_id>-<timestamp>.log`
   (container logs for failures are written to a `...-containers/` sibling directory)
 - Container log collection: `--collect-container-logs {failed,all,none}` (default: `failed`)

@@ -1,6 +1,9 @@
 ---
 name: javascript
-description: JavaScript coding standards for Scenescape — code style, conventions, and frontend patterns.
+description: >-
+  Use when editing Scenescape browser UI or frontend JavaScript (.js under manager
+  static assets, SPA clients, MQTT/WebSocket UI). Frontend style and DOM/client
+  patterns only — not Python services, Bash scripts, or Makefiles.
 ---
 
 # JavaScript Coding Standards for Scenescape

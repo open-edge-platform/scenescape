@@ -150,7 +150,7 @@ consumer-facing vocabulary without conflating the two observation contracts.
 
 ### Relationship to the Auto Calibration service
 
-[Auto Calibration](../../autocalibration/Agents.md) owns one-shot/periodic calibration
+[Auto Calibration](../../autocalibration/AGENTS.md) owns one-shot/periodic calibration
 (`calibration/request|result/<camera_id>`) and the Manager UI establish a camera's
 intrinsics and home extrinsics. The Resolver is a read-only consumer of that calibration:
 it neither calibrates nor writes live extrinsics back. The Manager camera record is the

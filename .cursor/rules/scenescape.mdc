@@ -22,7 +22,7 @@ When the task touches a language, build system, tests, security, or documentatio
 
 ## Service guides
 
-Before substantive changes in a component tree, find and read `Agents.md` in that service’s directory (search upward from edited paths or the component root). Not every folder has one; use it when present.
+Before substantive changes in a component tree, find and read `AGENTS.md` in that service’s directory (search upward from edited paths or the component root). Not every folder has one; use it when present.
 
 ## Cursor workflow
 

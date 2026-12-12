@@ -1,6 +1,9 @@
 ---
 name: documentation-how
-description: Procedures for updating Scenescape documentation — where to make changes and what to update for each type of modification.
+description: >-
+  Use when updating Scenescape documentation (user-guide pages, service overviews,
+  build-from-source, API refs, or READMEs) to learn where to edit and what checklist
+  to apply for each change type.
 ---
 
 # Documentation Update Procedures
