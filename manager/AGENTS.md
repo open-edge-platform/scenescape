@@ -98,7 +98,8 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
 ```bash
 # From root directory
 make manager                            # Build image
-make rebuild-manager                    # Clean + rebuild
+make -C manager rebuild                 # No-cache rebuild of this image only
+make rebuild-core-images                # Clean + rebuild core images only (no volume/secret wipe)
 
 # Build with dependencies
 make build-core                         # Includes manager

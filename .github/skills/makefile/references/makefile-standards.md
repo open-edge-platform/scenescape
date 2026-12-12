@@ -147,13 +147,20 @@ Common phony targets in Scenescape:
 
 ```makefile
 .PHONY: build build-core build-all
-.PHONY: rebuild rebuild-core
+.PHONY: rebuild rebuild-core-images rebuild-all-images
+.PHONY: rebuild-core rebuild-all
 .PHONY: clean clean-secrets clean-build
 .PHONY: test unit-tests functional-tests
 .PHONY: lint lint-python lint-shell
 .PHONY: install install-models
 .PHONY: help
 ```
+
+Prefer `rebuild-*-images` for routine code changes (images only). Root
+`rebuild-core` / `rebuild-all` also remove volumes, secrets, models, `.env`,
+and test data — use only when that wipe is intentional. Per-service no-cache
+rebuilds use `make -C <service> rebuild` (from `common.mk`), not
+`make rebuild-<service>` (those root targets do not exist).
 
 ## Target Patterns
 

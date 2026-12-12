@@ -150,7 +150,8 @@ The **Cluster Analytics** service provides advanced object clustering, tracking,
 ```bash
 # From root directory
 make cluster_analytics                  # Build production image
-make rebuild-cluster_analytics          # Clean + rebuild
+make -C cluster_analytics rebuild       # No-cache rebuild of this image only
+make rebuild-all-images                 # Clean + rebuild all images only (no volume/secret wipe)
 make build-all                          # All services
 # Demo image (WebUI included, for development/demo only)
 make -C cluster_analytics build-demo

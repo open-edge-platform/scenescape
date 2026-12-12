@@ -102,7 +102,8 @@ Object Query → Visual Grounding → 3D Coordinates → Scene Controller
 ```bash
 # From root directory
 make mapping                            # Build image
-make rebuild-mapping                    # Clean + rebuild
+make -C mapping rebuild                 # No-cache rebuild of this image only
+make rebuild-all-images                 # Clean + rebuild all images only (no volume/secret wipe)
 make build-all                          # All services
 ```
 
