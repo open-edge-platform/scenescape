@@ -129,7 +129,8 @@ Sensors → MQTT (broker) → Scene Controller → Manager/Web UI
 ```bash
 make build-core                    # Default: core services (autocalibration, controller, manager, analytics)
 make build-all                     # All services (adds mapping, cluster_analytics, tracker)
-make rebuild-core                  # Clean + build (useful after code changes)
+make rebuild-core-images           # Clean + rebuild core images only (safe after code changes)
+make rebuild-core                  # Also removes volumes, secrets, models, .env, and test data — avoid unless intentional
 make deploy                        # Start Compose stack; DEPLOY_PROFILES selects profiles (default: controller)
 ```
 
@@ -212,7 +213,7 @@ pubsub.publish(topic, json_payload)
 **Modifying a Microservice** (e.g., controller):
 
 1. Edit source in `controller/src/`
-2. Rebuild: `make controller` (or `make rebuild-core` to clean and rebuild all core services)
+2. Rebuild: `make controller` (or `make rebuild-core-images` to clean and rebuild core images only; do not use `make rebuild-core` unless you intend to delete volumes, secrets, models, `.env`, and test data)
 3. Restart containers: `docker compose up -d scene` (or full `docker compose up`)
 4. Check logs: `docker compose logs scene -f`
 

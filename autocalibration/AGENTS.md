@@ -89,7 +89,8 @@ The **Auto Camera Calibration** service (formerly `camcalibration`) computes cam
 ```bash
 # From root directory
 make autocalibration                    # Build image
-make rebuild-core                       # Clean + rebuild core services (includes autocalibration)
+make rebuild-core-images                # Clean + rebuild core images only (includes autocalibration)
+# Avoid `make rebuild-core` here: it also deletes volumes, secrets, models, .env, and test data.
 
 # Build with dependencies
 make build-core                         # Includes autocalibration
@@ -183,7 +184,7 @@ pubsub.publish(f"calibration/result/{camera_id}", json.dumps(calibration_result)
 
 1. Edit `src/auto_camera_calibration_api.py`
 2. Update OpenAPI spec in `docs/user-guide/microservices/auto-calibration/_assets/autocalibration-api.yaml`
-3. Rebuild image: `make autocalibration` (or `make rebuild-core` to clean and rebuild core services)
+3. Rebuild image: `make autocalibration` (or `make rebuild-core-images` for an image-only clean rebuild of core services)
 4. Test with curl/Postman against running container
 
 ### Debugging Calibration Issues

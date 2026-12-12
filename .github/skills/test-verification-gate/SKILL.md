@@ -38,11 +38,11 @@ Ensure runtime verification is completed and reported consistently.
 ## Image Freshness Mapping (Common)
 
 - Changed `controller/src/**`, testing with `pytest tests/functional/<test>.py`:
-  - `make rebuild-controller`
+  - `make controller` (or `make -C controller rebuild` for a no-cache image rebuild)
   - then run `pytest tests/functional/<test>.py`
 
 - Changed `manager/src/**`, testing with `pytest tests/functional/<test>.py`:
-  - `make rebuild-manager`
+  - `make manager` (or `make -C manager rebuild` for a no-cache image rebuild)
   - then run `pytest tests/functional/<test>.py`
 
 Unit tests in `tests/sscape_tests/` run on the host (no container images required).

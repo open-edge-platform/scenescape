@@ -140,7 +140,8 @@ The **Scene Controller** is the central runtime state management service for Sce
 ```bash
 # From root directory
 make controller                         # Build image (alias: scene)
-make rebuild-controller                 # Clean + rebuild
+make -C controller rebuild              # No-cache rebuild of this image only
+make rebuild-core-images                # Clean + rebuild core images only (no volume/secret wipe)
 make build-core                         # Build all core services
 ```
 
