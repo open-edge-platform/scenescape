@@ -5,17 +5,25 @@ SPDX-License-Identifier: Apache-2.0
 
 # Unit Tests
 
-**Location**: `tests/sscape_tests/<module>/` or service trees (`mapping/tests/`, `autocalibration/tests/`)
+**Location**:
+
+| Code under test | Put unit tests in |
+| --- | --- |
+| Product / service code (`scene_common`, controller, manager, mapping, …) | `tests/sscape_tests/<module>/` or that product service’s `*/tests/` (e.g. `mapping/tests/`) |
+| Miscellaneous / non-product code (`tools/`, scripts, harnesses, eval helpers) | **Next to the code** — e.g. `tools/upgrade/tests/`, `tools/ptz_onboarding/tests/` |
+
+Do **not** put tool/misc unit tests under `tests/sscape_tests/`. That tree is for product unit coverage collected by `make run_unit_tests`. Tool suites use their own targets (e.g. `make run_upgrade_tests`) or narrow pytest paths.
 
 **Rules**:
 
 - Fast, no Docker / MQTT / REST / DB
 - Mock external dependencies
-- Prefer fixtures in the nearest `conftest.py`
-- Real examples: `tests/sscape_tests/geometry/`, `tests/sscape_tests/schema/`
+- Prefer fixtures in the nearest `conftest.py` (including colocated tool `tests/conftest.py` for import-path bootstrap)
+- Real examples: `tests/sscape_tests/geometry/`, `tests/sscape_tests/schema/`, `tools/upgrade/tests/`
 - **No Zephyr IDs**: do **not** add `@pytest.mark.test_name("NEX-T#####")` or
-  `TEST_NAME = "NEX-T…"`. `make check-zephyr-ids` ignores `tests/sscape_tests/`
-  and does not enforce markers here. Do not copy IDs from related UI/functional tests.
+  `TEST_NAME = "NEX-T…"`. `make check-zephyr-ids` ignores `tests/sscape_tests/` and does
+  not collect trees outside `tests/` (colocated tool tests). Do not copy IDs from related
+  UI/functional tests.
 
 ## Minimal pattern
 

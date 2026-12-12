@@ -129,6 +129,18 @@ The default build generates a random `CERTPASS`. If you need to issue additional
 
 For a custom Docker Compose certificate workflow, set and securely retain your own `CERTPASS` when initially generating the CA. Do not delete the existing CA or certificate material unless you intend to replace the trust chain and redistribute the new CA certificate to all clients.
 
+The default CA passphrase is not retained, so individual service certificates
+cannot later be re-signed by that CA. Use `make certificate-check` to inspect
+certificate lifetime and `make certificate-renew` to stage, validate, back up,
+and replace the complete generated TLS trust set. The renewal command preserves
+Django, database, MQTT, and service authentication credentials, then recreates
+Compose services so they load the new files. Distribute the new CA certificate
+to browsers, adapters, hierarchy peers, and other external clients.
+
+Do not use `make clean-secrets` for certificate renewal. It removes unrelated
+application credentials. Credential rotation is a separate operation and is not
+performed by the certificate lifecycle tooling.
+
 ### Configuring the certificate generation tooling
 
 The following `make` variables can be used with the certificate tooling, via `make -C ./tools/certificates VARIABLE1=foo VARIABLE2=bar`.
