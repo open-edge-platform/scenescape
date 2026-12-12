@@ -247,18 +247,18 @@ class QdrantDatabase(ReIDDatabase):
     self._ensurePayloadIndexes(self.set_name)
 
   def addEntry(self, uuid, rvid, object_type, reid_vectors, set_name=None,
-               persist=None, **metadata):
+               persist=None, vector_sightings=None, **metadata):
     self._ensureClient()
     set_name = self._resolveSetName(set_name)
     properties = self._buildEntryProperties(
       uuid, rvid, object_type, persist=persist, **metadata)
     points = []
 
-    for vec_array in self._prepareVectorsForAddEntry(reid_vectors):
+    for vec_array, sighting in self._prepareVectorsWithSightings(reid_vectors, vector_sightings):
       points.append(models.PointStruct(
         id=str(uuid_lib.uuid4()),
         vector=vec_array.tolist(),
-        payload=properties.copy(),
+        payload=self._propertiesWithSighting(properties, sighting),
       ))
 
     if not points:

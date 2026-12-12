@@ -24,6 +24,7 @@ RESERVED_ENTRY_KEYS = frozenset({
   "type",
   "persist",
   "persist_timestamp",
+  "sighting",
   EXPIRES_AT_KEY,
   VDMS_EXPIRATION_KEY,
 })
