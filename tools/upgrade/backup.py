@@ -22,6 +22,21 @@ except ImportError:
 
 ARCHIVE_IMAGE = "alpine:3.23"
 MANIFEST_NAME = "manifest.json"
+PG_READY_TIMEOUT_SECONDS = 120
+
+
+def wait_for_postgres(compose, runner=subprocess.run,
+                      timeout_seconds=PG_READY_TIMEOUT_SECONDS):
+  """Block until PostgreSQL accepts connections, or fail after timeout."""
+  if timeout_seconds < 1:
+    raise ValueError("PostgreSQL readiness timeout must be at least 1 second")
+  run_command(compose + [
+    "exec", "-T", "pgserver", "sh", "-c",
+    "i=0; until pg_isready -U scenescape -d scenescape; do "
+    f"i=$((i+1)); if [ \"$i\" -ge {int(timeout_seconds)} ]; then "
+    "echo 'timed out waiting for PostgreSQL' >&2; exit 1; fi; "
+    "sleep 1; done",
+  ], runner=runner)
 
 
 def sha256(path):
@@ -187,20 +202,19 @@ def create_backup(compose_config, deployment_root, compose_files, profiles,
   compose = compose_base(
     compose_files, profiles, compose_config.get("name"), deployment_root)
   # Quiesce writers before the authoritative dump so dump + cold archives share
-  # one maintenance window. Keep only PostgreSQL available for pg_dump.
-  run_command(compose + ["stop"], runner=runner)
-  run_command(compose + ["up", "-d", "pgserver"], runner=runner)
-  run_command(compose + [
-    "exec", "-T", "pgserver", "sh", "-c",
-    "until pg_isready -U scenescape -d scenescape; do sleep 1; done",
-  ], runner=runner)
-  logical_dump = output_dir / "scenescape.psql"
-  with logical_dump.open("wb") as dump_handle:
-    run_command(compose + ["exec", "-T", "pgserver", "pg_dump", "-U",
-                           "scenescape", "-d", "scenescape"], runner=runner,
-                stdout=dump_handle)
-  run_command(compose + ["down", "--remove-orphans"], runner=runner)
+  # one maintenance window. Keep only PostgreSQL available for pg_dump. Cover
+  # the whole quiesce/dump/archive window so leave_stopped=False still restarts
+  # the stack after a mid-backup failure.
   try:
+    run_command(compose + ["stop"], runner=runner)
+    run_command(compose + ["up", "-d", "pgserver"], runner=runner)
+    wait_for_postgres(compose, runner=runner)
+    logical_dump = output_dir / "scenescape.psql"
+    with logical_dump.open("wb") as dump_handle:
+      run_command(compose + ["exec", "-T", "pgserver", "pg_dump", "-U",
+                             "scenescape", "-d", "scenescape"], runner=runner,
+                  stdout=dump_handle)
+    run_command(compose + ["down", "--remove-orphans"], runner=runner)
     artifacts = [{"path": logical_dump.name, "type": "postgres_logical_dump"}]
     volumes_dir = output_dir / "volumes"
     volumes_dir.mkdir()

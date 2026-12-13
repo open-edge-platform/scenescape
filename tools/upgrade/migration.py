@@ -11,9 +11,11 @@ import subprocess
 try:
   from .backup import compose_base
   from .backup import verify_backup
+  from .backup import wait_for_postgres
 except ImportError:
   from backup import compose_base
   from backup import verify_backup
+  from backup import wait_for_postgres
 
 
 def migration_command(compose_files, profiles, project_name, operation,
@@ -149,9 +151,7 @@ def upgrade_postgres_engine(source_deployment, target_deployment, transition,
     raise subprocess.CalledProcessError(
       removed.returncode, removed.args, removed.stdout, removed.stderr)
   runner(compose + ["up", "-d", "pgserver"], check=True)
-  runner(compose + ["exec", "-T", "pgserver", "sh", "-c",
-                    "until pg_isready -U scenescape -d scenescape; do sleep 1; done"],
-         check=True)
+  wait_for_postgres(compose, runner=runner)
   dump_path = Path(backup_dir) / dumps[0]["path"]
   with dump_path.open("rb") as dump:
     runner(compose + ["exec", "-T", "pgserver", "psql", "-v",

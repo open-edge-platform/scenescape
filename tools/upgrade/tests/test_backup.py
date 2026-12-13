@@ -5,9 +5,11 @@
 
 import json
 from pathlib import Path
+import subprocess
 
 import pytest
 
+from tools.upgrade.backup import PG_READY_TIMEOUT_SECONDS
 from tools.upgrade.backup import compose_base
 from tools.upgrade.backup import configuration_backup_path
 from tools.upgrade.backup import copy_deployment_files
@@ -17,6 +19,7 @@ from tools.upgrade.backup import restore_backup
 from tools.upgrade.backup import restore_volume
 from tools.upgrade.backup import sha256
 from tools.upgrade.backup import verify_backup
+from tools.upgrade.backup import wait_for_postgres
 
 
 def write_backup(tmp_path, content=b"data", artifacts=None):
@@ -197,6 +200,21 @@ def test_create_backup_refuses_data_bind_mounts(tmp_path):
       tmp_path, [tmp_path / "compose.yml"], [], tmp_path / "secrets", tmp_path)
 
 
+def test_wait_for_postgres_bounds_readiness_loop():
+  commands = []
+
+  def runner(command, **_kwargs):
+    commands.append(command)
+    return type("Result", (), {"returncode": 0})()
+
+  wait_for_postgres(["docker", "compose"], runner=runner, timeout_seconds=30)
+
+  script = commands[0][commands[0].index("-c") + 1]
+  assert "pg_isready" in script
+  assert "30" in script
+  assert "timed out waiting for PostgreSQL" in script
+
+
 def test_create_backup_quiesces_before_dump(tmp_path, monkeypatch):
   compose_file = tmp_path / "compose.yml"
   compose_file.write_text("services: {}\n", encoding="utf-8")
@@ -224,6 +242,8 @@ def test_create_backup_quiesces_before_dump(tmp_path, monkeypatch):
 
   assert commands[0][-1] == "stop"
   assert commands[1][-3:] == ["up", "-d", "pgserver"]
+  ready = next(command for command in commands if "pg_isready" in " ".join(command))
+  assert str(PG_READY_TIMEOUT_SECONDS) in ready[ready.index("-c") + 1]
   dump_index = next(index for index, command in enumerate(commands)
                     if "pg_dump" in command)
   down_index = next(index for index, command in enumerate(commands)
@@ -232,6 +252,34 @@ def test_create_backup_quiesces_before_dump(tmp_path, monkeypatch):
   assert not any(command[-2:] == ["up", "-d"] for command in commands[down_index:])
   assert manifest["artifacts"]
   assert backup_dir.is_dir()
+
+
+def test_create_backup_restarts_stack_after_quiesce_failure(tmp_path):
+  compose_file = tmp_path / "compose.yml"
+  compose_file.write_text("services: {}\n", encoding="utf-8")
+  secrets = tmp_path / "secrets"
+  secrets.mkdir()
+  commands = []
+
+  def runner(command, **_kwargs):
+    commands.append(list(command))
+    if command[-1] == "stop":
+      return type("Result", (), {"returncode": 0})()
+    if command[-3:] == ["up", "-d", "pgserver"]:
+      raise subprocess.CalledProcessError(1, command)
+    if command[-2:] == ["up", "-d"]:
+      return type("Result", (), {"returncode": 0})()
+    raise AssertionError(f"unexpected command: {command}")
+
+  with pytest.raises(subprocess.CalledProcessError):
+    create_backup(
+      {"name": "custom", "services": {}, "volumes": {}},
+      tmp_path, [compose_file], [], secrets, tmp_path / "backups",
+      leave_stopped=False, runner=runner)
+
+  assert commands[0][-1] == "stop"
+  assert commands[1][-3:] == ["up", "-d", "pgserver"]
+  assert commands[-1][-2:] == ["up", "-d"]
 
 
 def test_restore_stops_all_project_containers(tmp_path, monkeypatch):

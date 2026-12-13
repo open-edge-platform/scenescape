@@ -14,7 +14,8 @@ try:
   from .migration import prepare_migrations, upgrade_postgres_engine
   from .preflight import build_report, classify_volumes, compose_inventory_changes
   from .preflight import find_transition
-  from .preflight import git_inventory, load_compatibility, resolve_compose_paths
+  from .preflight import git_inventory, load_compatibility, resolve_compose
+  from .preflight import resolve_compose_paths
   from .preflight import service_inventory
 except ImportError:
   from backup import compose_base, create_backup, restore_backup, verify_backup
@@ -22,7 +23,8 @@ except ImportError:
   from migration import prepare_migrations, upgrade_postgres_engine
   from preflight import build_report, classify_volumes, compose_inventory_changes
   from preflight import find_transition
-  from preflight import git_inventory, load_compatibility, resolve_compose_paths
+  from preflight import git_inventory, load_compatibility, resolve_compose
+  from preflight import resolve_compose_paths
   from preflight import service_inventory
 
 
@@ -112,22 +114,23 @@ def plan_upgrade(source, target, manifest_path, source_compose_config,
 
 
 def begin_upgrade(plan, operation_dir, secrets_dir, output_dir,
-                  backup=create_backup, verifier=verify_backup):
+                  backup=create_backup, verifier=verify_backup,
+                  compose_resolver=resolve_compose):
   """Create and verify the mandatory backup, then pause before cutover."""
   if plan["status"] == "unsupported":
     raise ValueError("cannot apply an unsupported transition")
   source_deployment = plan["source_deployment"]
-  volumes = {}
-  for item in source_deployment["volumes"]:
-    definition = {"name": item["name"]}
-    if item["classification"] == "disposable_cache":
-      definition["driver_opts"] = {"type": "tmpfs"}
-    volumes[item["logical_name"]] = definition
+  compose_files = [Path(path) for path in source_deployment["compose_files"]]
+  # Resolve the live source Compose definition so bind-mount fail-closed and
+  # volume classification see the same services the deployment is running.
+  compose_config = compose_resolver(
+    compose_files, source_deployment["profiles"],
+    source_deployment["project_name"], source_deployment["root"])
+  if source_deployment["project_name"]:
+    compose_config = {
+      **compose_config, "name": source_deployment["project_name"]}
   backup_dir, _manifest = backup(
-    {"name": source_deployment["project_name"],
-     "volumes": volumes},
-    source_deployment["root"],
-    [Path(path) for path in source_deployment["compose_files"]],
+    compose_config, source_deployment["root"], compose_files,
     source_deployment["profiles"], secrets_dir, output_dir,
     leave_stopped=True)
   verifier(backup_dir)

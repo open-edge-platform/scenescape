@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from tools.upgrade.backup import create_backup
 from tools.upgrade.orchestrator import compose_health
 from tools.upgrade.orchestrator import begin_upgrade
 from tools.upgrade.orchestrator import plan_upgrade
@@ -207,13 +208,43 @@ def test_begin_requires_verified_backup_before_cutover(tmp_path):
   def reject_backup(_path):
     raise ValueError("checksum mismatch")
 
+  def resolver(*_args, **_kwargs):
+    return {"name": "ignored", "services": {}, "volumes": {}}
+
   with pytest.raises(ValueError, match="checksum mismatch"):
     begin_upgrade(plan, tmp_path / "state", tmp_path / "secrets", tmp_path,
-                  backup=backup, verifier=reject_backup)
+                  backup=backup, verifier=reject_backup, compose_resolver=resolver)
 
+  assert backup_calls[0][0][0]["name"] == "custom"
   assert backup_calls[0][0][1] == str(tmp_path)
   assert backup_calls[0][0][2] == [tmp_path / "2026.1/compose.yml"]
   assert backup_calls[0][1]["leave_stopped"] is True
+  assert not (tmp_path / "state" / "upgrade-state.json").exists()
+
+
+def test_begin_refuses_resolved_data_bind_mounts(tmp_path):
+  plan = {
+    "status": "ready", "source_version": "2026.1.0", "target_version": "2026.2.0",
+    "source_deployment": {"project_name": "custom", "root": str(tmp_path),
+                          "compose_files": [str(tmp_path / "compose.yml")],
+                          "profiles": [], "volumes": []},
+    "target_deployment": {"project_name": "custom", "root": str(tmp_path),
+                          "compose_files": ["compose.yml"], "profiles": []},
+  }
+
+  def resolver(*_args, **_kwargs):
+    return {
+      "name": "custom",
+      "services": {"web": {"volumes": ["./media:/data/media"]}},
+      "volumes": {},
+    }
+
+  with pytest.raises(ValueError, match="persistent bind mounts"):
+    begin_upgrade(
+      plan, tmp_path / "state", tmp_path / "secrets", tmp_path,
+      backup=create_backup, verifier=lambda _path: None,
+      compose_resolver=resolver)
+
   assert not (tmp_path / "state" / "upgrade-state.json").exists()
 
 
