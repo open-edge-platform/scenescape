@@ -6,6 +6,7 @@
 #include "config_loader.hpp"
 #include "logger.hpp"
 #include "metrics.hpp"
+#include "positioning_pose.hpp"
 #include "telemetry.hpp"
 
 #include <cmath>
@@ -315,6 +316,25 @@ TEST_F(RemoteObservationProcessorTest, SendsFramesOfAllProcessableCamerasInOneCa
     expectRemote(*processed[0], 0, 0);
     EXPECT_FALSE(processed[1].has_value());
     expectRemote(*processed[2], 0, 0);
+}
+
+TEST_F(RemoteObservationProcessorTest, PtzBatchesKeepLocalGeometry) {
+    auto client = std::make_shared<FakeClient>();
+    auto processor = makeProcessor(client);
+    std::vector<DetectionBatch> batches = {makeBatch("cam-1", {pixelDetection()}),
+                                           makeBatch("cam-2", {pixelDetection()}),
+                                           makeBatch("cam-3", {pixelDetection()})};
+    batches[1].ptz.preserve = true;
+    batches[2].ptz.pose = std::make_shared<positioning::PoseSnapshot>();
+
+    auto processed = processor.process(batches);
+
+    ASSERT_EQ(client->calls, 1);
+    ASSERT_EQ(client->last_frames.size(), 1u);
+    EXPECT_EQ(client->last_frames[0].camera_id, "cam-1");
+    expectRemote(*processed[0], 0, 0);
+    expectLocal(*processed[1], 0);
+    expectLocal(*processed[2], 0);
 }
 
 TEST_F(RemoteObservationProcessorTest, FailedCallKeepsLocalProcessingAndIsCounted) {
