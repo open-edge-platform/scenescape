@@ -16,6 +16,10 @@
 
 set -euo pipefail
 
+# Compose prefers a shell VERSION over deploy_dir/.env; drop it so image tags
+# come from the VERSION written by write_deployment_env.py (stable by default).
+unset VERSION
+
 DEPLOY_DIR=""
 SKILL_DIR=""
 SCENE_NAME=""

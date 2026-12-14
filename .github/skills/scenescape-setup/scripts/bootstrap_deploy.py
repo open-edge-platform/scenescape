@@ -392,6 +392,7 @@ def generate_secrets_and_env(
     sys.executable,
     str(skill_dir / "scripts" / "write_deployment_env.py"),
     "--deploy-dir", str(deploy_dir),
+    "--skill-dir", str(skill_dir),
   ]
   for host in internal_hosts:
     cmd.extend(["--append-no-proxy", host])

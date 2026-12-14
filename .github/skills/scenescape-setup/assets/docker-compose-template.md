@@ -375,7 +375,14 @@ UID=$(id -u)
 GID=$(id -g)
 ```
 
-`write_deployment_env.py` (Step 6) writes `VERSION`, `UID`, and `GID` automatically.
+`write_deployment_env.py` (Step 6) writes `VERSION`, `UID`, and `GID`
+automatically. The default is the current **stable** release (`2026.3.0`) for
+external developers — not a checkout `*-dev` tag. Override with `--version`
+when trying a feature build; use the upgrade skill to move an existing stable
+deploy onto a newer build. The writer does **not** copy a shell `VERSION` into
+`.env` (Compose prefers shell over `.env`, which can pin the wrong release).
+Orchestrator/`docker compose` invocations unset shell `VERSION` so the deploy
+`.env` value wins.
 The published `intel/scenescape-mapping` image already embeds MapAnything (`MODEL_TYPE`
 defaults to `mapanything` in the image); no deploy-time model selector is required.
 Mapping runs as `${UID:-1000}:${GID:-1000}` inside the container, matching the host user like
