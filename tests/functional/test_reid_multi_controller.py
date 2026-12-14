@@ -47,6 +47,16 @@ def _require_docker_for_live_tests(request):
 STUB = pytest.mark.skip(
   reason="Zephyr stub; implementation and NEX-T markers are later steps")
 
+
+@pytest.fixture(autouse=True)
+def _require_vdms_for_live_tests(request):
+  if "scenescape_env" not in request.fixturenames:
+    return
+  from tests.functional.reid_backend import REID_DATABASE
+
+  if REID_DATABASE == "QDRANT":
+    pytest.skip("Multi-controller VDMS schema tests require the VDMS backend")
+
 SCENE_TOPIC = "scenescape/data/scene/test-scene/person"
 
 
