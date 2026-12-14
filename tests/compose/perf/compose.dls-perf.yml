@@ -183,7 +183,7 @@ services:
     pids_limit: 1000
 
   mediaserver:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
     networks:
       scenescape:
         aliases:
@@ -293,7 +293,7 @@ services:
 
   # Init container to fix volume permissions for autocalibration
   autocalibration-init:
-    image: alpine:3.24
+    image: alpine:3.25
     environment:
       - UID=${UID:-1000}
       - GID=${GID:-1000}

@@ -14,7 +14,7 @@ secrets:
 
 services:
   mediaserver:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
     profiles:
       - rtsp
     networks:
