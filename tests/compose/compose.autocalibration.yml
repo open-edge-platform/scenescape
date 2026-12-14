@@ -104,6 +104,7 @@ services:
 
 volumes:
   vol-media:
+  vol-videos:
   vol-datasets:
   vol-netvlad_models:
     driver: local
