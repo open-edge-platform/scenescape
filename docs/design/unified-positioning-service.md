@@ -26,9 +26,11 @@ microservice with one canonical output contract (`PoseContext`).
 
 Given an incoming sensor observation (image frame, 3D point cloud, or PTZ/Zoom
 telemetry), optional prior pose, and a request `time_budget_ms`, Positioning
-computes the sensor's **`scene_from_sensor` extrinsics** and, whenever dynamic
-or estimated, its **effective intrinsics and distortion**, evaluated against a
-versioned, internally indexed scene reference.
+estimates and publishes the sensor's **`scene_from_sensor` extrinsics** and,
+whenever dynamic or estimated, its **effective intrinsics and distortion**,
+evaluated against a versioned, internally indexed scene reference. Positioning
+supplies these pose estimates (`PoseContext`) without owning canonical observer
+or scene state.
 
 Scene preprocessing (archive unpacking, 3D fiducial extraction, feature
 indexing, and mesh sampling) runs asynchronously inside Positioning behind a
@@ -92,17 +94,16 @@ translation, click Save"), while `positioning` was built for continuous 5 Hz
 ONVIF pan/tilt polling ("read home pose, compose axis rotations, publish
 `PoseContext` on MQTT").
 
-In practice, both services compute sensor calibration/pose state relative to a
-scene:
+In practice, both services estimate sensor pose/optics relative to a scene:
 
-| Dimension          | Legacy `autocalibration`                        | Legacy `positioning` (PTZ v1)             | Unified Positioning Service                                   |
-| ------------------ | ----------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| Core task          | Observation → sensor pose                       | Telemetry + home baseline → sensor pose   | Observation / telemetry + scene reference → `PoseContext`     |
-| Extrinsics output  | `quaternion` + `translation` or ad-hoc 4×4 JSON | `PoseContext.pose.matrix_4x4`             | `PoseContext.pose.matrix_4x4` (+ optional `covariance_6x6`)   |
-| Intrinsics output  | Input-only (unchanged)                          | Omitted (home intrinsics assumed static)  | Optional `PoseContext.optics` (`intrinsics`, `distortion`)    |
-| Latency model      | Unbounded async background job                  | Fixed ~5 Hz in-memory math                | Explicit `time_budget_ms` + isolated worker pools             |
-| Scene preparation  | Public `/scenes/{id}/registration` + DB markers | Read-only camera REST + MQTT invalidation | Internal `SceneReferenceProvider` → versioned `SolverIndexer` |
-| Persistence policy | Caller saves via Manager UI                     | Read-only; never writes Manager           | Read-only; `live` vs `candidate` modes preserve home baseline |
+| Dimension          | Legacy `autocalibration`                        | Legacy `positioning` (PTZ v1)             | Unified Positioning Service                                        |
+| ------------------ | ----------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------ |
+| Core task          | Observation → sensor pose estimate              | Telemetry + home baseline → pose estimate | Observation / telemetry + scene reference → `PoseContext` estimate |
+| Extrinsics output  | `quaternion` + `translation` or ad-hoc 4×4 JSON | `PoseContext.pose.matrix_4x4`             | `PoseContext.pose.matrix_4x4` (+ optional `covariance_6x6`)        |
+| Intrinsics output  | Input-only (unchanged)                          | Omitted (home intrinsics assumed static)  | Optional `PoseContext.optics` (`intrinsics`, `distortion`)         |
+| Latency model      | Unbounded async background job                  | Fixed ~5 Hz in-memory math                | Explicit `time_budget_ms` + isolated worker pools                  |
+| Scene preparation  | Public `/scenes/{id}/registration` + DB markers | Read-only camera REST + MQTT invalidation | Internal `SceneReferenceProvider` → versioned `SolverIndexer`      |
+| Persistence policy | Caller saves via Manager UI                     | Read-only; never writes Manager           | Read-only; `live` vs `candidate` modes preserve home baseline      |
 
 When Positioning expands to **PTZ + Zoom** (dynamic intrinsics) and
 **observation-driven visual positioning** (relocalizing bumped, mobile, or

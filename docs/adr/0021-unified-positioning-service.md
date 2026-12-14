@@ -19,9 +19,11 @@ SPDX-License-Identifier: Apache-2.0
 
 Consolidate the **Auto Camera Calibration** service (`autocalibration`) and the
 **Positioning** service (`positioning`) into a single **Positioning Service**
-that owns sensor pose—and, when applicable, effective sensor intrinsics—across
-all localization mechanisms (kinematic PTZ + Zoom, fiducial AprilTag, visual
-feature relocalization, and 3D point-cloud registration).
+responsible for estimating and publishing sensor pose—and, when applicable,
+effective sensor intrinsics—whenever an observer requires localization across
+kinematic, fiducial, visual-feature, and 3D point-cloud methods. Positioning
+outputs timestamped, uncertainty-bearing pose estimates (`PoseContext`
+retained for consumer compatibility) rather than owning canonical sensor state.
 
 1. **One service, multiple solvers**: mechanism and latency are request/source
    parameters (`time_budget_ms`, observation modality, solver policy), not
@@ -94,7 +96,11 @@ Keeping these as separate services introduces four structural problems:
 ### 1. Single Positioning Service
 
 Merge visual/geometric localization (`autocalibration`) and kinematic/telemetry
-pose resolution (`positioning`) into a single **Positioning Service**. Retire
+pose resolution (`positioning`) into a single **Positioning Service** that owns
+the responsibility to estimate sensor pose (and effective optics, when
+applicable) for observers that need localization. Positioning publishes
+pose estimates (`PoseContext`) as evidence for downstream projection and state
+management; it does not own canonical observer or scene state. Retire
 `autocalibration` as a standalone microservice after a transitional API
 compatibility phase.
 
