@@ -18,7 +18,7 @@ jobs:
       matrix:
         ref: [main, release-2025.2, release-2026.0]
       fail-fast: false
-    uses: $/.github/workflows/tests-all.yml
+    uses: ./.github/workflows/tests-all.yml
     with:
       ref: ${{ matrix.ref }}
       cleanup: true

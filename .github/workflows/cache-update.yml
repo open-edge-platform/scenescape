@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: "Remove all Docker images"
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup
         with:
           system-prune: "true"
 
@@ -47,7 +47,7 @@ jobs:
 
       - name: "Setup Cache Targets"
         id: setup-cache
-        uses: $/.github/actions/setup-cache
+        uses: ./.github/actions/setup-cache
 
       - name: "Build Images and Update Caches"
         env:
@@ -59,4 +59,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup

@@ -14,7 +14,7 @@ services:
       - TRACKER_EXPERIMENTAL_OBSERVATION_PROCESSOR=true
       - TRACKER_OBSERVATION_PROCESSOR_HOST=observation-processor.scenescape.intel.com
       - TRACKER_OBSERVATION_PROCESSOR_PORT=50052
-      # The observation processor serves TLS; verify it with the SceneScape CA.
+      # The observation processor serves TLS; verify it with the Scenescape CA.
       - TRACKER_OBSERVATION_PROCESSOR_CA_CERT=/run/secrets/certs/scenescape-ca.pem
     configs:
       - source: tracker-service-config

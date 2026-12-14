@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - name: "Remove all Docker images"
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup
         with:
           system-prune: "true"
       - name: Install Trivy
@@ -68,7 +68,7 @@ jobs:
           exit $EXIT_CODE
       - name: Cleanup
         if: always()
-        uses: $/.github/actions/cleanup
+        uses: ./.github/actions/cleanup
 
   trivy-critical-filesystem-scan:
     name: "Run Trivy Critical Filesystem Scan"
