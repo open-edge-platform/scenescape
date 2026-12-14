@@ -34,6 +34,16 @@ SCENESCAPE_SPEC = FuncTestSpec(
   auth=AUTH_CONTROLLER,
 )
 
+
+@pytest.fixture(autouse=True)
+def _require_docker_for_live_tests(request):
+  if "scenescape_env" not in request.fixturenames:
+    return
+  call_params = getattr(getattr(request.node, "callspec", None), "params", {})
+  backend = call_params.get("_backend_type", request.config.getoption("--backend"))
+  if backend == "kubernetes":
+    pytest.skip("Multi-controller VDMS schema tests require Docker Compose")
+
 STUB = pytest.mark.skip(
   reason="Zephyr stub; implementation and NEX-T markers are later steps")
 
