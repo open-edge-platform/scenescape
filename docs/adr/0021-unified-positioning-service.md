@@ -30,10 +30,11 @@ retained for consumer compatibility) rather than owning canonical sensor state.
    microservice boundaries.
 2. **One output contract (`PoseContext`)**: every solver produces a canonical
    versioned `PoseContext` carrying `scene_from_sensor` extrinsics (`matrix_4x4`
-   plus optional covariance) and **optional effective intrinsics/distortion** so
-   capabilities such as optical Zoom are an additive extension of the same
-   contract while non-pinhole perceptual sensors (LiDAR, radar) carry extrinsics
-   only.
+   with full $\mathrm{SE}(3)$ `covariance_6x6` as the target contract, where
+   absent/`null` covariance means _unknown_ uncertainty rather than zero
+   uncertainty) and **optional effective intrinsics/distortion** so capabilities
+   such as optical Zoom are an additive extension of the same contract while
+   non-pinhole perceptual sensors (LiDAR, radar) carry extrinsics only.
 3. **Durable baseline vs. live pose remains a policy, not a separate service**:
    Positioning never silently overwrites Manager's stored home calibration;
    candidate calibration poses require explicit operator save, while live poses
@@ -123,9 +124,15 @@ Align all solvers and transports on a single canonical **`PoseContext`** model
 identity (`source_id` / `source_uid` per ADR 20):
 
 - **Extrinsics (required when `valid: true`)**: row-major `matrix_4x4`
-  (`scene_from_sensor` rigid transform in metres), `frame_id`, and optional
-  6-DoF pose covariance (`covariance_6x6` in tangent/pose space) alongside
-  scalar quality metrics.
+  (`scene_from_sensor` rigid transform in metres), `frame_id`, and 6-DoF
+  $\mathrm{SE}(3)$ pose covariance (`covariance_6x6` in tangent space) alongside
+  scalar quality metrics. Full $\mathrm{SE}(3)$ covariance is the target
+  contract so observer-pose uncertainty can propagate into downstream
+  observations; `covariance_6x6` may be `null`/omitted for experimental or
+  legacy solvers that cannot yet calibrate it. **Absent or `null` covariance
+  strictly denotes _unknown_ uncertainty, never zero uncertainty**—consumers
+  must apply conservative fallback priors rather than treating the pose as
+  exact.
 - **Intrinsics (optional when `valid: true`)**: effective pinhole `intrinsics`
   (`fx`, `fy`, `cx`, `cy`), `distortion` model + coefficients, and optional
   optics uncertainty. Populated whenever the active solver computes or modifies

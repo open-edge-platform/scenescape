@@ -53,8 +53,8 @@ startup and refreshed on scene-state updates, eliminating imperative
   (AprilTag, feature-based relocalization), and geometric (point-cloud ICP)
   solvers in one service aligned with [ADR 13](../adr/0013-controller-breakdown-microservices.md).
 - **Aligned output format (`PoseContext`)**: emit extrinsics (`matrix_4x4` +
-  optional 6-DoF covariance) and optional effective optics (`intrinsics` +
-  `distortion`) identically across solvers and transports.
+  target full $\mathrm{SE}(3)$ `covariance_6x6`) and optional effective optics
+  (`intrinsics` + `distortion`) identically across solvers and transports.
 - **Natural PTZ + Zoom extension**: extend kinematic positioning from pan/tilt
   extrinsics to zoom-dependent intrinsics and distortion without changing
   downstream contract structure or service topology.
@@ -247,6 +247,14 @@ optics, uncertainty, and scene-reference lineage:
 - **`pose.matrix_4x4`**: always row-major `scene_from_sensor` in metres,
   orthonormal rotation (`det = +1`), bottom row `[0, 0, 0, 1]`. No solver emits
   bare Euler angles or standalone quaternions as its canonical output.
+- **`pose.covariance_6x6`**: full 6-DoF $\mathrm{SE}(3)$ tangent-space pose
+  covariance is the target contract across solvers so observer-pose uncertainty
+  propagates into downstream observations. Solvers that do not yet estimate
+  calibrated covariance (such as initial experimental plugins) may set
+  `covariance_6x6` to `null`/absent. **An absent or `null` `covariance_6x6`
+  means _unknown_ uncertainty, never zero uncertainty**; downstream consumers
+  must apply configured fallback covariance rather than assuming a noiseless
+  observer pose.
 - **`optics` (optional)**:
   - Present when the solver computes or modifies camera intrinsics/distortion
     (for example, PTZ + Zoom evaluation or focal calibration).
