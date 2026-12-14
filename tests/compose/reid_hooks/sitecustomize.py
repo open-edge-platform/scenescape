@@ -70,10 +70,9 @@ def _install(race_dir):
     timeline["arrived"] = time.monotonic()
     write()
     timeline["barrier_a_released"] = barrier("arrived", BARRIER_A_TIMEOUT_S)
-    timeline["started"] = time.monotonic()
-    write()
     outcome = "error"
     try:
+      timeline["started"] = time.monotonic()
       created = original(self, dimensions, metric)
       outcome = "created" if created else "already exists"
       return created
