@@ -136,6 +136,19 @@ profiles in their effective order; never collapse them into a guessed default co
 inputs identify the running release for backup and rollback. Target inputs identify the release
 used for image preparation, recreation, migration, and verification.
 
+**Video sources and overrides (required for demos / setup deploys):** Cutover runs
+`docker compose … up -d --remove-orphans` with an explicit `-f` list. That disables Compose's
+automatic `docker-compose.override.yml` merge and removes any same-project services that are
+not in the file list — including `make video-source-up` publishers recorded in
+`.scenescape-demo`. Always discover and pass those files (or rely on the CLI's
+`expand_compose_files` auto-append when the marker/override sits next to the base compose):
+
+- Sibling `docker-compose.override.yml` / `compose.override.yml` (scenescape-setup media/file cams)
+- Every `-f` path listed in `<deployment-root>/.scenescape-demo` (Retail/Queuing video-source stack)
+
+Do **not** tell the operator to run `make video-source-up` as a normal post-upgrade step; if
+publishers are missing, the Compose inputs used for cutover were incomplete.
+
 ## Route the operation
 
 ### Release upgrade

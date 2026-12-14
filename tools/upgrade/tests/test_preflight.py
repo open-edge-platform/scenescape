@@ -9,10 +9,13 @@ from subprocess import CompletedProcess
 
 import pytest
 
+from tools.upgrade.compose_make_args import combined_compose_raw
+from tools.upgrade.compose_make_args import translate
 from tools.upgrade.preflight import build_report
 from tools.upgrade.preflight import classify_volumes
 from tools.upgrade.preflight import compose_command
 from tools.upgrade.preflight import compose_inventory_changes
+from tools.upgrade.preflight import expand_compose_files
 from tools.upgrade.preflight import find_transition
 from tools.upgrade.preflight import git_inventory
 from tools.upgrade.preflight import load_compatibility
@@ -90,6 +93,50 @@ def test_relative_compose_paths_resolve_from_release_root(tmp_path):
   assert resolve_compose_paths(
     [Path("compose.yml"), tmp_path / "absolute.yml"], tmp_path) == [
       tmp_path / "compose.yml", tmp_path / "absolute.yml"]
+
+
+def test_expand_compose_files_appends_override_and_demo_video_sources(tmp_path):
+  base = tmp_path / "docker-compose.yml"
+  override = tmp_path / "docker-compose.override.yml"
+  retail = tmp_path / "compose.retail-video.yml"
+  queuing = tmp_path / "compose.queuing-video.yml"
+  for path in (base, override, retail, queuing):
+    path.write_text("services: {}\n", encoding="utf-8")
+  (tmp_path / ".scenescape-demo").write_text(
+    f"-f {retail.name} -f {queuing.name}\n", encoding="utf-8")
+
+  expanded = expand_compose_files([Path("docker-compose.yml")], tmp_path)
+
+  assert expanded == [base.resolve(), override.resolve(),
+                      retail.resolve(), queuing.resolve()]
+
+
+def test_expand_compose_files_does_not_duplicate_explicit_override(tmp_path):
+  base = tmp_path / "docker-compose.yml"
+  override = tmp_path / "docker-compose.override.yml"
+  base.write_text("services: {}\n", encoding="utf-8")
+  override.write_text("services: {}\n", encoding="utf-8")
+
+  expanded = expand_compose_files(
+    [Path("docker-compose.yml"), Path("docker-compose.override.yml")], tmp_path)
+
+  assert expanded == [base.resolve(), override.resolve()]
+
+
+def test_compose_make_args_includes_demo_video_source_files(tmp_path):
+  (tmp_path / ".scenescape-profile").write_text(
+    "--profile controller\n", encoding="utf-8")
+  (tmp_path / ".scenescape-demo").write_text(
+    "-f sample_data/demo_scenes/Queuing/compose.queuing-video.yml\n",
+    encoding="utf-8")
+
+  raw = combined_compose_raw(
+    tmp_path / ".scenescape-profile", demo_path=tmp_path / ".scenescape-demo")
+  assert translate(raw) == [
+    "--profile", "controller",
+    "--compose-file",
+    "sample_data/demo_scenes/Queuing/compose.queuing-video.yml",
+  ]
 
 
 def test_reports_service_and_persistent_volume_changes():

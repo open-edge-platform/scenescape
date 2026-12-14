@@ -92,6 +92,14 @@ The workflow refuses persistent-volume removals or physical-name changes until a
 migration is implemented for that transition. This prevents a changed Compose file from silently
 starting a service with empty storage.
 
+Demo camera publishers started with `make video-source-up` are part of the same Compose project
+as the core stack (see `.scenescape-demo`). Upgrade cutover must include those Compose files
+(and any `docker-compose.override.yml`) so `--remove-orphans` does not drop mediaserver /
+pipeline video sources. `make upgrade-plan` / `make upgrade-apply` read `.scenescape-demo`
+automatically; when invoking the CLI directly, pass each video-source `-f` as an additional
+`--compose-file`, or keep the marker file next to the deployment root so the CLI can expand it.
+After a successful upgrade you should **not** need a manual `make video-source-up`.
+
 ## Back up before cutover
 
 Create and verify a PostgreSQL dump, persistent-volume archives, deployment

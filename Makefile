@@ -1226,10 +1226,12 @@ upgrade-database:
 	echo "  - Database: scenescape_vol-db"; \
 	echo "  - Migrations: scenescape_vol-migrations"
 
-# Translate `.scenescape-profile` (written by `make deploy`) into CLI flags so
-# backup/upgrade Make targets resolve the same Compose files and profiles.
+# Translate `.scenescape-profile` (written by `make deploy`) and `.scenescape-demo`
+# (written by `make demo` / video-source-up) into CLI flags so backup/upgrade Make
+# targets recreate the same Compose files and profiles, including demo cameras.
 UPGRADE_STACK_ARGS = $(shell python3 $(CURDIR)/tools/upgrade/compose_make_args.py \
-	.scenescape-profile "$(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS)")
+	.scenescape-profile "$(DEPLOY_PROFILE_ARGS) $(DEPLOY_COMPOSE_ARGS)" \
+	.scenescape-demo)
 
 .PHONY: backup backupdb backup-verify restore
 backup:

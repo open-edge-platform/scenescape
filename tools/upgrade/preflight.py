@@ -6,6 +6,7 @@
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 
 
@@ -28,6 +29,62 @@ def resolve_compose_paths(compose_files, deployment_root):
     path.resolve() if path.is_absolute() else (root / path).resolve()
     for path in (Path(item) for item in compose_files)
   ]
+
+
+OVERRIDE_BASENAMES = (
+  "docker-compose.override.yml",
+  "compose.override.yml",
+)
+DEMO_STACK_MARKER = ".scenescape-demo"
+
+
+def _demo_compose_files(deployment_root):
+  """Parse `-f` paths recorded by `make demo` / `video-source-up`."""
+  marker = Path(deployment_root) / DEMO_STACK_MARKER
+  if not marker.is_file():
+    return []
+  tokens = shlex.split(marker.read_text(encoding="utf-8"))
+  files = []
+  index = 0
+  while index < len(tokens):
+    token = tokens[index]
+    if token in ("-f", "--file") and index + 1 < len(tokens):
+      files.append(Path(tokens[index + 1]))
+      index += 2
+    else:
+      index += 1
+  return files
+
+
+def expand_compose_files(compose_files, deployment_root):
+  """Restore sibling override and demo video-source Compose files.
+
+  Explicit `docker compose -f …` disables automatic `docker-compose.override.yml`
+  merging. Cutover also uses `--remove-orphans`, so any video-source services that
+  were started via `.scenescape-demo` (see `make video-source-up`) are removed
+  unless those Compose files stay in the upgrade file list. Append both when
+  present and not already listed.
+  """
+  root = Path(deployment_root).resolve()
+  resolved = resolve_compose_paths(compose_files, root)
+  known = {path.resolve() for path in resolved}
+
+  def append_unique(path):
+    path = path.resolve()
+    if path in known or not path.is_file():
+      return
+    known.add(path)
+    resolved.append(path)
+
+  for compose_file in list(resolved):
+    if compose_file.name in ("docker-compose.yml", "compose.yml"):
+      for basename in OVERRIDE_BASENAMES:
+        append_unique(compose_file.parent / basename)
+
+  for demo_file in _demo_compose_files(root):
+    append_unique(root / demo_file if not demo_file.is_absolute() else demo_file)
+
+  return resolved
 
 
 def redact(value):
