@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
@@ -18,6 +19,10 @@
 #include "message_handler.hpp"
 #include "mqtt_client.hpp"
 #include "object_class.hpp"
+#include "positioning_assignments.hpp"
+#include "positioning_consumer.hpp"
+#include "positioning_time.hpp"
+#include "ptz_dwell.hpp"
 #include "remote_observation_processor.hpp"
 #include "scene_loader.hpp"
 #include "scene_registry.hpp"
@@ -45,6 +50,46 @@ std::shared_ptr<tracker::MqttClient> g_mqtt_client;
 
 void signal_handler(int /*signal*/) {
     g_shutdown_requested = ShutdownReason::SIGNAL;
+}
+
+/**
+ * @brief Build the PTZ consumer when either PTZ mode is on; null when off.
+ * @throws std::runtime_error when the assignment manifest or PTZ schemas are unusable
+ */
+std::shared_ptr<tracker::positioning::PoseConsumer>
+create_ptz_consumer(const tracker::ServiceConfig& config, const std::vector<tracker::Scene>& scenes,
+                    const tracker::ObjectClassMap& object_classes,
+                    const std::filesystem::path& schema_dir, tracker::NtpClock& ntp_clock) {
+    using namespace tracker::positioning;
+    const auto& ptz = config.ptz;
+    if (ptz.mode() == tracker::PtzMode::Off) {
+        return nullptr;
+    }
+    const double max_offset_s = ptz.max_clock_offset_s.value_or(0.0);
+    PoseClock clock = [&ntp_clock, max_offset_s]() {
+        return PoseClockReading{toNs(ntp_clock.now()),
+                                ntp_clock.synced() && std::abs(ntp_clock.offset()) <= max_offset_s};
+    };
+    const auto sources = positionedSources(scenes, loadAssignments(ptz.assignments_path));
+    // PTZ is the only source type: its cameras are admitted by the dwell contract.
+    const AdmissionPolicyFactory make_policy = [dwell = tracker::ptz::dwellConfigFrom(ptz)](
+                                                   const PositionedSource& source) {
+        return std::make_unique<tracker::ptz::DwellTracker>(source.source_id, *source.resolver_id,
+                                                            dwell, source.expected_frame_id,
+                                                            source.expected_calibration_version);
+    };
+    auto registry = std::make_unique<PoseRegistry>(sources, make_policy,
+                                                   PoseMessageParser(schema_dir), std::move(clock));
+    std::unique_ptr<DecisionRecorder> recorder;
+    if (ptz.shadow.per_decision) {
+        recorder = std::make_unique<ShadowRecorder>(ptz.shadow.run_id, ptz.shadow.sample_every_n);
+    } else {
+        recorder = std::make_unique<SummaryRecorder>(ptz.shadow.sample_every_n);
+    }
+    LOG_INFO("PTZ pose consumption: {} mode ({} assigned sources, run_id={})", toString(ptz.mode()),
+             registry->poseSourceIds().size(), ptz.shadow.run_id);
+    return std::make_shared<PoseConsumer>(ptz.mode(), std::move(registry), std::move(recorder),
+                                          sources, object_classes);
 }
 
 void update_readiness() {
@@ -153,6 +198,15 @@ int main(int argc, char* argv[]) {
             track_publisher->publish(scene_id, scene_name, category, timestamp, tracks);
         };
 
+    std::shared_ptr<tracker::positioning::PoseConsumer> ptz_consumer;
+    try {
+        ptz_consumer = create_ptz_consumer(config, scenes, object_classes,
+                                           cli_config.schema_path.parent_path(), ntp_clock);
+    } catch (const std::exception& e) {
+        LOG_ERROR("PTZ pose consumption configuration error: {}", e.what());
+        return 1;
+    }
+
     // Experimental observation processor replaces local processing only when enabled and configured
     auto processor_factory = tracker::makeObservationProcessorFactory(
         config, tracker::connectObservationProcessorService);
@@ -166,7 +220,7 @@ int main(int argc, char* argv[]) {
     auto message_handler = std::make_unique<tracker::MessageHandler>(
         g_mqtt_client, scene_registry, chunk_buffer, config.tracking,
         config.infrastructure.tracker.schema_validation, cli_config.schema_path.parent_path(),
-        clock_fn);
+        clock_fn, ptz_consumer);
 
     // In dynamic mode (API source), enable database update notifications.
     // On receiving any database change (scene create/update/delete, camera change, etc.),
