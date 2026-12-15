@@ -19,7 +19,7 @@ secrets:
 services:
   # Init container to fix volume permissions for autocalibration
   autocalibration-init:
-    image: alpine:3.25
+    image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     command: sh -c "chown -R 1000:1000 /data/netvlad_models /data/media /data/datasets"
     volumes:
       - vol-netvlad_models:/data/netvlad_models
