@@ -111,9 +111,9 @@ void Telemetry::init(const ServiceConfig& config,
                                       std::move(latency_view));
 
                 // Register the same fine-grained buckets for per-stage histograms
-                const char* stage_metrics[] = {kMetricStageParse, kMetricStageBuffer,
-                                               kMetricStageQueue, kMetricStageTrack,
-                                               kMetricStagePublish};
+                const char* stage_metrics[] = {kMetricStageParse,   kMetricStageBuffer,
+                                               kMetricStageQueue,   kMetricStageTrack,
+                                               kMetricStagePublish, kMetricStagePtzGate};
                 for (const auto* metric_name : stage_metrics) {
                     auto stage_config = std::make_shared<metrics_sdk::HistogramAggregationConfig>();
                     stage_config->boundaries_ = latency_config->boundaries_;

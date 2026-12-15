@@ -135,7 +135,7 @@ class DeleteSensorsTest(FunctionalTest):
     try:
       # Make sure that the Scenescape is up and running
       log.info("Make sure that the Scenescape is up and running")
-      assert self.sceneScapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
+      assert self.scenescapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
 
       # Step 1: Create two test scenes
       scene1UID = self._createTestScene(self.testScene1Name)
