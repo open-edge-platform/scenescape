@@ -265,6 +265,10 @@ optics, uncertainty, and scene-reference lineage:
   must apply configured fallback covariance rather than assuming a noiseless
   observer pose.
 - **`optics` (optional)**:
+  - Carries camera-model-neutral effective intrinsics (`fx`, `fy`, `cx`, `cy` in
+    `intrinsics_3x3`) paired with `distortion_model` (for example, `plumb_bob`,
+    `fisheye`, or `rational`) and `distortion_coeffs` so standard perspective,
+    wide-angle, and fisheye cameras share one representation.
   - Present when the solver computes or modifies camera intrinsics/distortion
     (for example, PTZ + Zoom evaluation or focal calibration).
   - Omitted (`null` / absent) when sensor intrinsics are unchanged from the

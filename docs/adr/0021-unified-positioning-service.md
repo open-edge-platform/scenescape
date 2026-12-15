@@ -35,7 +35,7 @@ retained for consumer compatibility) rather than owning canonical sensor state.
    absent/`null` covariance means _unknown_ uncertainty rather than zero
    uncertainty) and **optional effective intrinsics/distortion** so capabilities
    such as optical Zoom are an additive extension of the same contract while
-   non-pinhole perceptual sensors (LiDAR, radar) carry extrinsics only.
+   non-camera perceptual sensors (LiDAR, radar) carry extrinsics only.
 3. **Durable baseline vs. live pose remains a policy, not a separate service**:
    Positioning never silently overwrites Manager's stored home calibration;
    candidate calibration poses require explicit operator save, while live poses
@@ -74,7 +74,7 @@ Keeping these as separate services introduces four structural problems:
    observations upstream of the Observation Processor (Spatial Transform &
    Projection).
 2. **Divergent output contracts.** Downstream projection strategies require a
-   `scene_from_sensor` transform and, for pinhole/thermal modalities, camera
+   `scene_from_sensor` transform and, for camera and thermal modalities, camera
    intrinsics. Today `autocalibration` emits UI-oriented `quaternion` +
    `translation` payloads over Socket.IO, `point_cloud_registration` emits a
    standalone 4×4 JSON result, and `positioning` emits `PoseContext` without
@@ -142,8 +142,10 @@ identity (`source_id` / `source_uid` per ADR 20):
   strictly denotes _unknown_ uncertainty, never zero uncertainty**—consumers
   must apply conservative fallback priors rather than treating the pose as
   exact.
-- **Intrinsics (optional when `valid: true`)**: effective pinhole `intrinsics`
-  (`fx`, `fy`, `cx`, `cy`), `distortion` model + coefficients, and optional
+- **Intrinsics (optional when `valid: true`)**: effective camera `intrinsics`
+  (`fx`, `fy`, `cx`, `cy`), camera/distortion model + coefficients (supporting
+  standard perspective/plumb-bob, fisheye/equidistant, rational, and other lens
+  models using the same focal/principal-point parameters), and optional
   optics uncertainty. Populated whenever the active solver computes or modifies
   camera/thermal optics (for example, PTZ Zoom evaluation or focal-length
   estimation); omitted when static camera intrinsics remain unchanged or when
