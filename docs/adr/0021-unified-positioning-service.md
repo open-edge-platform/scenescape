@@ -38,8 +38,9 @@ retained for consumer compatibility) rather than owning canonical sensor state.
    non-camera perceptual sensors (LiDAR, radar) carry extrinsics only.
 3. **Durable baseline vs. live pose remains a policy, not a separate service**:
    Positioning never silently overwrites Manager's stored home calibration;
-   candidate calibration poses require explicit operator save, while live poses
-   publish ephemerally (`class: "live"` per ADR 18).
+   unsaved candidate calibration responses omit `pose_provenance` until an
+   explicit operator save stamps `class: "calibration"`, while accepted runtime
+   poses publish ephemerally with `class: "live"` per ADR 18.
 4. **Internal two-stage scene preparation**: Positioning decouples **scene
    reference acquisition** (`SceneReferenceProvider`) from **solver index
    materialization** (`SolverIndexer`). Scene preprocessing runs internally as a
@@ -190,9 +191,11 @@ Consolidating the services preserves the invariant established in
   intrinsics intact as the reference frame for kinematic solvers and fallback
   inspection.
 - **Candidate calibration mode** (used by Manager UI "Auto Calibrate" or setup
-  CLI) returns a `PoseContext` proposal to the caller; durable persistence
-  (`class: "calibration"`) occurs only when the operator or authorized client
-  explicitly saves the sensor record via Manager.
+  CLI) returns an unsaved `PoseContext` proposal (`mode: "candidate"`) to the
+  caller and **omits `pose_provenance`**, keeping [ADR 18](./0018-camera-pose-provenance.md)'s
+  `class` strictly `calibration | live` for effective poses only. Durable
+  persistence (`pose_provenance.class: "calibration"`) occurs only when the
+  operator or authorized client explicitly saves the sensor record via Manager.
 
 ### 5. Internal Scene Reference Adapter and Solver Index Cache
 

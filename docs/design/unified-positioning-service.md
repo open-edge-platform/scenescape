@@ -299,11 +299,14 @@ mixed-version upgrades):
   - Downstream consumers (Controller, Observation Processor, Tracker) use
     `PoseContext.optics` when present and fall back to static baseline camera
     intrinsics when omitted.
-- **`pose_provenance`**: stamps `class` (`"live"` for continuous/runtime streams;
-  `"calibration"` only after an explicit durable save) and extensible `origin`
+- **`pose_provenance` (optional)**: present on effective runtime poses
+  (`mode: "live"`), stamping `class: "live"` and extensible `origin`
   (`positioning.ptz`, `positioning.ptz_zoom`, `positioning.apriltag`,
   `positioning.visual_reloc`, `positioning.pointcloud_icp`) per
-  [ADR 18](../adr/0018-camera-pose-provenance.md).
+  [ADR 18](../adr/0018-camera-pose-provenance.md). **Omitted** on unsaved
+  `CANDIDATE_CALIBRATION` proposals (`mode: "candidate"`), because a proposal is
+  neither persisted calibration nor an accepted live pose; `class: "calibration"`
+  is stamped by Manager only after an explicit durable save.
 - **Payload guards**: `positioning_schema_guards` validates matrix rigidity,
   finite values, positive focal lengths (`fx > 0`, `fy > 0`) when `optics` is
   present, and symmetry/positive-semi-definiteness when `covariance_6x6` is
@@ -373,11 +376,11 @@ returns `PoseContext(valid=false, invalid_reason="no_pose_available" |
 
 ### 5.5 Durable Baseline vs. Ephemeral Live Pose Policy
 
-| Mode / Trigger                        | Publishes MQTT `positioning/pose/{id}`? | Writes Manager DB? | Resulting `pose_provenance.class`                          |
-| ------------------------------------- | --------------------------------------- | ------------------ | ---------------------------------------------------------- |
-| Continuous telemetry (ONVIF PTZ+Zoom) | Yes (retained)                          | Never              | `"live"`                                                   |
-| Observation request (`intent=LIVE`)   | Optional / inline response              | Never              | `"live"`                                                   |
-| UI / CLI Auto Calibrate (`CANDIDATE`) | No (returned to caller for preview)     | Never              | Proposal (`"calibration"` only if caller saves to Manager) |
+| Mode / Trigger                        | Publishes MQTT `positioning/pose/{id}`? | Writes Manager DB? | `pose_provenance` on `PoseContext`                                       |
+| ------------------------------------- | --------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| Continuous telemetry (PTZ+Zoom)       | Yes (retained)                          | Never              | `{ "class": "live", "origin": "positioning.*" }`                         |
+| Observation request (`intent=LIVE`)   | Optional / inline response              | Never              | `{ "class": "live", "origin": "positioning.*" }`                         |
+| UI / CLI Auto Calibrate (`CANDIDATE`) | No (returned to caller for preview)     | Never              | Omitted (`"calibration"` stamped only if caller saves record in Manager) |
 
 - If a sensor has `pose_locked: true` ([ADR 18](../adr/0018-camera-pose-provenance.md)),
   downstream consumers ignore `class: "live"` overrides, while
