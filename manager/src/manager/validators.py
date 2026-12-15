@@ -26,6 +26,14 @@ SCENE_NAME_RE = re.compile(SCENE_NAME_PATTERN)
 CAMERA_ID_MAX_LENGTH = 20
 CAMERA_ID_FORBIDDEN = ('/', '+', '#', '\x00')
 
+# Videos are only accepted as input to Generate Mesh, never stored as the scene map.
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
+VIDEO_MAP_ERROR = ("Video files cannot be used as a scene map. Create the scene first, "
+                   "then upload the video with Generate Mesh on the scene's edit page.")
+
+# Matches the filenames written by SaveGeospatialSnapshot.
+GENERATED_MAP_RE = re.compile(r'geospatial_map_\d{8}_\d{6}\.png')
+
 def camera_id_topic_error(value):
   """Return why ``value`` cannot be a camera ID, or None when it can."""
   if not isinstance(value, str) or not value:
@@ -108,6 +116,8 @@ def validate_ply(value):
 
 def validate_map_file(value):
   ext = os.path.splitext(value.name)[1].lower()[1:]
+  if f".{ext}" in ALLOWED_VIDEO_EXTENSIONS:
+    raise ValidationError(VIDEO_MAP_ERROR)
   if ext == "glb":
     validate_glb(value)
   elif ext == "zip":

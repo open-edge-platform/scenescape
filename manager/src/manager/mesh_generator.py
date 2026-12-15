@@ -28,6 +28,8 @@ from scene_common.mesh_util import mergeMesh, checkMeshConnectivity
 from scene_common.options import POSE_ORIGIN_MANAGER_MESH, QUATERNION
 from scene_common import log
 
+from manager.validators import ALLOWED_VIDEO_EXTENSIONS
+
 ALLOWED_VIDEO_MIME_TYPES = {
     "video/mp4",
     "video/quicktime",
@@ -35,8 +37,6 @@ ALLOWED_VIDEO_MIME_TYPES = {
     "video/webm",
     "video/x-msvideo",
 }
-
-ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
 
 # Mapping service request ids are uuid4().hex
 _REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")

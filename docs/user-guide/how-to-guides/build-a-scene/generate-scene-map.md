@@ -157,6 +157,11 @@ Once cameras are configured and streaming:
 > - Check the mapping service logs: `docker compose logs mapping`
 > - Ensure the service shows as `healthy` in the status
 
+> [!NOTE]
+> Video files (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`) are only accepted as input to
+> **Generate Mesh**. They cannot be saved as the scene map, so a scene cannot be created
+> with a video map; create the scene first, then upload the video here.
+
 The mesh generation process will:
 
 - Capture frames from all cameras
