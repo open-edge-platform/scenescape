@@ -135,8 +135,10 @@ RemoteObservationProcessor::process(std::span<const DetectionBatch> batches) {
     std::vector<std::vector<size_t>> frame_detections;
     for (size_t b = 0; b < batches.size(); ++b) {
         const auto& batch = batches[b];
-        // Cameras the local processor cannot process are skipped by the worker.
-        if (!processed[b] || !processed[b]->covers(batch.detections.size())) {
+        // Cameras the local processor cannot process are skipped by the worker. PTZ batches keep
+        // their local geometry: the remote service does not know the per-frame PoseContext.
+        if (!processed[b] || !processed[b]->covers(batch.detections.size()) || batch.ptz.preserve ||
+            batch.ptz.pose) {
             continue;
         }
         ObservationProcessorFrame frame{batch.camera_id, batch.timestamp, {}};

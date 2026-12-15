@@ -32,6 +32,7 @@ Consult these based on the code you're working with:
   - **CRITICAL**: 2 spaces for indentation (checked by `make indent-check`)
 - **JavaScript** (`.github/skills/javascript/SKILL.md`): Frontend conventions
 - **Shell** (`.github/skills/shell/SKILL.md`): Bash scripting guidelines
+- **C++** (`.github/skills/cpp/SKILL.md`): C++ coding standards (style, naming, API design, error handling, performance, unit tests)
 - **Makefile** (`.github/skills/makefile/SKILL.md`): Build system conventions
 - **Testing** (`.github/skills/testing/SKILL.md`): Test creation frameworks
 - **External-source adapters** (`.github/skills/external-source-adapter/SKILL.md`): Converter scripts for the Scene Controller `external_source` MQTT contract (read the skill before writing publishers)
@@ -52,6 +53,7 @@ Skills are loaded on-demand based on task context to optimize token usage:
 - `.github/skills/test-verification-gate/SKILL.md` - Loaded when running tests or diagnosing a failing test
 - `.github/skills/javascript/SKILL.md` - Loaded when `.js` files are being edited
 - `.github/skills/shell/SKILL.md` - Loaded when `.sh` files are being edited
+- `.github/skills/cpp/SKILL.md` - Loaded when `.cpp`/`.hpp` files are being edited
 - `.github/skills/makefile/SKILL.md` - Load for Makefile or build system changes, and when implementing or reviewing a new service or container image (including GitHub PR reviews), even if no Makefile or workflow is changed. Apply its "New Service Build And Publish Gate".
 
 Skills are detected and loaded based on file type, task keywords, and context signals. Explicitly request a skill if the auto-detection doesn't load it.
@@ -66,6 +68,21 @@ For GitHub PR reviews adding a service, always signal missing `.github/workflows
 - Keep this file focused on high-level routing and references to canonical skill documents.
 - Avoid duplicating policy/checklist text across this file and skills.
 - If overlap is found, retain one canonical source and replace duplicates with a short pointer.
+
+### Component Guides (Critical)
+
+Before changing code in a component, read the `Agents.md` in that component's directory (search
+upward from the edited paths), for example `tracker/Agents.md`. It holds the component's build,
+configuration, test, and performance rules; skills do not repeat them. Not every folder has one.
+
+## Change Scope (Always-On)
+
+- **Extend, don't duplicate.** Find the code that already owns the behavior and extend it
+  rather than building a parallel implementation.
+- **Keep the diff focused.** Make the smallest coherent change that fully solves the problem;
+  leave unrelated code untouched.
+- **Apply Occam's razor.** Don't add a class, interface, configuration option, or dependency
+  unless the current requirement needs it.
 
 ## Security Defaults (Always-On)
 
