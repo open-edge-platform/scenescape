@@ -211,6 +211,8 @@ optics, uncertainty, and scene-reference lineage:
   "sequence": 4821,
   "timestamp": "2026-12-13T08:15:30.120Z",
   "valid_until": "2026-12-13T08:15:31.120Z",
+  "sample_age_s": 0.012,
+  "timestamp_uncertainty_s": 0.008,
   "valid": true,
   "mode": "live",
   "motion_state": "stationary",
@@ -253,6 +255,10 @@ optics, uncertainty, and scene-reference lineage:
 - **`source_id`**: canonical sensor UID (maps 1:1 to `source_uid` once ADR 20
   Perception Sensor Ingress lands; scoped `source_key` aliases resolve to
   canonical UID at ingress).
+- **`timestamp_uncertainty_s`**: retained from v1 `PoseContext` so timing
+  uncertainty is carried alongside each sample. Propagating timing uncertainty
+  into moving-observer spatial pose covariance (coupling observer velocity with
+  clock/capture uncertainty) will be specified in a separate future ADR.
 - **`pose.matrix_4x4`**: always row-major `scene_from_sensor` in metres,
   orthonormal rotation (`det = +1`), bottom row `[0, 0, 0, 1]`. No solver emits
   bare Euler angles or standalone quaternions as its canonical output.

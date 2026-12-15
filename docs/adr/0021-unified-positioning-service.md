@@ -151,9 +151,12 @@ identity (`source_id` / `source_uid` per ADR 20):
   estimation); omitted when static camera intrinsics remain unchanged or when
   the sensor is a non-camera perceptual modality (such as LiDAR or radar,
   aligning with ADR 20's modality-specific calibration contract).
-- **Provenance and versioning**: `timestamp`, `valid_until`, `sequence`,
-  `scene_reference_version`, `calibration_version`, and solver `origin` aligned
-  with [ADR 18](./0018-camera-pose-provenance.md).
+- **Provenance, timing, and versioning**: `timestamp`, `valid_until`,
+  `sample_age_s`, `timestamp_uncertainty_s` (preserved from v1 `PoseContext`),
+  `sequence`, `scene_reference_version`, `calibration_version`, and solver
+  `origin` aligned with [ADR 18](./0018-camera-pose-provenance.md). Propagating
+  timing uncertainty into moving-observer spatial pose covariance (velocity–time
+  coupling and cross-clock alignment) is deferred to a separate future ADR.
 
 Any UI-specific representation (such as Euler angles or `quaternion` +
 `translation` for the Manager 3D gizmo) is a thin presentation adapter at the
