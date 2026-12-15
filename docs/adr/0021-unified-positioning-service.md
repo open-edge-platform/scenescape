@@ -283,11 +283,14 @@ inside Positioning as two strictly separated layers:
   `positioning` image. Mitigation: support build/runtime solver capability
   profiles or optional plugin extras so edge deployments needing only kinematic
   PTZ do not pay for unused neural weights (such as the NetVLAD sidecar).
-- **Resource isolation within one process**: background `SolverIndexer` jobs or
-  long-budget HLoc requests could contend with 5 Hz ONVIF polling and tight-budget
-  pose resolution if unisolated. Mitigation: run `SolverIndexer` and heavy CV
-  solvers in bounded worker processes/pools separate from the telemetry and RPC
-  event loop.
+- **Resource isolation and deadline preemption**: background `SolverIndexer`
+  jobs or long-budget visual/ICP requests could contend with 5 Hz PTZ polling
+  and tight-budget pose resolution if unisolated, and cancelling a queued future
+  alone does not interrupt a running native CV/DNN kernel. Mitigation: isolate
+  `SolverIndexer` and heavy CV solvers in separate OS worker processes from the
+  telemetry/RPC loop, require cooperative deadline checks between solver stages,
+  and terminate and recycle any worker process that overruns `time_budget_ms`
+  plus a bounded grace window.
 - **Migration churn**: Manager reverse-proxy routes
   (`/api/v1/autocalibration/*`), Compose/Helm manifests, and tests must migrate
   behind a compatibility shim before `autocalibration` is removed.

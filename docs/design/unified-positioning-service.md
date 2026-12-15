@@ -497,13 +497,23 @@ class SceneReference:
 
 To prevent heavy visual indexing from starving 5 Hz PTZ polling:
 
-- **Main asyncio / RPC + Poller threads**: handle ONVIF `GetStatus` polling,
+- **Realtime telemetry & RPC process**: handles PTZ telemetry polling,
   in-memory `S_KIN` math (< 0.5 ms), MQTT publish, and gRPC ingress/deadline
-  enforcement.
-- **CPU/GPU Solver Worker Pool**: isolated `ProcessPoolExecutor` with strict
-  per-task timeout cancellation for `S_TAG`, `S_VIS`, and `S_ICP`.
-- **Background Indexer Worker**: low-priority single/bounded subprocess (`nice`
-  / CPU quota bounded) for `SceneReferenceProvider` unpacking and `SolverIndexer`
+  tracking without blocking on CPU/GPU vision kernels.
+- **Isolated CPU/GPU Solver Workers**: `S_TAG`, `S_VIS`, `S_ICP`, and third-party
+  solver plugins execute in separate OS worker processes with bounded admission
+  queues. Because Python future cancellation alone does not interrupt an
+  in-flight native C++/OpenCV/PyTorch call, per-request `time_budget_ms` is
+  enforced at two levels:
+  1. **Cooperative stage-boundary checks**: multi-stage solvers check remaining
+     budget before each stage (e.g., global retrieval → local feature matching →
+     RANSAC PnP / coarse-to-fine ICP) and abort early with `budget_exceeded`.
+  2. **Hard supervisor backstop**: if a worker process fails to return within
+     `time_budget_ms` plus a small grace window, the supervisor returns
+     `budget_exceeded` to the caller immediately and terminates + respawns the
+     wedged/overrunning worker process so pool capacity is reclaimed cleanly.
+- **Background Indexer Worker**: low-priority isolated OS process (`nice` / CPU
+  quota bounded) for `SceneReferenceProvider` unpacking and `SolverIndexer`
   materialization.
 - **Capability Profiles (`POSITIONING_CAPABILITIES`)**: configurable set
   (`kinematic`, `fiducial`, `visual_feature`, `point_cloud`). If
@@ -521,12 +531,12 @@ To prevent heavy visual indexing from starving 5 Hz PTZ polling:
 
 ## 7. Risks and Mitigations
 
-| Risk                                                                                      | Mitigation                                                                                                                                      |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Heavy HLoc/ICP jobs starve 5 Hz ONVIF PTZ polling and cause false sequence/staleness gaps | Run CV solvers and `SolverIndexer` in separate OS worker processes with bounded queues; keep ONVIF polling and `S_KIN` in the realtime process. |
-| Unified Docker image grows large due to PyTorch / HLoc / Open3D dependencies              | Use multi-stage Docker targets (`positioning-slim` for kinematic/fiducial vs full `positioning`) or gated model sidecars via capability flags.  |
-| Zoom intrinsics curve drift or unmodeled focus-breathing degrades projection              | Require measured per-camera `zoom` calibration blocks with RMS validation gates (`ptz_calibration` v2) and fail closed while zoom is slewing.   |
-| Legacy UI breaks when `/scenes/{id}/registration` becomes automatic                       | Keep `/scenes/{id}/registration` as a thin compatibility status/trigger shim until `calibration.js` migrates to Positioning readiness events.   |
+| Risk                                                                                       | Mitigation                                                                                                                                       |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Heavy HLoc/ICP jobs starve 5 Hz PTZ polling or overrun `time_budget_ms` inside native code | Isolate CV solvers and `SolverIndexer` in separate OS processes; enforce stage-boundary deadline checks plus worker kill-and-recycle on overrun. |
+| Unified Docker image grows large due to PyTorch / HLoc / Open3D dependencies               | Use multi-stage Docker targets (`positioning-slim` for kinematic/fiducial vs full `positioning`) or gated model sidecars via capability flags.   |
+| Zoom intrinsics curve drift or unmodeled focus-breathing degrades projection               | Require measured per-camera `zoom` calibration blocks with RMS validation gates (`ptz_calibration` v2) and fail closed while zoom is slewing.    |
+| Legacy UI breaks when `/scenes/{id}/registration` becomes automatic                        | Keep `/scenes/{id}/registration` as a thin compatibility status/trigger shim until `calibration.js` migrates to Positioning readiness events.    |
 
 ## 8. Rollout / Migration Plan
 
