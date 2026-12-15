@@ -123,7 +123,9 @@ without cameras also publishes at the chunk rate.
 | `false`   | The child's ID                       | As reported by the child, in the parent frame                                        | Duplicates, as in the Controller |
 | `true`    | A parent ID, stable through handover | As reported by the child, or by the parent's own tracker when it sees the object too | Deduplicated                     |
 
-The flag stays per link, as stored by the Manager today.
+The flag stays per link, as stored by the Manager today. For `retrack=false` the
+child's velocity is published in the parent frame; the Controller's `[0, 0, 0]` is not
+reproduced.
 
 ### 5. Deduplication selects, it does not track
 
@@ -145,8 +147,8 @@ members taken to be the same object.
    gets a new parent ID. The ID stays with the group while it has members.
 
 The merge radius starts as `tracking.association.birth_cluster_radius_m` and the release
-distance as 1.5 times that. Both are set by a dataset evaluation before the stage is
-accepted.
+distance as 1.5 times that. Both are tuned once with a measurement on a multi-camera
+dataset; the measurement is not an acceptance gate.
 
 ### 6. Analytics owns what needs identity, sensors or a second broker
 
@@ -155,9 +157,10 @@ Behind one flag, default off and set only when the stack runs the Tracker:
 - **Hierarchy output.** Analytics publishes `external/{scene_uid}/{thing_type}` at the
   scene's `external_update_rate`. Only Analytics has global IDs and sensor readings.
 - **Events.** Analytics republishes child events on the parent's topics, transformed,
-  with the `from_child_scene` chain. The code moves from the Controller to `scene_common`.
-- **Remote children.** Analytics hosts the relay (`ChildSceneController`, moved to
-  `scene_common`). It copies a remote child's `external/` topic to the local broker,
+  with the `from_child_scene` chain. The code is copied from the Controller, which is not
+  changed.
+- **Remote children.** Analytics hosts the relay, a copy of the Controller's
+  `ChildSceneController`. It copies a remote child's `external/` topic to the local broker,
   feeds remote events into the republish, writes catalogs and publishes the link status.
   The Tracker never connects to a second broker.
 
@@ -178,7 +181,8 @@ provenance and passthrough behaviour of ADR 15 is not ported here; it follows
 
 The scene hierarchy work lands the shared track structures first. External-agent
 ingestion ([PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984)) lands
-afterward, once it has been adapted to reuse those structures.
+afterward, once it has been adapted to reuse those structures. Remote children land
+last among the hierarchy changes, before the Controller is removed.
 
 ### Relationship to other decisions
 
@@ -204,7 +208,7 @@ pose. This is what the Controller does, and it reuses the tracker's merge across
 Not chosen: a confirmed child track waits again at every level (up to
 `max_unreliable_time_s`), the child's velocity, rotation and uncertainty are discarded,
 the observation pipeline stops being sensor-only, and sources that track themselves do
-not fit. It is kept as the fallback if deduplication does not meet the evaluation margin.
+not fit.
 
 ### A second multi-object tracker over tracks
 
@@ -270,6 +274,8 @@ code that already exists in Python.
   parent.
 - Analytics gains hierarchy duties and, for remote children, a second broker connection.
   The flag must stay off while a Controller shares the broker.
+- Event republish and the remote relay exist twice, in the Controller and in Analytics,
+  until the Controller is removed.
 - Cross-level ReID under `retrack=true` is not available on the Tracker path until ADR
   15's questions are decided.
 
@@ -279,12 +285,9 @@ code that already exists in Python.
   ("first-assigned global UUID persists", ADR 13) instead of a parent ID. A parent ID
   keeps the behaviour that the existing retrack tests assert. Tied to ADR 15, "How should
   a retracking parent use the child's resolved global ID?".
-- **Thresholds.** Whether deduplication can share `birth_cluster_radius_m` or needs its
-  own options, and the acceptance margin on the evaluation scenario.
-- **Velocity of trusted tracks.** The Controller publishes `[0, 0, 0]` for `retrack=false`
-  objects. Proposed: publish the child velocity in the parent frame.
-- **Hold time.** Whether child tracks can share `max_unreliable_time_s` or need their own
-  option.
+- **Shared options.** Whether deduplication and the hold time can keep sharing
+  `birth_cluster_radius_m` and `max_unreliable_time_s`, or need their own options. The
+  dataset measurement answers this.
 
 ## References
 
