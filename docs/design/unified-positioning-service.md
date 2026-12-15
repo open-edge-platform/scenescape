@@ -199,14 +199,24 @@ Positioning enforces three internal module boundaries:
 
 ### 5.2 Canonical `PoseContext` Contract
 
-`PoseContext` remains backward-compatible with existing v1 PTZ consumers
-(`controller/src/schema/metadata.schema.json` and
-`scene_common.positioning_schema_guards`) while adding optional fields for
-optics, uncertainty, and scene-reference lineage:
+In `controller/src/schema/metadata.schema.json` (and its verbatim Tracker copy
+`tracker/schema/pose-context.schema.json`, enforced by `ptz_schema_sync_test`),
+`pose_context`, `pose`, and `quality` are **closed objects**
+(`additionalProperties: false`) with integer `schema_version: 1`. Unmodified v1
+validators therefore reject any added fields.
+
+`PoseContext` `schema_version: 2` **keeps `additionalProperties: false`** while
+explicitly adding optional properties for optics, $\mathrm{SE}(3)$ covariance,
+provenance, and scene-reference lineage. Rollout is **consumer-first**: consumer
+schemas and parsers in `scene_common`, Controller, Observation Processor, and
+Tracker are updated first to accept both `schema_version: 1` and
+`schema_version: 2` before Positioning switches MQTT emission to
+`schema_version: 2` (or while v2 fields are gated behind configuration during
+mixed-version upgrades):
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": 2,
   "source_id": "cam-west-ptz-01",
   "sequence": 4821,
   "timestamp": "2026-12-13T08:15:30.120Z",
@@ -224,12 +234,15 @@ optics, uncertainty, and scene-reference lineage:
   },
   "pose": {
     "frame_id": "scene:warehouse-a",
+    "transform_direction": "scene_from_sensor",
+    "matrix_layout": "row_major",
     "matrix_4x4": [
       [0.70710678, -0.70710678, 0.0, 12.4],
       [0.5, 0.5, -0.70710678, 8.15],
       [0.5, 0.5, 0.70710678, 4.2],
       [0.0, 0.0, 0.0, 1.0]
     ],
+    "translation_unit": "m",
     "covariance_6x6": null
   },
   "optics": {
@@ -243,6 +256,9 @@ optics, uncertainty, and scene-reference lineage:
     "zoom_position": 0.45
   },
   "quality": {
+    "score": 0.94,
+    "temporal_score": 0.98,
+    "calibration_score": 0.92,
     "reprojection_rms_px": 0.84,
     "inlier_ratio": null,
     "angular_uncertainty_deg": 0.18
@@ -310,9 +326,10 @@ service and no split pipeline**:
 2. **Settle & dwell gating**:
    - `PTZResolver` extends stationarity checks to `(pan, tilt, zoom)`: while the
      zoom motor slews or settles (`|Δzoom| > settle_zoom_threshold`),
-     `motion_state` reports `moving`/`settling` and `valid` is `false`, so
-     consumers fail closed identically to pan/tilt slews rather than projecting
-     boxes with mid-zoom focal lengths.
+     `motion_state` reports `slewing`/`settling` (`reason_detail`
+     `moving`/`settling`) and `valid` is `false`, so consumers fail closed
+     identically to pan/tilt slews rather than projecting boxes with mid-zoom
+     focal lengths.
 3. **Unified evaluation**:
    - On each accepted `PTZSample`, `S_KIN` computes `pose.matrix_4x4` from
      `(pan, tilt)` + home pose and, when a `zoom` calibration block is present,
@@ -510,10 +527,15 @@ To prevent heavy visual indexing from starving 5 Hz PTZ polling:
 
 ## 8. Rollout / Migration Plan
 
-1. **Phase 1 — Unified Contract & Package Consolidation**:
-   - Extend `PoseContext` schema (`1.1`) and `positioning_schema_guards` with
-     optional `optics`, `covariance_6x6`, `scene_reference_version`, and
-     `pose_provenance`.
+1. **Phase 1 — Consumer-First Schema Update & Package Consolidation**:
+   - Update closed `pose_context` schemas (`additionalProperties: false`
+     preserved) in `controller/src/schema/metadata.schema.json` and
+     `tracker/schema/pose-context.schema.json`, plus `positioning_schema_guards`
+     and consumer parsers, to accept integer `schema_version` `1` and `2`
+     (adding optional `optics`, `covariance_6x6`, `scene_reference_version`,
+     `mode`, and `pose_provenance`; accepting `scene_from_camera` and
+     `scene_from_sensor` in `transform_direction`). Publish `schema_version: 2`
+     on MQTT only once updated consumers are deployed.
    - Port solver engines (`atag`, `markerless/reloc`, `point_cloud`) into
      `positioning/src/positioning/solvers/` behind the common solver interface
      and `time_budget_ms` dispatcher.

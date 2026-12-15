@@ -129,8 +129,10 @@ boundary or `PoseContext` contract. Initial built-in solver plugins include:
 ### 2. Canonical `PoseContext` Output (Extrinsics + Optional Intrinsics)
 
 Align all solvers and transports on a single canonical **`PoseContext`** model
-(extending the v1 PTZ `PoseContext` additively), keyed by canonical sensor
-identity (`source_id` / `source_uid` per ADR 20):
+(`schema_version: 2`), keyed by canonical sensor identity (`source_id` /
+`source_uid` per ADR 20). Because the v1 `pose_context` schema is closed
+(`additionalProperties: false`), `schema_version: 2` keeps the schema closed and
+rolls out consumer validators before publisher cutover:
 
 - **Extrinsics (required when `valid: true`)**: row-major `matrix_4x4`
   (`scene_from_sensor` rigid transform in metres), `frame_id`, and 6-DoF
