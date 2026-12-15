@@ -128,6 +128,7 @@ class GoogleMapsPlugin extends MapInterface {
     const coords = this.parseCoordinates(input);
     if (coords) {
       this.map.setCenter({ lat: coords.lat, lng: coords.lng });
+      this.ensureSearchZoom();
       return;
     }
 
@@ -135,10 +136,18 @@ class GoogleMapsPlugin extends MapInterface {
     this.geocoder.geocode({ address: input }, (results, status) => {
       if (status === "OK" && results[0]) {
         this.map.setCenter(results[0].geometry.location);
+        this.ensureSearchZoom();
       } else {
         alert("Location not found: " + status);
       }
     });
+  }
+
+  ensureSearchZoom() {
+    const min = this.constructor.SEARCH_MIN_ZOOM;
+    if (this.map.getZoom() < min) {
+      this.map.setZoom(min);
+    }
   }
 
   generateBounds() {

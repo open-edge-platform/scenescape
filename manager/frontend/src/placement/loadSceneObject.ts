@@ -4,26 +4,42 @@
 import {
   DoubleSide,
   Group,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
   SRGBColorSpace,
-  TextureLoader,
+  Texture,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { applyScenePoseToObject } from "./poseThree";
-import { mapPlaneSizeMeters, type SceneGeometrySpec } from "./sceneGeometry";
+import {
+  fitTextureSize,
+  mapPlaneSizeMeters,
+  type MapExtent,
+  type SceneGeometrySpec,
+} from "./sceneGeometry";
 
-function loadImageSize(
-  url: string,
-): Promise<{ width: number; height: number }> {
+/** Anisotropic filtering past this gives little for a flat floor plan. */
+const MAX_ANISOTROPY_CAP = 8;
+
+export type SceneObjectLoadOptions = {
+  /** In-flight download of `spec.mapUrl`; avoids a second request for the map. */
+  image?: Promise<HTMLImageElement>;
+  /** GPU limits from the renderer (`capabilities`); omitted in placement. */
+  maxAnisotropy?: number;
+  maxTextureSize?: number;
+};
+
+/** Download a map image once; size and texture are both built from it. */
+export function loadMapImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => {
-      resolve({ width: image.naturalWidth, height: image.naturalHeight });
-    };
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
     image.onerror = () => {
       reject(new Error(`Failed to load scene map image: ${url}`));
     };
@@ -31,30 +47,62 @@ function loadImageSize(
   });
 }
 
-function loadTexture(url: string) {
-  const loader = new TextureLoader();
-  loader.setCrossOrigin("anonymous");
-  return loader.loadAsync(url);
+function buildMapTexture(
+  image: HTMLImageElement,
+  options: SceneObjectLoadOptions,
+): Texture {
+  const fit = fitTextureSize(
+    image.naturalWidth,
+    image.naturalHeight,
+    options.maxTextureSize,
+  );
+  let source: HTMLImageElement | HTMLCanvasElement = image;
+  if (fit.scale < 1) {
+    const canvas = document.createElement("canvas");
+    canvas.width = fit.width;
+    canvas.height = fit.height;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(image, 0, 0, fit.width, fit.height);
+      source = canvas;
+    }
+  }
+  const texture = new Texture(source);
+  texture.colorSpace = SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.anisotropy = Math.max(
+    1,
+    Math.min(options.maxAnisotropy ?? 1, MAX_ANISOTROPY_CAP),
+  );
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** World extent of a loaded 2D map plane, or null for GLB / other objects. */
+export function getMapExtent(object: Object3D | null): MapExtent | null {
+  const extent = object?.userData?.mapExtent as MapExtent | undefined;
+  return extent ? { widthM: extent.widthM, heightM: extent.heightM } : null;
 }
 
 async function loadMapPlane(
   spec: SceneGeometrySpec,
   color: number,
+  options: SceneObjectLoadOptions,
 ): Promise<Object3D> {
   if (!spec.mapUrl) {
     throw new Error("Scene has no map image");
   }
-  const pixels = await loadImageSize(spec.mapUrl);
+  const image = await (options.image ?? loadMapImage(spec.mapUrl));
   // Scene settings "Scale (px per meter)" → world meters on the Z-up floor.
   const { widthM, heightM } = mapPlaneSizeMeters(
-    pixels.width,
-    pixels.height,
+    image.naturalWidth,
+    image.naturalHeight,
     spec.scale,
   );
-  const texture = await loadTexture(spec.mapUrl);
-  texture.colorSpace = SRGBColorSpace;
   const material = new MeshBasicMaterial({
-    map: texture,
+    map: buildMapTexture(image, options),
     side: DoubleSide,
     transparent: true,
     opacity: 0.92,
@@ -65,6 +113,7 @@ async function loadMapPlane(
   mesh.name = spec.name || "scene-map";
   const root = new Group();
   root.name = spec.id || spec.name || "scene";
+  root.userData.mapExtent = { widthM, heightM } satisfies MapExtent;
   root.add(mesh);
   return root;
 }
@@ -110,6 +159,7 @@ async function loadGlb(spec: SceneGeometrySpec): Promise<Object3D> {
 export async function loadSceneObject(
   spec: SceneGeometrySpec,
   tint = 0xffffff,
+  options: SceneObjectLoadOptions = {},
 ): Promise<Object3D> {
   if (!spec.mapUrl) {
     throw new Error(`Scene ${spec.name || spec.id} has no map or mesh`);
@@ -117,5 +167,5 @@ export async function loadSceneObject(
   if (spec.isGlb) {
     return loadGlb(spec);
   }
-  return loadMapPlane(spec, tint);
+  return loadMapPlane(spec, tint, options);
 }

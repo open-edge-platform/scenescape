@@ -66,7 +66,8 @@ loads a single `{% static 'css/style.css' %}` barrel:
 | `bootstrap-theme.css` | Bootstrap + theme toggle / nav |
 | `chrome.css` | Forms, page headers, modals, toasts |
 | `map-scene.css` | Map SVG, scene panels, list camera cards, marks |
-| `auth.css` | Sign-in shell |
+| `auth.css` | Sign-in shell (two-column; `account_locked.html` shares it) |
+| `not-found.css` | Standalone 404 page (`sscape/404.html`) |
 | `legacy.css` | Embed / calibrate host + base `body` |
 | `scenescape.css` | 3D viewport only (`base_3d.html`) |
 

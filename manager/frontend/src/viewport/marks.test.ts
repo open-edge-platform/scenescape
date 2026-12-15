@@ -9,6 +9,7 @@ import {
   markKeysLeftScene,
   markLabel,
   parseMarkPosition,
+  splitMarksByBounds,
   trackIdFromMarkKey,
 } from "./marks";
 
@@ -108,5 +109,51 @@ describe("buildMarkEntities", () => {
       position: [1, 2, 0],
     });
     expect(seen.get("mark:t1")?.lastSeen).toBe(1000);
+  });
+});
+
+describe("splitMarksByBounds", () => {
+  const extent = { widthM: 10, heightM: 5 };
+  const mark = (id: string, x: number, y: number) =>
+    buildMarkEntities(
+      [{ id, type: "person", translation: [x, y, 0] }],
+      new Map(),
+      {},
+      0,
+    )[0];
+
+  it("hides marks beyond the extent plus margin and keeps the rest", () => {
+    const inside = mark("a", 5, 2);
+    const edge = mark("b", 10, 5);
+    const withinMargin = mark("c", 10.5, -0.5);
+    const outside = mark("d", 12, 2);
+    const { visible, outsideIds } = splitMarksByBounds(
+      [inside, edge, withinMargin, outside],
+      extent,
+      1,
+    );
+    expect(visible.map((m) => m.id)).toEqual(["mark:a", "mark:b", "mark:c"]);
+    expect(outsideIds).toEqual(["mark:d"]);
+  });
+
+  it("does not clamp: a hidden mark keeps its real position", () => {
+    const far = mark("e", 40, 40);
+    splitMarksByBounds([far], extent, 1);
+    expect(far.position).toEqual([40, 40, 0]);
+  });
+
+  it("brings a mark back when it returns inside", () => {
+    const away = splitMarksByBounds([mark("f", 30, 2)], extent, 1);
+    expect(away.visible).toHaveLength(0);
+    const back = splitMarksByBounds([mark("f", 3, 2)], extent, 1);
+    expect(back.visible.map((m) => m.id)).toEqual(["mark:f"]);
+    expect(back.outsideIds).toEqual([]);
+  });
+
+  it("keeps every mark when the extent is null", () => {
+    const far = mark("g", 1e5, -1e5);
+    const { visible, outsideIds } = splitMarksByBounds([far], null, 1);
+    expect(visible).toEqual([far]);
+    expect(outsideIds).toEqual([]);
   });
 });

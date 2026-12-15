@@ -397,6 +397,7 @@ export function Telemetry({
     [trackEvents, mqttSceneEvents, geometryEvents],
   );
   const summary = summarizeMarks(marks);
+  const marksOutsideMap = useViewportStore((s) => s.marksOutsideMap);
   const liveMarkIds = useMemo(
     () => new Set(marks.map((m) => m.id)),
     [marks],
@@ -530,6 +531,7 @@ export function Telemetry({
           {marks.length === 0
             ? "no live objects"
             : `${marks.length} object${marks.length === 1 ? "" : "s"} now`}
+          {marksOutsideMap > 0 ? ` · ${marksOutsideMap} outside map` : ""}
         </span>
       </div>
 

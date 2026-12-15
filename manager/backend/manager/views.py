@@ -978,6 +978,12 @@ def sign_out(request):
 def account_locked(request):
   return render(request, 'sscape/account_locked.html')
 
+def page_not_found(request, exception=None):
+  """Styled 404 for every visitor, signed in or not; never echoes the request path."""
+  if request.path.startswith('/api/') or 'application/json' in request.headers.get('Accept', ''):
+    return JsonResponse({'detail': 'Not found.'}, status=404)
+  return render(request, 'sscape/404.html', status=404)
+
 def _render_cam_calibrate(request, form, cam_inst, embed):
   return render(request, 'cam/cam_calibrate.html', {
     'form': form,

@@ -8,6 +8,7 @@ import {
   type GeometrySnapshot,
 } from "./geometrySync";
 import type { MergePick } from "../scene/map/roiEdit";
+import type { MapExtent } from "../placement/sceneGeometry";
 import { getPersistState } from "./persistStore";
 import type {
   AreaSelection,
@@ -34,6 +35,12 @@ function writeRoiColorsPref(on: boolean): void {
     /* private mode / quota */
   }
 }
+
+/**
+ * Scene map load state: `none` = scene has no map (no spinner), `loading` =
+ * fetching/decoding it, `ready` = added and framed, `error` = failed.
+ */
+export type MapStatus = "loading" | "ready" | "error" | "none";
 
 /** Selection slice shared by pruning helpers. */
 type SelectionSlice = Pick<ViewportUiState, "selectedId" | "selectedIds">;
@@ -121,6 +128,14 @@ export interface ViewportUiState {
   geoLoaded: boolean;
   /** Bumped by reloadSceneMap; 0 until a reload was requested. */
   mapReloadToken: number;
+  mapStatus: MapStatus;
+  /**
+   * World extent of the 2D map plane once loaded; null for GLB maps and scenes
+   * without a map (no bounds, so live marks are not filtered).
+   */
+  mapExtent: MapExtent | null;
+  /** Live marks hidden this frame for being outside {@link mapExtent}. */
+  marksOutsideMap: number;
 }
 
 export const DEFAULT_PROJECT_OPACITY = 0.8;
@@ -334,6 +349,9 @@ interface ViewportStore extends ViewportUiState {
   setShowRoiColors: (on: boolean) => void;
   /** Record the scene geo transform once its fetch settles (null = none). */
   setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
+  setMapStatus: (status: MapStatus) => void;
+  setMapExtent: (extent: MapExtent | null) => void;
+  setMarksOutsideMap: (count: number) => void;
   /**
    * Refetch the scene map file and geo transform without a page reload (after
    * the map or its alignment changed). Drops the Select-area box, which was
@@ -382,6 +400,9 @@ const initialUi: ViewportUiState = {
   geoTrs: null,
   geoLoaded: false,
   mapReloadToken: 0,
+  mapStatus: "none",
+  mapExtent: null,
+  marksOutsideMap: 0,
 };
 
 const HISTORY_LIMIT = 50;
@@ -704,6 +725,11 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
 
   setGeoContext: (trs, loaded) =>
     set({ geoTrs: trs, geoLoaded: loaded }),
+  setMapStatus: (mapStatus) =>
+    set((s) => (s.mapStatus === mapStatus ? s : { mapStatus })),
+  setMapExtent: (mapExtent) => set({ mapExtent }),
+  setMarksOutsideMap: (marksOutsideMap) =>
+    set((s) => (s.marksOutsideMap === marksOutsideMap ? s : { marksOutsideMap })),
   reloadSceneMap: () =>
     set((s) => ({
       mapReloadToken: s.mapReloadToken + 1,

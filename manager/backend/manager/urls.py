@@ -17,6 +17,8 @@ from manager.model_directory_view import ModelDirectory
 from django.urls import re_path
 from manager import api
 
+handler404 = 'manager.views.page_not_found'
+
 urlpatterns = [
   path('admin/', admin.site.urls),
   path('', views.index, name='index'),

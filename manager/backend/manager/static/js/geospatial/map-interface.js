@@ -51,6 +51,9 @@ class MapInterface {
   // Common utility methods
   static SNAPSHOT_SIZE_PX = 1280;
 
+  // A location search never leaves the map wider than city level.
+  static SEARCH_MIN_ZOOM = 12;
+
   calculateScale(lat, zoom) {
     // Earth's circumference at equator in meters
     const EARTH_CIRCUMFERENCE = 40075016.686;

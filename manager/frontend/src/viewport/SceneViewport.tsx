@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Stats from "three/addons/libs/stats.module.js";
 import { useAppToast } from "../components/ToastProvider";
+import { Button } from "../components/Button";
+import { LoadingOverlay } from "../components/LoadingOverlay";
 import { saveAllDirtyEntities } from "../lib/entityPersist";
 import type {
   SceneCameraBootstrap,
@@ -418,6 +420,8 @@ export function SceneViewport({
   const calibrating = useCalibrateStore((s) => s.active) && !emptyScene;
   const visualizing = useVisualizeStore((s) => s.active) && !emptyScene;
   const splitActive = calibrating || visualizing;
+  const mapStatus = useViewportStore((s) => s.mapStatus);
+  const reloadSceneMap = useViewportStore((s) => s.reloadSceneMap);
 
   // View state -> world (presets, projection, grid).
   useEffect(() => {
@@ -507,9 +511,12 @@ export function SceneViewport({
         ) : null}
         <div className={splitActive ? "ss-viewport-split" : "ss-viewport-main"}>
           <div
-            className={
-              splitActive ? "ss-viewport-split-3d" : "ss-viewport-main-3d"
-            }
+            className={[
+              splitActive ? "ss-viewport-split-3d" : "ss-viewport-main-3d",
+              mapStatus === "loading" ? "is-map-loading" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
           >
             <div className="ss-viewport-host" ref={hostRef}>
               {webglFailed && (
@@ -529,6 +536,17 @@ export function SceneViewport({
               aria-hidden="true"
             />
             <ViewportPoweredBy />
+            {mapStatus === "loading" ? (
+              <LoadingOverlay label="Loading scene map…" />
+            ) : null}
+            {mapStatus === "error" ? (
+              <div className="ss-map-error" role="alert">
+                <span>Couldn&apos;t load the scene map.</span>
+                <Button variant="secondary" onClick={reloadSceneMap}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
             {sceneId ? (
               <AreaSelectBar
                 sceneId={sceneId}

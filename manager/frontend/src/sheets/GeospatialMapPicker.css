@@ -15,15 +15,16 @@
 }
 
 .ss-geo-modal-dialog {
-  width: min(72rem, 100%);
-  height: min(44rem, calc(100vh - 2.5rem));
+  width: min(44rem, 100%);
+  max-height: calc(100vh - 2.5rem);
   display: flex;
   flex-direction: column;
   background: var(--ss-card-bg);
   border: 1px solid var(--ss-card-border);
   border-radius: var(--ss-radius);
   box-shadow: 0 16px 48px rgba(0, 30, 80, 0.28);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .ss-geo-modal-header {
@@ -69,11 +70,27 @@
   flex: 0 0 auto;
 }
 
-.ss-geo-picker-toolbar .ss-text-field,
-.ss-geo-picker-toolbar .ss-select-field {
-  flex: 1 1 14rem;
+/* Stack label above control; the default two-column grid left the control ~1rem wide. */
+.ss-geo-picker-toolbar .ss-text-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
   margin: 0;
-  max-width: 28rem;
+}
+
+.ss-geo-picker-toolbar .ss-text-field-label {
+  padding-top: 0;
+}
+
+.ss-geo-picker-toolbar .ss-text-field-control {
+  max-width: none;
+}
+
+.ss-geo-picker-toolbar .ss-text-field:has(#mapProvider) {
+  flex: 0 1 14rem;
+}
+
+.ss-geo-picker-toolbar .ss-text-field:has(#locationInput) {
+  flex: 1 1 16rem;
 }
 
 .ss-geo-picker-hint {
@@ -92,8 +109,11 @@
 }
 
 .ss-geo-picker-map-wrap {
-  flex: 1 1 auto;
-  min-height: 18rem;
+  /* Square, sized by the available height so the whole dialog fits the viewport. */
+  flex: 0 0 auto;
+  align-self: center;
+  width: min(100%, max(18rem, calc(100vh - 20rem)));
+  aspect-ratio: 1 / 1;
   position: relative;
   border: 1px solid var(--ss-card-border);
   border-radius: var(--ss-radius);
@@ -102,10 +122,26 @@
 }
 
 #ss-geo-map {
+  position: absolute !important;
+  inset: 0;
   width: 100% !important;
   height: 100% !important;
-  min-height: 18rem;
   margin: 0 !important;
+}
+
+.ss-geo-map-error {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  text-align: center;
+  background: var(--ss-elevated, var(--ss-card-bg));
+  color: var(--ss-status-bad);
+  font-family: var(--ss-font-sans);
+  font-size: var(--ss-type-workspace-body, 0.8125rem);
 }
 
 .ss-geo-picker-bridge {

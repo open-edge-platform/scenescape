@@ -150,7 +150,7 @@ export interface SinglePaneViewProps {
 /**
  * Single-pane 3D workspace (Phase 1.3): the 3D viewport fills the window with
  * a docked right panel (Outliner / Telemetry), a left Object Library drawer
- * (B), and the ⌘O Open Scene gallery dialog.
+ * (B), and the Open Scene gallery dialog (Ctrl+O / ⌘O).
  *
  * Selecting an entity opens Properties as a content-sized overlay on top of
  * the Outliner (drag the top handle to shrink). Outliner Cameras → Preview

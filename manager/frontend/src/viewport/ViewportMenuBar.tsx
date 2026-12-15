@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useChromeBootstrap } from "../chrome/useChromeBootstrap";
 import { activeNavFromPath } from "../chrome/types";
+import { shortcutLabel } from "../lib/shortcutLabel";
 import "./ViewportMenuBar.css";
 
 type MenuId = "open" | "help" | "admin" | null;
@@ -96,7 +97,7 @@ export function ViewportMenuBar({
           aria-expanded={menu === "open"}
           aria-haspopup="true"
           onClick={() => toggle("open")}
-          title="Open (⌘O also opens the scene gallery)"
+          title={`Open (${shortcutLabel()} also opens the scene gallery)`}
         >
           <i className="bi bi-folder2-open" aria-hidden="true" />
           <span>Open</span>

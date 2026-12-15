@@ -92,16 +92,6 @@
   border-color: var(--ss-brand);
 }
 
-.ss-open-scene-hint {
-  flex: none;
-  font-size: var(--ss-type-workspace-micro);
-  color: var(--ss-text-muted);
-  border: 1px solid var(--ss-card-border);
-  border-radius: 0.375rem;
-  padding: 0.2rem 0.45rem;
-  background: var(--ss-surface);
-}
-
 .ss-open-scene-status {
   margin: 0;
   padding: 1.25rem 1rem;

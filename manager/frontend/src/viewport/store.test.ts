@@ -527,6 +527,32 @@ describe("useViewportStore", () => {
     });
   });
 
+  it("tracks map load status, extent and the outside-map count", () => {
+    const s = useViewportStore.getState();
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "none",
+      mapExtent: null,
+      marksOutsideMap: 0,
+    });
+    s.setMapStatus("loading");
+    s.setMapExtent({ widthM: 12, heightM: 6 });
+    s.setMarksOutsideMap(3);
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "loading",
+      mapExtent: { widthM: 12, heightM: 6 },
+      marksOutsideMap: 3,
+    });
+    s.setMapStatus("error");
+    s.setMapExtent(null);
+    s.setMarksOutsideMap(0);
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "error",
+      mapExtent: null,
+      marksOutsideMap: 0,
+    });
+    s.setMapStatus("none");
+  });
+
   it("stores merge picks and clears them only when there are some", () => {
     const s = useViewportStore.getState();
     s.setMergePicks([{ uuid: "a", index: 0 }]);

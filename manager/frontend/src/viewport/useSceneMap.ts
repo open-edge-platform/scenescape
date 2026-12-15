@@ -5,9 +5,14 @@ import { useEffect, useRef } from "react";
 import { Box3, Vector3 } from "three";
 import { api } from "../lib/rest";
 import { parseTrsMatrix } from "../lib/geoCoords";
-import { loadSceneObject } from "../placement/loadSceneObject";
+import {
+  getMapExtent,
+  loadMapImage,
+  loadSceneObject,
+} from "../placement/loadSceneObject";
 import {
   isGlbUrl,
+  isSameMapUrl,
   sceneGeometryFromRest,
   withCacheBust,
   type SceneGeometrySpec,
@@ -149,8 +154,23 @@ export function useSceneMap(
 
     (async () => {
       clearMap();
-      getViewportState().setGeoContext(null, false);
+      const store = getViewportState();
+      store.setGeoContext(null, false);
       let spec = bootstrapSpec();
+      // No map in the bootstrap: stay on "none" (no spinner) unless REST finds one.
+      store.setMapStatus(spec ? "loading" : "none");
+
+      // Start the image download now, in parallel with the REST call below.
+      // It is reused unless REST reports a different map file.
+      let prefetch: { url: string; image: Promise<HTMLImageElement> } | null =
+        null;
+      if (spec?.mapUrl && !spec.isGlb) {
+        const url = withCacheBust(spec.mapUrl, reloadToken) as string;
+        const image = loadMapImage(url);
+        image.catch(() => undefined);
+        prefetch = { url, image };
+      }
+
       let geoTrs: number[][] | null = null;
       // Prefer REST for authoritative pixels-per-meter scale and GLB mesh pose.
       if (props.authToken) {
@@ -183,11 +203,21 @@ export function useSceneMap(
       }
       getViewportState().setGeoContext(geoTrs, true);
       if (!spec?.mapUrl) {
+        getViewportState().setMapStatus("none");
         return;
       }
-      spec = { ...spec, mapUrl: withCacheBust(spec.mapUrl, reloadToken) };
+      getViewportState().setMapStatus("loading");
+      const mapUrl = withCacheBust(spec.mapUrl, reloadToken);
+      spec = { ...spec, mapUrl };
+      const reuse =
+        prefetch && !spec.isGlb && isSameMapUrl(prefetch.url, mapUrl)
+          ? prefetch.image
+          : undefined;
       try {
-        const object = await loadSceneObject(spec);
+        const object = await loadSceneObject(spec, 0xffffff, {
+          image: reuse,
+          ...world.textureLimits,
+        });
         if (cancelled) {
           return;
         }
@@ -202,8 +232,14 @@ export function useSceneMap(
         seedMapEntity(spec);
         frameOrbit();
         readyRef.current = true;
+        // Only 2D planes have a defined extent; GLB maps stay unbounded.
+        getViewportState().setMapExtent(getMapExtent(object));
+        getViewportState().setMapStatus("ready");
       } catch (err) {
         console.warn("Failed to load scene map into 3D viewport", err);
+        if (!cancelled) {
+          getViewportState().setMapStatus("error");
+        }
       }
     })();
 
@@ -211,6 +247,8 @@ export function useSceneMap(
       cancelled = true;
       clearMap();
       getViewportState().setGeoContext(null, false);
+      getViewportState().setMapExtent(null);
+      getViewportState().setMapStatus("none");
     };
   }, [
     world,

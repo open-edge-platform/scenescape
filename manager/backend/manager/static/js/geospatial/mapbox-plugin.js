@@ -121,6 +121,10 @@ class MapboxPlugin extends MapInterface {
     });
   }
 
+  searchZoom() {
+    return Math.max(this.map.getZoom(), this.constructor.SEARCH_MIN_ZOOM);
+  }
+
   moveToLocation(input) {
     if (!input.trim()) return;
 
@@ -128,7 +132,7 @@ class MapboxPlugin extends MapInterface {
     if (coords) {
       this.map.flyTo({
         center: [coords.lng, coords.lat],
-        zoom: this.map.getZoom(),
+        zoom: this.searchZoom(),
       });
       return;
     }
@@ -141,7 +145,7 @@ class MapboxPlugin extends MapInterface {
       .then((data) => {
         if (data.features && data.features.length > 0) {
           const [lng, lat] = data.features[0].center;
-          this.map.flyTo({ center: [lng, lat], zoom: this.map.getZoom() });
+          this.map.flyTo({ center: [lng, lat], zoom: this.searchZoom() });
         } else {
           alert("Location not found");
         }

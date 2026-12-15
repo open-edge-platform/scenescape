@@ -5,7 +5,8 @@
  * Open Scene dialog — floating gallery over the 3D viewport.
  *
  * Home (`/`) opens this by default over an empty scene. In a workspace,
- * ⌘O / Open opens the same gallery. Opening a scene always full-navigates
+ * the Open button or the Ctrl+O / ⌘O hotkey opens the same gallery. Opening
+ * a scene always full-navigates
  * to `/{uid}/`. Create / import / manage use parent sheets or `/?ss=…`.
  */
 
@@ -343,7 +344,7 @@ export function OpenSceneDialog({
     if (initialScenes) {
       setScenes(initialScenes);
     }
-    // Refresh from REST so ⌘O stays current; home also benefits after
+    // Refresh from REST so the list stays current; home also benefits after
     // create/import when bootstrap was stale.
     setLoading(!(initialScenes && initialScenes.length > 0));
     let cancelled = false;
@@ -519,9 +520,6 @@ export function OpenSceneDialog({
             onChange={(ev) => setQuery(ev.target.value)}
             aria-label="Search scenes"
           />
-          <span className="ss-open-scene-hint" aria-hidden="true">
-            ⌘O
-          </span>
         </div>
         {loading ? (
           <p className="ss-open-scene-status">Loading scenes…</p>

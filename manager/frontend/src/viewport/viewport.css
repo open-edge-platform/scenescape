@@ -310,6 +310,37 @@
   color: var(--ss-text, #fff);
 }
 
+/* Hidden until the scene map is added and framed, so the camera never visibly jumps. */
+.ss-viewport-host,
+.ss-viewport-labels {
+  transition: opacity 150ms ease-out;
+}
+
+.is-map-loading .ss-viewport-host,
+.is-map-loading .ss-viewport-labels {
+  opacity: 0;
+  transition: none;
+}
+
+.ss-map-error {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  max-width: calc(100% - 24px);
+  background: var(--ss-card-bg);
+  border: 1px solid var(--ss-status-bad);
+  border-radius: var(--ss-radius);
+  font-family: var(--ss-font-sans);
+  font-size: var(--ss-type-workspace-body, 0.8125rem);
+  color: var(--ss-text);
+}
+
 /* ---- Phase 1.2 tool header ------------------------------------------- */
 
 .ss-viewport-tools {

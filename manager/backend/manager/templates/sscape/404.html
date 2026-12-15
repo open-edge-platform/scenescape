@@ -1,0 +1,58 @@
+<!--
+SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+
+Standalone Not Found page (same head assets as spa_shell.html). Renders for
+signed-out users too, so it uses no login-only context and never prints the
+requested path.
+-->
+{% load static %}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script src="{% static 'js/theme-boot.js' %}"></script>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no"
+    />
+    <title>Page not found - {{ APP_PROPER_NAME|default:"Scenescape" }}</title>
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap-reboot.min.css' %}"
+    />
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap.min.css' %}"
+    />
+    <link
+      rel="stylesheet"
+      href="{% static 'bootstrap/css/bootstrap-grid.min.css' %}"
+    />
+    <link rel="stylesheet" href="{% static 'css/style.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/not-found.css' %}" />
+  </head>
+  <body class="ss-not-found-body">
+    <main class="ss-not-found">
+      <p class="ss-not-found-code" aria-hidden="true">404</p>
+      <h1 class="ss-not-found-title">Page not found</h1>
+      <p class="ss-not-found-text">
+        The page you are looking for does not exist or has moved.
+      </p>
+      <div class="ss-not-found-actions">
+        <a class="btn btn-primary" id="ss-404-home" href="{% url 'index' %}">
+          Go to home
+        </a>
+        <button
+          type="button"
+          class="btn btn-outline-secondary"
+          id="ss-404-back"
+          hidden
+        >
+          Go back
+        </button>
+      </div>
+    </main>
+    <script src="{% static 'js/not-found.js' %}"></script>
+  </body>
+</html>
