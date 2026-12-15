@@ -6,6 +6,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import pytest
@@ -48,11 +49,13 @@ def test_conversion_uses_pulled_image_and_skips_existing_video(tmp_path, docker_
   subprocess.run([str(SCRIPT)], cwd=tmp_path, check=True, capture_output=True, text=True)
   calls = [json.loads(line) for line in docker_stub.read_text().splitlines()]
 
-  assert calls[0] == ["pull", IMAGE]
+  assert len(calls[0]) == 2
+  assert calls[0][0] == "pull"
+  assert re.fullmatch(rf"{re.escape(IMAGE)}@sha256:[0-9a-f]{{64}}", calls[0][1])
   assert len(calls) == 3
   for args in calls[1:]:
     assert args[:4] == ["run", "--rm", "-v", f"{tmp_path}:/app/data"]
-    assert args[4] == IMAGE
+    assert args[4] == calls[0][1]
     assert "--entrypoint" not in args
     assert args[args.index("-c:v") + 1] == "libx264"
     assert args[args.index("-pix_fmt") + 1] == "yuv420p"

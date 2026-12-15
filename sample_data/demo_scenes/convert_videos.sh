@@ -10,7 +10,7 @@ set -euo pipefail
 
 DIRNAME=${PWD}
 FFMPEG_DIR="/app/data"
-FFMPEG_IMAGE="linuxserver/ffmpeg:version-9.0-cli"
+FFMPEG_IMAGE="linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702"
 EXTENSION=${1:-mp4}
 
 docker pull "$FFMPEG_IMAGE"
