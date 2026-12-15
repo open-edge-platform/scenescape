@@ -8,12 +8,12 @@ set -euo pipefail
 # tools/pipeline_runner/video) to ts so the gstreamer pipeline can loop them
 # infinitely without deallocating buffers.
 
-docker pull intel/intel-optimized-ffmpeg:avx3@sha256:df5eb08b70e0b62979e9add3b47c3fc968cc8be1e1f5019b431a30471143b7c4
-
 DIRNAME=${PWD}
 FFMPEG_DIR="/app/data"
-FFMPEG_IMAGE="intel/intel-optimized-ffmpeg:avx3@sha256:df5eb08b70e0b62979e9add3b47c3fc968cc8be1e1f5019b431a30471143b7c4"
+FFMPEG_IMAGE="linuxserver/ffmpeg:version-9.0-cli@sha256:a7182d4fe498feea393622b43513cfaecb3fd073dcd3c7f38e9d74a10a4e8702"
 EXTENSION=${1:-mp4}
+
+docker pull "$FFMPEG_IMAGE"
 
 for mfile in "$DIRNAME"/sample_data/demo_scenes/*/video/*."${EXTENSION}" "$DIRNAME"/tools/pipeline_runner/video/*."${EXTENSION}"; do
   [ -f "$mfile" ] || continue
@@ -38,7 +38,6 @@ for mfile in "$DIRNAME"/sample_data/demo_scenes/*/video/*."${EXTENSION}" "$DIRNA
     # -c:a copy               : audio stream-copied (no re-encode)
     docker run --rm \
       -v "${DIRNAME}:${FFMPEG_DIR}" \
-      --entrypoint /opt/build/bin/ffmpeg \
       "$FFMPEG_IMAGE" \
       -i "${FFMPEG_DIR}/${reldir}/${basefile}.${EXTENSION}" \
       -c:v libx264 \
