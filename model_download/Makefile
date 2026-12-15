@@ -40,7 +40,12 @@ install-models:
 	else \
 		$(MAKE) create-models-volume start-model-downloader; \
 		trap '$(MAKE) stop-model-downloader' EXIT; \
-		$(MAKE) download-models && \
+		$(MAKE) download-models || { \
+			echo "Model download failed. Logs of $(MODEL_DOWNLOADER_CONTAINER):"; \
+			docker logs --tail 200 "$(MODEL_DOWNLOADER_CONTAINER)" 2>&1 || true; \
+			exit 1; \
+		}; \
+		$(MAKE) generate-model-config && \
 		$(MAKE) generate-model-config && \
 		$(MAKE) list-model-files; \
 	fi

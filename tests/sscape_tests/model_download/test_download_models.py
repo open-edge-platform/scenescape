@@ -175,14 +175,15 @@ class TestWaitForJobs:
     dm._wait_for_jobs("http://api", ["a"], wait_timeout_s=5, poll_interval_s=0.01)
 
   def test_raises_when_job_fails(self, monkeypatch):
-    body = json.dumps({"jobs": [{"id": "a", "status": "failed"}]}).encode("utf-8")
+    body = json.dumps({"jobs": [{"id": "a", "status": "failed", "error": "repo not found"}]}).encode("utf-8")
 
     def fake_urlopen(req, timeout=None):
       return _FakeResponse(body)
 
     monkeypatch.setattr(dm.request, "urlopen", fake_urlopen)
-    with pytest.raises(RuntimeError, match="Download jobs failed"):
+    with pytest.raises(RuntimeError, match="Download jobs failed: a") as exc_info:
       dm._wait_for_jobs("http://api", ["a"], wait_timeout_s=5, poll_interval_s=0.01)
+    assert "repo not found" in str(exc_info.value)
 
   def test_raises_on_http_error(self, monkeypatch):
     def fake_urlopen(req, timeout=None):

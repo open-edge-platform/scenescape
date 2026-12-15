@@ -139,7 +139,11 @@ def _wait_for_jobs(
 
       if failed_job_ids:
         print()
-        raise RuntimeError(f'Download jobs failed: {", ".join(sorted(failed_job_ids))}')
+        details = '\n'.join(
+          f'  {job_id}: {json.dumps(tracked_jobs[job_id], default=str)}'
+          for job_id in sorted(failed_job_ids)
+        )
+        raise RuntimeError(f'Download jobs failed: {", ".join(sorted(failed_job_ids))}\n{details}')
 
       if not pending_job_ids:
         print()
