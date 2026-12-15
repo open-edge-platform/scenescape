@@ -6,7 +6,7 @@ networks:
 
 services:
   child1-pgserver:
-    image: postgres:18.6
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_USER: scenescape
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
@@ -62,7 +62,7 @@ services:
     restart: on-failure
 
   child1-broker:
-    image: eclipse-mosquitto
+    image: eclipse-mosquitto:2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     ports:
       - "${CHILD1_BROKER_PORT}:1883"
     configs:

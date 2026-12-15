@@ -1713,23 +1713,22 @@ class TestAddEntryWithPersist:
     db = VDMSDatabase(dimensions=2, descriptor_ttl_secs=86400)
     db.sendQuery = Mock(return_value=([{"status": 0}], []))
     for index in range(2):
-      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], persist={
+      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], vector_sightings=[{
         "camera_id": f"cam-{index}",
         "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
         "timestamp": 1796644800.0 + index,
-      })
+      }])
     for index, call in enumerate(db.sendQuery.call_args_list):
       commands, blobs = call.args
       properties = commands[0]["AddDescriptor"]["properties"]
       assert properties["uuid"] == "gid-1"
-      assert json.loads(properties["persist"]) == {
+      assert json.loads(properties["sighting"]) == {
         "camera_id": f"cam-{index}",
         "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+        "timestamp": 1796644800.0 + index,
       }
-      assert properties["persist_timestamp"] == 1796644800.0 + index
       assert properties[VDMS_EXPIRATION_KEY] == 86400
-      assert set(properties) == {"uuid", "rvid", "type", "persist", "persist_timestamp",
-                                 VDMS_EXPIRATION_KEY}
+      assert set(properties) == {"uuid", "rvid", "type", "sighting", VDMS_EXPIRATION_KEY}
       assert len(blobs) == 1
       assert len(blobs[0]) == 2 * np.dtype(np.float32).itemsize
 

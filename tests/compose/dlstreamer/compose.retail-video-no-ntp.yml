@@ -9,7 +9,7 @@ secrets:
 
 services:
   retail-video:
-    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e
     networks:
       scenescape-test:
     tty: true

@@ -130,12 +130,15 @@ class TestQdrantDataOperations:
     db.connected = True
     try:
       db.ensureSchema(2)
+      db.addEntry("gid-1", "track-1", "person", [np.array([0, 1])],
+                  persist={"timestamp": 1, "gender": "female"})
+      assert db.getPersistedAttributes("gid-1") == {"gender": "female"}
       for index in range(2):
-        db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], persist={
+        db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], vector_sightings=[{
           "camera_id": f"cam-{index}",
           "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
           "timestamp": 1796644800.0 + index,
-        })
+        }])
     finally:
       db.client.close()
 
@@ -147,14 +150,15 @@ class TestQdrantDataOperations:
         collection_name=restarted.set_name,
         scroll_filter=restarted._buildQdrantFilter({"uuid": ["==", "gid-1"]}),
         with_vectors=False)
-      payloads = sorted([point.payload for point in points],
-                        key=lambda payload: payload["persist_timestamp"])
+      payloads = sorted([point.payload for point in points if "sighting" in point.payload],
+                        key=lambda payload: json.loads(payload["sighting"])["timestamp"])
       assert len(payloads) == 2
-      assert [json.loads(payload["persist"])["camera_id"] for payload in payloads] == [
+      assert [json.loads(payload["sighting"])["camera_id"] for payload in payloads] == [
         "cam-0", "cam-1"]
-      assert [payload["persist_timestamp"] for payload in payloads] == [
+      assert [json.loads(payload["sighting"])["timestamp"] for payload in payloads] == [
         1796644800.0, 1796644801.0]
       assert all(EXPIRES_AT_KEY in payload for payload in payloads)
+      assert restarted.getPersistedAttributes("gid-1") == {"gender": "female"}
     finally:
       restarted.client.close()
 
@@ -164,23 +168,22 @@ class TestQdrantDataOperations:
     db.client = MagicMock()
     db.connected = True
     for index in range(2):
-      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], persist={
+      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], vector_sightings=[{
         "camera_id": f"cam-{index}",
         "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
         "timestamp": 1796644800.0 + index,
-      })
+      }])
     points = [call.kwargs["points"][0] for call in db.client.upsert.call_args_list]
     assert points[0].id != points[1].id
     for index, point in enumerate(points):
       assert point.payload["uuid"] == "gid-1"
-      assert json.loads(point.payload["persist"]) == {
+      assert json.loads(point.payload["sighting"]) == {
         "camera_id": f"cam-{index}",
         "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+        "timestamp": 1796644800.0 + index,
       }
-      assert point.payload["persist_timestamp"] == 1796644800.0 + index
       assert EXPIRES_AT_KEY in point.payload
-      assert set(point.payload) == {"uuid", "rvid", "type", "persist", "persist_timestamp",
-                                    EXPIRES_AT_KEY}
+      assert set(point.payload) == {"uuid", "rvid", "type", "sighting", EXPIRES_AT_KEY}
 
   def test_add_entry_upserts_points(self):
     db = QdrantDatabase(dimensions=4)

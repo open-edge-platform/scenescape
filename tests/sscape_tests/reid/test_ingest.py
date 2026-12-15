@@ -46,8 +46,8 @@ class TestTrackIngest(unittest.TestCase):
       }
       ingest.handle_message(TOPIC, scene_message([obj]))
     ingest.handle_message(TOPIC, scene_message([]))
-    self.assertEqual(adapters[0].persisted[0]["camera_id"], "cam-0")
-    self.assertEqual(adapters[0].persisted[0]["sighting_timestamp"],
+    self.assertEqual(adapters[0].sightings[0][0]["camera_id"], "cam-0")
+    self.assertEqual(adapters[0].sightings[0][0]["sighting_timestamp"],
                      "2026-12-07T12:00:00Z")
 
   def test_one_matcher_per_scene_and_category(self):

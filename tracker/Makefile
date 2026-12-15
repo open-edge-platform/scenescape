@@ -7,7 +7,7 @@ TARGET ?= runtime
 BUILD_TYPE ?= Release
 HAS_PIP := no
 HAS_DPKG := no
-BUILDER_BASE_IMAGE := debian:13-slim
+BUILDER_BASE_IMAGE := debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 BUILDER_IMAGE := $(IMAGE)-builder
 EXTRA_BUILD_ARGS += --build-arg GIT_COMMIT=$(shell git rev-parse --short HEAD) --build-arg BUILD_TYPE=$(BUILD_TYPE)
 # Override BUILD_DIR based on BUILD_TYPE (Release->build, others->build-<type>)

@@ -343,10 +343,10 @@ def test_transport_trajectory_returns_only_retained_sighting_metadata(transport)
     ("cam1", "2026-01-01T00:00:00Z"),
   ]
   for index, (camera_id, timestamp) in enumerate(records):
-    adapter.addEntry("gid-1", "track", "person", [[1, index + 1, 0]], persist={
+    adapter.addEntry("gid-1", "track", "person", [[1, index + 1, 0]], vector_sightings=[{
       "camera_id": camera_id, "sighting_timestamp": timestamp, "timestamp": index,
       "image_url": "private",
-    })
+    }])
   with mock.patch("reid.reid.time") as clock:
     clock.time.return_value = 1767225660
     assert transport.client.get_trajectory("gid-1") == {
@@ -374,10 +374,10 @@ def test_qdrant_trajectory_scrolls_all_pages_and_honors_native_expiry():
   adapter = QdrantDatabase(set_name="gallery", descriptor_ttl_secs=60)
   adapter.client = mock.Mock()
   adapter.connected = True
-  persist = json.dumps({"camera_id": "cam1", "sighting_timestamp": "2026-01-01T00:01:00Z"})
+  sighting = json.dumps({"camera_id": "cam1", "sighting_timestamp": "2026-01-01T00:01:00Z"})
   adapter.client.scroll.side_effect = [
-    ([SimpleNamespace(payload={"persist": persist, "expires_at": 1767225659})], "next"),
-    ([SimpleNamespace(payload={"persist": persist, "expires_at": 1767225660})], None),
+    ([SimpleNamespace(payload={"sighting": sighting, "expires_at": 1767225659})], "next"),
+    ([SimpleNamespace(payload={"sighting": sighting, "expires_at": 1767225660})], None),
   ]
   with mock.patch("reid.reid.time") as clock:
     clock.time.return_value = 1767225660
@@ -400,6 +400,36 @@ def test_sighting_decoder_disabled_ttl_keeps_old_sightings():
   adapter = VDMSDatabase(descriptor_ttl_secs=0)
   records = [{"persist": json.dumps({"camera_id": "cam1", "sighting_timestamp": "2020-01-01T00:00:00Z"})}]
   assert adapter._decodeSightings(records) == [{"camera_id": "cam1", "timestamp": "2020-01-01T00:00:00Z"}]
+
+
+def test_sighting_batch_preserves_persist_and_first_normalized_vector(transport):
+  adapter = transport.adapter
+  adapter.addEntry("gid-1", "track", "person", [[0, 0, 1]],
+                   persist={"timestamp": 1, "gender": "female"})
+  assert adapter.getPersistedAttributes("gid-1") == {"gender": "female"}
+  transport.backend.reset_mock()
+  sightings = [{"camera_id": camera, "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+                "timestamp": 1796644800.0 + index}
+               for index, camera in enumerate(["first", "duplicate", "invalid", "last"])]
+  adapter.addEntry("gid-1", "track", "person",
+                   [[1, 0, 0], [2, 0, 0], [0, 0, 0], [0, 1, 0]],
+                   vector_sightings=sightings, sighting="untrusted")
+  if transport.backend_name == "VDMS":
+    transport.backend.query.assert_called_once()
+    stored = transport.records[-2:]
+  else:
+    transport.backend.upsert.assert_called_once()
+    stored = [point.payload for point in transport.records[-2:]]
+  assert len(transport.records) == 3
+  assert [json.loads(record["sighting"]) for record in stored] == [sightings[0], sightings[3]]
+  assert all("persist" not in record and "persist_timestamp" not in record for record in stored)
+  assert adapter.getPersistedAttributes("gid-1") == {"gender": "female"}
+
+
+def test_sighting_batch_rejects_misaligned_metadata(transport):
+  with pytest.raises(ValueError, match="vector_sightings"):
+    transport.adapter.addEntry("gid", "track", "person", [[1, 0, 0]], vector_sightings=[])
+  assert transport.records == []
 
 
 def test_transport_l2_accepts_zero_vectors_and_disabled_purge(transport):

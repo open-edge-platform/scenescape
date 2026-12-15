@@ -197,6 +197,32 @@ class ReIDDatabase(ABC):
     """Prepare vectors and drop exact duplicates within this add batch."""
     return self._dedupePreparedVectors(self._prepareReidVectors(reid_vectors))
 
+  def _prepareVectorsWithSightings(self, reid_vectors, vector_sightings):
+    """Prepare and deduplicate vectors while retaining the first sighting."""
+    if vector_sightings is None:
+      return [(vector, None) for vector in self._prepareVectorsForAddEntry(reid_vectors)]
+    if len(reid_vectors) != len(vector_sightings):
+      raise ValueError("vector_sightings must match reid_vectors length")
+    prepared = []
+    seen = set()
+    for vector, sighting in zip(reid_vectors, vector_sightings):
+      if sighting is not None and not isinstance(sighting, dict):
+        raise TypeError("each vector sighting must be a dict or None")
+      value = self.prepareReidVector(vector, self.dimensions, self._usesInnerProductMetric())
+      if value is None or value.tobytes() in seen:
+        continue
+      seen.add(value.tobytes())
+      prepared.append((value, sighting))
+    return prepared
+
+  @staticmethod
+  def _propertiesWithSighting(properties, sighting):
+    """Attach provenance separately from the legacy persistent attributes."""
+    result = properties.copy()
+    if sighting:
+      result["sighting"] = json.dumps(sighting)
+    return result
+
   def _buildEntryProperties(self, uuid_value, rvid, object_type, persist=None, **metadata):
     """Build shared entry properties with reserved-key protection and retention."""
     properties = self._baseEntryProperties(uuid_value, rvid, object_type)
@@ -319,9 +345,10 @@ class ReIDDatabase(ABC):
       expires_at = record.get(EXPIRES_AT_KEY)
       if expires_at is not None and float(expires_at) < now:
         return None
-      persist = json.loads(record.get("persist", ""))
-      camera_id = persist["camera_id"]
-      timestamp = persist["sighting_timestamp"]
+      payload = record.get("sighting", record.get("persist", ""))
+      sighting = json.loads(payload) if isinstance(payload, str) else payload
+      camera_id = sighting["camera_id"]
+      timestamp = sighting["sighting_timestamp"]
       if not isinstance(camera_id, str) or not camera_id.strip() or not isinstance(timestamp, str):
         return None
       parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
@@ -533,7 +560,7 @@ class ReIDDatabase(ABC):
 
   @abstractmethod
   def addEntry(self, uuid, rvid, object_type, reid_vectors, set_name=None,
-               persist=None, **metadata):
+               persist=None, vector_sightings=None, **metadata):
     """
     Adds entries to the database for the Re-ID vectors with optional metadata
 
@@ -543,6 +570,7 @@ class ReIDDatabase(ABC):
     @param   reid_vectors Re-ID embeddings produced by a detection model
     @param   set_name     Optional override; defaults to self.set_name
     @param   persist      Optional dict with required 'timestamp' plus attributes
+    @param   vector_sightings Optional per-vector sighting dictionaries
     @param   metadata     Optional semantic attributes (age, gender, color, etc.)
     @return  None
     @raises  ReidNoValidVectorsError when every input vector is skipped (callers
