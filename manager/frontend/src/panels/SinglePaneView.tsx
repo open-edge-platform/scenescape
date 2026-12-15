@@ -35,6 +35,7 @@ import {
   OpenAdminListDialog,
   type OpenAdminListKind,
 } from "./OpenAdminListDialog";
+import { OpenPipelinesDialog } from "./OpenPipelinesDialog";
 import { OpenSceneDialog, useOpenSceneHotkey } from "./OpenSceneDialog";
 import { LivePreviewPane, ProjectionFeedHost } from "./LivePreviewPane";
 import { Outliner } from "./Outliner";
@@ -138,6 +139,8 @@ export interface SinglePaneViewProps {
   /** Bootstrap WSS broker URL for Telemetry connect details. */
   wssConnection?: string;
   sceneChrome?: SceneChromeActions | null;
+  /** Set when OSM ROI suggestions are unavailable for this scene. */
+  osmRoiDisabledReason?: string | null;
   /** Bump when a camera/sensor is created via sheet so the Open gallery reloads. */
   directoryRefreshToken?: number;
   /** Banner when the scene has no map yet (upload / geospatial / reconstruct). */
@@ -147,7 +150,7 @@ export interface SinglePaneViewProps {
 /**
  * Single-pane 3D workspace (Phase 1.3): the 3D viewport fills the window with
  * a docked right panel (Outliner / Telemetry), a left Object Library drawer
- * (B), and the ⌘O Open Scene gallery dialog.
+ * (B), and the Open Scene gallery dialog (Ctrl+O / ⌘O).
  *
  * Selecting an entity opens Properties as a content-sized overlay on top of
  * the Outliner (drag the top handle to shrink). Outliner Cameras → Preview
@@ -172,6 +175,7 @@ export function SinglePaneView({
   mqttConnected = null,
   wssConnection = "",
   sceneChrome = null,
+  osmRoiDisabledReason = null,
   directoryRefreshToken = 0,
   setupHelper = null,
 }: SinglePaneViewProps) {
@@ -189,9 +193,10 @@ export function SinglePaneView({
   previewHeightRef.current = previewHeightPx;
   const editorRef = useRef<HTMLDivElement>(null);
   const dockMainRef = useRef<HTMLDivElement>(null);
-  const splitDrag = useRef<{ pointerId: number; kind: "props" | "preview" } | null>(
-    null,
-  );
+  const splitDrag = useRef<{
+    pointerId: number;
+    kind: "props" | "preview";
+  } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewMaximized, setPreviewMaximized] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -212,6 +217,7 @@ export function SinglePaneView({
   const [adminListKind, setAdminListKind] = useState<OpenAdminListKind | null>(
     null,
   );
+  const [pipelinesOpen, setPipelinesOpen] = useState(false);
   const [adminListRefresh, setAdminListRefresh] = useState(0);
   // Parent token (sheet create/edit) + local bumps (dialog close) both reload.
   const directoryRefresh = directoryRefreshToken + adminListRefresh;
@@ -223,8 +229,7 @@ export function SinglePaneView({
   const editFocus = useViewportStore((s) => s.editFocus);
   // Properties and Preview share the dock bottom — never both at once.
   // Live visualize keeps Preview open and suppresses Properties.
-  const propertiesOpen =
-    selectedId != null && !previewOpen && !visualizing;
+  const propertiesOpen = selectedId != null && !previewOpen && !visualizing;
 
   useOpenSceneHotkey(() => {
     setAdminListKind(null);
@@ -395,15 +400,23 @@ export function SinglePaneView({
 
   const openSceneDialog = useCallback(() => {
     setAdminListKind(null);
+    setPipelinesOpen(false);
     setSceneDialogOpen(true);
   }, []);
   const openCameras = useCallback(() => {
     setSceneDialogOpen(false);
+    setPipelinesOpen(false);
     setAdminListKind("cameras");
   }, []);
   const openSensors = useCallback(() => {
     setSceneDialogOpen(false);
+    setPipelinesOpen(false);
     setAdminListKind("sensors");
+  }, []);
+  const openPipelines = useCallback(() => {
+    setSceneDialogOpen(false);
+    setAdminListKind(null);
+    setPipelinesOpen(true);
   }, []);
 
   return (
@@ -413,6 +426,7 @@ export function SinglePaneView({
           onOpenScene={openSceneDialog}
           onOpenCameras={openCameras}
           onOpenSensors={openSensors}
+          onOpenPipelines={isSuperuser ? openPipelines : undefined}
           onOpenLibrary={() => setLibraryOpen(true)}
           mqttConnected={mqttConnected}
         />
@@ -444,10 +458,12 @@ export function SinglePaneView({
               authToken={authToken}
               showTopChrome={false}
               isSuperuser={isSuperuser}
+              osmRoiDisabledReason={osmRoiDisabledReason}
               onOpenLibrary={() => setLibraryOpen(true)}
               onOpenScene={openSceneDialog}
               onOpenCameras={openCameras}
               onOpenSensors={openSensors}
+              onOpenPipelines={isSuperuser ? openPipelines : undefined}
               mode="live"
               onModeChange={(m) => setReplayMode(m === "replay")}
             />
@@ -711,6 +727,12 @@ export function SinglePaneView({
           setAdminListRefresh((n) => n + 1);
         }}
         refreshToken={directoryRefresh}
+      />
+      <OpenPipelinesDialog
+        open={pipelinesOpen}
+        authToken={authToken}
+        isSuperuser={isSuperuser}
+        onClose={() => setPipelinesOpen(false)}
       />
     </div>
   );

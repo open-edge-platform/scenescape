@@ -7,11 +7,68 @@ import {
   snapshotGeometry,
   type GeometrySnapshot,
 } from "./geometrySync";
+import type { MergePick } from "../scene/map/roiEdit";
+import type { MapExtent } from "../placement/sceneGeometry";
 import { getPersistState } from "./persistStore";
-import type { ToolId, ViewportEntity, ViewPreset } from "./types";
+import type {
+  AreaSelection,
+  ToolId,
+  ViewportEntity,
+  ViewPreset,
+} from "./types";
+
+/** localStorage key shared with the legacy "Visualize ROIs" switch. */
+const ROI_COLORS_KEY = "visualize_rois";
+
+function readRoiColorsPref(): boolean {
+  try {
+    return localStorage.getItem(ROI_COLORS_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeRoiColorsPref(on: boolean): void {
+  try {
+    localStorage.setItem(ROI_COLORS_KEY, on ? "true" : "false");
+  } catch {
+    /* private mode / quota */
+  }
+}
+
+/**
+ * Scene map load state: `none` = scene has no map (no spinner), `loading` =
+ * fetching/decoding it, `ready` = added and framed, `error` = failed.
+ */
+export type MapStatus = "loading" | "ready" | "error" | "none";
+
+/** Selection slice shared by pruning helpers. */
+type SelectionSlice = Pick<ViewportUiState, "selectedId" | "selectedIds">;
+
+/** Drop removed ids from the selection; the primary falls back to the first survivor. */
+function pruneSelection(s: SelectionSlice, removed: Set<string>): SelectionSlice {
+  const selectedIds = s.selectedIds.filter((id) => !removed.has(id));
+  const selectedId =
+    s.selectedId && !removed.has(s.selectedId)
+      ? s.selectedId
+      : (selectedIds[0] ?? null);
+  return { selectedId, selectedIds };
+}
+
+/** Keep only selected ids that still exist in `entities` (undo/redo). */
+function keepExistingSelection(
+  s: SelectionSlice,
+  entities: Record<string, unknown>,
+): SelectionSlice {
+  const gone = new Set(s.selectedIds.filter((id) => !(id in entities)));
+  return pruneSelection(s, gone);
+}
 
 export interface ViewportUiState {
+  /** Primary selection (Properties panel target); always a member of `selectedIds`. */
   selectedId: string | null;
+  /** Every selected entity id (box-select can add several). */
+  selectedIds: string[];
   viewPreset: ViewPreset;
   ortho: boolean;
   showGrid: boolean;
@@ -47,6 +104,38 @@ export interface ViewportUiState {
   pointCloudSizeById: Record<string, number>;
   /** Global "Clouds" overlay toggle (hides without dropping enabled ids). */
   showPointClouds: boolean;
+  /**
+   * Box picked with the Select tool (lon/lat on geospatial scenes, scene meters
+   * otherwise), or null. Feeds the confirm bar; cleared with Escape or after a
+   * successful suggest or delete.
+   */
+  areaSelection: AreaSelection | null;
+  /**
+   * Ctrl+clicked region points waiting to be merged: two on one region, then
+   * two on another. Dropped once no region is selected.
+   */
+  mergePicks: MergePick[];
+  /** Live occupancy count per region uuid (from scene MQTT region events). */
+  regionCounts: Record<string, number>;
+  /** Tint region fills by live occupancy ("Visualize ROIs"). */
+  showRoiColors: boolean;
+  /**
+   * Scene `trs_matrix` (local XYZ to ECEF, row-major 4x4) once loaded, or
+   * null when the scene has no geospatial transform.
+   */
+  geoTrs: number[][] | null;
+  /** True once the scene fetch that supplies {@link geoTrs} has settled. */
+  geoLoaded: boolean;
+  /** Bumped by reloadSceneMap; 0 until a reload was requested. */
+  mapReloadToken: number;
+  mapStatus: MapStatus;
+  /**
+   * World extent of the 2D map plane once loaded; null for GLB maps and scenes
+   * without a map (no bounds, so live marks are not filtered).
+   */
+  mapExtent: MapExtent | null;
+  /** Live marks hidden this frame for being outside {@link mapExtent}. */
+  marksOutsideMap: number;
 }
 
 export const DEFAULT_PROJECT_OPACITY = 0.8;
@@ -220,6 +309,8 @@ interface ViewportStore extends ViewportUiState {
   removeEntitiesByType: (type: ViewportEntity["type"]) => void;
   clearEntities: () => void;
   select: (id: string | null) => void;
+  /** Replace the selection with `ids`; the first id becomes the primary. */
+  selectMany: (ids: string[]) => void;
   setTool: (tool: ToolId) => void;
   /**
    * Bumped when a finished camera, region, or tripwire should open in the
@@ -248,6 +339,25 @@ interface ViewportStore extends ViewportUiState {
   setPointCloudOpacity: (cameraId: string, opacity: number) => void;
   setPointCloudSize: (cameraId: string, size: number) => void;
   setShowPointClouds: (show: boolean) => void;
+  /** Set or clear the Select-tool area. */
+  setAreaSelection: (area: AreaSelection | null) => void;
+  /** Drops the box and the entities it selected. */
+  clearAreaSelection: () => void;
+  setMergePicks: (picks: MergePick[]) => void;
+  clearMergePicks: () => void;
+  setRegionCount: (regionId: string, count: number) => void;
+  setShowRoiColors: (on: boolean) => void;
+  /** Record the scene geo transform once its fetch settles (null = none). */
+  setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
+  setMapStatus: (status: MapStatus) => void;
+  setMapExtent: (extent: MapExtent | null) => void;
+  setMarksOutsideMap: (count: number) => void;
+  /**
+   * Refetch the scene map file and geo transform without a page reload (after
+   * the map or its alignment changed). Drops the Select-area box, which was
+   * placed with the old transform.
+   */
+  reloadSceneMap: () => void;
   /** Set stored per-camera opacity (Properties; applies when Project-all is off). */
   setProjectOpacity: (cameraId: string, opacity: number) => void;
   /** Set the Project-all overlay override (does not change per-camera values). */
@@ -266,6 +376,7 @@ interface ViewportStore extends ViewportUiState {
 
 const initialUi: ViewportUiState = {
   selectedId: null,
+  selectedIds: [],
   viewPreset: "persp",
   ortho: false,
   showGrid: true,
@@ -282,6 +393,16 @@ const initialUi: ViewportUiState = {
   pointCloudOpacityById: {},
   pointCloudSizeById: {},
   showPointClouds: true,
+  areaSelection: null,
+  mergePicks: [],
+  regionCounts: {},
+  showRoiColors: readRoiColorsPref(),
+  geoTrs: null,
+  geoLoaded: false,
+  mapReloadToken: 0,
+  mapStatus: "none",
+  mapExtent: null,
+  marksOutsideMap: 0,
 };
 
 const HISTORY_LIMIT = 50;
@@ -321,7 +442,10 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
         return s;
       }
       const next = { ...s.entities };
-      let selectedId = s.selectedId;
+      let selection: SelectionSlice = {
+        selectedId: s.selectedId,
+        selectedIds: s.selectedIds,
+      };
       let liveIds: ReturnType<typeof pruneLiveIds> = {
         projectCameraIds: s.projectCameraIds,
         pointCloudIds: s.pointCloudIds,
@@ -338,9 +462,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           getPersistState().dropBaseline(id);
         }
         if (removed.size > 0) {
-          if (selectedId && removed.has(selectedId)) {
-            selectedId = null;
-          }
+          selection = pruneSelection(s, removed);
           liveIds = pruneLiveIds(s, removed);
         }
       }
@@ -349,7 +471,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId,
+        ...selection,
         ...liveIds,
         structVersion: opts?.fromMarks ? s.structVersion : s.structVersion + 1,
       };
@@ -392,8 +514,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId:
-          s.selectedId && removed.has(s.selectedId) ? null : s.selectedId,
+        ...pruneSelection(s, removed),
         ...pruneLiveIds(s, removed),
         structVersion: opts?.fromMarks
           ? s.structVersion
@@ -403,13 +524,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   removeEntitiesByType: (type) =>
     set((s) => {
       const next: Record<string, ViewportEntity> = {};
-      let removedSelected = false;
       const removedIds = new Set<string>();
       for (const [id, e] of Object.entries(s.entities)) {
         if (e.type === type) {
-          if (s.selectedId === id) {
-            removedSelected = true;
-          }
           removedIds.add(id);
           getPersistState().dropBaseline(id);
           continue;
@@ -421,7 +538,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       }
       return {
         entities: next,
-        selectedId: removedSelected ? null : s.selectedId,
+        ...pruneSelection(s, removedIds),
         ...pruneLiveIds(s, removedIds),
         // Live marks are not structural scene graph — avoid mesh rebuilds.
         structVersion:
@@ -433,6 +550,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
     return set((s) => ({
       entities: {},
       selectedId: null,
+      selectedIds: [],
       projectCameraIds: [],
       pointCloudIds: [],
       pointCloudPausedIds: [],
@@ -443,17 +561,39 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   },
   select: (id) =>
     set((s) => {
+      const selectedIds = id ? [id] : [];
       // Changing selection (including deselect) returns to Live. Same-id
       // reselect keeps the current transform tool so gizmo mode persists.
       if (id === s.selectedId) {
-        return { selectedId: id };
+        return { selectedId: id, selectedIds };
       }
-      return { selectedId: id, activeTool: "live" };
+      return {
+        selectedId: id,
+        selectedIds,
+        activeTool: "live",
+        areaSelection: null,
+      };
     }),
-  setTool: (activeTool) => set({ activeTool }),
+  selectMany: (ids) =>
+    set({
+      selectedId: ids[0] ?? null,
+      selectedIds: ids,
+    }),
+  setTool: (activeTool) =>
+    set((s) =>
+      activeTool === "select" || !s.areaSelection
+        ? { activeTool }
+        : {
+            activeTool,
+            areaSelection: null,
+            selectedId: null,
+            selectedIds: [],
+          },
+    ),
   beginEditing: (id) =>
     set((s) => ({
       selectedId: id,
+      selectedIds: [id],
       activeTool: "live",
       editFocus: s.editFocus + 1,
     })),
@@ -565,6 +705,36 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
       },
     })),
   setShowPointClouds: (showPointClouds) => set({ showPointClouds }),
+
+  setAreaSelection: (areaSelection) => set({ areaSelection }),
+  clearAreaSelection: () =>
+    set({ areaSelection: null, selectedId: null, selectedIds: [] }),
+  setMergePicks: (mergePicks) => set({ mergePicks }),
+  clearMergePicks: () =>
+    set((s) => (s.mergePicks.length === 0 ? s : { mergePicks: [] })),
+  setRegionCount: (regionId, count) =>
+    set((s) =>
+      s.regionCounts[regionId] === count
+        ? s
+        : { regionCounts: { ...s.regionCounts, [regionId]: count } },
+    ),
+  setShowRoiColors: (showRoiColors) => {
+    writeRoiColorsPref(showRoiColors);
+    set({ showRoiColors });
+  },
+
+  setGeoContext: (trs, loaded) =>
+    set({ geoTrs: trs, geoLoaded: loaded }),
+  setMapStatus: (mapStatus) =>
+    set((s) => (s.mapStatus === mapStatus ? s : { mapStatus })),
+  setMapExtent: (mapExtent) => set({ mapExtent }),
+  setMarksOutsideMap: (marksOutsideMap) =>
+    set((s) => (s.marksOutsideMap === marksOutsideMap ? s : { marksOutsideMap })),
+  reloadSceneMap: () =>
+    set((s) => ({
+      mapReloadToken: s.mapReloadToken + 1,
+      areaSelection: null,
+    })),
   setProjectOpacity: (cameraId, opacity) =>
     set((s) => ({
       projectOpacityById: {
@@ -595,11 +765,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           marks[id] = e;
         }
       }
-      const selectedGone =
-        state.selectedId != null && !(state.selectedId in prev.entities);
       return {
         entities: { ...prev.entities, ...marks },
-        selectedId: selectedGone ? null : state.selectedId,
+        ...keepExistingSelection(state, prev.entities),
         past: state.past.slice(0, -1),
         future: [...state.future, structuralSnapshot(state.entities)],
         structVersion: state.structVersion + 1,
@@ -620,11 +788,9 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
           marks[id] = e;
         }
       }
-      const selectedGone =
-        state.selectedId != null && !(state.selectedId in nextSnap.entities);
       return {
         entities: { ...nextSnap.entities, ...marks },
-        selectedId: selectedGone ? null : state.selectedId,
+        ...keepExistingSelection(state, nextSnap.entities),
         past: [...state.past, structuralSnapshot(state.entities)],
         future: state.future.slice(0, -1),
         structVersion: state.structVersion + 1,

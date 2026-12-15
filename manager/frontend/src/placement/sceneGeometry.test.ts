@@ -3,11 +3,102 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  fitTextureSize,
   isGlbUrl,
+  isInsideMapBounds,
+  isSameMapUrl,
   mapPlaneSizeMeters,
   sceneGeometryFromRest,
   sceneHasPlaceableGeometry,
+  withCacheBust,
 } from "./sceneGeometry";
+
+describe("withCacheBust", () => {
+  it("leaves the URL alone until a reload was requested", () => {
+    expect(withCacheBust("/media/a.glb", 0)).toBe("/media/a.glb");
+    expect(withCacheBust(null, 3)).toBeNull();
+  });
+
+  it("adds a version query, keeping an existing query", () => {
+    expect(withCacheBust("/media/a.glb", 2)).toBe("/media/a.glb?v=2");
+    expect(withCacheBust("/media/a.glb?x=1", 2)).toBe("/media/a.glb?x=1&v=2");
+    expect(isGlbUrl(withCacheBust("/media/a.glb", 2))).toBe(true);
+  });
+});
+
+describe("isInsideMapBounds", () => {
+  const extent = { widthM: 10, heightM: 5 };
+
+  it("accepts points inside the plane", () => {
+    expect(isInsideMapBounds(5, 2.5, extent, 0)).toBe(true);
+  });
+
+  it("treats the plane edge and the margin edge as inside", () => {
+    expect(isInsideMapBounds(0, 0, extent, 0)).toBe(true);
+    expect(isInsideMapBounds(10, 5, extent, 0)).toBe(true);
+    expect(isInsideMapBounds(-1, 6, extent, 1)).toBe(true);
+    expect(isInsideMapBounds(11, -1, extent, 1)).toBe(true);
+  });
+
+  it("rejects points beyond the plane plus margin", () => {
+    expect(isInsideMapBounds(10.01, 2, extent, 0)).toBe(false);
+    expect(isInsideMapBounds(-0.01, 2, extent, 0)).toBe(false);
+    expect(isInsideMapBounds(5, 6.01, extent, 1)).toBe(false);
+    expect(isInsideMapBounds(-1.01, 2, extent, 1)).toBe(false);
+  });
+
+  it("does not filter when the extent is null", () => {
+    expect(isInsideMapBounds(1e6, -1e6, null, 1)).toBe(true);
+    expect(isInsideMapBounds(0, 0, undefined)).toBe(true);
+  });
+
+  it("ignores a negative margin", () => {
+    expect(isInsideMapBounds(-0.5, 1, extent, -2)).toBe(false);
+  });
+});
+
+describe("isSameMapUrl", () => {
+  const base = "https://web.example/scene/1/";
+
+  it("matches a relative path against its absolute form", () => {
+    expect(
+      isSameMapUrl("/media/a.png", "https://web.example/media/a.png", base),
+    ).toBe(true);
+  });
+
+  it("distinguishes different files and cache-bust queries", () => {
+    expect(isSameMapUrl("/media/a.png", "/media/b.png", base)).toBe(false);
+    expect(isSameMapUrl("/media/a.png", "/media/a.png?v=2", base)).toBe(false);
+  });
+
+  it("is false when either side is missing", () => {
+    expect(isSameMapUrl(null, "/media/a.png", base)).toBe(false);
+    expect(isSameMapUrl("/media/a.png", null, base)).toBe(false);
+  });
+});
+
+describe("fitTextureSize", () => {
+  it("keeps images that already fit", () => {
+    expect(fitTextureSize(1280, 1280, 4096)).toEqual({
+      width: 1280,
+      height: 1280,
+      scale: 1,
+    });
+  });
+
+  it("downscales the longest side to the limit, keeping aspect", () => {
+    const fit = fitTextureSize(8192, 4096, 4096);
+    expect(fit.width).toBe(4096);
+    expect(fit.height).toBe(2048);
+    expect(fit.scale).toBe(0.5);
+  });
+
+  it("leaves the size alone when the limit is unknown or invalid", () => {
+    expect(fitTextureSize(9000, 100, null).scale).toBe(1);
+    expect(fitTextureSize(9000, 100, 0).scale).toBe(1);
+    expect(fitTextureSize(9000, 100, Number.NaN).scale).toBe(1);
+  });
+});
 
 describe("sceneGeometry", () => {
   it("converts pixels-per-meter scale into floor meters", () => {

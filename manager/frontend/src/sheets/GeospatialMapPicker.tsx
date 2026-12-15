@@ -7,11 +7,25 @@ import { Button } from "../components/Button";
 import { TextField } from "../components/TextField";
 import { SelectField } from "../components/SelectField";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LoadingOverlay } from "../components/LoadingOverlay";
 import {
   loadGeospatialScripts,
   type GeospatialApplyResult,
 } from "../lib/geospatialLoader";
-import { scaleFromView, snapshotCornersJson } from "../lib/geospatialSnapshot";
+import {
+  GEO_LOCATED_ZOOM,
+  mapLoadErrorMessage,
+  recenterMap,
+  requestBrowserLocation,
+  resolveGeoView,
+  watchGoogleAuthFailure,
+  watchProviderFailure,
+} from "../lib/geospatialDefaults";
+import {
+  scaleFromView,
+  snapshotCornersJson,
+  tileSizeForProvider,
+} from "../lib/geospatialSnapshot";
 import "./GeospatialMapPicker.css";
 
 const GEO_MAP_ID = "ss-geo-map";
@@ -92,6 +106,10 @@ function readLiveMap(): {
   const lngN = Number(parts.lng);
   const ready =
     Number.isFinite(latN) && Number.isFinite(lngN) && Number.isFinite(zoomN);
+  const tileSize = tileSizeForProvider(
+    (document.getElementById("id_geospatial_provider") as HTMLInputElement | null)
+      ?.value ?? "",
+  );
   return {
     corners: ready
       ? snapshotCornersJson(
@@ -99,13 +117,14 @@ function readLiveMap(): {
           lngN,
           zoomN,
           Number.isFinite(bearingN) ? bearingN : 0,
+          tileSize,
         )
       : null,
     lat: parts.lat,
     lng: parts.lng,
     zoom: Number.isFinite(zoomN) ? String(zoomN) : "",
     bearing: Number.isFinite(bearingN) ? String(bearingN) : "0",
-    scale: ready ? scaleFromView(latN, zoomN).toFixed(2) : "",
+    scale: ready ? scaleFromView(latN, zoomN, tileSize).toFixed(2) : "",
   };
 }
 
@@ -188,7 +207,18 @@ export function GeospatialMapPicker({
   const [error, setError] = useState<string | null>(null);
   const [provider, setProvider] = useState(initialProvider || "google");
   const [location, setLocation] = useState("");
+  const [mapError, setMapError] = useState<string | null>(null);
   const initRef = useRef(false);
+  const providerRef = useRef(provider);
+  const touchedRef = useRef(false);
+  const openRef = useRef(false);
+  const stopWatchRef = useRef<(() => void) | null>(null);
+  providerRef.current = provider;
+
+  const failMap = useCallback(() => {
+    setMapError(mapLoadErrorMessage(providerRef.current));
+    setReady(false);
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -196,8 +226,10 @@ export function GeospatialMapPicker({
       setDirty(false);
       setConfirmClose(false);
       setError(null);
+      setMapError(null);
       setReady(false);
       initRef.current = false;
+      touchedRef.current = false;
     }
   }, [open, initialProvider]);
 
@@ -206,6 +238,7 @@ export function GeospatialMapPicker({
       return;
     }
     let cancelled = false;
+    openRef.current = true;
     const boot = async () => {
       try {
         await loadGeospatialScripts();
@@ -257,26 +290,43 @@ export function GeospatialMapPicker({
             scaleEl.value = live.scale;
           }
         };
-        const lat = Number(mapCenterLat);
-        const lng = Number(mapCenterLng);
-        const zoom = Number(mapZoom);
+        const { view, hasSavedCenter } = resolveGeoView({
+          lat: mapCenterLat,
+          lng: mapCenterLng,
+          zoom: mapZoom,
+        });
         const bearing = Number(mapBearing);
+        stopWatchRef.current?.();
+        stopWatchRef.current = watchGoogleAuthFailure(failMap);
         await window.mapManager.initialize({
           containerId: GEO_MAP_ID,
           provider: initialProvider || "google",
-          lat: Number.isFinite(lat) ? lat : 37.7749,
-          lng: Number.isFinite(lng) ? lng : -122.4194,
-          zoom: Number.isFinite(zoom) && zoom > 0 ? zoom : 15,
+          lat: view.lat,
+          lng: view.lng,
+          zoom: view.zoom,
           rotation: Number.isFinite(bearing) ? bearing : 0,
         });
+        if (cancelled) {
+          return;
+        }
+        const map = window.mapManager.getCurrentMapInstance();
+        if (!map) {
+          throw new Error("Map did not render");
+        }
+        stopWatchRef.current?.();
+        stopWatchRef.current = watchProviderFailure(map, failMap);
         window.requestAnimationFrame(() => {
-          const map = window.mapManager?.getCurrentMapInstance?.() as
-            { resize?: () => void } | undefined;
-          map?.resize?.();
+          (map as { resize?: () => void }).resize?.();
         });
-        if (!cancelled) {
-          setReady(true);
-          initRef.current = true;
+        setReady(true);
+        initRef.current = true;
+        if (!hasSavedCenter) {
+          // Not awaited: the map is already usable at the default view.
+          void requestBrowserLocation().then((pos) => {
+            if (pos && !cancelled && !touchedRef.current) {
+              recenterMap(map, pos.lat, pos.lng, GEO_LOCATED_ZOOM);
+            }
+          });
         }
       } catch (e) {
         if (!cancelled) {
@@ -290,7 +340,10 @@ export function GeospatialMapPicker({
     }, 0);
     return () => {
       cancelled = true;
+      openRef.current = false;
       window.clearTimeout(t);
+      stopWatchRef.current?.();
+      stopWatchRef.current = null;
       const mapEl = document.getElementById(GEO_MAP_ID);
       if (mapEl) {
         mapEl.innerHTML = "";
@@ -309,6 +362,7 @@ export function GeospatialMapPicker({
   };
 
   const onProviderChange = async (next: string) => {
+    touchedRef.current = true;
     setProvider(next);
     setDirty(true);
     setError(null);
@@ -322,23 +376,36 @@ export function GeospatialMapPicker({
       if (!window.mapManager) {
         return;
       }
+      setMapError(null);
+      setReady(false);
       // Capture live pan/zoom before recreating the provider (main did this).
       const live = readLiveMap();
-      const lat = Number(live.lat || mapCenterLat);
-      const lng = Number(live.lng || mapCenterLng);
-      const zoom = Number(live.zoom || mapZoom);
+      const { view } = resolveGeoView({
+        lat: live.lat || mapCenterLat,
+        lng: live.lng || mapCenterLng,
+        zoom: live.zoom || mapZoom,
+      });
       const bearing = Number(live.bearing || mapBearing);
+      stopWatchRef.current?.();
+      stopWatchRef.current = watchGoogleAuthFailure(failMap);
       await window.mapManager.setMapProvider(next, {
         containerId: GEO_MAP_ID,
-        lat: Number.isFinite(lat) ? lat : 37.7749,
-        lng: Number.isFinite(lng) ? lng : -122.4194,
-        zoom: Number.isFinite(zoom) && zoom > 0 ? zoom : 15,
+        lat: view.lat,
+        lng: view.lng,
+        zoom: view.zoom,
         rotation: Number.isFinite(bearing) ? bearing : 0,
       });
+      if (!openRef.current) {
+        return;
+      }
+      const map = window.mapManager.getCurrentMapInstance();
+      if (!map) {
+        throw new Error("Map did not render");
+      }
+      stopWatchRef.current?.();
+      stopWatchRef.current = watchProviderFailure(map, failMap);
       window.requestAnimationFrame(() => {
-        const map = window.mapManager?.getCurrentMapInstance?.() as
-          { resize?: () => void } | undefined;
-        map?.resize?.();
+        (map as { resize?: () => void }).resize?.();
       });
       setReady(true);
     } catch (e) {
@@ -348,6 +415,7 @@ export function GeospatialMapPicker({
   };
 
   const searchLocation = () => {
+    touchedRef.current = true;
     setDirty(true);
     window.mapManager?.moveToLocation();
   };
@@ -386,20 +454,21 @@ export function GeospatialMapPicker({
 
       window.mapManager.generateBounds();
       const snap = await pending.promise;
-      const after = readLiveMap();
+      // Persist the state captured before generateBounds(): corners and the snapshot
+      // were built from it, and the user may pan or rotate while the snapshot loads.
       const fieldCorners = (
         document.getElementById("id_map_corners_lla") as HTMLInputElement | null
       )?.value?.trim();
-      const corners = fieldCorners || after.corners || live.corners;
+      const corners = fieldCorners || live.corners;
 
       await onApply({
-        scale: after.scale || live.scale || "100",
+        scale: live.scale || "100",
         mapCornersLla: corners,
         outputLla: "true",
-        mapCenterLat: after.lat || live.lat,
-        mapCenterLng: after.lng || live.lng,
-        mapZoom: after.zoom || live.zoom || mapZoom || "15",
-        mapBearing: after.bearing || live.bearing || mapBearing || "0",
+        mapCenterLat: live.lat,
+        mapCenterLng: live.lng,
+        mapZoom: live.zoom || mapZoom || "15",
+        mapBearing: live.bearing || mapBearing || "0",
         geospatialProvider: provider,
         mapFilename: snap.filename,
         mapMediaUrl: snap.mediaUrl,
@@ -483,13 +552,35 @@ export function GeospatialMapPicker({
                 Go
               </Button>
               <p className="ss-geo-picker-hint">
-                Pan, zoom, and rotate the map to frame the scene. Done captures
-                a snapshot and WGS84 corners, then saves them to the scene.
+                Pan, zoom, and rotate the map to frame the scene. Done saves a
+                square snapshot centered on the map, with its WGS84 corners.
               </p>
+              {Number(mapBearing || 0) !== 0 ? (
+                <p className="ss-geo-picker-hint">
+                  This scene was saved with a rotated map. Click Done to
+                  regenerate its corners and snapshot from the current view.
+                </p>
+              ) : null}
               {error ? <p className="ss-geo-picker-error">{error}</p> : null}
             </div>
-            <div className="ss-geo-picker-map-wrap">
+            <div
+              className="ss-geo-picker-map-wrap"
+              onPointerDown={() => {
+                touchedRef.current = true;
+              }}
+              onWheel={() => {
+                touchedRef.current = true;
+              }}
+            >
               <div id={GEO_MAP_ID} />
+              {!ready && !mapError && !error ? (
+                <LoadingOverlay label="Loading map…" />
+              ) : null}
+              {mapError ? (
+                <div className="ss-geo-map-error" role="alert">
+                  {mapError}
+                </div>
+              ) : null}
             </div>
             <div
               id="ss-geo-map-bridge"

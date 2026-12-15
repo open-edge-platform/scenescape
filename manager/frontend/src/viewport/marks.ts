@@ -4,6 +4,11 @@
 import { useEffect, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { SceneObjectMark } from "../scene/map/liveMarks";
+import {
+  isInsideMapBounds,
+  MAP_BOUNDS_MARGIN_M,
+  type MapExtent,
+} from "../placement/sceneGeometry";
 import { getViewportState, useViewportStore } from "./store";
 import type { MarkEntity } from "./types";
 
@@ -177,6 +182,31 @@ export function buildMarkEntities(
 }
 
 /**
+ * Split marks into those inside the map extent (plus `margin`) and the ids of
+ * those outside. Outside marks are hidden, never clamped to the edge. A null
+ * extent keeps every mark.
+ */
+export function splitMarksByBounds(
+  marks: MarkEntity[],
+  extent: MapExtent | null,
+  margin: number,
+): { visible: MarkEntity[]; outsideIds: string[] } {
+  if (!extent) {
+    return { visible: marks, outsideIds: [] };
+  }
+  const visible: MarkEntity[] = [];
+  const outsideIds: string[] = [];
+  for (const m of marks) {
+    if (isInsideMapBounds(m.position[0], m.position[1], extent, margin)) {
+      visible.push(m);
+    } else {
+      outsideIds.push(m.id);
+    }
+  }
+  return { visible, outsideIds };
+}
+
+/**
  * Subscribe to live marks and mirror them into the viewport store.
  * Safe to mount once per scene; unmounting removes this scene's marks.
  */
@@ -204,10 +234,20 @@ export function useViewportMarks({ assetMarkColors }: MarkHookOptions): void {
         seen.delete(id);
       }
       const entities = buildMarkEntities(objects, seen, colors, now);
-      if (gone.length > 0 || entities.length > 0) {
-        getViewportState().upsertEntities(entities, {
+      const state = getViewportState();
+      const { visible, outsideIds } = splitMarksByBounds(
+        entities,
+        state.mapExtent,
+        MAP_BOUNDS_MARGIN_M,
+      );
+      // Only drop outside marks that are currently drawn, so a mark parked off
+      // the map does not rewrite the store every frame.
+      const hide = outsideIds.filter((id) => id in state.entities);
+      state.setMarksOutsideMap(outsideIds.length);
+      if (gone.length > 0 || visible.length > 0 || hide.length > 0) {
+        state.upsertEntities(visible, {
           fromMarks: true,
-          removeIds: gone,
+          removeIds: [...gone, ...hide],
         });
       }
     };
@@ -244,6 +284,7 @@ export function useViewportMarks({ assetMarkColors }: MarkHookOptions): void {
       window.removeEventListener("ss-show-trails", onTrails);
       window.clearInterval(pruneTimer);
       getViewportState().removeEntitiesByType("mark");
+      getViewportState().setMarksOutsideMap(0);
       seen.clear();
     };
   }, []);

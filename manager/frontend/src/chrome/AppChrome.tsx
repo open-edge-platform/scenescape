@@ -16,19 +16,27 @@ function navClass(id: ChromeActiveNav, active: ChromeActiveNav): string {
 
 type Props = {
   bootstrap: ChromeBootstrap;
+  /**
+   * When false, skip the Bootstrap top navbar (single-pane ViewportMenuBar
+   * owns those hard-contract ids). About modal still mounts.
+   */
+  showNav?: boolean;
 };
 
 /**
  * Manager navbar + about modal. Hard-contract ids match the former Django
  * base.html chrome (skill freeze table).
  */
-export function AppChrome({ bootstrap }: Props) {
+export function AppChrome({ bootstrap, showNav = true }: Props) {
   const active = useMemo(
     () => bootstrap.activeNav ?? activeNavFromPath(window.location.pathname),
     [bootstrap.activeNav],
   );
 
   useEffect(() => {
+    if (!showNav) {
+      return;
+    }
     const about = document.getElementById("nav-about");
     const modal = document.getElementById("ss-about-modal");
     const w = window as unknown as {
@@ -51,194 +59,196 @@ export function AppChrome({ bootstrap }: Props) {
     return () => {
       $about.off?.("click", handler);
     };
-  }, [bootstrap.authenticated]);
+  }, [bootstrap.authenticated, showNav]);
 
   const { urls } = bootstrap;
 
   return (
     <>
-      <nav className="navbar navbar-expand-md navbar-dark bg-dark fixed-top hide-fullscreen">
-        <button
-          className="navbar-toggler navbar-toggler-right"
-          type="button"
-          data-toggle="collapse"
-          data-target="#navbarMain"
-          aria-controls="navbarMain"
-          aria-expanded="false"
-          aria-label="Toggle navigation"
-        >
-          <span className="navbar-toggler-icon" />
-        </button>
-        <a className="navbar-brand" href={urls.home} id="home">
-          <span className="ss-brand-stack">
-            <span className="ss-wordmark">{bootstrap.appName}</span>
-            <span className="ss-brand-version" id="navbar-version">
-              Version {bootstrap.appVersion}
+      {showNav ? (
+        <nav className="navbar navbar-expand-md navbar-dark bg-dark fixed-top hide-fullscreen">
+          <button
+            className="navbar-toggler navbar-toggler-right"
+            type="button"
+            data-toggle="collapse"
+            data-target="#navbarMain"
+            aria-controls="navbarMain"
+            aria-expanded="false"
+            aria-label="Toggle navigation"
+          >
+            <span className="navbar-toggler-icon" />
+          </button>
+          <a className="navbar-brand" href={urls.home} id="home">
+            <span className="ss-brand-stack">
+              <span className="ss-wordmark">{bootstrap.appName}</span>
+              <span className="ss-brand-version" id="navbar-version">
+                Version {bootstrap.appVersion}
+              </span>
             </span>
-          </span>
-        </a>
+          </a>
 
-        {bootstrap.authenticated ? (
-          <div className="collapse navbar-collapse" id="navbarMain">
-            <ul className="navbar-nav mr-auto">
-              <li className="nav-item">
-                <a
-                  className={navClass("scenes", active)}
-                  id="nav-scenes"
-                  href={urls.scenes}
-                >
-                  Scenes
-                </a>
-              </li>
-              <li className="nav-item">
-                <a
-                  className={navClass("cameras", active)}
-                  id="nav-cameras"
-                  href={urls.cameras}
-                >
-                  Cameras
-                </a>
-              </li>
-              <li className="nav-item">
-                <a
-                  className={navClass("sensors", active)}
-                  id="nav-sensors"
-                  href={urls.sensors}
-                >
-                  Sensors
-                </a>
-              </li>
-              {bootstrap.isKubernetes && urls.models ? (
+          {bootstrap.authenticated ? (
+            <div className="collapse navbar-collapse" id="navbarMain">
+              <ul className="navbar-nav mr-auto">
                 <li className="nav-item">
                   <a
-                    className={navClass("models", active)}
-                    id="nav-models"
-                    href={urls.models}
+                    className={navClass("scenes", active)}
+                    id="nav-scenes"
+                    href={urls.scenes}
                   >
-                    Models
+                    Scenes
                   </a>
                 </li>
-              ) : null}
-              <li className="nav-item">
-                <a
-                  className={navClass("assets", active)}
-                  id="nav-object-library"
-                  href={urls.assets}
-                >
-                  Object Library
-                </a>
-              </li>
-              {bootstrap.isSuperuser && urls.pipelines ? (
                 <li className="nav-item">
                   <a
-                    className={navClass("pipelines", active)}
-                    id="nav-pipelines"
-                    href={urls.pipelines}
+                    className={navClass("cameras", active)}
+                    id="nav-cameras"
+                    href={urls.cameras}
                   >
-                    Pipelines
+                    Cameras
                   </a>
                 </li>
-              ) : null}
-              <li className="nav-item dropdown ss-nav-hover">
-                <a
-                  className="nav-link dropdown-toggle"
-                  href="#"
-                  id="nav-help"
-                  role="button"
-                  data-toggle="dropdown"
-                  aria-haspopup="true"
-                  aria-expanded="false"
-                >
-                  Help
-                </a>
-                <div className="dropdown-menu" aria-labelledby="nav-help">
+                <li className="nav-item">
                   <a
-                    className="dropdown-item"
-                    id="nav-docs"
-                    href={urls.docs}
-                    target="docs"
-                    rel="noopener noreferrer"
+                    className={navClass("sensors", active)}
+                    id="nav-sensors"
+                    href={urls.sensors}
                   >
-                    Documentation
+                    Sensors
                   </a>
+                </li>
+                {bootstrap.isKubernetes && urls.models ? (
+                  <li className="nav-item">
+                    <a
+                      className={navClass("models", active)}
+                      id="nav-models"
+                      href={urls.models}
+                    >
+                      Models
+                    </a>
+                  </li>
+                ) : null}
+                <li className="nav-item">
                   <a
-                    className="dropdown-item"
-                    id="nav-support"
-                    href={urls.support}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    className={navClass("assets", active)}
+                    id="nav-object-library"
+                    href={urls.assets}
                   >
-                    Support
+                    Object Library
                   </a>
-                  <a
-                    className="dropdown-item"
-                    href="#"
-                    id="nav-about"
-                    data-toggle="modal"
-                    data-target="#ss-about-modal"
-                  >
-                    About
-                  </a>
-                </div>
-              </li>
-            </ul>
-
-            <div className="ss-nav-trailing">
-              <ul className="navbar-nav navbar-right">
+                </li>
+                {bootstrap.isSuperuser && urls.pipelines ? (
+                  <li className="nav-item">
+                    <a
+                      className={navClass("pipelines", active)}
+                      id="nav-pipelines"
+                      href={urls.pipelines}
+                    >
+                      Pipelines
+                    </a>
+                  </li>
+                ) : null}
                 <li className="nav-item dropdown ss-nav-hover">
                   <a
                     className="nav-link dropdown-toggle"
                     href="#"
-                    id="navbar-username"
+                    id="nav-help"
                     role="button"
                     data-toggle="dropdown"
                     aria-haspopup="true"
                     aria-expanded="false"
                   >
-                    {bootstrap.username}
+                    Help
                   </a>
-                  <div
-                    className="dropdown-menu dropdown-menu-right"
-                    aria-labelledby="navbar-username"
-                  >
-                    {bootstrap.isStaff ? (
-                      <>
-                        <a
-                          className="dropdown-item"
-                          id="nav-admin"
-                          href={urls.admin}
-                          target="admin"
-                        >
-                          Admin
-                        </a>
-                        <div className="dropdown-divider" />
-                      </>
-                    ) : null}
+                  <div className="dropdown-menu" aria-labelledby="nav-help">
                     <a
                       className="dropdown-item"
-                      id="nav-sign-out"
-                      href={urls.signOut}
+                      id="nav-docs"
+                      href={urls.docs}
+                      target="docs"
+                      rel="noopener noreferrer"
                     >
-                      Log out
+                      Documentation
+                    </a>
+                    <a
+                      className="dropdown-item"
+                      id="nav-support"
+                      href={urls.support}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Support
+                    </a>
+                    <a
+                      className="dropdown-item"
+                      href="#"
+                      id="nav-about"
+                      data-toggle="modal"
+                      data-target="#ss-about-modal"
+                    >
+                      About
                     </a>
                   </div>
                 </li>
               </ul>
+
+              <div className="ss-nav-trailing">
+                <ul className="navbar-nav navbar-right">
+                  <li className="nav-item dropdown ss-nav-hover">
+                    <a
+                      className="nav-link dropdown-toggle"
+                      href="#"
+                      id="navbar-username"
+                      role="button"
+                      data-toggle="dropdown"
+                      aria-haspopup="true"
+                      aria-expanded="false"
+                    >
+                      {bootstrap.username}
+                    </a>
+                    <div
+                      className="dropdown-menu dropdown-menu-right"
+                      aria-labelledby="navbar-username"
+                    >
+                      {bootstrap.isStaff ? (
+                        <>
+                          <a
+                            className="dropdown-item"
+                            id="nav-admin"
+                            href={urls.admin}
+                            target="admin"
+                          >
+                            Admin
+                          </a>
+                          <div className="dropdown-divider" />
+                        </>
+                      ) : null}
+                      <a
+                        className="dropdown-item"
+                        id="nav-sign-out"
+                        href={urls.signOut}
+                      >
+                        Log out
+                      </a>
+                    </div>
+                  </li>
+                </ul>
+                <NavTrailingControls
+                  intelHref={urls.intel}
+                  logoSrc={urls.intelLogo}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="ss-nav-trailing">
               <NavTrailingControls
                 intelHref={urls.intel}
                 logoSrc={urls.intelLogo}
               />
             </div>
-          </div>
-        ) : (
-          <div className="ss-nav-trailing">
-            <NavTrailingControls
-              intelHref={urls.intel}
-              logoSrc={urls.intelLogo}
-            />
-          </div>
-        )}
-      </nav>
+          )}
+        </nav>
+      ) : null}
       <AboutModal
         appName={bootstrap.appName}
         appVersion={bootstrap.appVersion}

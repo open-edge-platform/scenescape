@@ -246,8 +246,12 @@ class Browser(Firefox):
             button.click()
 
             try:
+              # Browse list pages render the legacy navbar; workspace pages
+              # (scenes home, scene detail) set body.ss-workspace-chrome and
+              # render no navbar, so accept either as the logged-in marker.
               WebDriverWait(self, LOGIN_BUTTON_TIMEOUT).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "ul.navbar-nav")))
+                EC.presence_of_element_located(
+                  (By.CSS_SELECTOR, "ul.navbar-nav, body.ss-workspace-chrome")))
               success = True
               break
             except TimeoutException:

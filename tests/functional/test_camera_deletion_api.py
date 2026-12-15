@@ -64,7 +64,7 @@ class CameraDeletionTest(FunctionalTest):
     try:
       # Make sure that the Scenescape is up and running
       log.info("Make sure that the Scenescape is up and running")
-      assert self.sceneScapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
+      assert self.scenescapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
 
       # Step 1: Create a temporary scene to initially attach camera
       log.info(f"Creating temporary scene: {self.newSceneName}")

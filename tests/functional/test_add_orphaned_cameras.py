@@ -53,7 +53,7 @@ class OrphanedCameraTest(FunctionalTest):
     """
 
     log.info("Make sure that the Scenescape is up and running")
-    assert self.sceneScapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
+    assert self.scenescapeReady(MAX_ATTEMPTS, MAX_CONTROLLER_WAIT)
 
     try:
       log.info(f"Generating a new scene: {self.newSceneName}")

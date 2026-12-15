@@ -29,7 +29,8 @@ body:has(.sign-in-page) .navbar {
 }
 
 body:has(.sign-in-page) .wrapper {
-  min-height: 100vh;
+  /* Centering within the top half puts the card's center at 25% of the height. */
+  min-height: 50vh;
   display: flex;
   align-items: center;
   justify-content: center;

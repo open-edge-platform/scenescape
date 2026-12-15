@@ -18,7 +18,8 @@
 
 /*
  * Full-viewport React shell: one flex column from document to workspace.
- * Global nav stays; page chrome (wrapper padding / body offsets) yields the rest.
+ * Single-pane workspace hides the Bootstrap top navbar (ss-workspace-chrome);
+ * ViewportMenuBar owns those nav contracts.
  */
 html.ss-scene-workspace,
 body.ss-scene-workspace {
@@ -35,27 +36,37 @@ body.ss-scene-workspace {
   margin: 0;
 }
 
-body.ss-scene-workspace > #ss-chrome-root {
+body.ss-scene-workspace:not(.ss-workspace-chrome) > #ss-chrome-root {
   flex: 0 0 auto;
 }
 
-body.ss-scene-workspace > .navbar.fixed-top,
-body.ss-scene-workspace #ss-chrome-root > .navbar.fixed-top {
+body.ss-scene-workspace:not(.ss-workspace-chrome) > .navbar.fixed-top,
+body.ss-scene-workspace:not(.ss-workspace-chrome)
+  #ss-chrome-root
+  > .navbar.fixed-top {
   position: sticky;
   top: 0;
   flex: 0 0 auto;
   z-index: 1030;
 }
 
-body.ss-scene-workspace > .navbar.fixed-top .navbar-brand,
-body.ss-scene-workspace #ss-chrome-root > .navbar.fixed-top .navbar-brand {
+body.ss-scene-workspace:not(.ss-workspace-chrome)
+  > .navbar.fixed-top
+  .navbar-brand,
+body.ss-scene-workspace:not(.ss-workspace-chrome)
+  #ss-chrome-root
+  > .navbar.fixed-top
+  .navbar-brand {
   padding-top: 0.2rem;
   padding-bottom: 0.2rem;
   font-size: 1rem;
 }
 
-body.ss-scene-workspace > .navbar.fixed-top .nav-link,
-body.ss-scene-workspace #ss-chrome-root > .navbar.fixed-top .nav-link {
+body.ss-scene-workspace:not(.ss-workspace-chrome) > .navbar.fixed-top .nav-link,
+body.ss-scene-workspace:not(.ss-workspace-chrome)
+  #ss-chrome-root
+  > .navbar.fixed-top
+  .nav-link {
   font-size: 0.875rem;
 }
 

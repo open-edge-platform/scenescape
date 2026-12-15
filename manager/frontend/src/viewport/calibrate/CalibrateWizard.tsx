@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppToast } from "../../components/ToastProvider";
 import {
   frameToBase64,
@@ -13,7 +13,6 @@ import {
 } from "../../lib/autocalibration";
 import { api, type RestError } from "../../lib/rest";
 import { restPoseToRigEuler } from "../entities";
-import { ProjectionOpacitySlider } from "../ProjectionOpacitySlider";
 import { getViewportState } from "../store";
 import {
   getCalibrateState,
@@ -24,12 +23,17 @@ import {
   TRANSFORM_TYPE_POINT,
   zipCalibratePairs,
 } from "./types";
+import { commitPriorPose, restorePriorPose } from "./calibrateCamera";
+import { CalibrateDetailsDialog } from "./CalibrateDetailsDialog";
+import { fitChipModel } from "./fitPresentation";
 import "./CalibrateWizard.css";
+
+/** Below this bar width the step text is hidden (CSS class is-narrow). */
+const NARROW_BAR_PX = 1100;
 
 type Props = {
   sceneId: string;
   authToken: string;
-  cameras: { id: string; sensorId: string; name: string }[];
 };
 
 /**
@@ -39,7 +43,6 @@ type Props = {
 export function CalibrateWizard({
   sceneId,
   authToken,
-  cameras,
 }: Props): React.JSX.Element {
   const toast = useAppToast();
   const cameraId = useCalibrateStore((s) => s.cameraId);
@@ -49,17 +52,12 @@ export function CalibrateWizard({
   const mapPoints = useCalibrateStore((s) => s.mapPoints);
   const dirty = useCalibrateStore((s) => s.dirty);
   const optics = useCalibrateStore((s) => s.optics);
-  const lockFocal = useCalibrateStore((s) => s.lockFocal);
+  const fit = useCalibrateStore((s) => s.fit);
   const poseLocked = useCalibrateStore((s) => s.poseLocked);
-  const poseOrigin = useCalibrateStore((s) => s.poseOrigin);
-  const priorPose = useCalibrateStore((s) => s.priorPose);
   const exit = useCalibrateStore((s) => s.exit);
   const undoPoint = useCalibrateStore((s) => s.undoPoint);
   const resetPoints = useCalibrateStore((s) => s.resetPoints);
   const markClean = useCalibrateStore((s) => s.markClean);
-  const setLockFocal = useCalibrateStore((s) => s.setLockFocal);
-  const setPoseLocked = useCalibrateStore((s) => s.setPoseLocked);
-  const enter = useCalibrateStore((s) => s.enter);
   const pairCount =
     camPoints.length === mapPoints.length ? camPoints.length : 0;
   const hasPoints = camPoints.length > 0 || mapPoints.length > 0;
@@ -74,6 +72,15 @@ export function CalibrateWizard({
   const updatingPose = useCalibrateStore((s) => s.updatingPose);
 
   const canSave = pairCount >= 4 && dirty && !busy && Boolean(optics);
+  const fitChip = fitChipModel(fit);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsBtnRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [narrowBar, setNarrowBar] = useState(false);
+  const closeDetails = useCallback(() => {
+    setDetailsOpen(false);
+    detailsBtnRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,22 +97,11 @@ export function CalibrateWizard({
     };
   }, [sceneId, sensorId, authToken]);
 
-  const restorePrior = () => {
-    if (!cameraId || !priorPose) {
-      return;
-    }
-    getViewportState().updateEntity(cameraId, {
-      position: priorPose.position,
-      rotation: priorPose.rotation,
-      fov: priorPose.fov,
-    });
-  };
-
   const onExit = () => {
     if (dirty && !window.confirm("Discard unsaved calibration changes?")) {
       return;
     }
-    restorePrior();
+    restorePriorPose();
     exit();
   };
 
@@ -221,6 +217,10 @@ export function CalibrateWizard({
       } catch {
         /* keep live preview pose */
       }
+      // Saved pose is the new baseline; Exit / camera switch must not revert it.
+      if (cameraId) {
+        commitPriorPose(cameraId);
+      }
     } catch (err) {
       toast.show((err as RestError).message || "Save failed", "bad");
     } finally {
@@ -239,6 +239,21 @@ export function CalibrateWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exit once
   }, []);
 
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) {
+      return;
+    }
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        setNarrowBar(entry.contentRect.width < NARROW_BAR_PX);
+      }
+    });
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   const stepLabel = updatingPose
     ? pairCount >= 6
       ? "Updating pose + fx/fy…"
@@ -252,140 +267,97 @@ export function CalibrateWizard({
         : "Step 3–4 · Frustum updated · Save when ready";
 
   return (
-    <div className="ss-cal-wizard" role="toolbar" aria-label="Calibration wizard">
-      <span className="ss-cal-wizard-badge">Calibrate</span>
-      <label className="ss-cal-wizard-cam">
-        <span className="ss-viewport-bar-label">Camera</span>
-        <select
-          value={cameraId || ""}
-          onChange={(ev) => {
-            const id = ev.target.value;
-            const cam = cameras.find((c) => c.id === id);
-            if (!cam) {
-              return;
-            }
-            if (dirty && !window.confirm("Switch camera and discard points?")) {
-              return;
-            }
-            restorePrior();
-            enter({
-              cameraId: cam.id,
-              sensorId: cam.sensorId,
-              cameraName: cam.name,
-            });
-          }}
-          aria-label="Select camera to calibrate"
-        >
-          {cameras.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="ss-cal-wizard-step" title={stepLabel}>
-        {stepLabel}
-      </span>
-      <ProjectionOpacitySlider cameraId={cameraId || undefined} />
-      <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <label
-        className="ss-cal-wizard-check"
-        title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
-      >
-        <input
-          type="checkbox"
-          checked={poseLocked}
-          disabled={busy}
-          onChange={(ev) => {
-            setPoseLocked(ev.target.checked);
-            useCalibrateStore.setState({ dirty: true });
-          }}
-        />
-        <span>Pose locked</span>
-      </label>
-      {poseOrigin ? (
-        <span
-          className="ss-cal-wizard-origin"
-          title={`Calibration origin: ${poseOrigin}`}
-        >
-          Origin: {poseOrigin}
+    <div
+      ref={barRef}
+      className={`ss-cal-wizard ss-cal-wizard-calibrate${narrowBar ? " is-narrow" : ""}`}
+      role="toolbar"
+      aria-label="Calibration wizard"
+    >
+      <div className="ss-cal-wizard-group ss-cal-wizard-group-start">
+        <span className="ss-cal-wizard-badge">Calibrate</span>
+        <span className="ss-cal-wizard-step" title={stepLabel}>
+          {stepLabel}
         </span>
-      ) : null}
-      {(["fx", "fy"] as const).map((axis) => (
-        <label
-          key={axis}
-          className="ss-cal-wizard-check"
+      </div>
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
+      <div className="ss-cal-wizard-group">
+        <button
+          type="button"
+          ref={detailsBtnRef}
+          className="ss-tool-btn"
+          aria-haspopup="dialog"
+          aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen(true)}
+          title="Open calibration details: fit, pose, and optics"
+        >
+          Details
+        </button>
+        {fitChip ? (
+          <button
+            type="button"
+            className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+            aria-haspopup="dialog"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen(true)}
+            title="Fit check: open calibration details"
+          >
+            {fitChip.text}
+          </button>
+        ) : null}
+      </div>
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
+      <div className="ss-cal-wizard-group">
+        <button
+          type="button"
+          className="ss-tool-btn"
+          disabled={!hasPoints || busy}
+          onClick={undoPoint}
+          title="Undo last point"
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          className="ss-tool-btn"
+          disabled={!hasPoints || busy}
+          onClick={resetPoints}
+          title="Clear all points"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          className="ss-tool-btn"
+          id="auto-autocalibration"
+          disabled={!autoReady || autoBusy || !feedImageUrl || busy}
+          title={autoBusy ? "Waiting for AprilTag calibration…" : autoTitle}
+          onClick={() => void onAutoCalibrate()}
+        >
+          <i className="bi bi-lightning" aria-hidden="true" />
+          <span className="ss-tool-label">
+            {autoBusy ? "Calibrating…" : "Auto Calibrate"}
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`ss-tool-btn ss-tool-save${dirty && pairCount >= 4 ? " is-dirty" : ""}`}
+          disabled={!canSave}
+          onClick={onSave}
           title={
-            lockFocal[axis]
-              ? `Unlock ${axis} to estimate focal length (needs 6+ pairs)`
-              : `Lock ${axis} when the focal length is known`
+            camPoints.length !== mapPoints.length
+              ? "Need an equal number of points in each view"
+              : pairCount < 4
+                ? "Need at least 4 point pairs"
+                : "Save calibration (PUT camera)"
           }
         >
-          <input
-            type="checkbox"
-            checked={lockFocal[axis]}
-            disabled={busy}
-            onChange={(ev) => {
-              setLockFocal((prev) => ({
-                ...prev,
-                [axis]: ev.target.checked,
-              }));
-              useCalibrateStore.setState({ dirty: true });
-            }}
-          />
-          <span>Lock {axis}</span>
-        </label>
-      ))}
+          <i className="bi bi-check-lg" aria-hidden="true" />
+          <span className="ss-tool-label">
+            {busy ? "Saving…" : savedFlash ? "Saved" : "Save"}
+          </span>
+        </button>
+      </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <button
-        type="button"
-        className="ss-tool-btn"
-        disabled={!hasPoints || busy}
-        onClick={undoPoint}
-        title="Undo last point"
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        className="ss-tool-btn"
-        disabled={!hasPoints || busy}
-        onClick={resetPoints}
-        title="Clear all points"
-      >
-        Reset
-      </button>
-      <button
-        type="button"
-        className="ss-tool-btn"
-        id="auto-autocalibration"
-        disabled={!autoReady || autoBusy || !feedImageUrl || busy}
-        title={autoBusy ? "Waiting for AprilTag calibration…" : autoTitle}
-        onClick={() => void onAutoCalibrate()}
-      >
-        <i className="bi bi-lightning" aria-hidden="true" />
-        <span className="ss-tool-label">
-          {autoBusy ? "Calibrating…" : "Auto Calibrate"}
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`ss-tool-btn ss-tool-save${dirty && pairCount >= 4 ? " is-dirty" : ""}`}
-        disabled={!canSave}
-        onClick={onSave}
-        title={
-          camPoints.length !== mapPoints.length
-            ? "Need an equal number of points in each view"
-            : pairCount < 4
-              ? "Need at least 4 point pairs"
-              : "Save calibration (PUT camera)"
-        }
-      >
-        <i className="bi bi-check-lg" aria-hidden="true" />
-        <span className="ss-tool-label">
-          {busy ? "Saving…" : savedFlash ? "Saved" : "Save"}
-        </span>
-      </button>
       <button
         type="button"
         className="ss-tool-btn ss-cal-wizard-exit"
@@ -394,6 +366,11 @@ export function CalibrateWizard({
       >
         Exit
       </button>
+      <CalibrateDetailsDialog
+        open={detailsOpen}
+        busy={busy}
+        onClose={closeDetails}
+      />
     </div>
   );
 }

@@ -49,7 +49,9 @@ function SceneDetailInner({ bootstrap }: Props) {
   useEffect(() => {
     const authToken = bootstrap.authToken || "";
     const sid = scene.id;
-    const persist = (options?: { preferHidden?: boolean } | string[]) =>
+    const persist = (
+      options?: { preferHidden?: boolean; onlyRegionId?: string } | string[],
+    ) =>
       persistSceneGeometry(
         authToken,
         sid,
@@ -118,6 +120,7 @@ function SceneDetailInner({ bootstrap }: Props) {
           sceneName={scene.name}
           mapUrl={scene.mapUrl}
           mapScale={scene.scale}
+          osmRoiDisabledReason={scene.osmRoiDisabledReason}
           assetMarkColors={bootstrap.assetMarkColors}
           cameras={cameras}
           sensors={sensors}

@@ -51,12 +51,94 @@ export function mapPlaneSizeMeters(
   return { widthM: w / ppm, heightM: h / ppm, ppm };
 }
 
+/** World extent of a 2D map plane: it spans (0, 0) to (widthM, heightM). */
+export type MapExtent = { widthM: number; heightM: number };
+
+/** Slack around the map edge before a tracked object is hidden. */
+export const MAP_BOUNDS_MARGIN_M = 1;
+
+/**
+ * True when (x, y) lies on the map plane grown by `margin` meters (edges
+ * inclusive). A null extent (GLB map, no map) means bounds are undefined, so
+ * nothing is filtered.
+ */
+export function isInsideMapBounds(
+  x: number,
+  y: number,
+  extent: MapExtent | null | undefined,
+  margin = 0,
+): boolean {
+  if (!extent) {
+    return true;
+  }
+  const m = Math.max(margin, 0);
+  return (
+    x >= -m && x <= extent.widthM + m && y >= -m && y <= extent.heightM + m
+  );
+}
+
+/**
+ * Pixel size to upload for an image so neither side exceeds `maxSize`
+ * (aspect kept). `scale` is 1 when no downscale is needed.
+ */
+export function fitTextureSize(
+  width: number,
+  height: number,
+  maxSize: number | null | undefined,
+): { width: number; height: number; scale: number } {
+  const longest = Math.max(width, height);
+  if (
+    maxSize == null ||
+    !Number.isFinite(maxSize) ||
+    maxSize <= 0 ||
+    longest <= maxSize
+  ) {
+    return { width, height, scale: 1 };
+  }
+  const scale = maxSize / longest;
+  return {
+    width: Math.max(1, Math.floor(width * scale)),
+    height: Math.max(1, Math.floor(height * scale)),
+    scale,
+  };
+}
+
+/**
+ * True when two map URLs resolve to the same resource (the bootstrap carries a
+ * relative `/media/...` path where REST may return an absolute one).
+ */
+export function isSameMapUrl(
+  a: string | null,
+  b: string | null,
+  base = typeof location !== "undefined" ? location.href : "http://localhost/",
+): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  try {
+    return new URL(a, base).href === new URL(b, base).href;
+  } catch {
+    return a === b;
+  }
+}
+
 export function isGlbUrl(url: string | null): boolean {
   if (!url) {
     return false;
   }
   const path = url.split("?")[0].toLowerCase();
   return path.endsWith(".glb") || path.endsWith(".gltf");
+}
+
+/** Same map URL with a reload counter so the browser refetches a replaced file. */
+export function withCacheBust(
+  url: string | null,
+  token: number,
+): string | null {
+  if (!url || token <= 0) {
+    return url;
+  }
+  return `${url}${url.includes("?") ? "&" : "?"}v=${token}`;
 }
 
 function asFiniteNumber(value: unknown): number | null {

@@ -53,6 +53,8 @@ import {
 import { bboxOf, centroidOf, seedEntitiesFromGeometry } from "./geometrySync";
 import { getPersistState } from "./persistStore";
 import { isPointCloudSensor } from "./pointCloud/sensorKind";
+import { occupancyColor } from "./regionOccupancy";
+import { regionGroupColor } from "./regionTypeGroups";
 import { getViewportState, useViewportStore } from "./store";
 import type {
   CameraEntity,
@@ -81,6 +83,8 @@ export interface EntityNodes {
   /** World-space anchor for the name label. */
   labelPos: Vector3;
   setSelected: (on: boolean) => void;
+  /** Tint the fill (live occupancy); null restores the group color. Regions only. */
+  setFillColor?: (hex: string | null) => void;
   setFrustumVisible?: (visible: boolean) => void;
   /**
    * Apply pose/optics from the store without disposing meshes. Used when
@@ -133,7 +137,9 @@ const FLAT_REGION_HEIGHT = 0.15;
 
 function buildRegion(e: RegionEntity): EntityNodes {
   const group = new Group();
-  const baseColor = new Color(e.color);
+  // Outline and idle fill follow the region's type group (matches the Outliner).
+  const groupHex = regionGroupColor(e.roiType);
+  const baseColor = new Color(groupHex);
   const [cx, cy] = centroidOf(e.points);
   const pivot = new Group();
   pivot.position.set(cx, cy, 0);
@@ -201,7 +207,7 @@ function buildRegion(e: RegionEntity): EntityNodes {
     gizmoTarget: pivot,
     labelPos: new Vector3(cx, cy, solidHeight + 0.6),
     setSelected: (on: boolean) => {
-      edgeMat.color.set(on ? "#ffffff" : e.color);
+      edgeMat.color.set(on ? "#ffffff" : groupHex);
       fillMat.opacity = on ? selectedOpacity : idleOpacity;
       fillMat.emissiveIntensity = on
         ? isVolumetric
@@ -210,6 +216,10 @@ function buildRegion(e: RegionEntity): EntityNodes {
         : isVolumetric
           ? 0.05
           : 0.22;
+    },
+    setFillColor: (hex: string | null) => {
+      fillMat.color.set(hex ?? groupHex);
+      fillMat.emissive.set(hex ?? groupHex);
     },
     dispose: () => disposeObject(group),
   };
@@ -909,6 +919,14 @@ export function createMapNodes(mesh: Object3D, e: MapEntity): EntityNodes {
   };
 }
 
+/** Live occupancy fill for a region while "Visualize ROIs" is on; else null (group color). */
+function regionFillHex(e: RegionEntity): string | null {
+  const { showRoiColors, regionCounts } = getViewportState();
+  return showRoiColors
+    ? occupancyColor(regionCounts[e.id] ?? 0, e.occupancy)
+    : null;
+}
+
 function buildEntityNodes(e: ViewportEntity): EntityNodes | null {
   switch (e.type) {
     case "region":
@@ -1265,9 +1283,11 @@ export function useViewportEntities(
         }
       }
       getViewportState().upsertEntities([...regions, ...tripwires]);
-      // Only seed baselines for new ids — don't clear dirty in-progress edits.
+      // Unsaved drafts keep no baseline so they stay dirty until saved.
       getPersistState().captureBaselines(
-        [...regions, ...tripwires].map((e) => e.id),
+        [...regions, ...tripwires]
+          .map((e) => e.id)
+          .filter((id) => !id.startsWith("draft-")),
         { onlyMissing: true },
       );
     };
@@ -1448,7 +1468,7 @@ export function useViewportEntities(
       labelEls.clear();
     };
 
-    const reconcileMap = (e: MapEntity, selectedId: string | null) => {
+    const reconcileMap = (e: MapEntity, selected: Set<string>) => {
       const mesh = world.sceneMesh;
       if (!mesh) {
         return false;
@@ -1466,7 +1486,7 @@ export function useViewportEntities(
         nodes = createMapNodes(mesh, e);
         world.entityNodes.set(e.id, nodes);
       }
-      nodes.setSelected(e.id === selectedId);
+      nodes.setSelected(selected.has(e.id));
       if (e.visible !== false) {
         nodes.applyPose?.(e);
         ensureLabel(e.id, e.name, nodes.labelPos);
@@ -1479,11 +1499,12 @@ export function useViewportEntities(
     };
 
     const reconcile = () => {
-      const { entities, selectedId, showFrustums } = getViewportState();
+      const { entities, selectedIds, showFrustums } = getViewportState();
+      const selected = new Set(selectedIds);
       const seen = new Set<string>();
       for (const e of Object.values(entities)) {
         if (e.type === "map") {
-          if (reconcileMap(e, selectedId)) {
+          if (reconcileMap(e, selected)) {
             seen.add(e.id);
           }
           continue;
@@ -1505,8 +1526,11 @@ export function useViewportEntities(
         }
         world.entityRoot.add(nodes.group);
         world.entityNodes.set(e.id, nodes);
-        nodes.setSelected(e.id === selectedId);
+        nodes.setSelected(selected.has(e.id));
         nodes.setFrustumVisible?.(showFrustums);
+        if (e.type === "region") {
+          nodes.setFillColor?.(regionFillHex(e));
+        }
         ensureLabel(e.id, e.name, nodes.labelPos);
       }
       for (const [id, nodes] of world.entityNodes) {
@@ -1523,9 +1547,19 @@ export function useViewportEntities(
       }
     };
 
-    const updateSelection = (selectedId: string | null) => {
+    const updateSelection = (selected: Set<string>) => {
       for (const [id, nodes] of world.entityNodes) {
-        nodes.setSelected(id === selectedId);
+        nodes.setSelected(selected.has(id));
+      }
+    };
+
+    const updateRegionFills = () => {
+      const { entities } = getViewportState();
+      for (const [id, nodes] of world.entityNodes) {
+        const e = entities[id];
+        if (e?.type === "region") {
+          nodes.setFillColor?.(regionFillHex(e));
+        }
       }
     };
 
@@ -1549,8 +1583,14 @@ export function useViewportEntities(
       if (s.poseVersion !== prev.poseVersion) {
         applyPoses();
       }
-      if (s.selectedId !== prev.selectedId) {
-        updateSelection(s.selectedId);
+      if (s.selectedIds !== prev.selectedIds) {
+        updateSelection(new Set(s.selectedIds));
+      }
+      if (
+        s.showRoiColors !== prev.showRoiColors ||
+        s.regionCounts !== prev.regionCounts
+      ) {
+        updateRegionFills();
       }
       if (s.showFrustums !== prev.showFrustums) {
         for (const [, nodes] of world.entityNodes) {
@@ -1585,7 +1625,17 @@ export function useViewportEntities(
     };
     world.onFrame.add(updateLabels);
 
+    const onOccupancy = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ uuid?: string; count?: number }>)
+        .detail;
+      if (detail?.uuid && Number.isFinite(detail.count)) {
+        getViewportState().setRegionCount(detail.uuid, Number(detail.count));
+      }
+    };
+    window.addEventListener("ss-roi-occupancy", onOccupancy);
+
     return () => {
+      window.removeEventListener("ss-roi-occupancy", onOccupancy);
       unsubscribe();
       world.onFrame.delete(updateLabels);
       clearNodes();

@@ -27,10 +27,17 @@ describe("TOOLS", () => {
       "camera",
       "sensor",
       "measure",
+      "select",
     ];
     for (const id of expected) {
       expect(ids).toContain(id);
     }
+  });
+
+  it("offers the Select area tool on Q, not a legacy box tool", () => {
+    expect(TOOLS.map((t) => t.id)).not.toContain("box");
+    expect(() => toolDef("box" as ToolId)).toThrow();
+    expect(toolDef("select").shortcut).toBe("Q");
   });
 
   it("toolDef resolves and throws on unknown ids", () => {

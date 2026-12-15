@@ -51,15 +51,15 @@ class MapInterface {
   // Common utility methods
   static SNAPSHOT_SIZE_PX = 1280;
 
-  // Pixels per metre of a map image at latitude `lat` and `zoom`.
-  // `tileSize` is the provider's world size in px at zoom 0: 256 for Google
-  // Maps (default), 512 for Mapbox GL.
-  calculateScale(lat, zoom, tileSize = 256) {
+  // A location search never leaves the map wider than city level.
+  static SEARCH_MIN_ZOOM = 12;
+
+  calculateScale(lat, zoom) {
     // Earth's circumference at equator in meters
     const EARTH_CIRCUMFERENCE = 40075016.686;
 
-    // At zoom level 0, the entire world (360 degrees) fits in tileSize pixels
-    const pixelsPerDegree = (tileSize * Math.pow(2, zoom)) / 360;
+    // At zoom level 0, the entire world (360 degrees) fits in one base tile
+    const pixelsPerDegree = (this._tileSizePx() * Math.pow(2, zoom)) / 360;
 
     // Convert longitude degrees to meters at the given latitude
     const metersPerDegreeLng =
@@ -71,8 +71,13 @@ class MapInterface {
     return pixelsPerMeter;
   }
 
+  // Base tile size in pixels; providers override (Mapbox uses 512)
+  _tileSizePx() {
+    return 256;
+  }
+
   _mercatorWorldSize(zoom) {
-    return 256 * Math.pow(2, zoom);
+    return this._tileSizePx() * Math.pow(2, zoom);
   }
 
   _lngToMercatorX(lng, zoom) {

@@ -64,18 +64,21 @@ export function entityPersistKey(e: ViewportEntity): string {
         color: e.color,
       });
     case "region":
+      // Color is derived from the saved sectors and is not editable, so it is
+      // not part of the fingerprint.
       return JSON.stringify({
         name: e.name,
-        color: e.color,
         height: e.height,
         bufferSize: e.bufferSize,
         volumetric: e.volumetric,
         points: e.points,
+        roiType: e.roiType,
+        occupancy: e.occupancy,
       });
     case "tripwire":
+      // Tripwires have no persisted color (backend has no field for it).
       return JSON.stringify({
         name: e.name,
-        color: e.color,
         points: e.points,
       });
     case "map":
@@ -224,6 +227,7 @@ export function remapGeometryEntityIds(idMap: Record<string, string>): void {
       state.selectedId && idMap[state.selectedId]
         ? idMap[state.selectedId]
         : state.selectedId,
+    selectedIds: state.selectedIds.map((id) => idMap[id] ?? id),
     structVersion: state.structVersion + 1,
   }));
   getPersistState().captureBaselines(Object.values(idMap));
@@ -248,7 +252,7 @@ export async function persistRegionEntity(
   e: RegionEntity,
 ): Promise<PersistGeometryResult | undefined> {
   writeRegionToModel(e);
-  const geo = await Promise.resolve(persistGeometry());
+  const geo = await Promise.resolve(persistGeometry({ onlyRegionId: e.id }));
   const result = applyGeometryPersistResult(geo || undefined);
   const newId = result?.roiIds?.[e.id] ?? e.id;
   markEntityPersistClean(newId);

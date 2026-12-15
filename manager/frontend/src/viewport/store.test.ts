@@ -38,6 +38,9 @@ const region = (id: string): RegionEntity => ({
   color: "#30d158",
   volumetric: false,
   bufferSize: 0,
+  roiType: "",
+  osmDerived: false,
+  occupancy: { greenMin: 0, yellowMin: 2, redMin: 5, rangeMax: 10 },
 });
 
 const mark = (id: string): MarkEntity => ({
@@ -57,6 +60,7 @@ describe("useViewportStore", () => {
     useViewportStore.getState().clearEntities();
     useViewportStore.setState({
       selectedId: null,
+      selectedIds: [],
       viewPreset: "persp",
       ortho: false,
       showGrid: true,
@@ -407,6 +411,81 @@ describe("useViewportStore", () => {
     });
   });
 
+  it("selectMany sets the primary to the first id and keeps the tool", () => {
+    const s = useViewportStore.getState();
+    s.setTool("move");
+    s.selectMany(["reg-a", "reg-b"]);
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "reg-a",
+      selectedIds: ["reg-a", "reg-b"],
+      activeTool: "move",
+    });
+    s.select("reg-b");
+    expect(useViewportStore.getState().selectedIds).toEqual(["reg-b"]);
+    s.selectMany([]);
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: null,
+      selectedIds: [],
+    });
+  });
+
+  it("a box selection is discarded by a tool change, select, or clear", () => {
+    const area = {
+      kind: "geo" as const,
+      bounds: { south: 1, west: 2, north: 3, east: 4 },
+    };
+    const s = useViewportStore.getState();
+    s.setTool("select");
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a", "reg-b"]);
+
+    s.setTool("select");
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: area,
+      selectedIds: ["reg-a", "reg-b"],
+    });
+
+    s.setTool("move");
+    expect(useViewportStore.getState()).toMatchObject({
+      activeTool: "move",
+      areaSelection: null,
+      selectedId: null,
+      selectedIds: [],
+    });
+
+    s.setTool("select");
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a"]);
+    s.select("cam-a");
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedIds: ["cam-a"],
+    });
+
+    s.setAreaSelection(area);
+    s.selectMany(["reg-a", "reg-b"]);
+    s.clearAreaSelection();
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedId: null,
+      selectedIds: [],
+    });
+  });
+
+  it("removing a selected entity prunes it from the selection", () => {
+    const s = useViewportStore.getState();
+    s.upsertEntities([
+      { id: "reg-a", type: "region", name: "A", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
+      { id: "reg-b", type: "region", name: "B", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
+    ]);
+    s.selectMany(["reg-a", "reg-b"]);
+    s.removeEntity("reg-a");
+    expect(useViewportStore.getState()).toMatchObject({
+      selectedId: "reg-b",
+      selectedIds: ["reg-b"],
+    });
+  });
+
   it("pairs Ortho with the top preset and Persp with persp", () => {
     const s = useViewportStore.getState();
     s.setOrtho(true);
@@ -419,6 +498,81 @@ describe("useViewportStore", () => {
       ortho: false,
       viewPreset: "persp",
     });
+  });
+
+  it("keeps a local meters area and clears it with its selection", () => {
+    const s = useViewportStore.getState();
+    s.setAreaSelection({ kind: "local", min: [0, 0], max: [5, 5] });
+    s.selectMany(["reg-a"]);
+    expect(useViewportStore.getState().areaSelection).toEqual({
+      kind: "local",
+      min: [0, 0],
+      max: [5, 5],
+    });
+    s.clearAreaSelection();
+    expect(useViewportStore.getState()).toMatchObject({
+      areaSelection: null,
+      selectedIds: [],
+    });
+  });
+
+  it("a scene map reload bumps the token and drops the stale area box", () => {
+    const s = useViewportStore.getState();
+    const before = useViewportStore.getState().mapReloadToken;
+    s.setAreaSelection({ kind: "local", min: [0, 0], max: [5, 5] });
+    s.reloadSceneMap();
+    expect(useViewportStore.getState()).toMatchObject({
+      mapReloadToken: before + 1,
+      areaSelection: null,
+    });
+  });
+
+  it("tracks map load status, extent and the outside-map count", () => {
+    const s = useViewportStore.getState();
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "none",
+      mapExtent: null,
+      marksOutsideMap: 0,
+    });
+    s.setMapStatus("loading");
+    s.setMapExtent({ widthM: 12, heightM: 6 });
+    s.setMarksOutsideMap(3);
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "loading",
+      mapExtent: { widthM: 12, heightM: 6 },
+      marksOutsideMap: 3,
+    });
+    s.setMapStatus("error");
+    s.setMapExtent(null);
+    s.setMarksOutsideMap(0);
+    expect(useViewportStore.getState()).toMatchObject({
+      mapStatus: "error",
+      mapExtent: null,
+      marksOutsideMap: 0,
+    });
+    s.setMapStatus("none");
+  });
+
+  it("stores merge picks and clears them only when there are some", () => {
+    const s = useViewportStore.getState();
+    s.setMergePicks([{ uuid: "a", index: 0 }]);
+    expect(useViewportStore.getState().mergePicks).toHaveLength(1);
+    s.clearMergePicks();
+    const cleared = useViewportStore.getState().mergePicks;
+    expect(cleared).toEqual([]);
+    s.clearMergePicks();
+    expect(useViewportStore.getState().mergePicks).toBe(cleared);
+  });
+
+  it("tracks live region counts without notifying on a repeat count", () => {
+    const s = useViewportStore.getState();
+    s.setRegionCount("reg-a", 3);
+    const before = useViewportStore.getState().regionCounts;
+    expect(before["reg-a"]).toBe(3);
+    s.setRegionCount("reg-a", 3);
+    expect(useViewportStore.getState().regionCounts).toBe(before);
+    s.setRegionCount("reg-a", 4);
+    expect(useViewportStore.getState().regionCounts["reg-a"]).toBe(4);
   });
 });
 

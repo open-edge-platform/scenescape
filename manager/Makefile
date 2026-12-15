@@ -133,8 +133,9 @@ sync-three:
 
 # Verification is inlined here (not $(verify-web-asset)) because $@ is the example's
 # relative path, not its output path under $(JSLIBDIR)/examples.
-# Prefer frontend/node_modules (exact UI revision). Fonts are not in the npm
-# package — keep an existing file, else CDN. Rewrite jsm imports to the static asset.
+# Prefer frontend/node_modules (exact UI revision). Fonts left the npm package in
+# r185 (#33744) but remain in the git tag — fetch fonts from jsDelivr gh@rN,
+# other examples from npm. Rewrite jsm imports to the static asset.
 $(JSMEXAMPLES):
 	$(eval RELPATH=$@)
 	$(eval OUT=$(JSLIBDIR)/examples/$@)
@@ -144,7 +145,7 @@ $(JSMEXAMPLES):
 	elif [ -s $(OUT) ]; then \
 	  echo "keep existing $(OUT)"; \
 	else \
-	  URL=https://cdn.jsdelivr.net/npm/three@0.$(THREEJS_VERSION).0/examples/$(RELPATH) \
+	  URL=$(if $(filter fonts/%,$(RELPATH)),https://cdn.jsdelivr.net/gh/mrdoob/three.js@r$(THREEJS_VERSION)/examples/$(RELPATH),https://cdn.jsdelivr.net/npm/three@0.$(THREEJS_VERSION).0/examples/$(RELPATH)) \
 	  && mkdir -p "$$(dirname "$(BUILD_DIR)/$(IMAGE)-downloaded-deps.txt")" \
 	  && echo "$${URL}" >> $(BUILD_DIR)/$(IMAGE)-downloaded-deps.txt \
 	  && curl -f $(CURL_FLAGS) --location --create-dirs --output $(OUT) $${URL} \

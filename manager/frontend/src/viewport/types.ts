@@ -10,6 +10,8 @@
  * SceneEulerPose convention in src/placement (XYZ degrees, Z-up).
  */
 
+import type { GeoBounds } from "../lib/geoCoords";
+
 export type ViewportEntityType =
   | "region"
   | "tripwire"
@@ -26,6 +28,14 @@ export interface ViewportEntityBase {
   visible: boolean;
 }
 
+/** Occupancy bands in people counts: green, yellow, red thresholds and max. */
+export interface RegionOccupancy {
+  greenMin: number;
+  yellowMin: number;
+  redMin: number;
+  rangeMax: number;
+}
+
 export interface RegionEntity extends ViewportEntityBase {
   type: "region";
   /** Floor-plane polygon corners in meters: [x, y]. */
@@ -37,6 +47,11 @@ export interface RegionEntity extends ViewportEntityBase {
   color: string;
   volumetric: boolean;
   bufferSize: number;
+  /** Free-text region type (server `roi_type`, max 150 chars). */
+  roiType: string;
+  /** True when the region was suggested from OpenStreetMap (unsaved suggestion). */
+  osmDerived: boolean;
+  occupancy: RegionOccupancy;
 }
 
 export interface TripwireEntity extends ViewportEntityBase {
@@ -160,6 +175,14 @@ export const SCENE_MAP_ENTITY_ID = "scene-map";
 
 export type ViewPreset = "persp" | "top" | "front" | "side";
 
+/**
+ * Select-area box: lon/lat on scenes with a geospatial transform, otherwise an
+ * axis-aligned box in scene meters.
+ */
+export type AreaSelection =
+  | { kind: "geo"; bounds: GeoBounds }
+  | { kind: "local"; min: [number, number]; max: [number, number] };
+
 /** Phase 1.2 tool ids. `live` is the default navigate + click-to-select tool. */
 export type ToolId =
   | "move"
@@ -170,6 +193,7 @@ export type ToolId =
   | "camera"
   | "sensor"
   | "measure"
+  | "select"
   | "live";
 
 export function isMark(e: ViewportEntity): e is MarkEntity {

@@ -3,7 +3,7 @@
 
 """Recorded per-frame detections and their lookup by video time or frame.
 
-The metadata is a JSON Lines file with one SceneScape camera message per line
+The metadata is a JSON Lines file with one Scenescape camera message per line
 (as published on scenescape/data/camera/<cameraid>):
 
   {"timestamp": "2026-11-13T09:20:12.270Z",

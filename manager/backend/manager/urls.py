@@ -17,6 +17,8 @@ from manager.model_directory_view import ModelDirectory
 from django.urls import re_path
 from manager import api
 
+handler404 = 'manager.views.page_not_found'
+
 urlpatterns = [
   path('admin/', admin.site.urls),
   path('', views.index, name='index'),
@@ -62,6 +64,7 @@ urlpatterns = [
   path('api/v1/scene/<uuid:scene_uid>/geospatial-glbs/<uuid:layer_id>', views.GeospatialGlbLayer.as_view(), name='geospatial_glb_layer'),
   path('api/v1/scene/<uuid:scene_uid>/geospatial-glbs/<uuid:layer_id>/download', views.geospatial_glb_layer_download, name='geospatial_glb_layer_download'),
   path('api/v1/scene/<uuid:scene_uid>/geometry', views.SceneGeometryBatch.as_view(), name='scene_geometry_batch'),
+  path('api/v1/scene/<uuid:scene_uid>/region', views.SceneRegionSave.as_view(), name='scene_region_save'),
   re_path(r'^%s(?P<path>.*)$' % settings.MEDIA_URL[1:],
           views.protected_media,
           {'media_root': settings.MEDIA_ROOT}),

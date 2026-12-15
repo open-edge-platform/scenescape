@@ -201,7 +201,28 @@ export function OpenAdminListDialog({
             </button>
           </div>
         </div>
-        <div className="ss-open-admin-body" id="ss-admin-list-root">
+        <div
+          className="ss-open-admin-body"
+          id="ss-admin-list-root"
+          onClickCapture={(ev) => {
+            // Create / edit / calibrate stay in-workspace via ?ss=; dismiss so
+            // the floating list does not sit on top of the sheet/wizard.
+            const link = (ev.target as HTMLElement | null)?.closest(
+              "a[href]",
+            ) as HTMLAnchorElement | null;
+            if (!link?.href) {
+              return;
+            }
+            try {
+              const url = new URL(link.href, window.location.origin);
+              if (url.searchParams.get("ss")) {
+                onClose();
+              }
+            } catch {
+              /* ignore bad hrefs */
+            }
+          }}
+        >
           {loading ? (
             <p className="ss-open-scene-status">Loading {kind}…</p>
           ) : error ? (

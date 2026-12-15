@@ -100,6 +100,12 @@ export function syncRoiColorSectors(
 export function setRoiOccupancy(roiId: string, occupancy: number): void {
   roiOccupancy[roiId] = occupancy;
   applyRoiColor(roiId);
+  // The 3D viewport tints regions from this event.
+  window.dispatchEvent(
+    new CustomEvent("ss-roi-occupancy", {
+      detail: { uuid: roiId, count: occupancy },
+    }),
+  );
 }
 
 function applyRoiColor(roiId: string): void {

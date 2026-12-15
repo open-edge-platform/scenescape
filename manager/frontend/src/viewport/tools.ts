@@ -19,7 +19,7 @@ export const TOOLS: ToolDef[] = [
     label: "Live",
     icon: "bi-play-circle",
     shortcut: "L",
-    hint: "Orbit (left-drag) and click to select (default)",
+    hint: "Orbit (left-drag) and click to select (default). On a selected region: drag a point to move it, double-click an edge to add a point, Shift+click a point to remove it, Ctrl+click two points on each of two regions to merge them",
   },
   {
     id: "move",
@@ -52,7 +52,7 @@ export const TOOLS: ToolDef[] = [
   {
     id: "tripwire",
     label: "Tripwire",
-    icon: "bi-slash-lg",
+    icon: "bi-slash",
     shortcut: "T",
     hint: "Click 2+ floor points, double-click/Enter to finish (Esc cancels)",
   },
@@ -76,6 +76,13 @@ export const TOOLS: ToolDef[] = [
     icon: "bi-rulers",
     shortcut: "M",
     hint: "Click start, drag to extend, click end · Esc clears",
+  },
+  {
+    id: "select",
+    label: "Select area",
+    icon: "bi-crop",
+    shortcut: "Q",
+    hint: "Drag to select the regions and tripwires in an area (Esc clears). On geospatial maps the area can also suggest OSM ROIs",
   },
 ];
 

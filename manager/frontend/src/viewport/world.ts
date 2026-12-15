@@ -55,6 +55,8 @@ export interface ViewportWorld {
   mapRoot: Group;
   /** Loaded map object (for projection / raycasts); null until loaded. */
   sceneMesh: Object3D | null;
+  /** GPU limits used to size scene-map textures. */
+  textureLimits: { maxTextureSize: number; maxAnisotropy: number };
   /**
    * Per-camera map projectors (live "project frame" / "project all frames").
    * Null until the scene map mesh is loaded.
@@ -339,6 +341,10 @@ export function createViewportWorld(
     entityRoot,
     mapRoot,
     sceneMesh: null,
+    textureLimits: {
+      maxTextureSize: renderer.capabilities.maxTextureSize,
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+    },
     projectionPool: null,
     cameraProjection: null,
     entityNodes: new Map(),

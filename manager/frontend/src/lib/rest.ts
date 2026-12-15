@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { tokenAuthHeaders } from "./session";
+import { getCsrfToken, tokenAuthHeaders } from "./session";
 
 export type RestError = {
   status: number;
@@ -98,12 +98,14 @@ export async function restJson<T>(
   path: string,
   token: string,
   body?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: "same-origin",
     headers: {
       ...tokenAuthHeaders(token),
+      ...extraHeaders,
       Accept: "application/json",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
     },
@@ -155,6 +157,24 @@ export type CameraPipelineState = {
   warnings: string[];
 };
 
+/** Response from `POST /api/v1/calculateintrinsics`. Diagnostics are optional. */
+export type CalculateIntrinsicsResponse = {
+  mtx: number[][];
+  dist: number[] | number[][];
+  euler?: number[];
+  position?: number[];
+  error?: string;
+  rmsError?: number;
+  rejectionRequested?: boolean;
+  rejectionApplied?: boolean;
+  ransacInlierCount?: number | null;
+  fitPointCount?: number;
+  rejectedIndices?: number[];
+  outlierThresholdPx?: number;
+  perPointErrors?: number[];
+  geometryWarnings?: string[];
+};
+
 export const api = {
   getPipelineOptions: (token: string) =>
     restJson<CameraPipelineState>("GET", "/pipelines", token),
@@ -196,15 +216,18 @@ export const api = {
       intrinsics: number[][];
       distortion: number[];
       imageSize: [number, number];
+      /** Scene map scale (pixels/meter). Omit to use the default threshold. */
+      pixelsPerMeter?: number;
+      /** Omit to use the server default (true). */
+      rejectOutliers?: boolean;
     },
   ) =>
-    restJson<{
-      mtx: number[][];
-      dist: number[] | number[][];
-      euler?: number[];
-      position?: number[];
-      error?: string;
-    }>("POST", "/calculateintrinsics", token, data),
+    restJson<CalculateIntrinsicsResponse>(
+      "POST",
+      "/calculateintrinsics",
+      token,
+      data,
+    ),
   createSensor: (token: string, data: unknown) =>
     restJson<Record<string, unknown>>("POST", "/sensor", token, data),
   updateSensor: (token: string, uid: string, data: unknown) =>
@@ -320,9 +343,29 @@ export const api = {
     token: string,
     sceneId: string,
     data: { rois: unknown[]; tripwires: unknown[] },
-  ) =>
-    restJson<{
+  ) => {
+    // Browser sessions take precedence over the Token header on this view, so CSRF must be sent.
+    const csrf = getCsrfToken();
+    return restJson<{
       roi_ids?: Record<string, string>;
       trip_ids?: Record<string, string>;
-    }>("POST", `/scene/${encodeURIComponent(sceneId)}/geometry`, token, data),
+    }>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneId)}/geometry`,
+      token,
+      data,
+      csrf ? { "X-CSRFToken": csrf } : {},
+    );
+  },
+  /** Upsert one region; other regions and tripwires are not touched. */
+  saveSceneRegion: (token: string, sceneId: string, roi: unknown) => {
+    const csrf = getCsrfToken();
+    return restJson<{ roi_ids?: Record<string, string> }>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneId)}/region`,
+      token,
+      roi,
+      csrf ? { "X-CSRFToken": csrf } : {},
+    );
+  },
 };

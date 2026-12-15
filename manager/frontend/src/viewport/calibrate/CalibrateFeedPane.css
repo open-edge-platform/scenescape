@@ -3,50 +3,181 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/*
+ * Floating card over the 3D view. Absolute inside .ss-viewport-split
+ * (position: relative), so the 3D view keeps the full width.
+ */
 .ss-cal-feed {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  width: clamp(22rem, 30%, 32rem);
+  max-width: calc(100% - 24px);
+  max-height: 55%;
   min-width: 0;
-  min-height: 0;
-  height: 100%;
-  background: var(--ss-viewport-bg, var(--ss-surface));
-  border-left: 1px solid var(--ss-border, var(--ss-card-border));
+  overflow: hidden;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ss-panel-bg, var(--ss-card-bg)) 92%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   color: var(--ss-text);
+}
+
+.ss-cal-feed.is-collapsed {
+  max-height: none;
+}
+
+/* Width is user-set and clamped in JS, so the feed keeps its aspect ratio. */
+.ss-cal-feed.is-resized {
+  max-width: none;
+  max-height: none;
 }
 
 .ss-cal-feed-bar {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding: 0.4rem 0.65rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.65rem;
   border-bottom: 1px solid var(--ss-border, var(--ss-card-border));
-  background: var(--ss-panel-bg, var(--ss-card-bg));
   flex: none;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
 }
 
-.ss-cal-feed-title {
+.ss-cal-feed.is-collapsed .ss-cal-feed-bar {
+  border-bottom: 0;
+}
+
+.ss-cal-feed-opacity {
+  margin: 0;
+  gap: 0.25rem;
+}
+
+/* The label text is dropped here; the title and aria-label name the control. */
+.ss-cal-feed-opacity .ss-viewport-bar-label {
+  display: none;
+}
+
+.ss-cal-feed-opacity input[type="range"] {
+  width: 4.5rem;
+  margin: 0;
+}
+
+.ss-cal-feed-opacity .ss-cal-wizard-opacity-val {
+  min-width: 2rem;
+  text-align: right;
+}
+
+/* Fills the spare width so a long camera name cannot push the other controls. */
+.ss-cal-feed-select {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--ss-input-border);
+  background: var(--ss-input-bg, var(--ss-elevated));
+  color: var(--ss-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ss-cal-feed-resize {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  cursor: nesw-resize;
+  touch-action: none;
+  background: linear-gradient(
+    225deg,
+    transparent 55%,
+    var(--ss-text-muted) 55%,
+    var(--ss-text-muted) 65%,
+    transparent 65%,
+    transparent 78%,
+    var(--ss-text-muted) 78%,
+    var(--ss-text-muted) 88%,
+    transparent 88%
+  );
+}
+
+.ss-cal-feed-count {
+  margin-left: auto;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--ss-text-muted);
+  white-space: nowrap;
+}
+
+.ss-cal-feed-info {
+  font-size: 12px;
+  color: var(--ss-text-muted);
+  cursor: help;
+}
+
+/* Portaled to body (fixed) so the card's overflow clip cannot cut it off. */
+.ss-cal-feed-hint {
+  position: fixed;
+  z-index: 1000;
+  max-width: 15rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  border-radius: 6px;
+  background: var(--ss-elevated, var(--ss-card-bg));
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.28);
+  color: var(--ss-text);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.ss-cal-feed-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ss-text-muted);
+  cursor: pointer;
+}
+
+.ss-cal-feed-toggle:hover {
+  background: var(--ss-hover-bg, transparent);
   color: var(--ss-text);
 }
 
-.ss-cal-feed-hint {
-  font-size: 11px;
-  color: var(--ss-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ss-cal-feed-toggle:focus-visible,
+.ss-cal-feed-info:focus-visible {
+  outline: 2px solid var(--ss-accent, var(--ss-brand));
+  outline-offset: 1px;
 }
 
 .ss-cal-feed-body {
   position: relative;
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
   touch-action: none;
   background: var(--ss-viewport-bg, var(--ss-surface));
+}
+
+.ss-cal-feed.is-collapsed .ss-cal-feed-body {
+  display: none;
 }
 
 .ss-cal-feed-stack {

@@ -79,7 +79,7 @@ Entity types carried over 1:1: **Scene → Regions (ROIs) → Tripwires → Came
 
 | Today (hybrid) | Single-pane |
 |---|---|
-| Scenes Home thumbnail gallery | **Open Scene… browser** (`⌘O`, Phase 1): a Compositor-style floating dialog — same-page gallery control with search, live viewport thumbnails, per-scene stats (objects · cameras · modified), and a New Scene card. No separate page, by design. **Multi-scene tab strip** (Phase 3): tabs are *opened* scenes for instant switching; the gallery dialog browses *all* scenes and opening one adds a tab. The mockup's tab strip illustrates the Phase 3 target UX. |
+| Scenes Home thumbnail gallery | **Open Scene… browser** (`Ctrl+O`, `⌘O` on macOS; Phase 1): a Compositor-style floating dialog — same-page gallery control with search, live viewport thumbnails, per-scene stats (objects · cameras · modified), and a New Scene card. No separate page, by design. **Multi-scene tab strip** (Phase 3): tabs are *opened* scenes for instant switching; the gallery dialog browses *all* scenes and opening one adds a tab. The mockup's tab strip illustrates the Phase 3 target UX. |
 | Scene detail 2D SVG map (`SceneMapPane`) | The 3D viewport itself; ROIs/tripwires drawn as volumetric overlays |
 | Side panel tabs (Regions/Tripwires/Cameras/Sensors/Children/MQTT) | Outliner tree (left-grouped, badge counts) — same data, one list |
 | ROI/tripwire Django form cards (`#form-roi_{uuid}`) | In-viewport creation (click-drag) + Properties inspector for exact values |
@@ -109,7 +109,7 @@ Entity types carried over 1:1: **Scene → Regions (ROIs) → Tripwires → Came
 - **Chrome palette, dark (verified from Compositor):** window `#141518`, panels `#1e1e22`, panel headers/dialogs `#26262c`, inputs `#17181c`, borders `#34353d`, text `#e9eaee` / dim `#a2a4ae` / faint `#6d6f7a`, selection accent macOS blue `#0a84ff` (+16% soft fill), floating overlays `rgba(23,24,29,.88)`.
 - **Chrome palette, light:** window `#e8e8ea`, panels `#f2f2f4`, panel headers/dialogs `#e3e3e7`, inputs `#ffffff`, borders `#d4d4d9`, text `#1c1c1e` / dim `#55565e` / faint `#8a8b95`, accent `#0a68ff` (+12% soft fill), floating overlays `rgba(250,250,252,.9)`.
 - **Theming rules:** every chrome surface reads `--ss-*`-style tokens (no hardcoded colors outside video-feed content); the 3D viewport adapts too — floor, grid, and scene background/fog recolor on toggle (entity/semantic colors stay constant); toggle lives in the menu bar and under Window menu; mockup proves both via `data-theme`.
-- **Entity colors:** region `#30d158` (green) / `#ffd60a` (yellow) per occupancy thresholds; tripwire `#ff9f0a`; camera `#0a84ff`; sensor `#bf5af2`; tracked object `#64d2ff`; child scene `#ffd60a` dashed. Selection = white highlight + blue panel selection.
+- **Entity colors:** region outline = its type-group color (same swatch as the Outliner group; neutral gray for the default type), fill tints `#30d158` (green) / `#ffd60a` (yellow) / `#ff453a` (red) by live occupancy when **ROI colors** is on; tripwire `#ff9f0a`; camera `#0a84ff`; sensor `#bf5af2`; tracked object `#64d2ff`; child scene `#ffd60a` dashed. Selection = white highlight + blue panel selection.
 - **Regions** render as translucent volumetric boxes (height = volumetric height) with edge outlines — the 3D-native replacement for 2D SVG `g.roi` polygons.
 - **Camera frustums** render as wireframe pyramids to the floor target + faint volume fill; clicking a frustum selects the camera.
 - **Motion:** 150–250ms ease-out for panel/selection transitions; no animation on data updates (telemetry must feel instant).
@@ -143,7 +143,7 @@ Entity types carried over 1:1: **Scene → Regions (ROIs) → Tripwires → Came
 ### Phase 1.3 — panels
 - Outliner (replaces side-panel tabs), Properties inspector (replaces Django form cards + sheets), Telemetry pane (replaces MQTT tab), camera strip overlay.
 - **Object Library drawer** (`B`, docked left): per-class (`Asset3D`) cards; clicking one opens the **mark editor** — an isolated stage showing the class GLB with its default pose applied (tracker × pose × GLB, exactly like the live view), gizmo-manipulable default pose with live-synced fields, footprint overlays, a “Simulate tracker” toggle that drives the mark with velocity heading so orientation can be verified, and Properties sections mirroring the model (Model / Default pose / Mark / Physics). Save → REST `PUT /api/asset3d`. This replaces the blind transform forms.
-- Scene switching in Phase 1 is the **Open Scene… dialog** (`⌘O`) — the same-page gallery control. The multi-scene tab strip is Phase 3.
+- Scene switching in Phase 1 is the **Open Scene… dialog** (`Ctrl+O` / `⌘O`) — the same-page gallery control. The multi-scene tab strip is Phase 3.
 
 ### Phase 1.4 — cutover
 - Route `/scene/:id` renders only the single-pane app. Delete `base_3d.html`/legacy 3D CSS, Snap/SVG map code, and the Django form-card templates once the React editors reach parity. Keep `manager-ui/SKILL.md` contracts until then.

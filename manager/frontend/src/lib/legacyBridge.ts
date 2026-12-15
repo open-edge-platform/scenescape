@@ -10,7 +10,7 @@
 
 import type { PersistGeometryResult } from "./roiPersist";
 
-type PersistOptions = { preferHidden?: boolean } | string[];
+type PersistOptions = { preferHidden?: boolean; onlyRegionId?: string } | string[];
 
 type RoiColorSectors = {
   thresholds: { color: string; color_min: number }[];

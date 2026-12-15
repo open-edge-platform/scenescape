@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Stats from "three/addons/libs/stats.module.js";
 import { useAppToast } from "../components/ToastProvider";
+import { Button } from "../components/Button";
+import { LoadingOverlay } from "../components/LoadingOverlay";
 import { saveAllDirtyEntities } from "../lib/entityPersist";
 import type {
   SceneCameraBootstrap,
@@ -14,12 +16,16 @@ import { CalibrateFeedPane } from "./calibrate/CalibrateFeedPane";
 import { CalibrateWizard } from "./calibrate/CalibrateWizard";
 import { useCalibrateStore } from "./calibrate/calibrateStore";
 import { useCalibrateSession } from "./calibrate/useCalibrateSession";
+import { AreaSelectBar } from "./AreaSelectBar";
 import { useViewportEntities } from "./entities";
+import { GenerateMenu } from "./GenerateMenu";
 import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
 import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
 import { attachMarkRenderer } from "./renderMarks";
+import { RegionMergeBar } from "./RegionMergeBar";
 import { useLiveCameraProjection } from "./useLiveCameraProjection";
+import { useRegionVertexEdit } from "./useRegionVertexEdit";
 import { useSceneMap } from "./useSceneMap";
 import { getViewportState, useViewportStore } from "./store";
 import { TOOLS, entityCanScale } from "./tools";
@@ -70,6 +76,7 @@ interface SceneViewportProps {
   onOpenScene?: () => void;
   onOpenCameras?: () => void;
   onOpenSensors?: () => void;
+  onOpenPipelines?: () => void;
   mode?: "live" | "replay";
   onModeChange?: (mode: "live" | "replay") => void;
   /** Scene-agnostic MQTT pill on the app menu bar. */
@@ -83,6 +90,8 @@ interface SceneViewportProps {
   showTopChrome?: boolean;
   /** Show Calibrate on the Live visualize bar. */
   isSuperuser?: boolean;
+  /** Set when OSM ROI suggestions are unavailable; disables Generate > OSM. */
+  osmRoiDisabledReason?: string | null;
 }
 
 function readTheme(): ViewportTheme {
@@ -107,11 +116,13 @@ function ToolHeader({
   authToken,
   cameras,
   sensors,
+  osmRoiDisabledReason,
 }: {
   sceneId: string;
   authToken: string;
   cameras: SceneCameraBootstrap[];
   sensors: SceneSensorBootstrap[];
+  osmRoiDisabledReason?: string | null;
 }) {
   const toast = useAppToast();
   const activeTool = useViewportStore((s) => s.activeTool);
@@ -125,6 +136,9 @@ function ToolHeader({
     s.selectedId ? s.entities[s.selectedId] : undefined,
   );
   const scaleEnabled = entityCanScale(selected);
+  const geoLoaded = useViewportStore((s) => s.geoLoaded);
+  // The box is lon/lat on geospatial scenes and scene meters otherwise.
+  const selectEnabled = geoLoaded;
   const baselines = usePersistStore((s) => s.baselines);
   const [roiDirty, setRoiDirty] = useState(false);
   const [tripDirty, setTripDirty] = useState(false);
@@ -211,6 +225,9 @@ function ToolHeader({
     if (id === "scale" && !scaleEnabled) {
       return;
     }
+    if (id === "select" && !selectEnabled) {
+      return;
+    }
     setTool(id);
   };
 
@@ -223,10 +240,15 @@ function ToolHeader({
     >
       <div className="ss-tools-group" role="group" aria-label="Tools">
         {TOOLS.map((t) => {
-          const disabled = t.id === "scale" && !scaleEnabled;
-          const tip = disabled
-            ? "Scale applies to regions and tripwires"
-            : `${t.label} (${t.shortcut})`;
+          const disabled =
+            (t.id === "scale" && !scaleEnabled) ||
+            (t.id === "select" && !selectEnabled);
+          let tip = `${t.label} (${t.shortcut})`;
+          if (t.id === "scale" && !scaleEnabled) {
+            tip = "Scale applies to regions and tripwires";
+          } else if (t.id === "select" && !selectEnabled) {
+            tip = "Scene map is still loading";
+          }
           return (
             <button
               key={t.id}
@@ -243,6 +265,12 @@ function ToolHeader({
           );
         })}
       </div>
+      <span className="ss-viewport-bar-sep" aria-hidden="true" />
+      <GenerateMenu
+        sceneId={sceneId}
+        authToken={authToken}
+        osmRoiDisabledReason={osmRoiDisabledReason}
+      />
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-tools-group" role="group" aria-label="History">
         <button
@@ -304,12 +332,14 @@ export function SceneViewport({
   onOpenScene,
   onOpenCameras,
   onOpenSensors,
+  onOpenPipelines,
   mode = "live",
   onModeChange,
   mqttConnected = null,
   sceneChrome = null,
   showTopChrome = true,
   isSuperuser = false,
+  osmRoiDisabledReason = null,
 }: SceneViewportProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const labelLayerRef = useRef<HTMLDivElement>(null);
@@ -380,14 +410,18 @@ export function SceneViewport({
     children: emptyScene ? [] : children,
     authToken: emptyScene ? "" : authToken,
   });
+  // Before useViewportTools: its capture listeners must see a press on a region point first.
+  useRegionVertexEdit(world);
   useViewportTools(world);
-  useCalibrateSession(world, emptyScene ? "" : authToken);
+  useCalibrateSession(world, emptyScene ? "" : authToken, mapScale);
   useLiveCameraProjection(world, emptyScene ? [] : cameras);
   usePointCloudLayer(world, emptyScene ? [] : cameras);
 
   const calibrating = useCalibrateStore((s) => s.active) && !emptyScene;
   const visualizing = useVisualizeStore((s) => s.active) && !emptyScene;
   const splitActive = calibrating || visualizing;
+  const mapStatus = useViewportStore((s) => s.mapStatus);
+  const reloadSceneMap = useViewportStore((s) => s.reloadSceneMap);
 
   // View state -> world (presets, projection, grid).
   useEffect(() => {
@@ -443,6 +477,7 @@ export function SceneViewport({
             onOpenScene={onOpenScene}
             onOpenCameras={onOpenCameras}
             onOpenSensors={onOpenSensors}
+            onOpenPipelines={onOpenPipelines}
             onOpenLibrary={onOpenLibrary}
             mqttConnected={mqttConnected}
           />
@@ -459,7 +494,6 @@ export function SceneViewport({
         <CalibrateWizard
           sceneId={sceneId || ""}
           authToken={authToken}
-          cameras={cameras}
         />
       ) : null}
       {!emptyScene && visualizing && !calibrating ? (
@@ -472,13 +506,17 @@ export function SceneViewport({
             authToken={authToken}
             cameras={cameras}
             sensors={sensors}
+            osmRoiDisabledReason={osmRoiDisabledReason}
           />
         ) : null}
         <div className={splitActive ? "ss-viewport-split" : "ss-viewport-main"}>
           <div
-            className={
-              splitActive ? "ss-viewport-split-3d" : "ss-viewport-main-3d"
-            }
+            className={[
+              splitActive ? "ss-viewport-split-3d" : "ss-viewport-main-3d",
+              mapStatus === "loading" ? "is-map-loading" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
           >
             <div className="ss-viewport-host" ref={hostRef}>
               {webglFailed && (
@@ -498,8 +536,27 @@ export function SceneViewport({
               aria-hidden="true"
             />
             <ViewportPoweredBy />
+            {mapStatus === "loading" ? (
+              <LoadingOverlay label="Loading scene map…" />
+            ) : null}
+            {mapStatus === "error" ? (
+              <div className="ss-map-error" role="alert">
+                <span>Couldn&apos;t load the scene map.</span>
+                <Button variant="secondary" onClick={reloadSceneMap}>
+                  Retry
+                </Button>
+              </div>
+            ) : null}
+            {sceneId ? (
+              <AreaSelectBar
+                sceneId={sceneId}
+                authToken={authToken}
+                osmRoiDisabledReason={osmRoiDisabledReason}
+              />
+            ) : null}
+            {sceneId ? <RegionMergeBar /> : null}
           </div>
-          {calibrating ? <CalibrateFeedPane /> : null}
+          {calibrating ? <CalibrateFeedPane cameras={cameras} /> : null}
           {visualizing && !calibrating ? <VisualizeFeedPane /> : null}
         </div>
       </div>

@@ -16,6 +16,56 @@ type Props = {
 };
 
 /**
+ * Seed the geometry model from the Django bootstrap payload. Region type is
+ * carried over so a later save does not blank it.
+ */
+export function seedGeometryFromLoad(
+  sceneId: string,
+  initialRegions: RoiLoadJson[],
+  initialTripwires: TripwireLoadJson[],
+): void {
+  initialRegions.forEach((raw) => {
+    const uuid = String(raw.uuid || "").trim();
+    if (!uuid) {
+      return;
+    }
+    const roi = roiFromLoad(raw, sceneId);
+    if (!roi) {
+      return;
+    }
+    const sectors = [
+      { color: "green", color_min: roi.greenMin },
+      { color: "yellow", color_min: roi.yellowMin },
+      { color: "red", color_min: roi.redMin },
+    ];
+    upsertRoiMeta(roi.uuid, {
+      title: roi.title,
+      volumetric: roi.volumetric,
+      height: roi.height,
+      buffer_size: roi.buffer_size,
+      roi_type: roi.roiType,
+      range_max: roi.rangeMax,
+      sectors,
+      points: (raw.points || []).map(
+        (p) => [Number(p[0]), Number(p[1])] as [number, number],
+      ),
+    });
+  });
+  initialTripwires.forEach((raw) => {
+    const uuid = String(raw.uuid || "").trim();
+    if (!uuid) {
+      return;
+    }
+    upsertTripMeta(uuid, {
+      title: (raw.title || "").trim(),
+      points: (raw.points || []).map(
+        (p) => [Number(p[0]), Number(p[1])] as [number, number],
+      ),
+    });
+  });
+}
+
+/**
  * Seeds the typed geometry model from the Django bootstrap payload.
  * Replaces the initialization half of the legacy RoiTripwireEditors —
  * the 3D viewport reads regions/tripwires from this model.
@@ -27,44 +77,7 @@ export function GeometryBootstrap({
   initialTripwires,
 }: Props) {
   useEffect(() => {
-    initialRegions.forEach((raw) => {
-      const uuid = String(raw.uuid || "").trim();
-      if (!uuid) {
-        return;
-      }
-      const roi = roiFromLoad(raw, sceneId);
-      if (!roi) {
-        return;
-      }
-      const sectors = [
-        { color: "green", color_min: roi.greenMin },
-        { color: "yellow", color_min: roi.yellowMin },
-        { color: "red", color_min: roi.redMin },
-      ];
-      upsertRoiMeta(roi.uuid, {
-        title: roi.title,
-        volumetric: roi.volumetric,
-        height: roi.height,
-        buffer_size: roi.buffer_size,
-        range_max: roi.rangeMax,
-        sectors,
-        points: (raw.points || []).map(
-          (p) => [Number(p[0]), Number(p[1])] as [number, number],
-        ),
-      });
-    });
-    initialTripwires.forEach((raw) => {
-      const uuid = String(raw.uuid || "").trim();
-      if (!uuid) {
-        return;
-      }
-      upsertTripMeta(uuid, {
-        title: (raw.title || "").trim(),
-        points: (raw.points || []).map(
-          (p) => [Number(p[0]), Number(p[1])] as [number, number],
-        ),
-      });
-    });
+    seedGeometryFromLoad(sceneId, initialRegions, initialTripwires);
   }, [initialRegions, initialTripwires, sceneId]);
 
   return null;
