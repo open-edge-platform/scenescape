@@ -25,9 +25,10 @@ kinematic, fiducial, visual-feature, and 3D point-cloud methods. Positioning
 outputs timestamped, uncertainty-bearing pose estimates (`PoseContext`
 retained for consumer compatibility) rather than owning canonical sensor state.
 
-1. **One service, multiple solvers**: mechanism and latency are request/source
-   parameters (`time_budget_ms`, observation modality, solver policy), not
-   microservice boundaries.
+1. **One service, pluggable solvers and device adapters**: mechanism and latency
+   are request/source parameters (`time_budget_ms`, observation modality, solver
+   policy), not microservice boundaries. Solvers and telemetry adapters register
+   as plugins behind a stable contract.
 2. **One output contract (`PoseContext`)**: every solver produces a canonical
    versioned `PoseContext` carrying `scene_from_sensor` extrinsics (`matrix_4x4`
    with full $\mathrm{SE}(3)$ `covariance_6x6` as the target contract, where
@@ -105,17 +106,25 @@ management; it does not own canonical observer or scene state. Retire
 `autocalibration` as a standalone microservice after a transitional API
 compatibility phase.
 
-Inside Positioning, localization mechanisms are modular **pose solvers** behind
-a common dispatcher:
+Inside Positioning, localization mechanisms and device telemetry ingesters are
+**pluggable** behind a common solver/adapter registry and dispatcher. Adding
+alternate fiducial families (for example, ArUco or ChArUco), learned end-to-end
+visual relocalizers, or vendor-specific PTZ protocol adapters (for example,
+VAPIX alongside ONVIF) requires registering a plugin—not altering the service
+boundary or `PoseContext` contract. Initial built-in solver plugins include:
 
-- **Kinematic solver**: ONVIF PTZ pan/tilt orientation and zoom-dependent optics
-  relative to calibrated home pose and `ptz_calibration`.
-- **Fiducial visual solver**: AprilTag detection + PnP against 3D scene
-  fiducials.
-- **Feature visual solver**: visual retrieval + local matching + PnP against
-  posed reference views and scene geometry.
-- **Geometric point-cloud solver**: GICP + point-to-plane ICP for LiDAR, depth,
-  and stereo perceptual sensors against scene geometry.
+- **Kinematic solver (e.g., ONVIF / vendor PTZ + Zoom)**: pan/tilt orientation
+  and zoom-dependent optics relative to calibrated home pose and
+  `ptz_calibration`, fed by pluggable PTZ telemetry adapters (ONVIF `GetStatus`
+  initially; extensible to VAPIX or RTP Timed Metadata).
+- **Fiducial visual solver (e.g., AprilTag PnP)**: marker detection + PnP
+  against 3D scene fiducials, extensible to alternate marker families.
+- **Feature / learned visual solver (e.g., HLoc retrieval + local matching + PnP)**:
+  visual localization against posed reference views and scene geometry,
+  extensible to learned dense or direct pose-regression plugins.
+- **Geometric point-cloud solver (e.g., GICP / point-to-plane ICP)**: 3D
+  registration for LiDAR, depth, and stereo perceptual sensors against scene
+  geometry.
 
 ### 2. Canonical `PoseContext` Output (Extrinsics + Optional Intrinsics)
 

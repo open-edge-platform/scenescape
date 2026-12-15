@@ -143,7 +143,7 @@ flowchart TB
   end
 
   subgraph Inputs["Sensor & Client Inputs"]
-    ONVIF["ONVIF PTZ+Zoom Poller /\nTelemetry Stream"]
+    ONVIF["PTZ+Zoom Telemetry Adapter\n(e.g., ONVIF, VAPIX)"]
     OBS["Observation / Calibration Caller\n(RGB frame, point cloud, budget)"]
   end
 
@@ -153,13 +153,13 @@ flowchart TB
     IDX["SolverIndexer\n(Background Worker Pool)"]
     CACHE["Versioned SolverIndex Cache\n(active ref_version per scene)"]
 
-    DISP["Solver Dispatcher\n(budget, modality, policy)"]
+    DISP["Solver Dispatcher & Plugin Registry\n(budget, modality, policy)"]
 
-    subgraph Solvers["Pose & Optics Solvers"]
-      S_KIN["Kinematic Solver\n(PTZ + Zoom Optics)"]
-      S_TAG["Fiducial Solver\n(AprilTag PnP)"]
-      S_VIS["Visual Feature Solver\n(Retrieval + Local Match + PnP)"]
-      S_ICP["Geometric Solver\n(Point-Cloud GICP / ICP)"]
+    subgraph Solvers["Pluggable Pose & Optics Solvers (Initial Examples)"]
+      S_KIN["Kinematic Plugin\n(PTZ + Zoom Optics)"]
+      S_TAG["Fiducial Plugin\n(e.g., AprilTag PnP)"]
+      S_VIS["Visual Plugin\n(e.g., HLoc / Learned Reloc)"]
+      S_ICP["Geometric Plugin\n(e.g., Point-Cloud GICP)"]
     end
 
     SRP --> REF --> IDX --> CACHE
@@ -188,9 +188,14 @@ Positioning enforces three internal module boundaries:
 2. **`SolverIndexer`**: transforms a `SceneReference` into solver-specific
    in-memory/on-disk acceleration structures (`SolverIndex`) off the hot path
    and atomically promotes the active version per scene.
-3. **`SolverDispatcher` + Solvers**: stateless or per-source bounded-state
-   evaluators that take `(Observation, PriorPose?, time_budget_ms,
-SolverIndex[vN])` and return a canonical `PoseContext`.
+3. **`SolverDispatcher` + Solver/Adapter Plugins**: an open plugin registry for
+   both device telemetry adapters (ONVIF initially; extensible to vendor
+   protocols such as VAPIX without changing `PTZSample` or downstream contracts)
+   and pose/optics solvers (stateless or per-source bounded-state evaluators
+   that take `(Observation, PriorPose?, time_budget_ms, SolverIndex[vN])` and
+   return a canonical `PoseContext`). Alternate fiducials, learned visual
+   relocalizers, or new 3D registration methods plug into this registry without
+   changing external APIs.
 
 ### 5.2 Canonical `PoseContext` Contract
 
@@ -308,15 +313,15 @@ service and no split pipeline**:
 
 All on-demand / observation-driven calls pass through a common request envelope:
 
-| Field            | Description                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `source_id`      | Sensor UID                                                                                       |
-| `scene_id`       | Target scene UID                                                                                 |
-| `observation`    | Frame (`image_bytes` + baseline `intrinsics` if known), `point_cloud_bytes`, or `PTZSample`      |
-| `prior_pose`     | Optional 4×4 initial guess + covariance (seeds local search / ICP)                               |
-| `time_budget_ms` | Maximum wall-clock budget for solver execution                                                   |
-| `intent`         | `LIVE` (ephemeral runtime pose) or `CANDIDATE_CALIBRATION` (operator/setup proposal, no publish) |
-| `solver_hint`    | `AUTO` (default), `KINEMATIC`, `FIDUCIAL`, `VISUAL_FEATURE`, or `POINT_CLOUD`                    |
+| Field            | Description                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `source_id`      | Sensor UID                                                                                                                        |
+| `scene_id`       | Target scene UID                                                                                                                  |
+| `observation`    | Frame (`image_bytes` + baseline `intrinsics` if known), `point_cloud_bytes`, or `PTZSample`                                       |
+| `prior_pose`     | Optional 4×4 initial guess + covariance (seeds local search / ICP)                                                                |
+| `time_budget_ms` | Maximum wall-clock budget for solver execution                                                                                    |
+| `intent`         | `LIVE` (ephemeral runtime pose) or `CANDIDATE_CALIBRATION` (operator/setup proposal, no publish)                                  |
+| `solver_hint`    | `auto` (default) or an extensible registered solver capability/plugin ID (e.g., `kinematic`, `fiducial`, `visual`, `point_cloud`) |
 
 Dispatcher behavior by `time_budget_ms`:
 
