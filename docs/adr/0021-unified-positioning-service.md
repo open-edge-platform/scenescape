@@ -216,12 +216,17 @@ inside Positioning as two strictly separated layers:
   independent rollout gates while aligning cleanly on `source_uid` and
   modality-appropriate optics.
 - **Move raw archive extraction into the Mapping service immediately** —
-  conceptually separates map building from localization, but today Positioning
-  already downloads scene artifacts to materialize solver caches (`SolverIndexer`);
-  forcing `mapping` into the path now adds an extra network hop and makes an
-  optional reconstruction service a hard runtime dependency for basic AprilTag
-  or Polycam scenes. Isolating extraction inside `SceneReferenceProvider`
-  achieves the architectural seam now without premature cross-service coupling.
+  Mapping remains a separate service responsible for 3D scene reconstruction.
+  While Mapping also produces camera/keyframe poses and intrinsics—which should
+  share compatible versioned pose-estimate semantics with Positioning so
+  downstream scene-state management can reconcile differing estimates without
+  treating either producer as authoritative—Positioning today already downloads
+  scene artifacts to materialize solver caches (`SolverIndexer`). Forcing
+  `mapping` into raw archive extraction now adds an extra network hop and makes
+  an optional reconstruction service a hard runtime dependency for basic
+  AprilTag or Polycam scenes. Isolating extraction inside
+  `SceneReferenceProvider` achieves the architectural seam now without premature
+  cross-service coupling.
 - **Keep a public `/scenes/{id}/registration` API on Positioning** — leaks
   solver-internal cache warmup into UI and client state machines. Driven by
   scene-update events and startup hydration, index readiness belongs on status

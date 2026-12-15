@@ -74,7 +74,11 @@ startup and refreshed on scene-state updates, eliminating imperative
   surfaces, or multi-object tracking (owned by Observation Processor and Tracker
   per [ADR 13](../adr/0013-controller-breakdown-microservices.md)).
 - Generating 3D scene reconstructions from raw video streams (owned by the
-  Mapping service).
+  Mapping service, which stays separate from this consolidation; keyframe/camera
+  pose and intrinsics estimates produced by Mapping should use compatible
+  versioned pose-estimate semantics so downstream scene-state management can
+  reconcile Mapping and Positioning estimates without treating either service as
+  authoritative).
 - Silently mutating Manager's persisted camera/sensor records on live pose
   updates.
 - Replacing consumer-side dwell gating ([`positioning_dwell.py`](../../scene_common/src/scene_common/positioning_dwell.py))
@@ -367,6 +371,15 @@ class SceneReference:
   reference_views: tuple[PosedView, ...] # RGBD/RGB keyframes + K + pose
   sensors: Mapping[str, SensorBaseline]  # home pose_matrix, K, ptz_calibration
 ```
+
+- **Compatibility with Mapping outputs**: Mapping remains separate from
+  Positioning, but `PosedView` and `SensorBaseline` use the same coordinate
+  frame, `scene_from_sensor` transform, intrinsics/distortion, covariance, and
+  versioned estimate semantics as `PoseContext`. Mapping and Positioning pose
+  estimates for the same camera or keyframe may differ; sharing compatible
+  pose-estimate semantics lets downstream scene-state persistence
+  ([ADR 13](../adr/0013-controller-breakdown-microservices.md)) reconcile both
+  sources of evidence without treating either producer as authoritative state.
 
 - **At service startup**: `SceneReferenceProvider` queries all active scenes and
   configured sensors, builds `SceneReference(scene_id, v0)`, and enqueues index
