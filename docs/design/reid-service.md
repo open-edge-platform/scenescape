@@ -237,10 +237,10 @@ Match-latency instruments (`scenescape_controller_reid_*match_latency*`, fed by 
 Against current Tracker code:
 
 - **Embeddings remain best-effort.** If a detection has `metadata.reid`, Tracker publishes `reid_sighting` with that detection's `camera_id`, frame `timestamp`, pixel `bounding_box_px`, and original `reid` payload. The embedding is published only in `reid_sighting.reid`; Tracker omits `metadata.reid` to avoid duplicate vectors. The sighting is omitted when no current-chunk ReID detection contributed to the track. Legacy Scene Controller messages may carry `metadata.reid` without `reid_sighting`, but the two representations must not coexist. Multi-camera fusion selects the metadata.reid winner's corresponding sighting; other metadata fields retain their fusion semantics.
-- **Per-sighting camera and timestamp are available for live ingest**, but are not yet stored with every descriptor. The scene envelope timestamp remains the track computation time. Schema allows optional `visibility` / `camera_bounds`; `TrackPublisher` does not emit them. Pixel bbox is not required for Stream Manager (6.11).
-- **Today's ReID write never stores them.** `UUIDManager` persists `_extractSemanticMetadata()` only. `self.location` (`Chronoloc`: point, timestamp, bbox) is unused on that path. `_extractCameraId()` feeds a metrics counter, not the gallery write.
+- **Per-sighting camera and timestamp are persisted by standalone live ingest.** Each enrolled descriptor with valid sighting provenance stores `camera_id` and `sighting_timestamp` in JSON `persist`, plus frame epoch seconds in `persist_timestamp`. Both adapters append history under the GID (`uuid`). The scene envelope timestamp remains the track computation time. Schema allows optional `visibility` / `camera_bounds`; `TrackPublisher` does not emit them. Pixel bbox is not required for Stream Manager (6.11).
+- **The legacy Controller write does not store them.** `UUIDManager` persists `_extractSemanticMetadata()` only. `self.location` (`Chronoloc`: point, timestamp, bbox) is unused on that path. `_extractCameraId()` feeds a metrics counter, not the gallery write.
 
-**Remaining:** `reid-service` must store camera ID and per-sighting timestamp on each descriptor write for trajectories (Section 11). It currently consumes these fields for observation/quality gating but does not persist them. How far back a query can see is the general-gallery TTL (6.11).
+**Remaining:** implement trajectory reads (6.11). Standalone ingest preserves sighting provenance through accumulation, slicing, and flush without changing enrollment semantics. Quality gates, duplicate suppression, exact-match skipping, and sampling can leave gaps; this is descriptor-write history, not every frame. Missing or invalid sighting provenance is omitted, never inferred from visibility. How far back a query can see is the general-gallery TTL (6.11).
 
 ---
 
@@ -390,7 +390,7 @@ Policy for the external API (Section 6). The authN/authZ _mechanism_ (tokens, mT
 ## 8. Consequences
 
 - The Controller circuit breaker is not ported. Degradation signaling is a follow-on (Section 11) and does not keep ReID in the Controller.
-- Trajectory persistence still needs per-descriptor storage of the camera ID and per-sighting timestamp supplied by Tracker (5.4).
+- Standalone trajectory persistence retains per-descriptor camera ID and frame timestamp (5.4); ordered trajectory reads remain to be implemented (6.11).
 - POI data survives container restart only via a volume. Enrollment success is the 6.4 contract. There is no export or automated backend migration.
 
 ## 9. Rollout / Migration Plan
@@ -402,7 +402,7 @@ Section 6 sequencing:
 - 6.1 before any other API.
 - `REID_COLLECTION_CREATE_TOKEN` and `REID_POI_WRITE_TOKEN` gate the baseline collection/POI write RPCs. Fine-grained operator roles, write-rate limits, and authorization for future delete APIs remain security follow-up (6.12). Tracker-subscription trust stays a separate open.
 - 6.8 after 6.4 and 6.6 (a collection must exist before it has a TTL).
-- 6.11 after `reid-service` persists the Tracker's per-sighting camera ID and timestamp (5.4). Stream Manager integration follows that, not the other way around.
+- 6.11 can consume the persisted Tracker camera ID and frame timestamp (5.4). Stream Manager integration follows that, not the other way around.
 
 Other Section 6 subsections can be scheduled independently against Epic #221 or Epic #120.
 
@@ -418,7 +418,7 @@ OTel, not REST-only: match latency and backend duration (5.3), `Gallery_Size_Act
 
 - **External transport.** Section 6 is specified as HTTP/gRPC, matching ADR 13. MQTT request/reply for that surface only is still open (5.1).
 - **Degradation signaling.** Detect degraded query performance so consumers stop using matches; when the cause is gallery volume, recommend purge or compaction. Signals, thresholds, and the consumer contract are not designed yet. Does not block extraction.
-- **Tracker stream gaps (5.4).** Embeddings are best-effort; a detection without `metadata.reid` has no fresh sighting. Tracker publishes camera ID, pixel bbox and per-sighting timestamp on fresh ReID detections, but `reid-service` still needs per-descriptor persistence for trajectory queries.
+- **Tracker stream gaps (5.4).** Embeddings are best-effort; a detection without `metadata.reid` has no fresh sighting. Standalone ingest persists camera ID and frame timestamp on enrolled descriptors; quality gates, deduplication, exact-match skipping, and feature sampling mean the diary is not an exhaustive frame list.
 - **MQTT trust for the Tracker subscription.** Broker ACL, topic auth, network policy, or a combination. Distinct from endpoint authN/authZ below.
 
 **API**
