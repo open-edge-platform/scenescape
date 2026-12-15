@@ -5,9 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Plan: Scene Hierarchy Parity for the C++ Tracker Service
 
-- **Status**: draft for review, revision 3 (2026-12-15). Plan only; this document changes
-  no product or test code. Revision 3 keeps the architecture and trims delivery and tests
-  to what delivers function or protects new behaviour ([Section 6](#6-phased-delivery)).
+- **Status**: draft for review, revision 4 (2026-12-15). Plan only; this document changes
+  no product or test code. Revision 3 kept the architecture and trimmed delivery and tests
+  to what delivers function or protects new behaviour; revision 4 groups the delivery into
+  six PRs, one per component ([Section 6](#6-phased-delivery)).
 - **Goal**: functional parity with the legacy Scene Controller hierarchy, so that hierarchy
   stops blocking the move of `DEPLOY_PROFILES` from `controller` to `tracker`.
 - **Design rule**: the smallest change that reaches parity, is easy to maintain, and does
@@ -185,7 +186,7 @@ Checked on 2026-12-11. All of it is unmerged and may change.
 | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tracker feature parity plan, [PR #2316](https://github.com/open-edge-platform/scenescape/pull/2316)    | Draft                                                | Parent plan. Orders the work as PTZ, scene hierarchy, external agents and handheld, SPP libraries, and sets the guardrails this plan follows. Its scene-hierarchy section is still empty; this plan fills it                                                                                                                                                                                                  |
 | External agents in the Tracker, [PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984) | Draft; the parent plan calls it "an outdated subset" | Already holds a trusted-track path: external batches in the time-chunk buffer, a track table in the worker (`update_external_tracks`) and empty "aging" chunks from the scheduler (`dispatchExternalAgingChunks`). It subscribes to `scenescape/external/+/+` and leaves child-hierarchy ingestion to the Controller. Hierarchy comes first in the parent plan, so this plan builds the common pieces (OQ-10) |
-| Geospatial scene hierarchy, [PR #2265](https://github.com/open-edge-platform/scenescape/pull/2265)     | Draft                                                | Changes Manager child links (`models.py`, `serializers.py`, migration `0015_childscene_placement.py`). The link loader of PR 2.1 must be checked against it                                                                                                                                                                                                                                                   |
+| Geospatial scene hierarchy, [PR #2265](https://github.com/open-edge-platform/scenescape/pull/2265)     | Draft                                                | Changes Manager child links (`models.py`, `serializers.py`, migration `0015_childscene_placement.py`). The link loader of PR 3 must be checked against it                                                                                                                                                                                                                                                     |
 | ADR numbering                                                                                          | PRs #1516, #2101 and #2265 each add an ADR 0020      | This plan's ADR is numbered 21                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## 3. Parity matrix
@@ -373,7 +374,7 @@ The matcher is a few lines in the Tracker and works on `Track` values. RobotVisi
 changed: its `rv::tracking::match` takes `TrackedObject` and solves a full assignment,
 which sticky membership makes unnecessary.
 
-Until deduplication lands (Phase 3), every `retrack=true` track is its own group: it gets
+Until deduplication lands (PR 4), every `retrack=true` track is its own group: it gets
 a parent ID and is published. That is already the final behaviour for children that
 overlap nothing.
 
@@ -535,72 +536,34 @@ secrets, and the verification command reported with its result
 `make -C tracker lint-all` and `make -C tracker test-unit-coverage` (at least 90% line and
 50% branch coverage).
 
-Revision 3 keeps what delivers function or protects new behaviour: the track pipeline,
-deduplication, security and performance. It drops what only tracks parity status, tidies
-Controller code that is going away, or fixes unrelated documentation. Ten PRs remain.
+The work is six PRs, one per component. Each PR brings its own tests and documentation:
+a new black-box test lands in the PR that delivers its behaviour and is run on legacy as
+a reference in the same PR ([Section 7.5](#75-gating-rule)).
 
-### Phase 0: decisions and test groundwork (no product code)
+| PR                            | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Definition of done                                                                                                                                                                                                                                                                                                                                                                           | Verification                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Plan and ADR               | This plan and ADR 21 (this branch). The proposed defaults OQ-1 to OQ-8 are recorded as decisions ([Section 10](#10-risks-and-open-questions)); the owners decide OQ-9. This plan linked from the parent plan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | ADR reviewed                                                                                                                                                                                                                                                                                                                                                                                 | `make prettier-check`                                                                                                                                                                                                                                |
+| 2. Analytics: child side      | `--hierarchy` flag. `publishExternalDetections`, `republishEvents` and `transformObjectsinEvent` copied into Analytics; the Controller is not changed. Flag set in compose and Helm for Tracker deployments, plus the test compose override. `tracker_variant(profile)`, `FULL_STACK_TRACKER`, and `bounding_box_px` in the shared helpers and the readiness probe (L1, L3). One CI job that builds the Tracker image and runs the hierarchy files on `FULL_STACK_TRACKER`                                                                                                                                                                                                                            | Analytics unit tests: publish off by default, rate-limited, sensors included, agent fields removed, no `metadata.reid`; republish with transformed objects and the `from_child_scene` chain. Existing hierarchy tests unchanged in meaning and green on legacy. Tracker parameter added to NEX-T21707, 21709, 21477–21483, 29236, 29237. `helm template` renders with `tracker.enabled=true` | `pytest tests/sscape_tests/analytics/`, `make analytics tracker`, `pytest tests/functional/test_scene_retrack.py tests/functional/test_child_scenes.py tests/functional/test_child_scene_event_propagation.py`, `helm template`                      |
+| 3. Tracker: track pipeline    | `Scene.children`, `scene.schema.json`, `ApiSceneLoader` reads `scenes/child`, file loader, `SceneRegistry` lookup by publisher, mock Manager endpoint. Per-link subscription; track-message parser; track batches in buffer and chunk; track transform; held sets with expiry and aging chunks; publish with the child's ID (`retrack=false`) or a parent ID (`retrack=true`), without deduplication. `NUM_CHILD_SOURCES` in the load simulator. New tests H-02, H-06, H-08, H-15. Track pipeline in `docs/design/tracker-service.md` and `tracker/docs/implementation.md`. One commit per stage (load, subscribe and parse, buffer, transform, hold, publish) so it can be reviewed commit by commit | GoogleTest and service tests ([Section 7.2](#72-white-box-behaviour-and-where-it-is-tested-next)), including "the `scenes/child` response is never logged". Camera-less parent loads and publishes. New tests green on legacy once, Zephyr IDs allocated. Tracker parameter added to NEX-T21491–21494, 21708, 10439, 10520, 28657 and to H-02, H-06, H-08. Load gate passes                  | `make -C tracker test-unit-coverage`, `make -C tracker lint-all`, `make -C tracker test-service`, `make -C tracker test-load`, `NUM_CHILD_SOURCES=2 make -C tracker test-load`, `make tracker` and the new functional files, `make check-zephyr-ids` |
+| 4. Tracker: deduplication     | Deduplication stage in the worker, by the rules of [Section 4.4](#44-how-the-tracker-side-works), for `retrack=true` sources only. New test H-03. Threshold measurement ([Section 7.6](#76-threshold-measurement-on-a-dataset)): child-link endpoint in the harness's mock Manager, two-stage replay, pipeline config, `tools/tracker/evaluation/README.md`. Deduplication in `docs/design/tracker-service.md` and `tracker/docs/implementation.md`                                                                                                                                                                                                                                                   | GoogleTest, one case per rule; service tests, including the observation-processor case. H-03 green on legacy once and required on the Tracker. Scopes without a `retrack=true` source publish byte-identical output. Load gate passes. Measurement run; chosen thresholds and the gap to the flat scene in the PR description and in ADR 21                                                  | The Tracker commands of PR 3, the H-03 file, `python -m pipeline_engine <hierarchy config>` in `tools/tracker/evaluation/`                                                                                                                           |
+| 5. Analytics: remote children | `ChildSceneController` copied into Analytics and hosted when the flag is on; catalogs written only on change. `HIER_CONTROLLER`, `HIER_TRACKER` and mixed profiles; hierarchy ports as a profile attribute; the multi-instance profiles join the CI job. New tests H-07, H-14                                                                                                                                                                                                                                                                                                                                                                                                                         | Unit tests copied with the class, plus "catalog written only on change". H-07 and H-14 green on both stacks                                                                                                                                                                                                                                                                                  | `pytest tests/sscape_tests/analytics/`, `make analytics tracker`, `pytest tests/functional/test_hierarchy_remote.py`                                                                                                                                 |
+| 6. User guide and parity gate | `configure-hierarchy-of-scenes.md`; `TRACKER_MAX_LAG_S` guidance for remote links; ADR 21 to `Accepted`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Docs reviewed; `make demo-tracker` shows a two-level local hierarchy; final gate of [Section 7.5](#75-gating-rule) green                                                                                                                                                                                                                                                                     | `make prettier-check`, manual demo check, the commands of Section 7.5                                                                                                                                                                                |
 
-| PR  | Content                                                                                                                                                                                                                                    | Definition of done                                                                                                                                                                  | Verification                                                                                                                                                                             |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1 | ADR 21 reviewed. The proposed defaults OQ-1 to OQ-8 are recorded as decisions ([Section 10](#10-risks-and-open-questions)); the owners decide OQ-9. This plan linked from the parent plan                                                  | ADR reviewed                                                                                                                                                                        | `make prettier-check`                                                                                                                                                                    |
-| 0.2 | `tracker_variant(profile)` and `FULL_STACK_TRACKER`; `bounding_box_px` in the shared helpers and in the readiness probe (L1, L3); new tests H-02, H-03, H-06 and H-08, run on legacy as reference ([Section 7.4](#74-new-black-box-tests)) | Existing hierarchy tests unchanged in meaning and green on legacy. New tests green on legacy once; cases legacy fails are marked Tracker-only with the reason. Zephyr IDs allocated | `pytest tests/functional/test_scene_retrack.py tests/functional/test_child_scenes.py tests/functional/test_child_scene_event_propagation.py` plus the new files, `make check-zephyr-ids` |
+**Order.** PR 2 and PR 3 are independent and can run in parallel after PR 1. PR 4 needs
+PR 3. PR 5 needs PR 2 and PR 3. PR 6 comes last.
 
-### Phase 1: child side, Analytics publishes `external/`
-
-| PR  | Content                                                                                                                                                                                                                         | Definition of done                                                                                                                                                   | Verification                                                                                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 1.1 | `--hierarchy` flag; `publishExternalDetections` copied into Analytics (about 30 lines); test compose override that sets the flag; one CI job that builds the Tracker image and runs the hierarchy files on `FULL_STACK_TRACKER` | Analytics unit tests: off by default, rate-limited, sensors included, agent fields removed, no `metadata.reid`. Tracker parameter added to NEX-T21707 and NEX-T21709 | `pytest tests/sscape_tests/analytics/`, then `make analytics tracker` and `pytest tests/functional/test_scene_retrack.py` |
-
-After this PR a C++ child already works under a legacy parent.
-
-### Phase 2: parent side, the track pipeline
-
-| PR  | Content                                                                                                                                                                                                                                           | Definition of done                                                                                                                                                                                                                                        | Verification                                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 2.1 | `Scene.children`, `scene.schema.json`, `ApiSceneLoader` reads `scenes/child`, file loader, `SceneRegistry` lookup by publisher, mock Manager endpoint and fixtures                                                                                | GoogleTest for loader, schema and registry, including "the `scenes/child` response is never logged". Camera-less parent loads. No runtime behaviour change                                                                                                | `make -C tracker test-unit-coverage`, `make -C tracker lint-all`, `make -C tracker test-service`               |
-| 2.2 | Per-link subscription; track-message parser; track batches in buffer and chunk; track transform; held sets with expiry and aging chunks; publish with the child's ID (`retrack=false`) or a parent ID (`retrack=true`), without deduplication yet | GoogleTest and service tests ([Section 7.2](#72-white-box-behaviour-and-where-it-is-tested-next)). Tracker parameter added to NEX-T21491–21494, 21708, 10439, 10520, 28657, to H-02, H-06, H-08 and to the `retrack=False` case of H-03. Load gate passes | The three commands above, plus `make -C tracker test-load` and `NUM_CHILD_SOURCES=2 make -C tracker test-load` |
-
-After this phase hierarchy works on the Tracker path for children that do not overlap
-each other or the parent's cameras.
-
-### Phase 3: deduplication
-
-| PR  | Content                                                                                                                                                             | Definition of done                                                                                                                                                                                                                          | Verification                                                                  |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 3.1 | Deduplication stage in the worker, by the rules of [Section 4.4](#44-how-the-tracker-side-works), for `retrack=true` sources only, with the default thresholds      | GoogleTest, one case per rule; service tests, including the observation-processor case. Tracker parameter added to the `retrack=True` cases of H-03. Load gate passes. Scopes without a `retrack=true` source publish byte-identical output | The four commands of PR 2.2                                                   |
-| 3.2 | Threshold measurement ([Section 7.6](#76-threshold-measurement-on-a-dataset)): child-link endpoint in the harness's mock Manager, two-stage replay, pipeline config | Measurement run; chosen thresholds and the gap to the flat scene written into ADR 21. Defaults change only if the measurement says so                                                                                                       | `python -m pipeline_engine <hierarchy config>` in `tools/tracker/evaluation/` |
-
-### Phase 4: event propagation in Analytics
-
-| PR  | Content                                                                                                                                                                              | Definition of done                                                              | Verification                                                                                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 4.1 | `republishEvents` and `transformObjectsinEvent` copied into Analytics; Analytics subscribes to child event topics and republishes when the flag is on. The Controller is not changed | Analytics unit tests. Tracker parameter added to NEX-T21477–21483, 29236, 29237 | `pytest tests/sscape_tests/analytics/`, `make analytics`, `pytest tests/functional/test_child_scene_event_propagation.py` |
-
-### Phase 5: deployment and documentation
-
-| PR  | Content                                                                                                                                                       | Definition of done                                                                                                        | Verification                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| 5.1 | Compose and Helm set the flag in Tracker deployments; `TRACKER_MAX_LAG_S` guidance; documentation ([Section 9](#9-docs-and-deployment)); ADR 21 to `Accepted` | `make demo-tracker` shows a two-level local hierarchy; `helm template` renders with `tracker.enabled=true`; docs reviewed | Manual demo check, `helm template`, `make prettier-check` |
-
-After this phase local hierarchies run on the Tracker path. Remote children still need
-the `controller` profile, and the user guide says so.
-
-### Phase 6: remote children and parity gate
-
-| PR  | Content                                                                                                                                                                           | Definition of done                                                                                                                                              | Verification                                                                                                   |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 6.1 | `ChildSceneController` copied into Analytics and hosted when the flag is on; catalogs written only on change; `HIER_CONTROLLER`, `HIER_TRACKER` and mixed profiles; H-07 and H-14 | Unit tests copied with the class, plus "catalog written only on change". H-07 and H-14 green on both stacks. Final gate of [Section 7.5](#75-gating-rule) green | `make analytics tracker`, `pytest tests/functional/test_hierarchy_remote.py`, then the commands of Section 7.5 |
-
-Phase 6 is off the critical path for local hierarchies, but must land before the
-Controller is removed (parent plan, release 2027.0).
+- After PR 3, hierarchy works on the Tracker path for children that do not overlap each
+  other or the parent's cameras. After PR 4 it works for all local hierarchies.
+- If PR 5 is late, the user-guide part of PR 6 can land first, stating that remote
+  children need the `controller` profile. PR 5 must land before the Controller is removed
+  (parent plan, release 2027.0).
 
 ### Load and performance gate
 
 - Baseline unchanged: `make -C tracker test-load` (4 cameras × 15 fps × 300 objects) must
   still meet the SLIs of `docs/design/tracker-service.md`: p50 below 100 ms, p99 below
   133 ms, 60 msg/s sustained, dropped below 0.1%.
-- One hierarchy scenario: `tracker/test/load/simulate-detections.js` gains
+- One hierarchy scenario, added in PR 3: `tracker/test/load/simulate-detections.js` gains
   `NUM_CHILD_SOURCES` (default 0). Child sources publish `external/` messages with
   `NUM_OBJECTS` objects at `FPS`, under links with `retrack=true`, the more expensive
   mode. Gate: 2 cameras + 2 child sources, 15 Hz, 300 objects, the same SLI thresholds,
@@ -693,7 +656,7 @@ mock Manager `scenes/child` endpoint and a file-based scene with `children`):
 - held tracks expire after the child stops, and the parent then publishes an empty
   message;
 - a link change followed by `cmd/database` restarts the service and the new link works;
-- after Phase 3: one object reported by a child and seen by the parent's camera is one
+- after PR 4: one object reported by a child and seen by the parent's camera is one
   parent track. This case runs with the local projection and with the observation
   processor (`test_observation_processor.py` setup), because the parent plan requires
   every parity feature on both;
@@ -712,7 +675,7 @@ mock Manager `scenes/child` endpoint and a file-based scene with `children`):
 - A test gets the Tracker parameter in the PR that delivers its behaviour, with the plain
   `pytest.mark.parametrize('_env_matrix_setup', …, indirect=True)` pattern of
   `test_track_annotation.py`. There is no expected-failure bookkeeping.
-- Multi-instance profiles come with remote children (Phase 6): `HIER_CONTROLLER` (the
+- Multi-instance profiles come with remote children (PR 5): `HIER_CONTROLLER` (the
   existing `tests/compose/hierarchy/*` files without VDMS), `HIER_TRACKER` (new
   `compose.{parent,child1,child2}-tracker.yml`, plus `compose.child{1,2}-analytics.yml`,
   since today only `parent-analytics` exists) and mixed profiles. The Tracker files set
@@ -819,7 +782,7 @@ camera in case (c).
   parent outputs (within 0.5 s). For a camera-less parent, no parent message contains
   the object later than 2 s after the last child message.
 
-**H-07 Remote child: data, status, events, catalog** (`NEX-T-TBD-H07`, level F, Phase 6)
+**H-07 Remote child: data, status, events, catalog** (`NEX-T-TBD-H07`, level F, PR 5)
 
 - Profiles: `HIER_CONTROLLER` and `HIER_TRACKER`; `SCENESCAPE_SPEC` uses
   `HIER_CONTROLLER`; fixture `hierarchy_env`.
@@ -845,7 +808,7 @@ camera in case (c).
 - Negative, after unlinking: no child-derived object appears for the observation window.
 - The link budget covers a Tracker restart and is waited for by condition, not by sleep.
 
-**H-14 Mixed hierarchy over the wire** (`NEX-T-TBD-H14`, level F, Phase 6)
+**H-14 Mixed hierarchy over the wire** (`NEX-T-TBD-H14`, level F, PR 5)
 
 - Profiles: one legacy stack and one Tracker stack, in both orders; remote link.
 - Positive: objects propagate with the correct transform; `retrack=False` keeps the ID;
@@ -861,16 +824,16 @@ camera in case (c).
 
 **Dropped in revision 3.**
 
-| Revision 2 test                 | Where the behaviour is covered                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| H-01 Unlinked publishers        | Merged into H-08 (negative before linking)                                                                                             |
-| H-04 `retrack=False` kinematics | Merged into H-02                                                                                                                       |
-| H-05 Three levels               | Not tested end to end. Each level is one link (H-02), and every scene publishes `external/` (Analytics unit test of PR 1.1). Risk R-22 |
-| H-09 Visibility                 | Analytics unit test on `_updateVisible` with child-derived tracks                                                                      |
-| H-10 `external_update_rate`     | NEX-T21709 for the rate; the continuity case moved into H-06                                                                           |
-| H-11 Sensors                    | Analytics unit test of the `external/` publish (PR 1.1)                                                                                |
-| H-12 Parent region              | Existing Analytics region logic; no hierarchy-specific code                                                                            |
-| H-13 High object counts         | Hierarchy scenario of the load test                                                                                                    |
+| Revision 2 test                 | Where the behaviour is covered                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| H-01 Unlinked publishers        | Merged into H-08 (negative before linking)                                                                                           |
+| H-04 `retrack=False` kinematics | Merged into H-02                                                                                                                     |
+| H-05 Three levels               | Not tested end to end. Each level is one link (H-02), and every scene publishes `external/` (Analytics unit test of PR 2). Risk R-22 |
+| H-09 Visibility                 | Analytics unit test on `_updateVisible` with child-derived tracks                                                                    |
+| H-10 `external_update_rate`     | NEX-T21709 for the rate; the continuity case moved into H-06                                                                         |
+| H-11 Sensors                    | Analytics unit test of the `external/` publish (PR 2)                                                                                |
+| H-12 Parent region              | Existing Analytics region logic; no hierarchy-specific code                                                                          |
+| H-13 High object counts         | Hierarchy scenario of the load test                                                                                                  |
 
 ### 7.5 Gating rule
 
@@ -881,11 +844,11 @@ camera in case (c).
    `FULL_STACK_TRACKER` parameter to the tests that cover it and lists them
    ([Section 6](#6-phased-delivery)). There are no expected-failure markers.
 3. **Vacuous negatives.** NEX-T21482 and NEX-T29237 get the Tracker parameter in the same
-   PR as their positive partner NEX-T21477 (PR 4.1). NEX-T28655 is reported as "passes by
+   PR as their positive partner NEX-T21477 (PR 2). NEX-T28655 is reported as "passes by
    construction" until the ReID follow-up.
-4. **One CI job.** Added in PR 1.1: it builds the Tracker image and runs the hierarchy
-   files on `FULL_STACK_TRACKER`. The multi-instance profiles join it in Phase 6.
-5. **Final parity gate** (PR 6.1). All of:
+4. **One CI job.** Added in PR 2: it builds the Tracker image and runs the hierarchy
+   files on `FULL_STACK_TRACKER`. The multi-instance profiles join it in PR 5.
+5. **Final parity gate** (PR 6). All of:
    - hierarchy files green on both stacks, single-instance and multi-instance;
    - the remaining Tracker `skip` entries are exactly the deferred ReID tests of
      [Section 8](#8-reid-scope), listed in the PR description;
@@ -916,7 +879,7 @@ multi-camera datasets such as Wildtrack.
 - **Measures.** HOTA and IDF1 (`TrackEvalEvaluator`) and jitter (`JitterEvaluator`) at the
   parent, for a few merge radii around the default.
 - **Outcome.** The chosen thresholds and the measured gap to the flat scene, recorded in
-  ADR 21 and in PR 3.2. A large gap is reported to the owners; it does not block a merge.
+  ADR 21 and in PR 4. A large gap is reported to the owners; it does not block a merge.
 - The harness details were read, not run, for this plan.
 
 ## 8. ReID scope
@@ -939,7 +902,7 @@ place to change (OQ-9).
 
 | Test                                                                | On the Tracker stack                                                             |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| NEX-T28657 `test_retrack_false_parent_regulated_strips_reid`        | Required after Phase 2                                                           |
+| NEX-T28657 `test_retrack_false_parent_regulated_strips_reid`        | Required after PR 3                                                              |
 | NEX-T28655 `test_child_external_reid_withheld_when_crop_too_small`  | Passes by construction (nothing is ever forwarded); reported as such             |
 | NEX-T28654 `test_child_external_reid_stamped_with_provenance`       | Skip: `reid-service` follow-up                                                   |
 | NEX-T28656 `test_camera_claimed_provenance_cannot_bypass_bbox_gate` | Skip: `reid-service` follow-up (camera trust boundary, not hierarchy ingest)     |
@@ -951,17 +914,17 @@ place to change (OQ-9).
 
 Only what changes behaviour for users or maintainers is updated in this work.
 
-| Area                                                                                                      | Update                                                                                                                                                                                                                                                      | Phase   |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `docs/adr/0021-scene-hierarchy-on-tracker-service.md`                                                     | Decisions recorded in Phase 0; measured thresholds in Phase 3; `Accepted` in Phase 5                                                                                                                                                                        | 0, 3, 5 |
-| Parent plan (PR #2316)                                                                                    | Link this plan from its scene-hierarchy section                                                                                                                                                                                                             | 0       |
-| `docs/design/tracker-service.md`                                                                          | Remove non-goals "Scene hierarchy" and "Multi-scene fusion"; add the `external/` subscription, the two pipelines, held sets and deduplication to the data flow                                                                                              | 2, 3    |
-| `tracker/docs/implementation.md`                                                                          | The track pipeline (track batches, held sets, aging chunks) and the deduplication rules                                                                                                                                                                     | 2, 3    |
-| `tracker/schema/scene.schema.json`                                                                        | Description of `children` (part of PR 2.1)                                                                                                                                                                                                                  | 2       |
-| `docs/user-guide/how-to-guides/build-a-scene/configure-hierarchy-of-scenes.md`                            | Profile-neutral commands (today `--profile controller`); restart behaviour on link edits; minimum child rate; what `retrack` means on the Tracker path and the ReID note; remote children on the `controller` profile until Phase 6, then through Analytics | 5, 6    |
-| `tools/tracker/evaluation/README.md`                                                                      | How to run the threshold measurement                                                                                                                                                                                                                        | 3       |
-| `sample_data/compose/compose.dl-streamer-example.yml`, `kubernetes/scenescape-chart/templates/analytics/` | Analytics gets the flag when the Tracker runs                                                                                                                                                                                                               | 5       |
-| `tests/compose/`                                                                                          | Analytics hierarchy override (Phase 1); `hierarchy/compose.*-tracker.yml` and child Analytics files (Phase 6)                                                                                                                                               | 1, 6    |
+| Area                                                                                                      | Update                                                                                                                                                                                                      | PR      |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `docs/adr/0021-scene-hierarchy-on-tracker-service.md`                                                     | Decisions recorded in PR 1; measured thresholds in PR 4; `Accepted` in PR 6                                                                                                                                 | 1, 4, 6 |
+| Parent plan (PR #2316)                                                                                    | Link this plan from its scene-hierarchy section                                                                                                                                                             | 1       |
+| `docs/design/tracker-service.md`                                                                          | Remove non-goals "Scene hierarchy" and "Multi-scene fusion"; add the `external/` subscription, the two pipelines and held sets (PR 3) and deduplication (PR 4) to the data flow                             | 3, 4    |
+| `tracker/docs/implementation.md`                                                                          | The track pipeline: track batches, held sets, aging chunks (PR 3); the deduplication rules (PR 4)                                                                                                           | 3, 4    |
+| `tracker/schema/scene.schema.json`                                                                        | Description of `children`                                                                                                                                                                                   | 3       |
+| `docs/user-guide/how-to-guides/build-a-scene/configure-hierarchy-of-scenes.md`                            | Profile-neutral commands (today `--profile controller`); restart behaviour on link edits; minimum child rate; what `retrack` means on the Tracker path and the ReID note; remote children through Analytics | 6       |
+| `tools/tracker/evaluation/README.md`                                                                      | How to run the threshold measurement                                                                                                                                                                        | 4       |
+| `sample_data/compose/compose.dl-streamer-example.yml`, `kubernetes/scenescape-chart/templates/analytics/` | Analytics gets the flag when the Tracker runs                                                                                                                                                               | 2       |
+| `tests/compose/`                                                                                          | Analytics hierarchy override (PR 2); `hierarchy/compose.*-tracker.yml` and child Analytics files (PR 5)                                                                                                     | 2, 5    |
 
 **Deferred to separate tasks:** fixes for D1 to D9 (including ADR 15 and
 `controller/Agents.md` for D3, and the testing and verification-gate skills for D4 and
@@ -1002,7 +965,7 @@ a gate.
   first. External-agent ingestion
   ([PR #1984](https://github.com/open-edge-platform/scenescape/pull/1984)) lands afterward,
   once it has been adapted to reuse them. Agree on the shared structures (`Track`
-  batches, held sets, aging chunks) with the owners of PR #1984 and PR #2316 before PR 2.2.
+  batches, held sets, aging chunks) with the owners of PR #1984 and PR #2316 before PR 3.
 - **OQ-1: Velocity of `retrack=False` objects.** The child velocity is rotated and scaled
   into the parent frame. Legacy publishes `[0, 0, 0]` (R6); that is recorded as a known
   difference, and the velocity is asserted on the Tracker stack only (H-02). The
@@ -1020,7 +983,7 @@ a gate.
 - **OQ-7: `translation` with `lat_long_alt`.** The Tracker uses `translation` and ignores
   `lat_long_alt` (D9).
 - **OQ-8: Deduplication thresholds.** Merge radius = `birth_cluster_radius_m`, release
-  distance = 1.5 × merge radius, tuned by PR 3.2.
+  distance = 1.5 × merge radius, tuned in PR 4.
 
 ### Risks
 
@@ -1037,7 +1000,7 @@ a gate.
 | R-9  | Kubernetes restart back-off after repeated exits with code 99 (not verified)                                                                                        | Checked when hierarchy is first deployed on Kubernetes; a documented unknown until then                                                            |
 | R-10 | `GET scenes/child` returns broker credentials to the Tracker                                                                                                        | Read only the needed fields; never log the body; unit test on log output. A filtered endpoint is a possible Manager follow-up                      |
 | R-11 | Two publishers send the same object ID into one scope with `retrack=false`                                                                                          | The first publisher keeps the ID; the other track is dropped and counted; unit test. IDs are UUIDs, so this is unlikely                            |
-| R-12 | Analytics gains a second broker connection and REST writes (relay)                                                                                                  | Code is copied, not rewritten; behind the flag; confirm in PR 6.1 that Analytics' REST credentials allow `updateChildScene`                        |
+| R-12 | Analytics gains a second broker connection and REST writes (relay)                                                                                                  | Code is copied, not rewritten; behind the flag; confirm in PR 5 that Analytics' REST credentials allow `updateChildScene`                          |
 | R-13 | Up to one extra chunk period of latency per level compared with legacy                                                                                              | Stated in the design doc; within the event timeliness bound of NEX-T21481 (5 s)                                                                    |
 | R-14 | Child messages add parse and validation work on the MQTT thread                                                                                                     | Same cost class as camera messages; covered by the hierarchy load scenario                                                                         |
 | R-15 | Wrong merge: two objects within the merge radius, each seen by a different source only, become one while they stay close                                            | One member per source; release distance; H-03 case (d); threshold measurement                                                                      |
@@ -1045,7 +1008,7 @@ a gate.
 | R-17 | The published state jumps when the published member of a group changes, because states are selected, not fused. The jump is bounded by the release distance         | Sticky choice (rule 5); jitter is part of the threshold measurement                                                                                |
 | R-18 | `max_unreliable_time_s` and `birth_cluster_radius_m` each control two behaviours                                                                                    | Documented in the config reference; dedicated options if the measurement shows the need ([Section 5.2](#52-tracker-configuration-and-environment)) |
 | R-19 | With `retrack=true` the parent no longer smooths a noisy child: output quality follows the child's tracker                                                          | Documented; visible in the threshold measurement                                                                                                   |
-| R-20 | Work in flight changes under this plan: the parent plan's guardrails, the track structures of PR #1984, the link rows of PR #2265                                   | Sync at PR 0.1 and before PR 2.1 and PR 2.2 (OQ-10)                                                                                                |
+| R-20 | Work in flight changes under this plan: the parent plan's guardrails, the track structures of PR #1984, the link rows of PR #2265                                   | Sync at PR 1 and before PR 3 (OQ-10)                                                                                                               |
 | R-21 | Event republish and the remote relay exist twice, in the Controller and in Analytics, until the Controller is removed. A fix in one copy can be missed in the other | The Controller copy takes security fixes only and is deleted with the Controller                                                                   |
 | R-22 | Fewer end-to-end tests: three-level hierarchies, parent visibility, sensors in hierarchy output and parent regions are covered by unit tests and composition only   | Accepted in revision 3. A defect found in the field gets a regression test at the level where it occurred                                          |
 
