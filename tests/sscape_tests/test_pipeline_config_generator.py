@@ -42,6 +42,30 @@ def test_track_annotation_parameter(monkeypatch, enabled, scene_uid):
     assert 'annotate_track_ids' not in payload
 
 
+@pytest.mark.parametrize('labels, expected', [
+  (None, None),
+  ('', None),
+  ('person, car\nbicycle', 'person,car,bicycle'),
+])
+def test_detection_labels_payload(monkeypatch, labels, expected):
+  generator = MagicMock()
+  generator.generate.return_value = 'sscape_post_inference_data_publish name=datapublisher'
+  generator.get_metadata_policy.return_value = 'detectionPolicy'
+  monkeypatch.setattr(config_generator, 'create_pipeline_generator_from_dict',
+                      lambda _settings: generator)
+  settings = {'name': 'Camera', 'sensor_id': 'cam-1'}
+  if labels is not None:
+    settings['detection_labels'] = labels
+  config = config_generator.PipelineConfigGenerator(settings).get_config_as_dict()
+  payload = config['config']['pipelines'][0]['payload']['parameters']
+  # DLSPS2 injects every payload value as "property=value", so an empty value
+  # would render as "detection-labels= ! next" and break pipeline linking.
+  if expected is None:
+    assert 'detection_labels' not in payload
+  else:
+    assert payload['detection_labels'] == expected
+
+
 @pytest.mark.parametrize('scene_uid', [None, 'scene-a', 'scene-b'])
 def test_startup_camera_track_topic(monkeypatch, scene_uid):
   generator = MagicMock()
