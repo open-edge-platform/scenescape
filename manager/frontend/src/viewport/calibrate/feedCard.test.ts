@@ -4,9 +4,13 @@
 import { describe, expect, it } from "vitest";
 import {
   clampFeedCardPosition,
+  clampFeedCardWidth,
+  clampFeedPan,
   FEED_CARD_DEFAULT_ASPECT,
+  FEED_CARD_MIN_WIDTH,
   feedAspectRatio,
   feedPairLabel,
+  resizeFeedCardWidth,
 } from "./feedCard";
 
 const CONTAINER = { width: 800, height: 600 };
@@ -81,5 +85,60 @@ describe("feedPairLabel", () => {
     ["unequal with zero map points", 2, 0, "cam 2 / map 0"],
   ])("%s", (_name, cam, map, expected) => {
     expect(feedPairLabel(cam, map)).toBe(expected);
+  });
+});
+
+describe("resizeFeedCardWidth", () => {
+  it("follows a drag along the aspect diagonal exactly", () => {
+    expect(resizeFeedCardWidth(400, 100, 50, 2)).toBeCloseTo(500);
+  });
+
+  it("grows on a purely vertical drag", () => {
+    expect(resizeFeedCardWidth(400, 0, 90, 16 / 9)).toBeGreaterThan(400);
+  });
+
+  it("shrinks on a negative drag", () => {
+    expect(resizeFeedCardWidth(400, -80, -40, 2)).toBeCloseTo(320);
+  });
+});
+
+describe("clampFeedCardWidth", () => {
+  const container = { width: 1000, height: 600 };
+  const pos = { x: 200, y: 100 };
+
+  it("keeps an in-range width", () => {
+    expect(clampFeedCardWidth(400, 2, 30, container, pos)).toBe(400);
+  });
+
+  it("raises a too-small width to the minimum", () => {
+    expect(clampFeedCardWidth(50, 2, 30, container, pos)).toBe(
+      FEED_CARD_MIN_WIDTH,
+    );
+  });
+
+  it("limits width to the space right of the card", () => {
+    expect(clampFeedCardWidth(5000, 2, 30, container, pos)).toBe(800);
+  });
+
+  it("limits width so the card height fits below it", () => {
+    // (600 - 100 - 30) * 1 = 470 < 800
+    expect(clampFeedCardWidth(5000, 1, 30, container, pos)).toBe(470);
+  });
+
+  it("never exceeds the available space when it is below the minimum", () => {
+    expect(
+      clampFeedCardWidth(400, 1, 30, { width: 1000, height: 200 }, pos),
+    ).toBe(70);
+  });
+});
+
+describe("clampFeedPan", () => {
+  it.each<[string, number, number, number, number]>([
+    ["centers an image that fits", 10, 100, 80, 10],
+    ["keeps a valid pan", -30, 100, 200, -30],
+    ["stops at the leading edge", 25, 100, 200, 0],
+    ["stops at the trailing edge", -150, 100, 200, -100],
+  ])("%s", (_name, pan, paneLen, displayLen, expected) => {
+    expect(clampFeedPan(pan, paneLen, displayLen)).toBe(expected);
   });
 });

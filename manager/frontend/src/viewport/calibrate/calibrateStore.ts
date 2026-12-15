@@ -14,6 +14,15 @@ export type FitState = {
   view: FitDiagnosticsView | null;
 };
 
+/** Camera entity pose fields that calibrate preview overwrites. */
+export type PriorPose = {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  restRotation: [number, number, number];
+  posed: boolean;
+  fov: number;
+};
+
 export type CalibrateState = {
   active: boolean;
   /** Viewport / bootstrap camera entity id (DB pk string). */
@@ -42,11 +51,7 @@ export type CalibrateState = {
     fov: number;
   } | null;
   /** Pose snapshot before calibrate (restore on cancel). */
-  priorPose: {
-    position: [number, number, number];
-    rotation: [number, number, number];
-    fov: number;
-  } | null;
+  priorPose: PriorPose | null;
   /** True while refine/solve is in flight (non-blocking wizard cue). */
   updatingPose: boolean;
   /** Display-only fit diagnostics. Never changes pose, dirty, or Save. */
@@ -70,13 +75,7 @@ export type CalibrateState = {
       fov: number;
     } | null,
   ) => void;
-  setPriorPose: (
-    pose: {
-      position: [number, number, number];
-      rotation: [number, number, number];
-      fov: number;
-    } | null,
-  ) => void;
+  setPriorPose: (pose: PriorPose | null) => void;
   setUpdatingPose: (updating: boolean) => void;
   /** Omit view to keep the last view. Pass null to clear it. */
   setFitStatus: (status: FitStatus, view?: FitDiagnosticsView | null) => void;

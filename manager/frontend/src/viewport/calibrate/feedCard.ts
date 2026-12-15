@@ -33,6 +33,57 @@ export function clampFeedCardPosition(
   };
 }
 
+/** Smallest card width in CSS pixels; keeps the header controls usable. */
+export const FEED_CARD_MIN_WIDTH = 340;
+
+/**
+ * Card width after dragging the bottom-right corner by (dx, dy).
+ * Projects the drag onto the diagonal that keeps the feed aspect ratio.
+ */
+export function resizeFeedCardWidth(
+  originWidth: number,
+  dx: number,
+  dy: number,
+  aspect: number,
+): number {
+  const inv = 1 / aspect;
+  return originWidth + (dx + dy * inv) / (1 + inv * inv);
+}
+
+/**
+ * Keep a card of the given width fully inside its container at `pos`.
+ * The card height is `barHeight` plus the feed area (`width / aspect`).
+ */
+export function clampFeedCardWidth(
+  width: number,
+  aspect: number,
+  barHeight: number,
+  container: FeedCardSize,
+  pos: FeedCardPoint,
+): number {
+  const max = Math.min(
+    container.width - pos.x,
+    (container.height - pos.y - barHeight) * aspect,
+  );
+  const min = Math.min(FEED_CARD_MIN_WIDTH, max);
+  return Math.max(min, Math.min(max, width));
+}
+
+/**
+ * Clamp one axis of the feed pan so the image never leaves the pane.
+ * An image no larger than the pane is centered.
+ */
+export function clampFeedPan(
+  pan: number,
+  paneLen: number,
+  displayLen: number,
+): number {
+  if (displayLen <= paneLen) {
+    return (paneLen - displayLen) / 2;
+  }
+  return Math.min(0, Math.max(paneLen - displayLen, pan));
+}
+
 /**
  * Width divided by height of the feed image.
  * Uses the natural image size first, then the camera optics size,

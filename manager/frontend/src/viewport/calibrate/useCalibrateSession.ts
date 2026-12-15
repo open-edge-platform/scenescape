@@ -21,6 +21,7 @@ import {
 } from "../store";
 import type { ViewportWorld } from "../world";
 import { getCalibratePairs, useCalibrateStore } from "./calibrateStore";
+import { poseSnapshot } from "./calibrateCamera";
 import { calibrationPointColor, calibrationPointColorHex } from "./colors";
 import { buildFitDiagnostics } from "./fitDiagnostics";
 import { requestFitDiagnostics } from "./fitRequest";
@@ -136,11 +137,7 @@ export function useCalibrateSession(
     let seedRaf = 0;
     const entity = getViewportState().entities[cameraId];
     if (entity?.type === "camera") {
-      const prior = {
-        position: [...entity.position] as [number, number, number],
-        rotation: [...entity.rotation] as [number, number, number],
-        fov: entity.fov,
-      };
+      const prior = poseSnapshot(entity);
       useCalibrateStore.getState().setPriorPose(prior);
       getViewportState().select(cameraId);
       // Seed coverage after two frames so enter does not hitch on project().
@@ -552,6 +549,10 @@ export function useCalibrateSession(
           // Prefer live pairs; fall back to scheduledKey if store zip differs
           // only by float formatting noise (should be identical).
           if (liveKey && liveKey !== scheduledKey) {
+            return;
+          }
+          // The session may have moved to another camera while this solved.
+          if (useCalibrateStore.getState().cameraId !== cameraId) {
             return;
           }
           const fov = fovFromOptics(working);

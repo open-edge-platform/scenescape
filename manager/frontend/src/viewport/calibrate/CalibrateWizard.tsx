@@ -13,7 +13,6 @@ import {
 } from "../../lib/autocalibration";
 import { api, type RestError } from "../../lib/rest";
 import { restPoseToRigEuler } from "../entities";
-import { ProjectionOpacitySlider } from "../ProjectionOpacitySlider";
 import { getViewportState } from "../store";
 import {
   getCalibrateState,
@@ -24,6 +23,7 @@ import {
   TRANSFORM_TYPE_POINT,
   zipCalibratePairs,
 } from "./types";
+import { commitPriorPose, restorePriorPose } from "./calibrateCamera";
 import { CalibrateDetailsDialog } from "./CalibrateDetailsDialog";
 import { fitChipModel } from "./fitPresentation";
 import "./CalibrateWizard.css";
@@ -34,7 +34,6 @@ const NARROW_BAR_PX = 1100;
 type Props = {
   sceneId: string;
   authToken: string;
-  cameras: { id: string; sensorId: string; name: string }[];
 };
 
 /**
@@ -44,7 +43,6 @@ type Props = {
 export function CalibrateWizard({
   sceneId,
   authToken,
-  cameras,
 }: Props): React.JSX.Element {
   const toast = useAppToast();
   const cameraId = useCalibrateStore((s) => s.cameraId);
@@ -56,12 +54,10 @@ export function CalibrateWizard({
   const optics = useCalibrateStore((s) => s.optics);
   const fit = useCalibrateStore((s) => s.fit);
   const poseLocked = useCalibrateStore((s) => s.poseLocked);
-  const priorPose = useCalibrateStore((s) => s.priorPose);
   const exit = useCalibrateStore((s) => s.exit);
   const undoPoint = useCalibrateStore((s) => s.undoPoint);
   const resetPoints = useCalibrateStore((s) => s.resetPoints);
   const markClean = useCalibrateStore((s) => s.markClean);
-  const enter = useCalibrateStore((s) => s.enter);
   const pairCount =
     camPoints.length === mapPoints.length ? camPoints.length : 0;
   const hasPoints = camPoints.length > 0 || mapPoints.length > 0;
@@ -101,22 +97,11 @@ export function CalibrateWizard({
     };
   }, [sceneId, sensorId, authToken]);
 
-  const restorePrior = () => {
-    if (!cameraId || !priorPose) {
-      return;
-    }
-    getViewportState().updateEntity(cameraId, {
-      position: priorPose.position,
-      rotation: priorPose.rotation,
-      fov: priorPose.fov,
-    });
-  };
-
   const onExit = () => {
     if (dirty && !window.confirm("Discard unsaved calibration changes?")) {
       return;
     }
-    restorePrior();
+    restorePriorPose();
     exit();
   };
 
@@ -232,6 +217,10 @@ export function CalibrateWizard({
       } catch {
         /* keep live preview pose */
       }
+      // Saved pose is the new baseline; Exit / camera switch must not revert it.
+      if (cameraId) {
+        commitPriorPose(cameraId);
+      }
     } catch (err) {
       toast.show((err as RestError).message || "Save failed", "bad");
     } finally {
@@ -286,45 +275,12 @@ export function CalibrateWizard({
     >
       <div className="ss-cal-wizard-group ss-cal-wizard-group-start">
         <span className="ss-cal-wizard-badge">Calibrate</span>
-        <label className="ss-cal-wizard-cam">
-          <span className="ss-viewport-bar-label">Camera</span>
-          <select
-            value={cameraId || ""}
-            onChange={(ev) => {
-              const id = ev.target.value;
-              const cam = cameras.find((c) => c.id === id);
-              if (!cam) {
-                return;
-              }
-              if (
-                dirty &&
-                !window.confirm("Switch camera and discard points?")
-              ) {
-                return;
-              }
-              restorePrior();
-              enter({
-                cameraId: cam.id,
-                sensorId: cam.sensorId,
-                cameraName: cam.name,
-              });
-            }}
-            aria-label="Select camera to calibrate"
-          >
-            {cameras.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
         <span className="ss-cal-wizard-step" title={stepLabel}>
           {stepLabel}
         </span>
       </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-cal-wizard-group">
-        <ProjectionOpacitySlider cameraId={cameraId || undefined} />
         <button
           type="button"
           ref={detailsBtnRef}

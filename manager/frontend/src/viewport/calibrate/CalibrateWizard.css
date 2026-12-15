@@ -72,7 +72,7 @@
   flex: none;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--ss-card-border);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--ss-card-bg);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -184,6 +184,15 @@
   box-sizing: border-box;
   height: var(--ss-bar-control-h);
   padding: 0 0.4rem;
+}
+
+/* Bootstrap gives label a bottom margin that lifts the slider above the row. */
+.ss-cal-wizard-calibrate .ss-cal-wizard-opacity {
+  margin: 0;
+}
+
+.ss-cal-wizard-calibrate .ss-cal-wizard-opacity input[type="range"] {
+  margin: 0;
 }
 
 /* Narrow bar: hide the step text so the controls keep their space. */

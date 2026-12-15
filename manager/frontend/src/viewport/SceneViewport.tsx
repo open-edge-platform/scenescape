@@ -490,7 +490,6 @@ export function SceneViewport({
         <CalibrateWizard
           sceneId={sceneId || ""}
           authToken={authToken}
-          cameras={cameras}
         />
       ) : null}
       {!emptyScene && visualizing && !calibrating ? (
@@ -539,7 +538,7 @@ export function SceneViewport({
             ) : null}
             {sceneId ? <RegionMergeBar /> : null}
           </div>
-          {calibrating ? <CalibrateFeedPane /> : null}
+          {calibrating ? <CalibrateFeedPane cameras={cameras} /> : null}
           {visualizing && !calibrating ? <VisualizeFeedPane /> : null}
         </div>
       </div>
