@@ -140,9 +140,8 @@ class Scene(models.Model):
   name = models.CharField(max_length=200, unique=True, validators=[validate_scene_name])
   map_type = models.CharField("Map Type", max_length=20, choices=MAP_TYPE_CHOICES, default='map_upload', null=True)
   thumbnail = models.ImageField(default=None, null=True, editable=False)
-  map = models.FileField("Scene map as .glb or .ply or image or .zip or video", default=None, null=True, blank=True,
-                            validators=[FileExtensionValidator(["glb","png","jpeg","jpg","zip","ply","mp4",
-                            "mov", "mkv", "webm", "avi"]),
+  map = models.FileField("Scene map as .glb or .ply or image or .zip", default=None, null=True, blank=True,
+                            validators=[FileExtensionValidator(["glb","png","jpeg","jpg","zip","ply"]),
                                         validate_map_file])
   map_contributor = models.CharField(
     "Scene map last contributor", max_length=200, default="", blank=True)
