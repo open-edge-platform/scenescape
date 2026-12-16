@@ -130,7 +130,10 @@ services:
       --brokerauth /run/secrets/browser.auth
       --brokerrootcert /run/secrets/certs/scenescape-ca.pem
     healthcheck:
-      # Host header required; SNI to web.scenescape.intel.com returns 403 in this image.
+      # Process readiness only (not TLS trust validation): curl talks to loopback
+      # with --insecure because the leaf cert SAN is the service DNS name, and
+      # SNI to web.scenescape.intel.com returns 403 in this image. Host header
+      # required for the health route.
       test: "curl --insecure -fsS -H 'Host: localhost' https://127.0.0.1:443/api/v1/health | grep -Eq '\"ready\"[[:space:]]*:[[:space:]]*true'"
       interval: 10s
       timeout: 120s

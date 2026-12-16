@@ -19,7 +19,9 @@ from tools.upgrade.certificates import restore_trust_set
 def test_certificate_status_reports_expiring_and_missing_files(tmp_path):
   certs_dir = tmp_path / "certs"
   certs_dir.mkdir()
-  for filename in CERTIFICATE_FILES[:-1]:
+  for filename in CERTIFICATE_FILES:
+    if filename == "scenescape-mapping.crt":
+      continue
     (certs_dir / filename).write_text("certificate", encoding="utf-8")
   for filename in PRIVATE_KEY_FILES:
     (certs_dir / filename).write_text("key", encoding="utf-8")
@@ -35,6 +37,8 @@ def test_certificate_status_reports_expiring_and_missing_files(tmp_path):
   assert report["status"] == "action_required"
   assert statuses["scenescape-web.crt"] == "renewal_required"
   assert statuses["scenescape-mapping.crt"] == "missing"
+  assert "scenescape-observation-processor.crt" in statuses
+  assert "scenescape-observation-processor.key" in statuses
 
 
 def test_certificate_status_requires_private_keys(tmp_path):
@@ -168,3 +172,6 @@ def test_renew_rolls_back_trust_set_when_activation_fails(tmp_path, monkeypatch)
   assert (secrets_dir / "certs" / "value").read_text() == "old"
   assert any("--project-directory" in command for command in compose_calls)
   assert str(tmp_path) in compose_calls[0]
+  # Activation, recreate-after-restore, then stop into a recovery state.
+  assert len(compose_calls) >= 3
+  assert compose_calls[-1][-1] == "stop"

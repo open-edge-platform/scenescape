@@ -139,6 +139,22 @@ def test_compose_make_args_includes_demo_video_source_files(tmp_path):
   ]
 
 
+def test_compose_make_args_treats_dash_p_as_project_name():
+  assert translate("-p custom --profile controller -f compose.yml") == [
+    "--project-name", "custom",
+    "--profile", "controller",
+    "--compose-file", "compose.yml",
+  ]
+
+
+def test_compose_make_args_rejects_mlops_flow_marker(tmp_path):
+  (tmp_path / ".scenescape-demo").write_text("mlops-flow\n", encoding="utf-8")
+
+  with pytest.raises(ValueError, match="demo-mlops-flow"):
+    combined_compose_raw(
+      tmp_path / ".scenescape-profile", demo_path=tmp_path / ".scenescape-demo")
+
+
 def test_reports_service_and_persistent_volume_changes():
   changes = compose_inventory_changes(
     {"services": {"web": {}, "vdms": {}},

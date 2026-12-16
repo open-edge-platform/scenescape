@@ -158,7 +158,7 @@ def test_resume_runs_only_safe_target_commands(tmp_path):
     return None
 
   resume_upgrade(tmp_path, "tools/upgrade/compatibility.json", runner=runner,
-                 migrator=migrator)
+                 migrator=migrator, verifier=lambda _path: None)
 
   assert commands[0][-1] == "pull"
   assert commands[1][-2:] == ["down", "--remove-orphans"]
@@ -188,6 +188,30 @@ def test_verify_rejects_pre_cutover_phase(tmp_path):
                    migrator=lambda *_a, **_k: None)
 
 
+def test_begin_refuses_existing_operation_state(tmp_path):
+  plan = {
+    "status": "ready", "source_version": "2026.1.0", "target_version": "2026.2.0",
+    "source_deployment": {"project_name": "custom", "root": str(tmp_path),
+                          "compose_files": [str(tmp_path / "compose.yml")],
+                          "profiles": [], "volumes": []},
+    "target_deployment": {"project_name": "custom", "root": str(tmp_path),
+                          "compose_files": ["compose.yml"], "profiles": []},
+  }
+  state_dir = tmp_path / "state"
+  write_operation_state(state_dir, {
+    "schema_version": 1, "phase": "awaiting_database_cutover",
+    "status": "action_required",
+  })
+
+  with pytest.raises(ValueError, match="already contains upgrade state"):
+    begin_upgrade(
+      plan, state_dir, tmp_path / "secrets", tmp_path,
+      backup=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("backup")),
+      verifier=lambda _path: None,
+      compose_resolver=lambda *_a, **_k: {"name": "custom", "services": {},
+                                          "volumes": {}})
+
+
 def test_begin_requires_verified_backup_before_cutover(tmp_path):
   plan = {
     "status": "ready", "source_version": "2026.1.0", "target_version": "2026.2.0",
@@ -211,15 +235,24 @@ def test_begin_requires_verified_backup_before_cutover(tmp_path):
   def resolver(*_args, **_kwargs):
     return {"name": "ignored", "services": {}, "volumes": {}}
 
+  restart_commands = []
+
+  def runner(command, **_kwargs):
+    restart_commands.append(command)
+    return type("Result", (), {"returncode": 0})()
+
   with pytest.raises(ValueError, match="checksum mismatch"):
     begin_upgrade(plan, tmp_path / "state", tmp_path / "secrets", tmp_path,
-                  backup=backup, verifier=reject_backup, compose_resolver=resolver)
+                  backup=backup, verifier=reject_backup, compose_resolver=resolver,
+                  runner=runner)
 
   assert backup_calls[0][0][0]["name"] == "custom"
   assert backup_calls[0][0][1] == str(tmp_path)
   assert backup_calls[0][0][2] == [tmp_path / "2026.1/compose.yml"]
   assert backup_calls[0][1]["leave_stopped"] is True
   assert not (tmp_path / "state" / "upgrade-state.json").exists()
+  assert restart_commands
+  assert restart_commands[0][-2:] == ["up", "-d"]
 
 
 def test_begin_refuses_resolved_data_bind_mounts(tmp_path):
@@ -266,7 +299,8 @@ def test_resume_rejects_failed_cutover(tmp_path):
 
   with pytest.raises(ValueError, match="release-rollback"):
     resume_upgrade(tmp_path, "tools/upgrade/compatibility.json",
-                   migrator=lambda *_a, **_k: None)
+                   migrator=lambda *_a, **_k: None,
+                   verifier=lambda _path: None)
 
 
 def test_rollback_stops_source_and_target_stacks(tmp_path):

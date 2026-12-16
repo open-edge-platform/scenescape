@@ -5,6 +5,7 @@
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -12,6 +13,7 @@ try:
   from .backup import compose_base, create_backup, restore_backup, verify_backup
   from .migration import apply_migrations
   from .migration import prepare_migrations, upgrade_postgres_engine
+  from .migration import verify_migrations
   from .preflight import build_report, classify_volumes, compose_inventory_changes
   from .preflight import find_transition
   from .preflight import git_inventory, load_compatibility, resolve_compose
@@ -21,6 +23,7 @@ except ImportError:
   from backup import compose_base, create_backup, restore_backup, verify_backup
   from migration import apply_migrations
   from migration import prepare_migrations, upgrade_postgres_engine
+  from migration import verify_migrations
   from preflight import build_report, classify_volumes, compose_inventory_changes
   from preflight import find_transition
   from preflight import git_inventory, load_compatibility, resolve_compose
@@ -38,8 +41,23 @@ def write_operation_state(operation_dir, state):
   operation_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
   operation_dir.chmod(0o700)
   state = {**state, "updated_at": datetime.now(timezone.utc).isoformat()}
-  (operation_dir / STATE_NAME).write_text(
-    json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+  state_path = operation_dir / STATE_NAME
+  temporary = operation_dir / f".{STATE_NAME}.tmp"
+  payload = json.dumps(state, indent=2, sort_keys=True) + "\n"
+  with temporary.open("w", encoding="utf-8") as handle:
+    handle.write(payload)
+    handle.flush()
+    os.fsync(handle.fileno())
+  temporary.replace(state_path)
+  try:
+    directory = os.open(str(operation_dir), os.O_RDONLY)
+  except OSError:
+    directory = None
+  if directory is not None:
+    try:
+      os.fsync(directory)
+    finally:
+      os.close(directory)
   event = {"timestamp": state["updated_at"], "phase": state["phase"],
            "status": state["status"]}
   with (operation_dir / LOG_NAME).open("a", encoding="utf-8") as handle:
@@ -103,6 +121,20 @@ def plan_upgrade(source, target, manifest_path, source_compose_config,
     })
     if report["status"] == "ready":
       report["status"] = "action_required"
+  reid_storage_added = [
+    name for name in report["compose_changes"]["volumes_added"]
+    if "reid" in name.lower()
+  ]
+  if reid_storage_added:
+    report["blockers"].append({
+      "code": "reid_storage_volume_migration_required",
+      "message": (
+        "New ReID storage volumes start empty and mask prior container/"
+        "anonymous data; copy embeddings into the named volume or accept "
+        "data loss before cutover"),
+      "volumes": reid_storage_added,
+    })
+    report["status"] = "unsupported"
   if (report["compose_changes"]["volumes_removed"] or
       report["compose_changes"]["volumes_renamed"]):
     report["blockers"].append({
@@ -115,10 +147,15 @@ def plan_upgrade(source, target, manifest_path, source_compose_config,
 
 def begin_upgrade(plan, operation_dir, secrets_dir, output_dir,
                   backup=create_backup, verifier=verify_backup,
-                  compose_resolver=resolve_compose):
+                  compose_resolver=resolve_compose, runner=subprocess.run):
   """Create and verify the mandatory backup, then pause before cutover."""
   if plan["status"] == "unsupported":
     raise ValueError("cannot apply an unsupported transition")
+  operation_dir = Path(operation_dir)
+  if (operation_dir / STATE_NAME).exists():
+    raise ValueError(
+      "operation directory already contains upgrade state; use a fresh "
+      "UPGRADE_STATE_DIR or release-rollback before starting another apply")
   source_deployment = plan["source_deployment"]
   compose_files = [Path(path) for path in source_deployment["compose_files"]]
   # Resolve the live source Compose definition so bind-mount fail-closed and
@@ -129,11 +166,20 @@ def begin_upgrade(plan, operation_dir, secrets_dir, output_dir,
   if source_deployment["project_name"]:
     compose_config = {
       **compose_config, "name": source_deployment["project_name"]}
+  compose = compose_base(
+    compose_files, source_deployment["profiles"],
+    source_deployment["project_name"], source_deployment["root"])
   backup_dir, _manifest = backup(
     compose_config, source_deployment["root"], compose_files,
     source_deployment["profiles"], secrets_dir, output_dir,
     leave_stopped=True)
-  verifier(backup_dir)
+  try:
+    verifier(backup_dir)
+  except Exception:
+    # Backup left the source stopped; restart the unchanged stack when
+    # verification fails so operators are not left without a saved state.
+    runner(compose + ["up", "-d"], check=False)
+    raise
   return write_operation_state(operation_dir, {
     "schema_version": 1,
     "source_version": plan["source_version"],
@@ -204,7 +250,8 @@ def expected_service_names(deployment):
 def resume_upgrade(operation_dir, manifest_path, image_action="pull",
                    runner=subprocess.run, migrator=apply_migrations,
                    migration_preparer=prepare_migrations,
-                   postgres_upgrader=upgrade_postgres_engine):
+                   postgres_upgrader=upgrade_postgres_engine,
+                   verifier=verify_backup):
   """Prepare target images, recreate services, migrate, and verify health."""
   state = read_operation_state(operation_dir)
   if state["phase"] == "failed":
@@ -224,6 +271,8 @@ def resume_upgrade(operation_dir, manifest_path, image_action="pull",
     deployment["project_name"], deployment["root"])
   expected_services = expected_service_names(deployment)
   try:
+    # Re-check the saved bundle after the operator pause; cutover is irreversible.
+    verifier(state["backup_dir"])
     if image_action != "none":
       runner(compose + [image_action], check=True)
     source_compose = compose_base(
@@ -253,8 +302,12 @@ def resume_upgrade(operation_dir, manifest_path, image_action="pull",
 
 
 def verify_upgrade(operation_dir, manifest_path, runner=subprocess.run,
-                   migrator=apply_migrations):
-  """Reverify migration state and Compose service health after cutover."""
+                   migrator=verify_migrations):
+  """Reverify migration state and Compose service health after cutover.
+
+  Verification is read-only for schema changes: it fails on pending migrations
+  instead of applying them. Cutover confirmation remains exclusive to resume.
+  """
   state = read_operation_state(operation_dir)
   if state["phase"] != "verified":
     raise ValueError(

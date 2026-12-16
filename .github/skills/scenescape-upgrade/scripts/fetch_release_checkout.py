@@ -12,11 +12,13 @@ being applied. Reuse cached checkouts when present and valid.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 DEFAULT_REPO = "https://github.com/open-edge-platform/scenescape.git"
@@ -48,16 +50,41 @@ def run(command: list[str], **kwargs) -> None:
   subprocess.run(command, check=True, **kwargs)
 
 
+def marker_matches(marker: Path, repo: str, git_ref: str) -> bool:
+  """Return whether a cache marker matches both repository and ref."""
+  if not marker.is_file():
+    return False
+  raw = marker.read_text(encoding="utf-8").strip()
+  if not raw:
+    return False
+  try:
+    payload = json.loads(raw)
+  except json.JSONDecodeError:
+    # Legacy markers stored only the git ref.
+    return False
+  return (
+    isinstance(payload, dict)
+    and payload.get("repo") == repo
+    and payload.get("git_ref") == git_ref
+  )
+
+
+def write_marker(marker: Path, repo: str, git_ref: str) -> None:
+  marker.write_text(
+    json.dumps({"repo": repo, "git_ref": git_ref}, sort_keys=True) + "\n",
+    encoding="utf-8")
+
+
 def fetch_release(version: str, output_dir: Path, repo: str, force: bool) -> Path:
   output_dir = output_dir.resolve()
   marker = output_dir / ".scenescape-upgrade-ref"
   git_ref = resolve_git_ref(version)
 
   if output_dir.exists() and checkout_is_valid(output_dir) and not force:
-    if marker.is_file() and marker.read_text(encoding="utf-8").strip() == git_ref:
+    if marker_matches(marker, repo, git_ref):
       print(str(output_dir))
       return output_dir
-    # Valid tooling present but ref unknown/mismatched — reuse only on exact match.
+    # Valid tooling present but origin/ref unknown or mismatched.
     if marker.is_file():
       force = True
 
@@ -68,24 +95,25 @@ def fetch_release(version: str, output_dir: Path, repo: str, force: bool) -> Pat
     shutil.rmtree(output_dir)
 
   output_dir.parent.mkdir(parents=True, exist_ok=True)
-  tmp = output_dir.parent / f".tmp-{output_dir.name}"
-  if tmp.exists():
-    shutil.rmtree(tmp)
+  tmp = Path(tempfile.mkdtemp(
+    prefix=f".tmp-{output_dir.name}-", dir=str(output_dir.parent)))
 
   try:
     run([
       "git", "clone", "--filter=blob:none", "--depth", "1",
-      "--branch", git_ref, repo, str(tmp),
+      "--branch", git_ref, repo, str(tmp / "checkout"),
     ])
-    if not checkout_is_valid(tmp):
+    checkout = tmp / "checkout"
+    if not checkout_is_valid(checkout):
       raise SystemExit(
         f"Fetched ref {git_ref!r} is missing {REQUIRED_RELATIVE.as_posix()}")
-    tmp.rename(output_dir)
-    marker.write_text(git_ref + "\n", encoding="utf-8")
+    checkout.rename(output_dir)
+    write_marker(marker, repo, git_ref)
   except Exception:
-    if tmp.exists():
-      shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(tmp, ignore_errors=True)
     raise
+  else:
+    shutil.rmtree(tmp, ignore_errors=True)
 
   print(str(output_dir))
   return output_dir

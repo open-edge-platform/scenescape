@@ -25,6 +25,7 @@ CERTIFICATE_FILES = (
   "scenescape-reid-s.crt",
   "scenescape-autocalibration.crt",
   "scenescape-mapping.crt",
+  "scenescape-observation-processor.crt",
 )
 
 PRIVATE_KEY_FILES = (
@@ -34,6 +35,7 @@ PRIVATE_KEY_FILES = (
   "scenescape-reid-s.key",
   "scenescape-autocalibration.key",
   "scenescape-mapping.key",
+  "scenescape-observation-processor.key",
 )
 
 
@@ -184,8 +186,17 @@ def renew_certificates(repository_root, secrets_dir, compose_files, profiles,
   try:
     runner(compose + ["up", "-d", "--force-recreate"], check=True)
   except Exception:
-    # Activation failed after install; restore the previous trust set so TLS
-    # services are not left with an unactivated CA/leaf replacement.
+    # Activation failed after install; restore the previous trust set and
+    # recreate so already-started containers do not keep the new material
+    # while the filesystem has rolled back. If recreate also fails, stop the
+    # stack so operators are not left with a mixed trust set.
     restore_trust_set(secrets_dir, backup_dir)
+    try:
+      runner(compose + ["up", "-d", "--force-recreate"], check=True)
+    except Exception:
+      try:
+        runner(compose + ["stop"], check=False)
+      except Exception:
+        pass
     raise
   return backup_dir

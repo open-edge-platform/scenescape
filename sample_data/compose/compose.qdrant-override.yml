@@ -8,6 +8,10 @@
 #
 # Use exactly one ReID backend override at a time.
 # Shared REID_* defaults: hostname reid.scenescape.intel.com, port 55555, TLS on.
+#
+# vol-reid-qdrant mounts at /qdrant/storage. Existing deployments that stored
+# embeddings in anonymous/container storage must copy that data into this named
+# volume before first recreate; otherwise Qdrant starts empty.
 
 services:
   reid:

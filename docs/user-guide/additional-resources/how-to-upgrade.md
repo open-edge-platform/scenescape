@@ -100,6 +100,11 @@ automatically; when invoking the CLI directly, pass each video-source `-f` as an
 `--compose-file`, or keep the marker file next to the deployment root so the CLI can expand it.
 After a successful upgrade you should **not** need a manual `make video-source-up`.
 
+Stop `make demo-mlops-flow` deployments before upgrading (the marker is not a Compose file
+list). For ReID backend overrides that newly declare named volumes (`vol-reid-qdrant` /
+`vol-reid-vdms`), copy existing embeddings into those volumes before cutover; otherwise the
+first recreation starts with empty storage.
+
 ## Back up before cutover
 
 Create and verify a PostgreSQL dump, persistent-volume archives, deployment
@@ -136,8 +141,10 @@ make upgrade-resume \
 ```
 
 Use `IMAGE_ACTION=build` for a source-built deployment or `IMAGE_ACTION=none`
-when target images were prepared separately. The operation state and append-only
-event log allow a failed operation to resume from the same command.
+when target images were prepared separately. If cutover records `phase: failed`,
+do **not** retry `upgrade-resume`: restore the verified backup with
+`make upgrade-rollback`, then start a new `make upgrade-apply`. The append-only
+event log still records what failed for diagnosis.
 
 ## Verify
 

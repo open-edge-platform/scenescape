@@ -43,7 +43,15 @@ def _demo_compose_files(deployment_root):
   marker = Path(deployment_root) / DEMO_STACK_MARKER
   if not marker.is_file():
     return []
-  tokens = shlex.split(marker.read_text(encoding="utf-8"))
+  raw = marker.read_text(encoding="utf-8").strip()
+  # `make demo-mlops-flow` writes a token instead of Compose `-f` paths. Refuse
+  # until that stack can be reconstructed; otherwise cutover drops cameras/DLSPS.
+  if raw == "mlops-flow":
+    raise ValueError(
+      "deployment uses make demo-mlops-flow; stop it with "
+      "make demo-mlops-flow-close before upgrading, or recreate its Compose "
+      "file list explicitly with repeated --compose-file arguments")
+  tokens = shlex.split(raw)
   files = []
   index = 0
   while index < len(tokens):

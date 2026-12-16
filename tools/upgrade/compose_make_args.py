@@ -10,14 +10,21 @@ import sys
 
 
 def translate(raw):
-  """Convert docker compose -f/--profile tokens into upgrade CLI flags."""
+  """Convert docker compose -f/--profile/-p tokens into upgrade CLI flags.
+
+  Docker Compose uses ``-p`` / ``--project-name`` for the project name and
+  ``--profile`` for profiles. Do not treat ``-p`` as a profile.
+  """
   args = shlex.split(raw)
   out = []
   index = 0
   while index < len(args):
     token = args[index]
-    if token in ("--profile", "-p") and index + 1 < len(args):
+    if token == "--profile" and index + 1 < len(args):
       out.extend(["--profile", args[index + 1]])
+      index += 2
+    elif token in ("-p", "--project-name") and index + 1 < len(args):
+      out.extend(["--project-name", args[index + 1]])
       index += 2
     elif token in ("-f", "--file") and index + 1 < len(args):
       out.extend(["--compose-file", args[index + 1]])
@@ -37,10 +44,15 @@ def combined_compose_raw(profile_path, fallback="", demo_path=None):
   elif fallback:
     parts.append(fallback)
   if demo_path.is_file():
+    demo_raw = demo_path.read_text(encoding="utf-8").strip()
+    if demo_raw == "mlops-flow":
+      raise ValueError(
+        "deployment uses make demo-mlops-flow; stop it with "
+        "make demo-mlops-flow-close before upgrading")
     # Demo video sources share the Compose project with core services. Upgrade
     # cutover must recreate them; otherwise `--remove-orphans` drops mediaserver
     # / camera publishers and operators need a manual `make video-source-up`.
-    parts.append(demo_path.read_text(encoding="utf-8"))
+    parts.append(demo_raw)
   return " ".join(parts)
 
 

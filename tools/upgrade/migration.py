@@ -38,10 +38,27 @@ def read_applied_migrations(compose_files, profiles, project_name,
   return json.loads(result.stdout.strip().splitlines()[-1])
 
 
+def migration_sort_key(name):
+  """Order Django migration names by numeric prefix when present."""
+  prefix = str(name).split("_", 1)[0]
+  if prefix.isdigit():
+    return (0, int(prefix), name)
+  return (1, name)
+
+
 def migration_plan(transition, applied):
   """Return pending committed migrations for an authorized transition."""
   strategy = transition.get("django_strategy", "committed")
   expected = transition.get("django_migrations", [])
+  if strategy == "committed" and expected:
+    max_expected = max(migration_sort_key(name) for name in expected)
+    ahead = sorted(
+      (name for name in applied if migration_sort_key(name) > max_expected),
+      key=migration_sort_key)
+    if ahead:
+      raise ValueError(
+        "database schema is ahead of the authorized target migrations: "
+        + ", ".join(ahead))
   return {
     "strategy": strategy,
     "expected": expected,
@@ -146,10 +163,18 @@ def upgrade_postgres_engine(source_deployment, target_deployment, transition,
     target_deployment["project_name"], target_deployment["root"])
   runner(compose + ["down", "--remove-orphans"], check=True)
   # Idempotent: a prior failed cutover may already have removed the volume.
-  removed = runner(["docker", "volume", "rm", source_volume], check=False)
+  removed = runner(["docker", "volume", "rm", source_volume], check=False,
+                   capture_output=True, text=True)
   if removed.returncode not in (0, 1):
     raise subprocess.CalledProcessError(
       removed.returncode, removed.args, removed.stdout, removed.stderr)
+  # Fail closed: docker volume rm exits 1 for both "missing" and "in use".
+  still_present = runner(
+    ["docker", "volume", "inspect", source_volume], check=False,
+    capture_output=True, text=True)
+  if still_present.returncode == 0:
+    raise ValueError(
+      f"PostgreSQL volume {source_volume} still exists after removal attempt")
   runner(compose + ["up", "-d", "pgserver"], check=True)
   wait_for_postgres(compose, runner=runner)
   dump_path = Path(backup_dir) / dumps[0]["path"]
@@ -196,17 +221,30 @@ def apply_migrations(compose_files, profiles, project_name, transition,
   elif plan["strategy"] == "committed" and plan["pending"]:
     if not plan["expected"]:
       raise ValueError("committed strategy requires authorized target migrations")
+    # Use the Compose-defined target image via `run`, not `exec` into whatever
+    # web container happens to be running (source image lacks target migrations).
     target_migration = plan["expected"][-1]
-    runner(migration_command(
-      compose_files, profiles, project_name,
-      ["migrate", "manager", target_migration, "--noinput"], deployment_root),
+    compose = compose_base(
+      compose_files, profiles, project_name, deployment_root)
+    runner(prestart_migration_command(
+      compose, ["migrate", "manager", target_migration, "--noinput"]),
            check=True)
   elif plan["strategy"] not in ("committed", "fake_initial"):
     raise ValueError(f"unsupported Django migration strategy: {plan['strategy']}")
+  return verify_migrations(
+    compose_files, profiles, project_name, transition, operation_dir,
+    deployment_root, runner=runner)
+
+
+def verify_migrations(compose_files, profiles, project_name, transition,
+                      operation_dir, deployment_root=None, runner=subprocess.run):
+  """Read applied migrations and fail if the authorized plan is incomplete."""
   applied = read_applied_migrations(
     compose_files, profiles, project_name, deployment_root, runner=runner)
   verified = migration_plan(transition, applied)
   if verified["strategy"] == "legacy_runtime":
+    verify_no_model_changes(
+      compose_files, profiles, project_name, deployment_root, runner=runner)
     verified["verified_no_model_changes"] = True
   if verified["pending"]:
     write_state(operation_dir, transition["source"], transition["target"],

@@ -261,7 +261,7 @@ Call out chart behavior that affects upgrade readiness:
 | `ready`           | Check or phase completed         | Continue only to the next documented boundary                              |
 | `action_required` | Review or confirmation is needed | Summarize required action and pause                                        |
 | `unsupported`     | No canonical path exists         | Stop and identify the unsupported transition/operation                     |
-| `failed`          | Operation failed                 | Report the redacted error and saved state; offer supported resume/rollback |
+| `failed`          | Cutover failed                   | Do not resume; offer `release-rollback` then a new `release-apply` |
 
 ## Completion report
 

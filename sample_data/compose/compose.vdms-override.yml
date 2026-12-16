@@ -7,6 +7,10 @@
 #     -f compose.vdms-override.yml --profile controller up
 #
 # Use exactly one ReID backend override at a time.
+#
+# vol-reid-vdms mounts at /vdms/data. Existing deployments that stored embeddings
+# in anonymous/container storage must copy that data into this named volume
+# before first recreate; otherwise VDMS starts empty.
 
 secrets:
   reid-server-cert:

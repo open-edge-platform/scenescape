@@ -42,6 +42,8 @@ def test_committed_migration_targets_last_authorized_migration(tmp_path, monkeyp
   apply_migrations(
     ["target.yml"], [], "factory", TRANSITION, tmp_path, "/target", runner=runner)
 
+  assert "run" in commands[0]
+  assert "--entrypoint" in commands[0]
   assert commands[0][-4:] == [
     "migrate", "manager", "0003_cache", "--noinput"]
 
@@ -60,6 +62,11 @@ def test_plan_reports_only_missing_committed_migrations():
 
   assert plan["applied"] == ["0002_fields"]
   assert plan["pending"] == ["0003_cache"]
+
+
+def test_plan_rejects_schema_ahead_of_authorized_target():
+  with pytest.raises(ValueError, match="ahead of the authorized target"):
+    migration_plan(TRANSITION, ["0002_fields", "0003_cache", "0004_later"])
 
 
 def test_plan_allows_authorized_engine_upgrade_strategy():
@@ -144,7 +151,10 @@ def test_engine_upgrade_restores_verified_logical_dump(tmp_path, monkeypatch):
 
   def runner(command, **kwargs):
     commands.append((command, kwargs))
-    return type("Result", (), {"returncode": 0})()
+    # volume inspect must report absence after rm.
+    if command[:3] == ["docker", "volume", "inspect"]:
+      return type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+    return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
   upgrade_postgres_engine(
     deployment, deployment,
@@ -152,12 +162,13 @@ def test_engine_upgrade_restores_verified_logical_dump(tmp_path, monkeypatch):
 
   assert commands[0][0][-2:] == ["down", "--remove-orphans"]
   assert commands[1][0] == ["docker", "volume", "rm", "factory_vol-db"]
-  assert commands[2][0][-3:] == ["up", "-d", "pgserver"]
-  assert any("pg_isready" in item for item in commands[3][0])
-  assert commands[4][0][-10:] == [
+  assert commands[2][0] == ["docker", "volume", "inspect", "factory_vol-db"]
+  assert commands[3][0][-3:] == ["up", "-d", "pgserver"]
+  assert any("pg_isready" in item for item in commands[4][0])
+  assert commands[5][0][-10:] == [
     "exec", "-T", "pgserver", "psql", "-v", "ON_ERROR_STOP=1",
     "-U", "scenescape", "-d", "scenescape"]
-  assert commands[4][1]["stdin"].name == str(dump)
+  assert commands[5][1]["stdin"].name == str(dump)
 
 
 def test_engine_upgrade_rejects_changed_database_volume(tmp_path, monkeypatch):
