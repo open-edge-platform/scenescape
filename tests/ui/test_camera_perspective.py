@@ -38,10 +38,9 @@ def reset_perspective(browser):
 
 
 @pytest.mark.test_name("NEX-T10410")
-def test_cam_perspective_main(demo_scene, params, record_xml_attribute):
+def test_cam_perspective_main(demo_scene, params):
   """! Checks that the camera calibration can be reset.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10410"

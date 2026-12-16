@@ -41,10 +41,9 @@ def validate_image(browser, scene_name, image_name):
   return validated
 
 @pytest.mark.test_name("NEX-T10392")
-def test_different_formats_scene_main(params, record_xml_attribute):
+def test_different_formats_scene_main(params):
   """! Checks the name of the uploaded map is correct in the scene management page.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10392"

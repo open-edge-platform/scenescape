@@ -82,8 +82,6 @@ def _process_conftest_values(conftest, test_cmdline_params, test_name):
 def _replace_args(arg, fixtures, request, parameterize_pairs):
   if arg == "request":
     return request
-  elif arg == "record_xml_attribute":
-    return lambda *args: None
   elif arg in fixtures:
     if fixtures[arg].__wrapped__.__code__.co_argcount != 0:
       return _resolve_fixtures(fixtures[arg].__wrapped__, fixtures, request)

@@ -25,14 +25,6 @@ WAIT_SEC = 100
 class Scene3dUserInterfaceTest(UserInterfaceTest):
   BROWSER_WEBGL = True
 
-  def __init__(self, testName, request, recordXMLAttribute):
-    super().__init__(testName, request, recordXMLAttribute)
-
-    if self.testName and self.recordXMLAttribute:
-      self.recordXMLAttribute("name", self.testName)
-
-    return
-
   def verify_calibration_points_exist(self, min_values=20):
     """Check if calibration points exist by verifying if the transforms field has values
 
@@ -169,16 +161,15 @@ class Scene3dUserInterfaceTest(UserInterfaceTest):
 
 @pytest.mark.test_name("NEX-T10562")
 @common.mock_display
-def test_calibrate_camera_3d_ui_2d_ui(scenescape_env, request, record_xml_attribute):
+def test_calibrate_camera_3d_ui_2d_ui(scenescape_env, request):
   """! Test to calibrate camera in 3D first and calibrate again camera in 2D using April Tag.
   @param    request                 List of test parameters.
-  @param    record_xml_attribute    Function for recording test name.
   @return   exit_code               Boolean representing whether the test passed or failed.
   """
   log.info("Executing: " + TEST_NAME)
   log.info("Test to calibrate camera in 3D first and calibrate again camera in 2D using April Tag.")
 
-  test = Scene3dUserInterfaceTest(TEST_NAME, request, record_xml_attribute)
+  test = Scene3dUserInterfaceTest(TEST_NAME, request)
   try:
     test.checkCalibration3d2dAprilTag()
   finally:

@@ -31,7 +31,7 @@ class Scene3dRoiUserInterfaceTest(UserInterfaceTest):
   BROWSER_WEBGL = True
 
   def __init__(self, testName, request, scene_name):
-    super().__init__(testName, request, None)
+    super().__init__(testName, request)
     self.scene_name = scene_name
 
   def create_roi(self):

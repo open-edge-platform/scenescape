@@ -43,8 +43,8 @@ leftAcross = 0
 tripwirePoints = None
 
 class WillOurShipGo(SceneObjectMqtt):
-  def __init__(self, testName, request, recordXMLAttribute):
-    super().__init__(testName, request, recordXMLAttribute)
+  def __init__(self, testName, request):
+    super().__init__(testName, request)
     self.sceneUID = self.params['scene_id']
 
     self.rest = RESTClient(self.params['resturl'], rootcert=self.params['rootcert'])
@@ -196,8 +196,6 @@ class WillOurShipGo(SceneObjectMqtt):
     rightAcross = 0
     leftAcross = 0
     self._personTracked = False
-    if self.testName and self.recordXMLAttribute:
-      self.recordXMLAttribute("name", self.testName)
 
     try:
       res = self.prepareScene()
@@ -255,8 +253,8 @@ class WillOurShipGo(SceneObjectMqtt):
 
 @pytest.mark.test_name("NEX-T10406")
 @pytest.mark.basic_acceptance
-def test_sensor_region_events(scenescape_env, demo_scene, request, record_xml_attribute):
-  test = WillOurShipGo(TEST_NAME, request, record_xml_attribute)
+def test_sensor_region_events(scenescape_env, demo_scene, request):
+  test = WillOurShipGo(TEST_NAME, request)
   test.sceneUID = demo_scene
   test.checkForMalfunctions()
   assert test.exitCode == 0

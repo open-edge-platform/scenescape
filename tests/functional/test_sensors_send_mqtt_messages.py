@@ -39,8 +39,8 @@ IMG_H = 480
 ANALYTICS = os.environ.get('ANALYTICS', 'false').lower() == 'true'
 
 class SensorMqttMessageFlowTest(FunctionalTest):
-  def __init__(self, testName, request, recordXMLAttribute, scene_uid=None):
-    super().__init__(testName, request, recordXMLAttribute)
+  def __init__(self, testName, request, scene_uid=None):
+    super().__init__(testName, request)
     self.sceneUID = scene_uid if scene_uid is not None else self.params['scene_id']
     self.cameraId = "camera1"
 
@@ -584,9 +584,6 @@ class SensorMqttMessageFlowTest(FunctionalTest):
     return
 
   def checkForMalfunctions(self):
-    if self.testName and self.recordXMLAttribute:
-      self.recordXMLAttribute("name", self.testName)
-
     try:
       self.prepareScene()
       course = self.plotCourse()
@@ -672,7 +669,7 @@ class SensorMqttMessageFlowTest(FunctionalTest):
     return
 
 @pytest.mark.test_name("NEX-T10456")
-def test_sensor_mqtt_message_flow(scenescape_env, demo_scene, request, record_xml_attribute):
-  test = SensorMqttMessageFlowTest(TEST_NAME, request, record_xml_attribute, scene_uid=demo_scene)
+def test_sensor_mqtt_message_flow(scenescape_env, demo_scene, request):
+  test = SensorMqttMessageFlowTest(TEST_NAME, request, scene_uid=demo_scene)
   test.checkForMalfunctions()
   assert test.exitCode == 0

@@ -147,11 +147,10 @@ def check_person_marks(browser, camera_id):
 
 @pytest.mark.test_name("NEX-T10417")
 @pytest.mark.basic_acceptance
-def test_out_of_box(params, record_xml_attribute):
+def test_out_of_box(params):
   """! Checks that the person marks in the scene and the image stream for
   camera 1 are both changing in time.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10417"

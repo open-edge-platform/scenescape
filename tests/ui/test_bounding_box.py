@@ -126,10 +126,9 @@ def on_message(mqttc, data, msg):
 
 @pytest.mark.test_name("NEX-T10419")
 @pytest.mark.basic_acceptance
-def test_bounding_box(params, record_xml_attribute):
+def test_bounding_box(params):
   """! Checks that red object detection bounding boxes appear in the camera 1 image stream.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   global counter_bbox

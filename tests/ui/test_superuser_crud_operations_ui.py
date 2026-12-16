@@ -63,11 +63,10 @@ def create_user(browser, user_name, pwd):
   return True
 
 @pytest.mark.test_name("NEX-T10418")
-def test_crud_operations(demo_scene, params, record_xml_attribute):
+def test_crud_operations(demo_scene, params):
   """! Checks that while an admin can perform CRUD functions
   on scenes, cameras, and sensors via the web UI a regular user cannot.
   @param    params                  Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
   TEST_NAME = "NEX-T10418"

@@ -26,10 +26,9 @@ def capture_when_rendered(browser):
 
 @pytest.mark.test_name("NEX-T10474")
 @common.mock_display
-def test_scene_control_panel(demo_scene, params, record_xml_attribute):
+def test_scene_control_panel(demo_scene, params):
   """! Test the Scene Control Panel in the 3D UI.
   @param    params                  List of test parameters.
-  @param    record_xml_attribute    Function for recording test name.
   @return   exit_code               Boolean representing whether the test passed or failed.
   """
   TEST_NAME = "NEX-T10474"

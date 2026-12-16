@@ -20,8 +20,8 @@ SCENESCAPE_SPEC = FuncTestSpec(
 TEST_NAME = "NEX-T10516"
 
 class ReidSimilaritySearch(BackendFunctionalTest):
-  def __init__(self, testName, request, recordXMLAttribute):
-    super().__init__(testName, request, recordXMLAttribute)
+  def __init__(self, testName, request):
+    super().__init__(testName, request)
     self.thing_1 = self.generate_random_vector()
     self.thing_2 = self.generate_random_vector()
     self.thing_2_match = self.generate_random_vector()
@@ -121,17 +121,16 @@ class ReidSimilaritySearch(BackendFunctionalTest):
     return
 
 @pytest.mark.test_name("NEX-T10516")
-def test_reid_similarity_search(demo_scene, scenescape_env, request, record_xml_attribute):
+def test_reid_similarity_search(demo_scene, scenescape_env, request):
   """! Verify similarity search with RE-ID vectors on the configured backend.
   @param    request                 Dict of test parameters.
-  @param    record_xml_attribute    Pytest fixture recording the test name.
   @return   exit_code               Indicates test success or failure.
   """
 
   assert wait_for_reid_backend_ready(use_tls=True, max_attempts=30, retry_interval=1), \
     "ReID backend did not become ready in time"
 
-  test = ReidSimilaritySearch(TEST_NAME, request, record_xml_attribute)
+  test = ReidSimilaritySearch(TEST_NAME, request)
   try:
     test.reid_connect()
     test.descriptor_set_reid()
