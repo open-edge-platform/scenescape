@@ -20,7 +20,8 @@ interface AreaSelectBarProps {
 /**
  * Bar shown after a Select-area drag. On a geospatial scene, "Suggest ROIs in
  * area" requests OSM ROI previews for the lon/lat box; on any scene the regions
- * and tripwires inside are selected (Delete removes them). Cancel or Esc clears
+ * and tripwires inside, plus GLB layers, are selected (Delete removes the
+ * regions and tripwires). Cancel or Esc clears
  * the box, and it clears itself once the action is done.
  */
 export function AreaSelectBar({

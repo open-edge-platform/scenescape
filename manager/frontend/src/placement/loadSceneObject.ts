@@ -107,6 +107,10 @@ async function loadMapPlane(
     transparent: true,
     opacity: 0.92,
     color,
+    // Sit behind coplanar GLB floors at any distance; a geometric gap z-fights when far away.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   const mesh = new Mesh(new PlaneGeometry(widthM, heightM), material);
   mesh.position.set(widthM / 2, heightM / 2, 0);
@@ -145,14 +149,33 @@ async function loadGlb(spec: SceneGeometrySpec): Promise<Object3D> {
   const gltf = await loader.loadAsync(spec.mapUrl);
   const root = gltf.scene;
   root.name = spec.id || spec.name || "scene-glb";
+  setMapSeeThrough(root, true);
+  return attachSceneMeshPose(root, spec);
+}
+
+/** Slightly see-through GLB maps show the base map beneath; the viewport makes them opaque while editing. */
+const SEE_THROUGH_OPACITY = 0.95;
+
+export function setMapSeeThrough(root: Object3D, seeThrough: boolean): void {
   root.traverse((child) => {
     const mesh = child as Mesh;
-    if (mesh.isMesh && mesh.material instanceof MeshStandardMaterial) {
-      mesh.material.transparent = true;
-      mesh.material.opacity = Math.min(mesh.material.opacity, 0.95);
+    if (!mesh.isMesh || !(mesh.material instanceof MeshStandardMaterial)) {
+      return;
     }
+    const material = mesh.material;
+    material.userData.authored ??= {
+      transparent: material.transparent,
+      opacity: material.opacity,
+    };
+    const authored = material.userData.authored as {
+      transparent: boolean;
+      opacity: number;
+    };
+    material.transparent = seeThrough ? true : authored.transparent;
+    material.opacity = seeThrough
+      ? Math.min(authored.opacity, SEE_THROUGH_OPACITY)
+      : authored.opacity;
   });
-  return attachSceneMeshPose(root, spec);
 }
 
 /** Load a scene map as a textured XY plane (Z-up floor) or a GLB mesh. */

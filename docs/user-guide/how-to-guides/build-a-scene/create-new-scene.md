@@ -160,7 +160,7 @@ Once both cameras are added, the scene is ready to be calibrated. Click on each 
 
 ## Scene Home Page Controls
 
-For a geospatial scene, the **Apply All GLBs** switch is available through the API only; the scene edit panel does not show it yet. See [Apply All GLBs](configure-geospatial-coordinates.md#apply-all-glbs-switch).
+For a geospatial scene, place 3D model layers on the map with the pin button on each layer row in the **Scene map** group of the Outliner. See [Multiple 3D Models](configure-geospatial-coordinates.md#multiple-3d-models).
 
 ## Exporting and Importing the scene
 

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
   anchorTooFar,
   distanceKm,
-  headingFromOffset,
   MAX_ANCHOR_DISTANCE_KM,
   normalizeHeading,
   parseAnchorDraft,
@@ -46,12 +45,5 @@ describe("heading", () => {
   it("normalizes headings to [0, 360)", () => {
     expect(normalizeHeading(360)).toBe(0);
     expect(normalizeHeading(-1)).toBe(359);
-  });
-
-  it("measures clockwise from north on screen", () => {
-    expect(headingFromOffset(0, -1)).toBeCloseTo(0);
-    expect(headingFromOffset(1, 0)).toBeCloseTo(90);
-    expect(headingFromOffset(0, 1)).toBeCloseTo(180);
-    expect(headingFromOffset(-1, 0)).toBeCloseTo(270);
   });
 });

@@ -238,6 +238,39 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertTrue(result['preview_url'].endswith('_preview.png'))
     self.assertFalse(os.path.exists(staged_png))
 
+  def test_commit_stores_the_staged_name(self):
+    """Positive: a new layer takes the name recorded at staging; a replacement without one keeps it."""
+    scene = self._create_scene()
+    token = self._stage_glb()
+    with open(os.path.join(glb_staging.staging_dir(), f'{token}.name'), 'w', encoding='utf-8') as f:
+      f.write('Building A')
+
+    result = self._commit(scene, token)
+    layer = GlbLayer.objects.get(pk=result['id'])
+
+    self.assertEqual(result['name'], 'Building A')
+    self.assertEqual(layer.name, 'Building A')
+    self.assertFalse(os.path.exists(os.path.join(glb_staging.staging_dir(), f'{token}.name')))
+
+    self._commit(scene, self._stage_glb(), layer=layer)
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Building A')
+
+  def test_layer_without_a_name_is_listed_by_its_position(self):
+    """Negative: a layer stored without a name reports 'Layer N' from its draw order."""
+    scene = self._create_scene()
+
+    self.assertEqual(glb_state.list_layers(scene)[0]['name'], 'Layer 1')
+
+  def test_layer_name_from_upload_drops_path_extension_and_control_characters(self):
+    """Positive and negative: only a printable stem within the length cap is kept."""
+    self.assertEqual(glb_staging.layer_name_from_upload('Building A.glb'), 'Building A')
+    self.assertEqual(glb_staging.layer_name_from_upload('../../evil.glb'), 'evil')
+    self.assertEqual(glb_staging.layer_name_from_upload('a\x00b\nc.glb'), 'abc')
+    self.assertEqual(glb_staging.layer_name_from_upload(''), '')
+    self.assertEqual(
+      len(glb_staging.layer_name_from_upload('x' * 300 + '.glb')), glb_staging.MAX_LAYER_NAME_LENGTH)
+
   def test_failed_commit_removes_the_new_glb_and_preview(self):
     """Negative: a commit that fails removes the GLB and preview it stored and keeps the staged files."""
     scene = self._create_scene()

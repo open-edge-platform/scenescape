@@ -21,6 +21,7 @@ from .validators import validate_glb
 
 STAGING_SUBDIR = 'glb_staging'
 STAGING_TTL_SECONDS = 24 * 3600
+MAX_LAYER_NAME_LENGTH = 100
 MAX_GLB_BYTES = settings.GLB_UPLOAD_MAX_BYTES
 # Uploaded GLBs are Y-up (glTF); the same X rotation as every other GLB map brings them into the Z-up scene frame
 ALIGN_ROTATION_X = Scene.DEFAULT_MESH_ROTATION
@@ -57,12 +58,28 @@ def purge_stale_files():
 
 
 def remove_staged_files(token):
-  """Delete the staged GLB and preview PNG of a token, if present."""
-  for ext in ('glb', 'png'):
+  """Delete the staged GLB, preview PNG and name of a token, if present."""
+  for ext in ('glb', 'png', 'name'):
     try:
       os.remove(os.path.join(staging_dir(), f'{token}.{ext}'))
     except FileNotFoundError:
       pass
+
+
+def layer_name_from_upload(filename):
+  """Layer name from an uploaded file name: its stem without control characters, length-capped."""
+  stem = os.path.splitext(os.path.basename(filename or ''))[0]
+  cleaned = ''.join(c for c in stem if c.isprintable()).strip()
+  return cleaned[:MAX_LAYER_NAME_LENGTH]
+
+
+def staged_glb_name(token):
+  """Layer name recorded when the token was staged; empty when there is none."""
+  try:
+    with open(os.path.join(staging_dir(), f'{token}.name'), encoding='utf-8') as f:
+      return f.read(MAX_LAYER_NAME_LENGTH)
+  except (FileNotFoundError, UnicodeDecodeError):
+    return ''
 
 
 def stage_glb(upload):
@@ -84,6 +101,8 @@ def stage_glb(upload):
     with open(os.path.join(staging_dir(), f'{token}.glb'), 'wb') as f:
       for chunk in upload.chunks():
         f.write(chunk)
+    with open(os.path.join(staging_dir(), f'{token}.name'), 'w', encoding='utf-8') as f:
+      f.write(layer_name_from_upload(upload.name))
   except OSError:
     # The token is never returned, so nothing else would clean up the partial file
     remove_staged_files(token)

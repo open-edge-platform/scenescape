@@ -142,6 +142,24 @@ describe("sceneGeometry", () => {
     expect(spec.isGlb).toBe(true);
   });
 
+  it("keeps the flat base map only under a GLB map", () => {
+    const hybrid = sceneGeometryFromRest({
+      map: "/media/maps/campus.glb",
+      base_map: "/media/maps/base_campus.png",
+      base_scale: 50,
+    });
+    expect(hybrid.baseMapUrl).toBe("/media/maps/base_campus.png");
+    expect(hybrid.baseScale).toBe(50);
+
+    const plain = sceneGeometryFromRest({
+      map: "/media/maps/hall.png",
+      base_map: "/media/maps/base_hall.png",
+      base_scale: 50,
+    });
+    expect(plain.baseMapUrl).toBeNull();
+    expect(plain.baseScale).toBeNull();
+  });
+
   it("reads mesh pose from REST (with scalar fallbacks)", () => {
     const fromArrays = sceneGeometryFromRest({
       map: "/media/maps/campus.glb",

@@ -11,6 +11,7 @@ import {
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
+  GlbLayerEntity,
   MapEntity,
   RegionEntity,
   SensorEntity,
@@ -18,6 +19,7 @@ import type {
   ViewportEntity,
 } from "../viewport/types";
 import { persistGeometry } from "./legacyBridge";
+import { glbApi } from "./glbApi";
 import type { PersistGeometryResult } from "./roiPersist";
 import { api } from "./rest";
 import {
@@ -88,9 +90,25 @@ export function entityPersistKey(e: ViewportEntity): string {
         rotation: e.rotation,
         scale: e.scale,
       });
+    case "glb":
+      return JSON.stringify({ anchor: e.anchor });
     default:
       return e.id;
   }
+}
+
+/** Persist a GLB layer anchor (lat / lng / heading); a saved layer is placed on the map. */
+export async function persistGlbEntity(
+  authToken: string,
+  sceneId: string,
+  e: GlbLayerEntity,
+): Promise<void> {
+  await glbApi.updateLayer(authToken, sceneId, e.layerId, {
+    anchor: e.anchor,
+    enabled: true,
+  });
+  // The write rebuilt the stored map.
+  getViewportState().reloadSceneMap();
 }
 
 /** Persist scene map GLB TRS (same fields as Scene Manage → Pose). */
@@ -329,6 +347,10 @@ export async function saveAllDirtyEntities(args: {
         saved += 1;
       } else if (e.type === "map") {
         await persistMapEntity(args.authToken, args.sceneId, e);
+        markEntityPersistClean(e.id);
+        saved += 1;
+      } else if (e.type === "glb") {
+        await persistGlbEntity(args.authToken, args.sceneId, e);
         markEntityPersistClean(e.id);
         saved += 1;
       } else if (e.type === "region") {

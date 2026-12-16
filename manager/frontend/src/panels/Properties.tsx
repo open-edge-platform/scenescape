@@ -24,6 +24,7 @@ import {
 import {
   entityPersistKey,
   persistCameraEntity,
+  persistGlbEntity,
   persistMapEntity,
   persistRegionEntity,
   persistSensorEntity,
@@ -31,6 +32,9 @@ import {
   remapGeometryEntityIds,
 } from "../lib/entityPersist";
 import { api, type RestError } from "../lib/rest";
+import { glbApi, type GlbAnchor } from "../lib/glbApi";
+import { normalizeHeading } from "../lib/glbAlignment";
+import { loadGlbLayers } from "../lib/glbLayers";
 import {
   cameraCardFromRest,
   sensorCardFromRest,
@@ -69,6 +73,7 @@ import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
   ChildSceneEntity,
+  GlbLayerEntity,
   MapEntity,
   MarkEntity,
   RegionEntity,
@@ -1705,10 +1710,161 @@ function MapProps({
   );
 }
 
+function GlbProps({
+  e,
+  sceneId,
+  authToken,
+}: {
+  e: GlbLayerEntity;
+  sceneId?: string;
+  authToken?: string;
+}) {
+  const toast = useAppToast();
+  const dirty = useEntityDirty(e);
+  const [busy, setBusy] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const canPersist = Boolean(authToken && sceneId);
+
+  const setAnchor = (p: Partial<GlbAnchor>) =>
+    getViewportState().updateEntity(e.id, { anchor: { ...e.anchor, ...p } });
+
+  /** Run one layer write; the layers reload afterwards so the form shows what the server kept. */
+  const run = async (write: () => Promise<void>, done?: string) => {
+    if (busy || !authToken || !sceneId) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await write();
+      markEntityPersistClean(e.id);
+      await loadGlbLayers(authToken, sceneId);
+      getViewportState().reloadSceneMap();
+      if (done) {
+        toast.show(done, "ok");
+      }
+    } catch (err) {
+      toast.show((err as RestError).message || "Save failed", "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSave = () => {
+    const cur = getViewportState().entities[e.id];
+    if (!dirty || !authToken || !sceneId || cur?.type !== "glb") {
+      return;
+    }
+    void run(async () => {
+      await persistGlbEntity(authToken, sceneId, cur);
+      setSavedFlash(true);
+      window.setTimeout(() => setSavedFlash(false), 1500);
+    }, "GLB layer saved");
+  };
+
+  const onReplace = (file: File) => {
+    if (!authToken || !sceneId) {
+      return;
+    }
+    void run(async () => {
+      const preview = await glbApi.stagePreview(authToken, sceneId, file);
+      await glbApi.createLayer(authToken, sceneId, {
+        token: preview.token,
+        anchor: e.anchor,
+        enabled: e.placed,
+        layer_id: e.layerId,
+      });
+    }, `Replaced ${e.name}`);
+  };
+
+  return (
+    <>
+      <ReadField label="Name" value={e.name} />
+      <ReadField label="UUID" value={e.layerId} />
+      <ReadField
+        label="Footprint (m)"
+        value={`${fmt(e.footprint.width, 1)} × ${fmt(e.footprint.height, 1)}`}
+      />
+      <span className="ss-prop-section">Anchor</span>
+      <div className="ss-prop-grid2">
+        <NumField
+          label="Lat"
+          value={e.anchor.lat}
+          digits={7}
+          onCommit={(v) => setAnchor({ lat: Math.min(90, Math.max(-90, v)) })}
+        />
+        <NumField
+          label="Lng"
+          value={e.anchor.lng}
+          digits={7}
+          onCommit={(v) =>
+            setAnchor({ lng: Math.min(180, Math.max(-180, v)) })
+          }
+        />
+      </div>
+      <div className="ss-prop-grid2">
+        <NumField
+          label="Heading (°)"
+          value={e.anchor.heading_deg}
+          digits={1}
+          onCommit={(v) => setAnchor({ heading_deg: normalizeHeading(v) })}
+        />
+      </div>
+      <div className="ss-prop-actions">
+        <SaveBar
+          dirty={dirty}
+          busy={busy}
+          savedFlash={savedFlash}
+          canPersist={canPersist}
+          onSave={onSave}
+          disabledTitle="Sign in and open a scene to save this layer"
+        />
+        <button
+          type="button"
+          className="ss-prop-calibrate"
+          disabled={busy || !canPersist}
+          onClick={() => fileInput.current?.click()}
+        >
+          <i className="bi bi-arrow-repeat" aria-hidden="true" />
+          <span>Replace file</span>
+        </button>
+        <a
+          className="ss-prop-calibrate"
+          href={e.downloadUrl}
+          download={`${e.name}.glb`}
+          title={`Download ${e.name}`}
+        >
+          <i className="bi bi-download" aria-hidden="true" />
+          <span>Download</span>
+        </a>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".glb"
+          hidden
+          aria-label="Replacement GLB file"
+          onChange={(ev) => {
+            const file = ev.target.files?.[0];
+            ev.target.value = "";
+            if (file) {
+              onReplace(file);
+            }
+          }}
+        />
+      </div>
+      <p className="ss-prop-hint">
+        Set where the layer sits on the map. Save writes the anchor and places
+        the layer in the scene map.
+      </p>
+    </>
+  );
+}
+
 function EmptyProps({ sceneName }: { sceneName: string }) {
   const entities = useViewportStore((s) => s.entities);
   const counts = {
     map: 0,
+    glb: 0,
     region: 0,
     tripwire: 0,
     camera: 0,
@@ -1724,7 +1880,12 @@ function EmptyProps({ sceneName }: { sceneName: string }) {
   return (
     <>
       <ReadField label="Scene" value={sceneName} />
-      <ReadField label="Scene map" value={counts.map ? "GLB" : "—"} />
+      {counts.glb === 0 ? (
+        <ReadField label="Scene map" value={counts.map ? "GLB" : "—"} />
+      ) : null}
+      {counts.glb > 0 ? (
+        <ReadField label="GLB layers" value={String(counts.glb)} />
+      ) : null}
       <ReadField label="Regions" value={String(counts.region)} />
       <ReadField label="Tripwires" value={String(counts.tripwire)} />
       <ReadField label="Cameras" value={String(counts.camera)} />
@@ -1784,6 +1945,9 @@ export function Properties({
       {!e && <EmptyProps sceneName={sceneName} />}
       {e?.type === "map" && (
         <MapProps e={e} sceneId={sceneId} authToken={authToken} />
+      )}
+      {e?.type === "glb" && (
+        <GlbProps e={e} sceneId={sceneId} authToken={authToken} />
       )}
       {e?.type === "region" && <RegionProps e={e} />}
       {e?.type === "tripwire" && <TripwireProps e={e} />}

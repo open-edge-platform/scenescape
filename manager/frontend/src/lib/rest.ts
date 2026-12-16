@@ -125,12 +125,14 @@ export async function restForm<T>(
   path: string,
   token: string,
   form: FormData,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: "same-origin",
     headers: {
       ...tokenAuthHeaders(token),
+      ...extraHeaders,
       Accept: "application/json",
     },
     body: form,

@@ -13,24 +13,29 @@ function areaCandidates(entities: Record<string, ViewportEntity>) {
   ) as Extract<ViewportEntity, { type: "region" | "tripwire" }>[];
 }
 
-/** Region and tripwire ids with at least one vertex inside the lon/lat box. */
+/** Region, tripwire and GLB layer ids inside the lon/lat box (layers by their anchor). */
 export function entityIdsInArea(
   entities: Record<string, ViewportEntity>,
   trs: Trs,
   area: GeoBounds,
 ): string[] {
+  const inBox = (lat: number, lng: number) =>
+    lat >= area.south &&
+    lat <= area.north &&
+    lng >= area.west &&
+    lng <= area.east;
   const ids: string[] = [];
   for (const e of areaCandidates(entities)) {
     const inside = e.points.some(([x, y]) => {
       const { lat, lng } = localToLatLng(trs, x, y);
-      return (
-        lat >= area.south &&
-        lat <= area.north &&
-        lng >= area.west &&
-        lng <= area.east
-      );
+      return inBox(lat, lng);
     });
     if (inside) {
+      ids.push(e.id);
+    }
+  }
+  for (const e of Object.values(entities)) {
+    if (e.type === "glb" && inBox(e.anchor.lat, e.anchor.lng)) {
       ids.push(e.id);
     }
   }

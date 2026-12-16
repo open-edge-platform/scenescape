@@ -16,7 +16,6 @@ import {
   pollMeshStatus,
   startMeshGeneration,
 } from "../lib/meshGeneration";
-import { GlbLayersSection } from "./GlbLayersSection";
 import {
   appendGeospatialSceneFields,
   fetchGeospatialMapFile,
@@ -556,27 +555,6 @@ export function SceneManagePanel({
     }
   };
 
-  /** Mirror the GLB-owned scene fields after a layer write, keeping unsaved edits to the other fields. */
-  const refreshGlbSceneFields = async () => {
-    const s = await api.getScene(authToken, sceneId);
-    setScale(s.scale != null ? str(s.scale) : "100");
-    setMapCornersLla(cornersToText(s.map_corners_lla));
-    setMeshTranslation(
-      vec3From(s.mesh_translation, [0, 0, 0], {
-        x: s.translation_x,
-        y: s.translation_y,
-        z: s.translation_z,
-      }),
-    );
-    setMeshRotation(
-      vec3From(s.mesh_rotation, [0, 0, 0], {
-        x: s.rotation_x,
-        y: s.rotation_y,
-        z: s.rotation_z,
-      }),
-    );
-  };
-
   const applyGeospatialPosition = async (result: GeospatialApplyResult) => {
     setScale(result.scale || scale);
     setMapCornersLla(result.mapCornersLla);
@@ -677,7 +655,7 @@ export function SceneManagePanel({
           <FormSection
             id="ss-scene-manage-map"
             title="Map"
-            description="Floor plan image or geospatial basemap and scene scale."
+            description="Floor plan image or geospatial basemap and scene scale. GLB layers are added in the Outliner's Scene map group."
           >
             <SelectField
               id="ss-scene-manage-map-type"
@@ -897,18 +875,6 @@ export function SceneManagePanel({
               disabled={busy}
             />
           </FormSection>
-
-          <GlbLayersSection
-            authToken={authToken}
-            sceneId={sceneId}
-            enabled={mapType === "geospatial_map"}
-            center={
-              mapCenterLat && mapCenterLng
-                ? { lat: Number(mapCenterLat), lng: Number(mapCenterLng) }
-                : null
-            }
-            onSceneChanged={refreshGlbSceneFields}
-          />
 
           <FormSection
             key={`pose-${sectionKey}`}

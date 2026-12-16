@@ -82,7 +82,7 @@ export const TOOLS: ToolDef[] = [
     label: "Select area",
     icon: "bi-crop",
     shortcut: "Q",
-    hint: "Drag to select the regions and tripwires in an area (Esc clears). On geospatial maps the area can also suggest OSM ROIs",
+    hint: "Drag to select the regions, tripwires and GLB layers in an area (Esc clears). Click a selected layer's node to move it. On geospatial maps the area can also suggest OSM ROIs",
   },
 ];
 

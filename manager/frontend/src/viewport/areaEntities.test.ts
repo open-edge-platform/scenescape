@@ -79,7 +79,11 @@ describe("entityIdsInArea", () => {
 
   it("ignores non-region and non-tripwire entities", () => {
     const entities = {
-      cam: { id: "cam", type: "camera", points: [[0, 0]] } as unknown as ViewportEntity,
+      cam: {
+        id: "cam",
+        type: "camera",
+        points: [[0, 0]],
+      } as unknown as ViewportEntity,
     };
     expect(entityIdsInArea(entities, trs, BOX)).toEqual([]);
   });
@@ -95,6 +99,20 @@ describe("entityIdsInArea", () => {
     const entities = { "reg-empty": region("reg-empty", []) };
     expect(entityIdsInArea(entities, trs, BOX)).toEqual([]);
   });
+
+  it("selects GLB layers whose anchor is inside the box", () => {
+    const glb = (id: string, lat: number, lng: number) =>
+      ({
+        id,
+        type: "glb",
+        anchor: { lat, lng, heading_deg: 0 },
+      }) as unknown as ViewportEntity;
+    const entities = {
+      "glb-in": glb("glb-in", LAT0, LNG0),
+      "glb-out": glb("glb-out", LAT0 + 1, LNG0),
+    };
+    expect(entityIdsInArea(entities, trs, BOX)).toEqual(["glb-in"]);
+  });
 });
 
 describe("entityIdsInLocalArea", () => {
@@ -107,9 +125,10 @@ describe("entityIdsInLocalArea", () => {
       "tw-edge": tripwire("tw-edge", [[10, 10]]),
       "reg-out": region("reg-out", [[11, 11]]),
     };
-    expect(
-      entityIdsInLocalArea(entities, [0, 0], [10, 10]).sort(),
-    ).toEqual(["reg-in", "tw-edge"]);
+    expect(entityIdsInLocalArea(entities, [0, 0], [10, 10]).sort()).toEqual([
+      "reg-in",
+      "tw-edge",
+    ]);
   });
 });
 

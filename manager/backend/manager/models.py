@@ -828,6 +828,7 @@ class GlbLayer(models.Model):
   id = models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True)
   scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="glb_layers")
   file = models.FileField(upload_to=glb_layer_upload_to)
+  name = models.CharField(max_length=100, blank=True, default="")
   anchor = models.JSONField(default=dict)
   enabled = models.BooleanField(default=False)
   order = models.PositiveSmallIntegerField()

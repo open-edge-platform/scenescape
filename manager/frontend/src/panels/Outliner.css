@@ -431,3 +431,71 @@
 .ss-outliner-status--error {
   background: #ff453a;
 }
+
+/* Scene map: GLB layer placed toggle, flat-map row, and the add menu. */
+.ss-outliner-placed.is-on {
+  color: var(--ss-brand, var(--ss-accent, #0a84ff));
+}
+
+.ss-outliner-placed:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ss-outliner-row--static {
+  cursor: default;
+}
+
+.ss-outliner-row--static:hover {
+  background: none;
+}
+
+/* Matches the eye button width so static rows line up with entity rows. */
+.ss-outliner-eye-spacer {
+  width: 17px;
+  flex: none;
+}
+
+.ss-outliner-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.ss-outliner-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  margin-top: 2px;
+  padding: 4px;
+  border: 1px solid var(--ss-border, rgba(120, 120, 128, 0.3));
+  border-radius: 6px;
+  background: var(--ss-elevated, #2c2c2e);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.ss-outliner-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ss-text, #f5f5f7);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ss-outliner-menu-item:hover,
+.ss-outliner-menu-item:focus-visible {
+  background: var(--ss-hover-bg, rgba(127, 140, 160, 0.18));
+  outline: none;
+}

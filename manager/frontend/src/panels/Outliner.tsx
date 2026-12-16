@@ -14,6 +14,11 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAppToast } from "../components/ToastProvider";
 import { useChildStatusStore } from "../mqtt/childStatusStore";
+import { glbApi } from "../lib/glbApi";
+import {
+  loadGlbLayers,
+  useGlbLayerStore,
+} from "../lib/glbLayers";
 import { parseDeleteTarget, restDeleteTarget } from "../lib/restDelete";
 import type { RestError } from "../lib/rest";
 import type {
@@ -37,11 +42,13 @@ import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
   ChildSceneEntity,
+  GlbLayerEntity,
   RegionEntity,
   ToolId,
   ViewportEntity,
   ViewportEntityType,
 } from "../viewport/types";
+import { glbEntityId } from "../viewport/types";
 import "../viewport/calibrate/CalibrateWizard.css";
 import "./Outliner.css";
 
@@ -102,7 +109,21 @@ const TYPE_ICON: Record<ViewportEntityType, string> = {
   sensor: "bi-broadcast",
   mark: "bi-person-walking",
   child: "bi-diagram-2",
+  glb: "bi-layers",
 };
+
+/** Entity types shown in a group besides its own (GLB layers sit in Scene map). */
+const GROUP_MEMBERS: Partial<Record<ViewportEntityType, ViewportEntityType[]>> =
+  { map: ["map", "glb"] };
+
+function groupOf(type: ViewportEntityType): ViewportEntityType {
+  return type === "glb" ? "map" : type;
+}
+
+/** Sort rank inside a group: the scene map first, then GLB layers in stacking order. */
+function rowRank(entity: ViewportEntity): number {
+  return entity.type === "glb" ? 1 + entity.order : 0;
+}
 
 const COLLAPSED_KEY = "ss-outliner-collapsed";
 
@@ -217,6 +238,9 @@ function canDeleteEntity(
   children: SceneChildBootstrap[],
   isSuperuser: boolean,
 ): boolean {
+  if (entity.type === "glb") {
+    return isSuperuser;
+  }
   if (entity.type === "mark" || entity.type === "map") {
     return false;
   }
@@ -238,6 +262,8 @@ function OutlinerRow({
   onDelete,
   cameraCard,
   isSuperuser,
+  onTogglePlaced,
+  placeBusy,
 }: {
   entity: ViewportEntity;
   revealed: boolean;
@@ -245,6 +271,8 @@ function OutlinerRow({
   onDelete: (entity: ViewportEntity) => void;
   cameraCard?: SceneCameraBootstrap | null;
   isSuperuser?: boolean;
+  onTogglePlaced?: (entity: GlbLayerEntity) => void;
+  placeBusy?: boolean;
 }) {
   const selected = useViewportStore((s) => s.selectedIds.includes(entity.id));
   const select = useViewportStore((s) => s.select);
@@ -281,23 +309,51 @@ function OutlinerRow({
         }
       }}
     >
-      <button
-        type="button"
-        className="ss-outliner-eye"
-        aria-label={
-          entity.visible ? `Hide ${entity.name}` : `Show ${entity.name}`
-        }
-        aria-pressed={entity.visible}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          updateEntity(entity.id, { visible: !entity.visible });
-        }}
-      >
-        <i
-          className={`bi ${entity.visible ? "bi-eye" : "bi-eye-slash"}`}
-          aria-hidden="true"
-        />
-      </button>
+      {entity.type === "glb" ? (
+        <button
+          type="button"
+          className={`ss-outliner-eye ss-outliner-placed${entity.placed ? " is-on" : ""}`}
+          disabled={placeBusy || !isSuperuser || !onTogglePlaced}
+          title={
+            entity.placed
+              ? `Take ${entity.name} off the map`
+              : `Place ${entity.name} on the map`
+          }
+          aria-label={
+            entity.placed
+              ? `Take ${entity.name} off the map`
+              : `Place ${entity.name} on the map`
+          }
+          aria-pressed={entity.placed}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onTogglePlaced?.(entity);
+          }}
+        >
+          <i
+            className={`bi ${entity.placed ? "bi-pin-map-fill" : "bi-pin-map"}`}
+            aria-hidden="true"
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="ss-outliner-eye"
+          aria-label={
+            entity.visible ? `Hide ${entity.name}` : `Show ${entity.name}`
+          }
+          aria-pressed={entity.visible}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            updateEntity(entity.id, { visible: !entity.visible });
+          }}
+        >
+          <i
+            className={`bi ${entity.visible ? "bi-eye" : "bi-eye-slash"}`}
+            aria-hidden="true"
+          />
+        </button>
+      )}
       <i
         className={`bi ${TYPE_ICON[entity.type]} ss-outliner-icon`}
         style={
@@ -500,9 +556,97 @@ function RegionTypeSubgroup({
   );
 }
 
+type AddMenuItem = {
+  key: string;
+  label: string;
+  icon: string;
+  onSelect?: () => void;
+  href?: string;
+};
+
+/** `+` button that opens a short menu of things to add. */
+function AddMenu({ label, items }: { label: string; items: AddMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onDown = (ev: MouseEvent) => {
+      if (!wrapRef.current?.contains(ev.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="ss-outliner-menu-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className="ss-outliner-add"
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          setOpen((v) => !v);
+        }}
+      >
+        <i className="bi bi-plus" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div className="ss-outliner-menu" role="menu" aria-label={label}>
+          {items.map((item) =>
+            item.href ? (
+              <a
+                key={item.key}
+                role="menuitem"
+                className="ss-outliner-menu-item"
+                href={item.href}
+                onClick={() => setOpen(false)}
+              >
+                <i className={`bi ${item.icon}`} aria-hidden="true" />
+                {item.label}
+              </a>
+            ) : (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitem"
+                className="ss-outliner-menu-item"
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect?.();
+                }}
+              >
+                <i className={`bi ${item.icon}`} aria-hidden="true" />
+                {item.label}
+              </button>
+            ),
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export type OutlinerProps = {
   isSuperuser?: boolean;
   authToken?: string;
+  sceneId?: string;
   cameras?: SceneCameraBootstrap[];
   sensors?: SceneSensorBootstrap[];
   children?: SceneChildBootstrap[];
@@ -529,6 +673,7 @@ export type OutlinerProps = {
 export function Outliner({
   isSuperuser = false,
   authToken = "",
+  sceneId = "",
   cameras = [],
   sensors = [],
   children = [],
@@ -542,6 +687,15 @@ export function Outliner({
   const toast = useAppToast();
   const entities = useViewportStore((s) => s.entities);
   const projectAllActive = useViewportStore((s) => s.projectAllActive);
+  const flatMapPresent = useViewportStore((s) => s.flatMapPresent);
+  const mapStatus = useViewportStore((s) => s.mapStatus);
+  const glbSupported = useGlbLayerStore((s) => s.supported);
+  const glbMax = useGlbLayerStore((s) => s.maxLayers);
+  const [glbBusy, setGlbBusy] = useState(false);
+  const glbFileInput = useRef<HTMLInputElement | null>(null);
+  const glbLayers = Object.values(entities)
+    .filter((e): e is GlbLayerEntity => e.type === "glb")
+    .sort((a, b) => a.order - b.order);
   const selectedType = useViewportStore((s) => {
     const id = s.selectedId;
     return id ? s.entities[id]?.type : undefined;
@@ -594,12 +748,13 @@ export function Outliner({
     if (!selectedType) {
       return;
     }
+    const group = groupOf(selectedType);
     setCollapsed((prev) => {
-      if (!prev.has(selectedType)) {
+      if (!prev.has(group)) {
         return prev;
       }
       const next = new Set(prev);
-      next.delete(selectedType);
+      next.delete(group);
       writeCollapsed(next);
       return next;
     });
@@ -617,6 +772,56 @@ export function Outliner({
       return next;
     });
   }, []);
+
+  const refreshGlbLayers = useCallback(async () => {
+    await loadGlbLayers(authToken, sceneId);
+    // A layer write rebuilt the stored map.
+    getViewportState().reloadSceneMap();
+  }, [authToken, sceneId]);
+
+  /** Run one layer write, then reload the layers; failures surface as a toast. */
+  const runGlb = async <T,>(
+    action: () => Promise<T>,
+    failure: string,
+  ): Promise<T | undefined> => {
+    setGlbBusy(true);
+    try {
+      const result = await action();
+      await refreshGlbLayers();
+      return result;
+    } catch (err) {
+      toast.show((err as RestError).message || failure, "bad");
+      return undefined;
+    } finally {
+      setGlbBusy(false);
+    }
+  };
+
+  const addGlbFile = async (file: File) => {
+    const id = await runGlb(async () => {
+      const preview = await glbApi.stagePreview(authToken, sceneId, file);
+      const layer = await glbApi.createLayer(authToken, sceneId, {
+        token: preview.token,
+        anchor: preview.anchor,
+        // Placing needs a flat base map under the layers.
+        enabled: flatMapPresent,
+      });
+      return glbEntityId(layer.id);
+    }, "Could not add GLB layer");
+    if (id) {
+      getViewportState().select(id);
+      toast.show(`Added ${file.name}`, "ok");
+    }
+  };
+
+  const togglePlaced = (layer: GlbLayerEntity) =>
+    void runGlb(
+      () =>
+        glbApi.updateLayer(authToken, sceneId, layer.layerId, {
+          enabled: !layer.placed,
+        }),
+      "Could not update GLB layer",
+    );
 
   const requestDelete = useCallback(
     (entity: ViewportEntity) => {
@@ -672,6 +877,17 @@ export function Outliner({
     setDeleteBusy(true);
     try {
       const { id, type, deleteUrl, isDraft, name } = deleteTarget;
+      if (type === "glb") {
+        const layer = getViewportState().entities[id];
+        if (!authToken || !sceneId || layer?.type !== "glb") {
+          throw new Error("Authentication required to delete");
+        }
+        await glbApi.removeLayer(authToken, sceneId, layer.layerId);
+        await refreshGlbLayers();
+        toast.show(`Deleted ${name}`, "ok");
+        setDeleteTarget(null);
+        return;
+      }
       if (
         (type === "camera" || type === "sensor" || type === "child") &&
         deleteUrl &&
@@ -727,6 +943,8 @@ export function Outliner({
   }, [
     deleteTarget,
     authToken,
+    sceneId,
+    refreshGlbLayers,
     onCamerasChange,
     onSensorsChange,
     onChildrenChange,
@@ -738,7 +956,9 @@ export function Outliner({
       return;
     }
     const store = getViewportState();
-    const ids = bulkDeleteIds.filter((id) => store.entities[id]);
+    const ids = bulkDeleteIds.filter(
+      (id) => store.entities[id] && store.entities[id].type !== "glb",
+    );
     store.commitHistory();
     for (const id of ids) {
       const type = store.entities[id].type;
@@ -770,12 +990,47 @@ export function Outliner({
   return (
     <div className="ss-outliner" role="listbox" aria-label="Scene outliner">
       {GROUPS.map(({ type, label, addTool, addHref, addLabel }) => {
-        const items = Object.values(entities).filter((e) => e.type === type);
+        const members = GROUP_MEMBERS[type] ?? [type];
+        const items = Object.values(entities)
+          .filter((e) => members.includes(e.type))
+          .sort((a, b) => rowRank(a) - rowRank(b));
         const rows: ViewportEntity[] =
           type === "region" ? ungroupedRegions(items) : items;
         const showSheetAdd = Boolean(isSuperuser && addHref);
         const showToolAdd = Boolean(addTool);
-        if (items.length === 0 && !showSheetAdd && !showToolAdd) {
+        const mapMenu: AddMenuItem[] = [];
+        if (type === "map" && isSuperuser) {
+          if (
+            glbSupported &&
+            authToken &&
+            sceneId &&
+            !glbBusy &&
+            !(glbMax > 0 && glbLayers.length >= glbMax)
+          ) {
+            mapMenu.push({
+              key: "glb",
+              label: "Add GLB layer",
+              icon: "bi-layers",
+              onSelect: () => glbFileInput.current?.click(),
+            });
+          }
+          if (!flatMapPresent && mapStatus !== "loading") {
+            mapMenu.push({
+              key: "flat",
+              label: "Add flat map",
+              icon: "bi-map",
+              href: "?ss=scene-manage",
+            });
+          }
+        }
+        const showFlatRow = type === "map" && flatMapPresent;
+        const count = items.length + (showFlatRow ? 1 : 0);
+        if (
+          count === 0 &&
+          !showSheetAdd &&
+          !showToolAdd &&
+          mapMenu.length === 0
+        ) {
           return null;
         }
         const isCollapsed = collapsed.has(type);
@@ -799,9 +1054,12 @@ export function Outliner({
                   aria-hidden="true"
                 />
                 <span className="ss-outliner-group-label">{label}</span>
-                <span className="ss-outliner-badge">{items.length}</span>
+                <span className="ss-outliner-badge">{count}</span>
               </button>
               <div className="ss-outliner-group-actions">
+                {mapMenu.length > 0 ? (
+                  <AddMenu label="Add to scene map" items={mapMenu} />
+                ) : null}
                 {type === "camera" &&
                 showPreviewToggle &&
                 onPreviewOpenChange ? (
@@ -930,6 +1188,23 @@ export function Outliner({
                     />
                   ))
                 : null}
+              {showFlatRow ? (
+                <div className="ss-outliner-row ss-outliner-row--static">
+                  <span className="ss-outliner-eye-spacer" aria-hidden="true" />
+                  <i className="bi bi-map ss-outliner-icon" aria-hidden="true" />
+                  <span className="ss-outliner-name">Flat map</span>
+                  {isSuperuser ? (
+                    <a
+                      className="ss-outliner-edit"
+                      href="?ss=scene-manage"
+                      title="Edit the flat map in scene settings"
+                      aria-label="Edit flat map"
+                    >
+                      <i className="bi bi-pencil" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
               {rows.map((e) => (
                     <OutlinerRow
                       key={e.id}
@@ -949,6 +1224,8 @@ export function Outliner({
                           : null
                       }
                       isSuperuser={isSuperuser}
+                      onTogglePlaced={togglePlaced}
+                      placeBusy={glbBusy}
                     />
                   ))}
             </div>
@@ -1002,6 +1279,20 @@ export function Outliner({
           tripwires?
         </p>
       </ConfirmDialog>
+      <input
+        ref={glbFileInput}
+        type="file"
+        accept=".glb"
+        hidden
+        aria-label="GLB file"
+        onChange={(ev) => {
+          const file = ev.target.files?.[0];
+          ev.target.value = "";
+          if (file) {
+            void addGlbFile(file);
+          }
+        }}
+      />
     </div>
   );
 }

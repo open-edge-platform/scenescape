@@ -1792,9 +1792,12 @@ paths:
                         enabled:
                           type: boolean
                           description: True if the layer is applied to the scene map; false if overlay only
+                        name:
+                          type: string
+                          description: Display name of the layer, taken from the uploaded file name without its extension; "Layer N" when none was recorded
                         filename:
                           type: string
-                          description: The original filename of the layer's GLB file
+                          description: The stored file name of the layer's GLB file, which is the layer id with a .glb extension
                         download_url:
                           type: string
                           nullable: true
@@ -1927,9 +1930,12 @@ paths:
                       height:
                         type: number
                         description: Footprint height in metres (north-south extent)
+                  name:
+                    type: string
+                    description: Display name of the layer, taken from the uploaded file name without its extension; "Layer N" when none was recorded
                   filename:
                     type: string
-                    description: The original filename of the GLB file
+                    description: The stored file name of the GLB file, which is the layer id with a .glb extension
                   id:
                     type: string
                     format: uuid

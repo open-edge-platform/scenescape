@@ -31,7 +31,7 @@ from . import glb_staging
 from .glb_bake import bake_layers
 from .glb_staging import (
   GlbAlignmentError, adopt_staged_preview, ensure_glb_preview,
-  purge_stale_files, remove_staged_files, staged_glb_path
+  purge_stale_files, remove_staged_files, staged_glb_name, staged_glb_path
 )
 from .models import (
   GlbLayer, Scene, delete_unreferenced_mapping_file, glb_preview_name, remove_stored_file
@@ -496,6 +496,8 @@ def commit_layer(scene, token, anchor, layer=None, enable=False, save=True, stor
     if stored_names is not None:
       stored_names.append(layer.file.name)
     adopt_staged_preview(layer, token)
+    # A replacement without a recorded name keeps the layer's current one
+    layer.name = staged_glb_name(token) or layer.name
 
     width, height = _get_aligned_footprint_size_m(layer.file.path)
     layer.anchor = {
@@ -637,6 +639,7 @@ def saved_alignment(layer):
     'id': str(layer.id),
     'order': layer.order,
     'enabled': layer.enabled,
+    'name': layer.name or f'Layer {layer.order + 1}',
     'filename': os.path.basename(layer.file.name),
     'download_url': layer.file.url,
     'anchor': {

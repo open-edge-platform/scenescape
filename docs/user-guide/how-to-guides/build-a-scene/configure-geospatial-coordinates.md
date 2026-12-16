@@ -164,16 +164,16 @@ The following table describes what each action changes. Cameras, regions, sensor
 
 To replace a saved 3D model:
 
-1. In the **GLB layers** section of the scene edit panel, click **Replace file** on the layer and choose the new `.glb` file. The new file is stored at the layer's current position and keeps its placed state.
-1. Adjust the latitude, longitude, and heading of the layer, then click **Save position**.
+1. In the **Scene map** group of the Outliner, select the layer. In Properties, click **Replace file** and choose the new `.glb` file. The new file is stored at the layer's current position and keeps its placed state.
+1. Adjust the latitude, longitude, and heading of the layer, then click **Save**.
 
 ### Multiple 3D Models
 
 A scene can hold up to `GLB_MAX_LAYERS` 3D models, called layers. The default is `100`. Set `GLB_MAX_LAYERS` in the Manager service's environment to a different number to change the limit, or to `1` for the single-model behaviour described above. With Docker Compose, set it in the Manager service's environment.
 
-- Each layer has its own file, anchor and heading, and placed state.
-- Layers are listed in draw order and numbered 1, 2, and so on. The order cannot be changed.
-- In the scene edit panel, the latitude, longitude and heading of a layer are numeric fields. The heading dial turns with a drag or with the arrow keys (Shift with an arrow key turns in 15 degree steps). Dragging a layer on the map is not available in the React panel yet.
+- Each layer has its own file, name, anchor and heading, and placed state. The name is the uploaded file name without its extension; Properties also shows the layer's UUID. The stored file is named after the UUID, so its file name is not shown.
+- Layers are listed in draw order, which is upload order. The order cannot be changed.
+- In the React scene workspace, layers are listed in the **Scene map** group of the Outliner, below the flat map row. Click **+** in the group header and choose **Add GLB layer** to upload a file; the layer is added and selected, and placed on the map when the scene has a flat map. The pin button on a layer row takes it off the map or places it again. Properties shows the latitude, longitude and heading of the selected layer as numeric fields. **Save** writes the anchor and places the layer. In the 3D viewport, click a layer to select it. Every layer is drawn as its own model, placed or not, with an outline that is green when the layer is placed and orange when it is not. The combined scene map that Scenescape builds from the placed layers is not shown or editable in the workspace; moving a layer and clicking **Save** rebuilds it. With the **Move** tool (W) drag it along the ground, and with the **Rotate** tool (E) turn it about the vertical axis; the latitude, longitude and heading update to match and **Save** writes them. With the **Select area** tool (Q), dragging a box also selects the layers whose anchor is inside it and shows a node on each; clicking a node switches to the **Move** tool for that layer. **+** also offers **Add flat map** when the scene has no flat map.
 - A new layer is placed on the scene map only when it is placed and the scene has a flat base map image. Otherwise it is stored unplaced. The placed layers are combined into the scene map.
 - Replacing the file of an existing layer does not count toward the limit. Adding a layer to a scene that already holds `GLB_MAX_LAYERS` layers is rejected with `409`.
 - Removing a layer deletes its file and preview. If it was placed, the scene map is rebuilt without it.
@@ -191,7 +191,7 @@ The single-model routes under `/geospatial-glb` were replaced by these routes. C
 
 ### Apply All GLBs Switch
 
-The **Apply All GLBs** switch is not in the React scene edit panel yet. Superusers can call the endpoint below to use it.
+The **Apply All GLBs** switch is not shown in the React scene workspace; place or take off layers one at a time with the pin button on each layer row. The switch is still available to superusers through the endpoint below.
 
 - **Where the state is stored:** the switch reads and writes a server-side flag on the scene (`glb_apply_all`). It is not kept in the browser.
 - **Default:** new scenes start with the switch on. Existing geospatial scenes are set once, when the Manager is upgraded: the switch is on only if a 3D model is applied to the scene map (a base map image is in use) and every layer is enabled, and off otherwise.

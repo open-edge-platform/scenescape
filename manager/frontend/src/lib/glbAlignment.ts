@@ -24,11 +24,6 @@ export function normalizeHeading(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
-/** Clockwise angle from north for a pointer offset from the dial centre (screen y grows down). */
-export function headingFromOffset(dx: number, dy: number): number {
-  return normalizeHeading((Math.atan2(dx, -dy) * 180) / Math.PI);
-}
-
 export function parseAnchorDraft(
   draft: AnchorDraft,
 ): { anchor: GlbAnchor } | { error: string } {
