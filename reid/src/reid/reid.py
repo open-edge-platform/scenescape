@@ -345,7 +345,9 @@ class ReIDDatabase(ABC):
       expires_at = record.get(EXPIRES_AT_KEY)
       if expires_at is not None and float(expires_at) < now:
         return None
-      payload = record.get("sighting", record.get("persist", ""))
+      payload = record.get("sighting", "Missing property")
+      if payload == "Missing property":
+        payload = record.get("persist", "")
       sighting = json.loads(payload) if isinstance(payload, str) else payload
       camera_id = sighting["camera_id"]
       timestamp = sighting["sighting_timestamp"]
