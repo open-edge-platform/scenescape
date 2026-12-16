@@ -8,7 +8,10 @@
 import os
 from unittest.mock import patch
 
-from tests.utils.profiles import _host_has_dri, resolve_compose_files
+from tests.utils.profiles import (
+  FULL_STACK, FULL_STACK_TRACKER, PROFILE_REGISTRY, _host_has_dri, resolve_compose_files,
+  tracker_variant,
+)
 
 TEST_NAME = "NEX-T22100"
 
@@ -108,3 +111,24 @@ def test_ptz_profiles_layer_the_controller_override_after_the_scene_service(tmp_
     assert _POSITIONING in files
     with open(override, encoding="utf-8") as compose_file:
       assert flag in compose_file.read()
+
+
+def test_tracker_variant_swaps_scene_for_tracker_and_enables_analytics_hierarchy():
+  """FULL_STACK_TRACKER drops the Controller and adds Tracker plus the Analytics flag override."""
+  files = FULL_STACK_TRACKER.compose_files
+  assert _OTHER not in files
+  assert "scene" not in FULL_STACK_TRACKER.wait_for
+  assert "tracker" in FULL_STACK_TRACKER.wait_for
+  assert files.index("tests/compose/compose.analytics.yml") \
+    < files.index("tests/compose/compose.analytics-hierarchy.yml")
+  assert PROFILE_REGISTRY[FULL_STACK_TRACKER.name] is FULL_STACK_TRACKER
+  assert _OTHER in FULL_STACK.compose_files
+  with open("tests/compose/compose.analytics-hierarchy.yml", encoding="utf-8") as compose_file:
+    assert "--hierarchy" in compose_file.read()
+
+
+def test_tracker_variant_without_analytics_has_no_hierarchy_override():
+  """Profiles without the Analytics service must not gain an override for it."""
+  from tests.utils.profiles import ServiceProfile
+  profile = ServiceProfile(name="bare", compose_files=(_OTHER,))
+  assert tracker_variant(profile).compose_files == ("tests/compose/compose.tracker.yml",)

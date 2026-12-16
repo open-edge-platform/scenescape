@@ -104,6 +104,29 @@ _MAPPING = WaitConfig(timeout=600)
 _MAPPING_STABILITY = WaitConfig(timeout=6000)
 _ANALYTICS = WaitConfig(log_pattern="Subscribed to")
 _CLUSTER_ANALYTICS = WaitConfig(log_pattern="Subscribed to")
+_TRACKER = WaitConfig(log_pattern="MQTT connected")
+
+
+def tracker_variant(profile):
+  """Return *profile* with the Tracker instead of the Scene Controller.
+
+  Analytics gets the hierarchy override so it publishes external/ and republishes
+  child events, which the Controller does in the original profile.
+  """
+  scene_compose = f"{COMPOSE}/compose.scene.yml"
+  compose_files = tuple(
+    path for path in profile.compose_files if path != scene_compose
+  ) + (f"{COMPOSE}/compose.tracker.yml",)
+  if f"{COMPOSE}/compose.analytics.yml" in compose_files:
+    compose_files += (f"{COMPOSE}/compose.analytics-hierarchy.yml",)
+  return ServiceProfile(
+    name=f"{profile.name}_tracker",
+    compose_files=compose_files,
+    wait_for={
+      **{service: wait for service, wait in profile.wait_for.items() if service != "scene"},
+      "tracker": _TRACKER,
+    },
+  )
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +151,8 @@ FULL_STACK = ServiceProfile(
     "analytics": _ANALYTICS,
   },
 )
+
+FULL_STACK_TRACKER = tracker_variant(FULL_STACK)
 
 FULL_STACK_WITH_MAPPING = ServiceProfile(
   name="full_stack_with_mapping",
@@ -698,6 +723,7 @@ PROFILE_REGISTRY: dict = {
   p.name: p
   for p in [
     FULL_STACK,
+    FULL_STACK_TRACKER,
     FULL_STACK_WITH_MAPPING,
     FULL_STACK_WITH_MAPPING_AND_VIDEO,
     FULL_STACK_WITH_RETAIL_VIDEO,

@@ -16,6 +16,7 @@ import numpy as np
 from scene_common.mqtt import PubSub
 from scene_common import log
 from scene_common.timestamp import get_iso_time
+from tests.utils.detections import with_pixel_boxes
 
 # Pixel bbox areas relative to DEFAULT_MINIMUM_BBOX_AREA (5000 px^2).
 LARGE_BBOX_PX = {"x": 100, "y": 100, "width": 100, "height": 100}  # 10000
@@ -84,11 +85,15 @@ class RetrackTest:
         log.info(f"Child regulated: {obj_count} objects")
         self.child_received.append(data)
 
-  def setup_scenes(self, rest_client):
+  def setup_scenes(self, rest_client, wait_for_parent=True):
     """! Create a fresh parent scene and link the existing Demo scene as
     child with retrack=True (default).
 
-    @param    rest_client     An authenticated RESTClient instance.
+    @param    rest_client       An authenticated RESTClient instance.
+    @param    wait_for_parent   Wait until the parent scene publishes tracks. Tests
+                                that only observe the child's output skip it,
+                                because a camera-less parent has no tracker on
+                                services that do not ingest child tracks.
     """
     parent_scene = rest_client.createScene({'name': "retrack_parent"})
     assert parent_scene.statusCode == 201, \
@@ -113,11 +118,25 @@ class RetrackTest:
     assert child_links.statusCode == 200 and child_links['count'] == 1, \
       "Child-parent link not found after linking"
 
+    if not wait_for_parent:
+      return
+
     from tests.utils.scene_ready import wait_for_tracker_ready
     assert wait_for_tracker_ready(self.params, self.parent_id, camera_id="camera1"), (
       f"setup_scenes: tracker for parent scene {self.parent_id} (child "
       f"{self.child_id}) never came up; no DATA_SCENE observed for the "
       "parent within the readiness timeout")
+
+  def wait_for_child_tracker(self):
+    """! Wait until the child scene's tracker publishes again after a configuration change.
+
+    A link, retrack or rate edit restarts the C++ Tracker, and the database
+    notification does not say when it is back.
+    """
+    from tests.utils.scene_ready import TRACKER_RESTART_WAIT_S, wait_for_tracker_ready
+    assert wait_for_tracker_ready(self.params, self.child_id, camera_id="camera1",
+                                  timeout=TRACKER_RESTART_WAIT_S), (
+      f"tracker for child scene {self.child_id} did not publish after the configuration change")
 
   def teardown_scenes(self, rest_client):
     """! Unlink the child scene and delete the parent scene created for
@@ -404,7 +423,7 @@ class RetrackTest:
           y = i * 0.02
           det["bounding_box"]["y"] = y
         det["category"] = obj_category
-        client.publish(topic, json.dumps(obj_data))
+        client.publish(topic, json.dumps(with_pixel_boxes(obj_data)))
         log.info(
           f"Published object via camera {cam_id}: y={y} "
           f"(iter {iteration})")
@@ -475,7 +494,7 @@ class RetrackTest:
         y = (i % 5) * 0.02
         det["bounding_box"]["y"] = y
       det["category"] = "person"
-      client.publish(topic, json.dumps(obj_data))
+      client.publish(topic, json.dumps(with_pixel_boxes(obj_data)))
       time.sleep(1.0 / rate)
       i += 1
 

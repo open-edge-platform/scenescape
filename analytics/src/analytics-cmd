@@ -64,6 +64,9 @@ def build_argparser():
                       default="regulated")
   parser.add_argument("--healthcheck_port", type=int, default=0,
                       help="Port for HTTP health check endpoint (0 to disable)")
+  parser.add_argument("--hierarchy", action="store_true",
+                      help="Publish scene output on external/ and republish child scene events; "
+                      "enable only when the Tracker replaces the Scene Controller")
   return parser
 
 
@@ -85,6 +88,7 @@ def main():
     visibility_topic=args.visibility_topic,
     data_source=args.data_source,
     scene_data_schema_file=args.scene_data_schema_file,
+    hierarchy=args.hierarchy,
   )
 
   if args.healthcheck_port > 0:

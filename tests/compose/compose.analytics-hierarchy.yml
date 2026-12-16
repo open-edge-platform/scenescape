@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Override for compose.analytics.yml: Analytics publishes hierarchy output
+# (external/ and child event republish). Use only when the Tracker replaces
+# the Scene Controller, otherwise both would publish the same topics.
+services:
+  analytics:
+    command: --restauth /run/secrets/controller.auth
+      --brokerauth /run/secrets/controller.auth
+      --broker broker.scenescape.intel.com
+      --visibility_topic ${VISIBILITY:-regulated}
+      --hierarchy

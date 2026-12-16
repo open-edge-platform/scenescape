@@ -14,10 +14,11 @@ from analytics.reid_identity import REID_DECISION_TOPIC, ReidIdentityMap
 from analytics.service import AnalyticsService
 from scene_common.mqtt import PubSub
 from scene_common.schema import SchemaValidation
-from scene_common.timestamp import get_iso_time
+from scene_common.timestamp import get_epoch_time as _real_epoch_time, get_iso_time
+from scene_common.transform import CameraPose
 
 
-def _service(visibility_topic='regulated', rewrite_all_time=False):
+def _service(visibility_topic='regulated', rewrite_all_time=False, hierarchy=False):
   service = AnalyticsService.__new__(AnalyticsService)
   service.cert = None
   service.root_cert = None
@@ -30,6 +31,7 @@ def _service(visibility_topic='regulated', rewrite_all_time=False):
   service.pubsub = MagicMock()
   service.cache_manager = MagicMock()
   service.visibility_topic = visibility_topic
+  service.hierarchy = hierarchy
   return service
 
 
@@ -1175,3 +1177,260 @@ class TestHandleSceneDataMessageSchemaAndVisibility:
 
     assert captured.get('visibility') == [['cam1']]
     service.publishDetections.assert_called_once()
+
+
+def _hierarchy_scene(uid, name, parent=None, transform=None):
+  scene = AnalyticsScene(name, None)
+  scene.uid = uid
+  scene.parent = parent
+  if transform is not None:
+    scene.cameraPose = CameraPose(transform, None)
+  return scene
+
+
+def _scene_data_message(scene_id='child', thing_type='person', timestamp=100.0, **extra):
+  payload = {
+    'id': scene_id, 'name': 'Child', 'timestamp': get_iso_time(timestamp),
+    'objects': [{'id': 't1', 'category': 'person', 'translation': [1.0, 2.0, 0.0]}],
+  }
+  payload.update(extra)
+  return SimpleNamespace(
+    topic=PubSub.formatTopic(PubSub.DATA_SCENE, scene_id=scene_id, thing_type=thing_type),
+    payload=orjson.dumps(payload),
+  )
+
+
+def _published(service, topic):
+  return [orjson.loads(c.args[1]) for c in service.pubsub.publish.call_args_list
+          if c.args[0] == topic]
+
+
+class TestHierarchyFlag:
+
+  def test_init_stores_flag_and_defaults_off(self):
+    with patch('analytics.service.SchemaValidation'), patch('analytics.service.PubSub'), \
+         patch('analytics.service.CacheManager'):
+      kwargs = dict(
+        rewrite_all_time=False, mqtt_broker='broker', mqtt_auth='auth', rest_url='rest',
+        rest_auth='rest-auth', client_cert='cert', root_cert='root',
+        schema_file='schema.json', visibility_topic='regulated', data_source='rest')
+      assert AnalyticsService(**kwargs).hierarchy is False
+      assert AnalyticsService(hierarchy=True, **kwargs).hierarchy is True
+
+
+def _clock(now):
+  """get_epoch_time stand-in: parses timestamps like the real one, else returns *now*."""
+  return lambda *args: _real_epoch_time(*args) if args else now
+
+
+class TestPublishExternalDetections:
+
+  def _handle(self, service, scene, message):
+    service.cache_manager.sceneWithID.return_value = scene
+    service.handleSceneDataMessage(None, None, message)
+
+  def test_off_by_default(self):
+    service = _service()
+    self._handle(service, _hierarchy_scene('child', 'Child'), _scene_data_message())
+
+    topics = [c.args[0] for c in service.pubsub.publish.call_args_list]
+    assert PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='child', thing_type='person') \
+      not in topics
+
+  def test_publishes_envelope_and_objects_when_on(self):
+    service = _service(hierarchy=True)
+    scene = _hierarchy_scene('child', 'Child')
+    self._handle(service, scene, _scene_data_message(rate=10.0))
+
+    [external] = _published(
+      service, PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='child', thing_type='person'))
+    assert (external['id'], external['name']) == ('child', 'Child')
+    assert external['timestamp'] == get_iso_time(100.0)
+    assert [o['id'] for o in external['objects']] == ['t1']
+    assert external['objects'][0]['translation'] == [1.0, 2.0, 0.0]
+
+  @pytest.mark.parametrize('field', ['source_id', 'pose', 'track'])
+  def test_strips_agent_publisher_fields(self, field):
+    service = _service(hierarchy=True)
+    self._handle(service, _hierarchy_scene('child', 'Child'),
+                 _scene_data_message(**{field: 'x'}))
+
+    [external] = _published(
+      service, PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='child', thing_type='person'))
+    assert field not in external
+
+  def test_never_carries_reid_embedding(self):
+    service = _service(hierarchy=True)
+    scene = _hierarchy_scene('child', 'Child')
+    message = _scene_data_message()
+    payload = orjson.loads(message.payload)
+    payload['objects'][0]['metadata'] = {'reid': {'embedding_vector': [0.1] * 4}}
+    message.payload = orjson.dumps(payload)
+    self._handle(service, scene, message)
+
+    [external] = _published(
+      service, PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='child', thing_type='person'))
+    assert 'reid' not in external['objects'][0].get('metadata', {})
+
+  def test_includes_sensor_readings(self):
+    service = _service(hierarchy=True)
+    scene = _hierarchy_scene('child', 'Child')
+    with patch('analytics.service.buildDetectionsList', return_value=[]) as build:
+      self._handle(service, scene, _scene_data_message())
+
+    external_call = build.call_args_list[-1]
+    assert external_call.kwargs['include_sensors'] is True
+    assert external_call.kwargs['withhold_reid'] is True
+
+  def test_rate_limited_by_external_update_rate(self):
+    service = _service(hierarchy=True)
+    scene = _hierarchy_scene('child', 'Child')
+    scene.external_update_rate = 1
+    topic = PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='child', thing_type='person')
+
+    with patch('analytics.service.get_epoch_time', side_effect=_clock(100.0)):
+      self._handle(service, scene, _scene_data_message(timestamp=100.0))
+    with patch('analytics.service.get_epoch_time', side_effect=_clock(100.5)):
+      self._handle(service, scene, _scene_data_message(timestamp=100.5))
+    with patch('analytics.service.get_epoch_time', side_effect=_clock(101.5)):
+      self._handle(service, scene, _scene_data_message(timestamp=101.5))
+
+    assert len(_published(service, topic)) == 2
+
+  def test_root_scene_also_publishes(self):
+    service = _service(hierarchy=True)
+    self._handle(service, _hierarchy_scene('root', 'Root', parent=None),
+                 _scene_data_message(scene_id='root'))
+
+    assert _published(
+      service, PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id='root', thing_type='person'))
+
+
+class TestRepublishEvents:
+
+  TRANSFORM = {'translation': [10, 20, 0], 'rotation': [0, 0, 0], 'scale': [1, 1, 1]}
+
+  def _event(self, **metadata):
+    obj = {'id': 'o1', 'translation': [1.0, 2.0, 0.0]}
+    return {
+      'scene_id': 'child', 'scene_name': 'Child', 'region_id': 'r1',
+      'objects': [dict(obj)], 'entered': [dict(obj)],
+      'exited': [{'object': dict(obj), 'dwell': 1.0}],
+      'metadata': {'points': [[0.0, 0.0], [1.0, 0.0]], **metadata},
+    }
+
+  def _message(self, event, scene_id='child'):
+    return SimpleNamespace(
+      topic=PubSub.formatTopic(PubSub.EVENT, region_type='region', event_type='objects',
+                               scene_id=scene_id, region_id='r1'),
+      payload=orjson.dumps(event),
+    )
+
+  def _service_with(self, *scenes):
+    service = _service(hierarchy=True)
+    by_uid = {s.uid: s for s in scenes}
+    service.cache_manager.sceneWithID.side_effect = by_uid.get
+    service.cache_manager.sceneWithRemoteChildID.return_value = None
+    return service
+
+  def test_republishes_on_parent_topic_in_parent_frame(self):
+    parent = _hierarchy_scene('parent', 'Parent')
+    child = _hierarchy_scene('child', 'Child', parent='parent', transform=self.TRANSFORM)
+    service = self._service_with(parent, child)
+
+    service.republishEvents(None, None, self._message(self._event()))
+
+    topic = PubSub.formatTopic(PubSub.EVENT, region_type='region', event_type='objects',
+                               scene_id='parent', region_id='r1')
+    [event] = _published(service, topic)
+    assert event['objects'][0]['translation'] == pytest.approx([11.0, 22.0, 0.0])
+    assert event['entered'][0]['translation'] == pytest.approx([11.0, 22.0, 0.0])
+    assert event['exited'][0]['object']['translation'] == pytest.approx([11.0, 22.0, 0.0])
+    assert np.allclose(event['metadata']['points'], [[10.0, 20.0], [11.0, 20.0]])
+    assert event['scene_id'] == 'child'
+
+  def test_from_child_scene_chain(self):
+    parent = _hierarchy_scene('parent', 'Parent')
+    child = _hierarchy_scene('child', 'Child', parent='parent', transform=self.TRANSFORM)
+    service = self._service_with(parent, child)
+
+    service.republishEvents(None, None, self._message(self._event()))
+    service.republishEvents(None, None, self._message(self._event(from_child_scene='Grand')))
+
+    first, second = [orjson.loads(c.args[1]) for c in service.pubsub.publish.call_args_list]
+    assert first['metadata']['from_child_scene'] == 'Child'
+    assert second['metadata']['from_child_scene'] == 'Child > Grand'
+
+  @pytest.mark.parametrize('payload', [b'not json', b'[]', b'{"metadata": 1}'])
+  def test_drops_invalid_payload(self, payload):
+    service = self._service_with()
+    message = self._message({})
+    message.payload = payload
+
+    service.republishEvents(None, None, message)
+
+    service.pubsub.publish.assert_not_called()
+
+  def test_drops_unknown_sender(self):
+    service = self._service_with()
+
+    service.republishEvents(None, None, self._message(self._event()))
+
+    service.pubsub.publish.assert_not_called()
+
+  def test_drops_sender_without_parent(self):
+    child = _hierarchy_scene('child', 'Child', parent=None, transform=self.TRANSFORM)
+    service = self._service_with(child)
+
+    service.republishEvents(None, None, self._message(self._event()))
+
+    service.pubsub.publish.assert_not_called()
+
+  def test_drops_sender_without_transform(self):
+    parent = _hierarchy_scene('parent', 'Parent')
+    child = _hierarchy_scene('child', 'Child', parent='parent')
+    service = self._service_with(parent, child)
+
+    service.republishEvents(None, None, self._message(self._event()))
+
+    service.pubsub.publish.assert_not_called()
+
+  def test_drops_event_when_parent_scene_missing(self):
+    child = _hierarchy_scene('child', 'Child', parent='gone', transform=self.TRANSFORM)
+    service = self._service_with(child)
+
+    service.republishEvents(None, None, self._message(self._event()))
+
+    service.pubsub.publish.assert_not_called()
+
+
+class TestHierarchySubscriptions:
+
+  def _event_topic(self, uid):
+    return PubSub.formatTopic(PubSub.EVENT, region_type='+', event_type='+',
+                              scene_id=uid, region_id='+')
+
+  def _subscribed_topics(self, service):
+    return [c.args[0] for c in service.pubsub.addCallback.call_args_list]
+
+  def test_child_scene_event_subscription_when_on(self):
+    service = _service(hierarchy=True)
+    child = SimpleNamespace(uid='child', sensors={}, parent='parent')
+    root = SimpleNamespace(uid='parent', sensors={}, parent=None)
+    service.cache_manager.allScenes.return_value = [child, root]
+
+    service.updateSubscriptions()
+
+    topics = self._subscribed_topics(service)
+    assert self._event_topic('child') in topics
+    assert self._event_topic('parent') not in topics
+    service.pubsub.addCallback.assert_any_call(self._event_topic('child'), service.republishEvents)
+
+  def test_no_event_subscription_when_off(self):
+    service = _service(hierarchy=False)
+    child = SimpleNamespace(uid='child', sensors={}, parent='parent')
+    service.cache_manager.allScenes.return_value = [child]
+
+    service.updateSubscriptions()
+
+    assert self._event_topic('child') not in self._subscribed_topics(service)

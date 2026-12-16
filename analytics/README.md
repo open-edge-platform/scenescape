@@ -60,14 +60,16 @@ Tracker service ──MQTT──▶ Analytics service ──MQTT──▶ Manage
 
 ## MQTT Topics
 
-| Direction | Topic                                                                | Purpose                                                           |
-| --------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Subscribe | `scenescape/data/scene/<scene_id>/<thing_type>`                      | Tracked-object messages from the Tracker service                  |
-| Subscribe | `scenescape/data/sensor/<sensor_id>`                                 | Raw sensor readings                                               |
-| Subscribe | `scenescape/cmd/database`                                            | Notification to reload scene configuration                        |
-| Publish   | `scenescape/regulated/scene/<scene_id>`                              | Rate-limited detections (`--visibility_topic regulated`, default) |
-| Publish   | `scenescape/data/region/<scene_id>/<region_id>/<thing_type>`         | Objects currently inside a region                                 |
-| Publish   | `scenescape/event/<region_type>/<event_type>/<scene_id>/<region_id>` | Region/tripwire/sensor events                                     |
+| Direction | Topic                                                                | Purpose                                                            |
+| --------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Subscribe | `scenescape/data/scene/<scene_id>/<thing_type>`                      | Tracked-object messages from the Tracker service                   |
+| Subscribe | `scenescape/data/sensor/<sensor_id>`                                 | Raw sensor readings                                                |
+| Subscribe | `scenescape/cmd/database`                                            | Notification to reload scene configuration                         |
+| Publish   | `scenescape/regulated/scene/<scene_id>`                              | Rate-limited detections (`--visibility_topic regulated`, default)  |
+| Publish   | `scenescape/data/region/<scene_id>/<region_id>/<thing_type>`         | Objects currently inside a region                                  |
+| Publish   | `scenescape/event/<region_type>/<event_type>/<scene_id>/<region_id>` | Region/tripwire/sensor events                                      |
+| Publish   | `scenescape/external/<scene_id>/<thing_type>`                        | Scene output for a parent scene (`--hierarchy` only)               |
+| Subscribe | `scenescape/event/+/+/<child_scene_id>/+`                            | Child scene events to republish on the parent (`--hierarchy` only) |
 
 ## Configuration
 
@@ -86,7 +88,25 @@ The service is configured via CLI flags (see `analytics-cmd --help`):
 | `--visibility_topic` | `regulated`                               | `regulated`, `unregulated`, or `none`             |
 | `--rewriteAllTime`   | off                                       | Rewrite all timestamps to current time            |
 | `--healthcheck_port` | `0` (disabled)                            | HTTP port for `/healthz`                          |
+| `--hierarchy`        | off                                       | Publish scene hierarchy output (see below)        |
 | `--verbose`          | off                                       | Verbose debug logging                             |
+
+### Scene hierarchy
+
+With `--hierarchy`, Analytics does the hierarchy work that the Scene Controller
+does in the `controller` profile:
+
+- publishes each scene's tracked objects on `scenescape/external/<scene_id>/<thing_type>`,
+  limited to the scene's `external_update_rate`, with sensor readings and without
+  `source_id`, `pose`, `track` or ReID embeddings;
+- republishes events of a linked child scene on the parent scene's event topic,
+  with object and region positions moved into the parent frame and
+  `metadata.from_child_scene` set to the chain of child scene names.
+
+Enable it only when the Tracker replaces the Scene Controller. With a Scene Controller
+on the same broker both publish the same topics. The Docker Compose `tracker`
+profile (service `analytics-tracker`) and the Helm chart with `tracker.enabled=true`
+set the flag.
 
 ## Quick Start
 

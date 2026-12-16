@@ -21,6 +21,7 @@ import threading
 
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time, get_epoch_time
+from tests.utils.detections import normalized_box_to_pixels
 from tests.utils.log import get_logger
 
 log = get_logger(__name__)
@@ -28,6 +29,8 @@ log = get_logger(__name__)
 MQTT_CONNECT_TIMEOUT_S = 10
 DEFAULT_TIMEOUT_S = 30
 DEFAULT_DRAIN_TIMEOUT_S = 10
+# The C++ Tracker restarts on every database update and Docker backs off repeated restarts.
+TRACKER_RESTART_WAIT_S = 150
 PROBE_FRAME_RATE = 10
 
 # Requiring more than one empty result avoids returning on a transient
@@ -41,7 +44,8 @@ def _probe_detection(camera_id):
     "objects": {
       "person": [{
         "id": 1, "category": "person",
-        "bounding_box": {"x": 0.56, "y": 0.0, "width": 0.24, "height": 0.49},
+        "bounding_box_px": normalized_box_to_pixels(
+          {"x": 0.56, "y": 0.0, "width": 0.24, "height": 0.49}),
       }],
     },
     "rate": 9.8,

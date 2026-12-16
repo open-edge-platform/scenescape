@@ -27,6 +27,7 @@ from scene_common import log
 from scene_common.mqtt import PubSub
 from scene_common.timestamp import get_iso_time
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
+from tests.functional.stack_matrix import on_controller_and_tracker
 from tests.utils.profiles import FULL_STACK
 import pytest
 
@@ -37,6 +38,7 @@ SCENESCAPE_SPEC = FuncTestSpec(
 
 
 @pytest.mark.test_name("NEX-T21477")
+@on_controller_and_tracker
 def test_child_roi_event_propagated_to_parent(
     objData, params, result_recorder, demo_scene):
   """! Verify that ROI entry/exit events from a child scene are republished on
@@ -100,6 +102,7 @@ def test_child_roi_event_propagated_to_parent(
 
 
 @pytest.mark.test_name("NEX-T21478")
+@on_controller_and_tracker
 def test_child_tripwire_event_propagated_to_parent(
     objData, params, result_recorder, demo_scene):
   """! Verify that tripwire crossing events from a child scene are republished
@@ -167,6 +170,7 @@ def test_child_tripwire_event_propagated_to_parent(
 
 
 @pytest.mark.test_name("NEX-T21479")
+@on_controller_and_tracker
 def test_child_sensor_event_propagated_to_parent(
     objData, params, result_recorder, demo_scene):
   """! Verify that environmental sensor events from a child scene are
@@ -244,6 +248,7 @@ def test_child_sensor_event_propagated_to_parent(
 
 
 @pytest.mark.test_name("NEX-T29236")
+@on_controller_and_tracker
 def test_child_attribute_sensor_event_propagated_to_parent(
     objData, params, result_recorder, demo_scene):
   """! Verify attribute singleton events from a child scene reach the parent.
@@ -304,6 +309,7 @@ def test_child_attribute_sensor_event_propagated_to_parent(
 
 
 @pytest.mark.test_name("NEX-T21480")
+@on_controller_and_tracker
 def test_parent_event_attributes_match_child_event(
     objData, params, result_recorder, demo_scene):
   """! Verify that region_id, region_name, count category keys and values, and
@@ -373,6 +379,7 @@ def test_parent_event_attributes_match_child_event(
 
 
 @pytest.mark.test_name("NEX-T21481")
+@on_controller_and_tracker
 def test_child_event_propagation_is_timely(
     objData, params, result_recorder, demo_scene):
   """! Verify that event propagation from child to parent occurs with minimal
@@ -425,6 +432,7 @@ def test_child_event_propagation_is_timely(
 
 
 @pytest.mark.test_name("NEX-T21482")
+@on_controller_and_tracker
 def test_no_events_without_parent_link(
     objData, params, result_recorder, demo_scene):
   """! Verify that child scene events are NOT republished on a parent topic
@@ -470,6 +478,7 @@ def test_no_events_without_parent_link(
 
 
 @pytest.mark.test_name("NEX-T21483")
+@on_controller_and_tracker
 def test_event_region_id_matches_child_definition(
     objData, params, result_recorder, demo_scene):
   """! Verify that the region_id in a parent scene ROI event matches the ROI
@@ -516,6 +525,7 @@ def test_event_region_id_matches_child_definition(
 
 
 @pytest.mark.test_name("NEX-T29237")
+@on_controller_and_tracker
 def test_events_stop_after_child_unlinked(
     objData, params, result_recorder, demo_scene):
   """! Verify that after unlinking a child from its parent, subsequent child

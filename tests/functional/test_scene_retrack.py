@@ -25,6 +25,7 @@ from scene_common import log
 import tests.common_test_utils as common
 from tests.utils.spec import FuncTestSpec, AUTH_CONTROLLER
 from tests.utils.profiles import FULL_STACK
+from tests.functional.stack_matrix import on_controller_and_tracker
 
 from tests.functional.common_retrack import RetrackTest
 
@@ -286,6 +287,7 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
 
 
 @pytest.mark.test_name("NEX-T21707")
+@on_controller_and_tracker
 def test_external_topic_payload_has_required_fields(demo_scene, objData, record_xml_attribute, params):
   """! Verify that DATA_EXTERNAL messages published for a child scene contain
   the required top-level fields (id, timestamp, name, objects) and that each
@@ -307,8 +309,9 @@ def test_external_topic_payload_has_required_fields(demo_scene, objData, record_
     rest_client = RESTClient(params['resturl'], rootcert=params['rootcert'])
     assert rest_client.authenticate(params['user'], params['password'])
 
-    h.setup_scenes(rest_client)
+    h.setup_scenes(rest_client, wait_for_parent=False)
     h.set_retrack(rest_client, True)
+    h.wait_for_child_tracker()
 
     ext_queue = queue.Queue()
 
@@ -483,6 +486,7 @@ def test_external_topic_translations_reach_parent_regulated(demo_scene,
 
 
 @pytest.mark.test_name("NEX-T21709")
+@on_controller_and_tracker
 def test_external_update_rate_limits_publish_frequency(demo_scene,
     objData, record_xml_attribute, params):
   """! Verify that the external_update_rate scene setting limits the frequency
@@ -507,7 +511,7 @@ def test_external_update_rate_limits_publish_frequency(demo_scene,
     rest_client = RESTClient(params['resturl'], rootcert=params['rootcert'])
     assert rest_client.authenticate(params['user'], params['password'])
 
-    h.setup_scenes(rest_client)
+    h.setup_scenes(rest_client, wait_for_parent=False)
     h.set_retrack(rest_client, True)
 
     scene_data = rest_client.getScene(h.child_id)
@@ -518,6 +522,7 @@ def test_external_update_rate_limits_publish_frequency(demo_scene,
 
     target_rate = 1   # Hz - well below the default 30 Hz
     h.set_external_rate(rest_client, target_rate)
+    h.wait_for_child_tracker()
 
     ext_queue = queue.Queue()
 

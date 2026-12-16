@@ -13,6 +13,7 @@ from scene_common.mqtt import PubSub
 from scene_common.rest_client import RESTClient
 from scene_common.timestamp import get_iso_time
 from tests.functional.functional import apply_demo_sweep_box, demo_sweep_locations
+from tests.utils.detections import with_pixel_boxes
 
 # Ceiling for waiting on ROI/tripwire/sensor events after geometry is ready.
 # One y-sweep pass is ~11s at 10fps; leave margin for reliability gate + MQTT lag.
@@ -401,6 +402,25 @@ class ChildSceneTest:
     log.info(f"[SETUP] Geometry ready; published {topic}=update (qos=1); "
              f"settling {GEOMETRY_SETTLE}s for Analytics cache refresh")
     time.sleep(GEOMETRY_SETTLE)
+    self._wait_for_child_tracker()
+
+  def _wait_for_child_tracker(self):
+    """Wait for the child's tracker to publish after the CMD_DATABASE refresh.
+
+    The C++ Tracker restarts on every database update and docker may delay the
+    restart, so detections sent right after the settle can be lost. The probe's
+    own events are discarded.
+    """
+    from tests.utils.scene_ready import TRACKER_RESTART_WAIT_S, wait_for_tracker_ready
+    assert wait_for_tracker_ready(
+      self.params, self.child_id, camera_id="camera1", timeout=TRACKER_RESTART_WAIT_S), (
+      f"tracker for child scene {self.child_id} did not publish after CMD_DATABASE")
+    for name in ("parent_roi_events", "parent_tripwire_events", "parent_sensor_events",
+                 "parent_attribute_sensor_events", "child_roi_events",
+                 "child_tripwire_events", "child_sensor_events",
+                 "child_attribute_sensor_events"):
+      getattr(self, name).clear()
+    self._first_received_at.clear()
 
   def _send_detections(self, client, obj_data, y_locations, stop_event):
     """Publish person detections through a y-sweep to trigger enter/exit events.
@@ -423,7 +443,7 @@ class ChildSceneTest:
         obj_data["timestamp"] = get_iso_time()
         apply_demo_sweep_box(obj_data, y, self._PERSON)
         obj_data["objects"][self._PERSON][0]["category"] = self._PERSON
-        client.publish(topic, json.dumps(obj_data))
+        client.publish(topic, json.dumps(with_pixel_boxes(obj_data)))
         time.sleep(1.0 / self._FRAME_RATE)
 
   def send_sensor_value(self, client, sensor_name, value):
