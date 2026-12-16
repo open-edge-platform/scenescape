@@ -16,7 +16,7 @@
 
 services:
   broker:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     hostname: broker
     configs:
       - source: mosquitto_config
@@ -31,7 +31,7 @@ services:
       - load-test
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     hostname: otel-collector
     command: ["--config=/etc/otel-config.yaml"]
     ports:

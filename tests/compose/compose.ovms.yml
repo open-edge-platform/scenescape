@@ -14,7 +14,7 @@ secrets:
 
 services:
   ovms:
-    image: openvino/model_server:2026.5.0-gpu
+    image: openvino/model_server:2026.5.0-gpu@sha256:9b750a5cc0cf23190830bdfb6b5ad07997b6cb69a42bf8d2e774cbaaa1d1588f
     init: true
     user: "${UID}:${GID}"
     networks:

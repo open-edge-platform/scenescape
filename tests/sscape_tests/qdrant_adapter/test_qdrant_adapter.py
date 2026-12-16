@@ -9,6 +9,8 @@ import pytest
 import numpy as np
 from unittest.mock import MagicMock, patch
 
+from qdrant_client import QdrantClient
+
 from controller.qdrant_adapter import QdrantDatabase
 from controller.reid import ReIDDatabase, ReidNoValidVectorsError
 from scene_common.reid_constants import EXPIRES_AT_KEY, SCHEMA_NAME
@@ -120,6 +122,69 @@ class TestQdrantSchemaManagement:
 
 
 class TestQdrantDataOperations:
+  def test_sighting_history_survives_adapter_restart(self, tmp_path):
+    """On-disk Qdrant payloads survive closing and reopening the service adapter."""
+    storage = str(tmp_path / "qdrant")
+    db = QdrantDatabase(dimensions=2, descriptor_ttl_secs=86400)
+    db.client = QdrantClient(path=storage)
+    db.connected = True
+    try:
+      db.ensureSchema(2)
+      db.addEntry("gid-1", "track-1", "person", [np.array([0, 1])],
+                  persist={"timestamp": 1, "gender": "female"})
+      assert db.getPersistedAttributes("gid-1") == {"gender": "female"}
+      for index in range(2):
+        db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], vector_sightings=[{
+          "camera_id": f"cam-{index}",
+          "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+          "timestamp": 1796644800.0 + index,
+        }])
+    finally:
+      db.client.close()
+
+    restarted = QdrantDatabase(dimensions=2, descriptor_ttl_secs=86400)
+    restarted.client = QdrantClient(path=storage)
+    restarted.connected = True
+    try:
+      points, _ = restarted.client.scroll(
+        collection_name=restarted.set_name,
+        scroll_filter=restarted._buildQdrantFilter({"uuid": ["==", "gid-1"]}),
+        with_vectors=False)
+      payloads = sorted([point.payload for point in points if "sighting" in point.payload],
+                        key=lambda payload: json.loads(payload["sighting"])["timestamp"])
+      assert len(payloads) == 2
+      assert [json.loads(payload["sighting"])["camera_id"] for payload in payloads] == [
+        "cam-0", "cam-1"]
+      assert [json.loads(payload["sighting"])["timestamp"] for payload in payloads] == [
+        1796644800.0, 1796644801.0]
+      assert all(EXPIRES_AT_KEY in payload for payload in payloads)
+      assert restarted.getPersistedAttributes("gid-1") == {"gender": "female"}
+    finally:
+      restarted.client.close()
+
+  def test_descriptor_writes_append_sighting_history_with_retention(self):
+    """Each write has independent metadata, identity, TTL, and a fresh point id."""
+    db = QdrantDatabase(dimensions=2, descriptor_ttl_secs=86400)
+    db.client = MagicMock()
+    db.connected = True
+    for index in range(2):
+      db.addEntry("gid-1", "track-1", "person", [np.array([1, 0])], vector_sightings=[{
+        "camera_id": f"cam-{index}",
+        "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+        "timestamp": 1796644800.0 + index,
+      }])
+    points = [call.kwargs["points"][0] for call in db.client.upsert.call_args_list]
+    assert points[0].id != points[1].id
+    for index, point in enumerate(points):
+      assert point.payload["uuid"] == "gid-1"
+      assert json.loads(point.payload["sighting"]) == {
+        "camera_id": f"cam-{index}",
+        "sighting_timestamp": f"2026-12-07T12:00:0{index}Z",
+        "timestamp": 1796644800.0 + index,
+      }
+      assert EXPIRES_AT_KEY in point.payload
+      assert set(point.payload) == {"uuid", "rvid", "type", "sighting", EXPIRES_AT_KEY}
+
   def test_add_entry_upserts_points(self):
     db = QdrantDatabase(dimensions=4)
     db.client = MagicMock()

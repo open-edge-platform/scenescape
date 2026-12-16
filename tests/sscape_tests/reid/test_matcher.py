@@ -24,6 +24,8 @@ class FakeAdapter:
     self.results = results  # callable(vectors) -> list[list[entity]] or None
     self.queries = []
     self.writes = []
+    self.persisted = []
+    self.sightings = []
     self.schemas = []
     self.write_error = None
     self.query_error = None
@@ -42,10 +44,12 @@ class FakeAdapter:
       return [[] for _ in vectors]
     return self.results(vectors)
 
-  def addEntry(self, gid, rvid, category, vectors, persist=None, **metadata):
+  def addEntry(self, gid, rvid, category, vectors, persist=None, vector_sightings=None, **metadata):
     if self.write_error:
       raise self.write_error
     self.writes.append((gid, rvid, category, list(vectors), metadata))
+    self.persisted.append(persist)
+    self.sightings.append(vector_sightings)
 
 
 def all_match(gid, score=0.9):
@@ -93,6 +97,119 @@ def obs(track_id, embedding, **kw):
 def feed(matcher, track_id, vectors, **kw):
   for v in vectors:
     matcher.process_frame([obs(track_id, v, **kw)])
+
+
+class TestSightingPersistence(unittest.TestCase):
+
+  def test_rematch_sighting_uses_resolved_gid(self):
+    """A new sighting belongs to the existing identity, not the incoming track id."""
+    matcher, _ = make(FakeAdapter(all_match("gid-existing")), write_enabled=True,
+                      minimum_feature_count=1)
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", bbox_px_area=10000,
+         timestamp="2026-12-07T12:00:00Z")
+    matcher.process_frame([])
+    self.assertEqual(matcher.adapter.writes[0][:2], ("gid-existing", "t1"))
+    self.assertEqual(matcher.adapter.sightings[0][0]["camera_id"], "cam-a")
+    self.assertEqual(matcher.adapter.sightings[0][0]["timestamp"], 1796644800.0)
+    self.assertIsNone(matcher.adapter.persisted[0])
+
+  def test_sliced_vectors_keep_original_sighting_through_rename_and_exit(self):
+    """Initial and post-decision vectors retain their own frame provenance."""
+    matcher, _ = make(write_enabled=True, feature_slice_size=2)
+    vectors = [vec(1, 0), vec(0, 1), vec(1, 1), vec(2, 1), vec(1, 2)]
+    for index, vector in enumerate(vectors):
+      matcher.process_frame([obs(
+        "t1" if index < 3 else "renamed", vector,
+        previous_ids=["t1"] if index == 3 else [],
+        camera_id=f"cam-{index}", timestamp=f"2026-12-07T12:00:0{index}Z")])
+    matcher.process_frame([])
+
+    self.assertEqual(len(matcher.adapter.writes), 1)
+    self.assertEqual([item["camera_id"] for item in matcher.adapter.sightings[0]],
+                     ["cam-0", "cam-2", "cam-4"])
+    write = matcher.adapter.writes[0]
+    self.assertEqual(write[:3], ("t1", "renamed", "person"))
+    for vector, persist, index in zip(write[3], matcher.adapter.sightings[0], [0, 2, 4]):
+      np.testing.assert_array_equal(vector, vectors[index])
+      self.assertEqual(persist["sighting_timestamp"], f"2026-12-07T12:00:0{index}Z")
+      self.assertIsInstance(persist["timestamp"], float)
+
+  def test_repeated_embedding_keeps_first_sighting(self):
+    """Duplicate suppression must not relabel the original descriptor."""
+    matcher, _ = make(write_enabled=True, minimum_feature_count=1)
+    for camera, timestamp in [("cam-a", "2026-12-07T12:00:00Z"),
+                              ("cam-b", "2026-12-07T12:00:01Z")]:
+      feed(matcher, "t1", [vec(1, 0)], camera_id=camera, timestamp=timestamp)
+    matcher.process_frame([])
+    self.assertEqual(len(matcher.adapter.writes), 1)
+    self.assertEqual(matcher.adapter.sightings[0][0]["camera_id"], "cam-a")
+
+  def test_sighting_bookkeeping_only_records_enrollment_candidates(self):
+    matcher, _ = make(minimum_feature_count=3)
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", timestamp="2026-12-07T12:00:00Z",
+         provenance={"quality_vetted": True, "origin_scene_id": "child", "will_enroll": True})
+    self.assertEqual(matcher._tracks["t1"].sightings, {})
+
+  def test_duplicate_sighting_skips_invalid_timestamp_parsing(self):
+    matcher, _ = make(minimum_feature_count=3)
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", timestamp="2026-12-07T12:00:00Z")
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-b", timestamp="invalid")
+    self.assertEqual(matcher.stats["sightings_invalid_timestamp"], 0)
+    self.assertEqual(len(matcher._tracks["t1"].sightings), 1)
+
+  def test_sighting_write_filters_reserved_metadata(self):
+    matcher, _ = make(write_enabled=True, minimum_feature_count=1)
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", timestamp="2026-12-07T12:00:00Z",
+         metadata={"vector_sightings": "invalid", "persist": {"timestamp": 1},
+                   "set_name": "other", "sighting": "invalid", "color": "blue"})
+    matcher.process_frame([])
+    self.assertTrue(matcher.write_healthy)
+    self.assertIsNone(matcher.adapter.persisted[0])
+    self.assertEqual(matcher.adapter.sightings[0][0]["camera_id"], "cam-a")
+    self.assertEqual(matcher.adapter.writes[0][4], {"color": "blue"})
+
+  def test_missing_or_invalid_sighting_does_not_disable_writes(self):
+    """Legacy or malformed provenance is omitted, never inferred from visibility."""
+    for timestamp in [None, "bad", "2026-12-07T12:00:00"]:
+      with self.subTest(timestamp=timestamp):
+        matcher, _ = make(write_enabled=True, minimum_feature_count=1)
+        feed(matcher, "t1", [None, vec(1, 0)], camera_id="cam-a", timestamp=timestamp,
+             cameras=["not-authoritative"])
+        matcher.process_frame([])
+        self.assertEqual(matcher.adapter.sightings, [[None]])
+        self.assertTrue(matcher.write_healthy)
+        self.assertEqual(matcher.stats["observations_without_embedding"], 1)
+
+  def test_stale_flush_preserves_sighting(self):
+    """Stale flushing uses frame time rather than write time."""
+    matcher, _ = make(write_enabled=True, minimum_feature_count=1)
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a",
+         timestamp="2026-12-07T12:00:00+01:00")
+    matcher.flush_stale(now=10.0)
+    self.assertEqual(matcher.adapter.sightings[0][0]["camera_id"], "cam-a")
+    self.assertEqual(matcher.adapter.sightings[0][0]["sighting_timestamp"],
+                     "2026-12-07T12:00:00+01:00")
+
+  def test_failure_after_first_sighting_is_a_partial_write(self):
+    """A backend-reported partial batch confirms the successful writes."""
+    matcher, _ = make(write_enabled=True, minimum_feature_count=2)
+    matcher.adapter.write_error = ReidPartialWriteError("descriptor batch partially persisted")
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", timestamp="2026-12-07T12:00:00Z")
+    feed(matcher, "t1", [vec(0, 1)], camera_id="cam-b", timestamp="2026-12-07T12:00:01Z")
+    matcher.process_frame([])
+    self.assertFalse(matcher.write_healthy)
+    self.assertTrue(matcher.write_confirmed)
+    self.assertEqual(matcher.stats["writes_partial"], 1)
+
+  def test_failure_before_any_sighting_is_not_partial(self):
+    matcher, _ = make(write_enabled=True, minimum_feature_count=1)
+    matcher.adapter.write_error = RuntimeError("write failed")
+    feed(matcher, "t1", [vec(1, 0)], camera_id="cam-a", timestamp="2026-12-07T12:00:00Z")
+    matcher.process_frame([])
+    self.assertFalse(matcher.write_healthy)
+    self.assertFalse(matcher.write_confirmed)
+    self.assertEqual(matcher.stats["write_errors"], 1)
+    self.assertEqual(matcher.stats["writes_partial"], 0)
 
 
 class TestControllerStateParity(unittest.TestCase):
