@@ -1,6 +1,9 @@
 ---
 name: security
-description: On-demand security review skill for Scenescape — code and configuration security guidance.
+description: >-
+  Use when performing an on-demand security review of Scenescape code or
+  configuration (auth, secrets, TLS, containers, input validation). Not for routine
+  language style checks (python/javascript/shell skills).
 ---
 
 # Security Review Skill (On-Demand)
