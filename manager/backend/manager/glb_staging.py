@@ -66,11 +66,15 @@ def remove_staged_files(token):
       pass
 
 
-def layer_name_from_upload(filename):
-  """Layer name from an uploaded file name: its stem without control characters, length-capped."""
-  stem = os.path.splitext(os.path.basename(filename or ''))[0]
-  cleaned = ''.join(c for c in stem if c.isprintable()).strip()
+def clean_layer_name(text):
+  """Text without control characters or edge whitespace, capped at MAX_LAYER_NAME_LENGTH."""
+  cleaned = ''.join(c for c in text if c.isprintable()).strip()
   return cleaned[:MAX_LAYER_NAME_LENGTH]
+
+
+def layer_name_from_upload(filename):
+  """Layer name from an uploaded file name: its stem, cleaned."""
+  return clean_layer_name(os.path.splitext(os.path.basename(filename or ''))[0])
 
 
 def staged_glb_name(token):

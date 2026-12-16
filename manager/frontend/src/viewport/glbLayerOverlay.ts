@@ -3,10 +3,7 @@
 
 import {
   Box3,
-  BufferGeometry,
   Group,
-  LineBasicMaterial,
-  LineLoop,
   Material,
   Mesh,
   MeshBasicMaterial,
@@ -25,10 +22,8 @@ import type { GlbLayerEntity } from "./types";
 
 /** Uploaded GLBs are Y-up; Scene.DEFAULT_MESH_ROTATION stands them up into the Z-up scene. */
 const UPRIGHT_ROTATION_X_RAD = Math.PI / 2;
-/** Just above the flat map so the footprint is never hidden by it. */
+/** Just above the flat map so the layer is never hidden by it. */
 const OVERLAY_Z_M = 0.1;
-const UNPLACED_COLOR = 0xff9f0a;
-const PLACED_COLOR = 0x30d158;
 const SELECTED_COLOR = 0x0a84ff;
 /** Degrees of latitude used to find where north points in the scene frame. */
 const NORTH_PROBE_DEG = 1e-4;
@@ -143,7 +138,7 @@ function cachedModel(url: string): Promise<Object3D> {
 
 /**
  * Viewport nodes for a GLB layer. The group sits at the anchor and is the gizmo target, so Move and
- * Rotate edit the anchor. The layer always shows its own model; the baked scene map is hidden.
+ * Rotate edit the anchor. A placed layer shows its own model; the baked scene map is hidden.
  */
 export function buildGlbLayer(e: GlbLayerEntity): EntityNodes | null {
   const trs = getViewportState().geoTrs;
@@ -177,7 +172,9 @@ export function buildGlbLayer(e: GlbLayerEntity): EntityNodes | null {
     }
   };
 
-  cachedModel(e.downloadUrl).then(
+  // A layer taken off the map is not drawn; it keeps its node so it can still be selected.
+  const modelLoad = e.placed ? cachedModel(e.downloadUrl) : null;
+  modelLoad?.then(
     (model) => {
       if (disposed) {
         return;
@@ -206,24 +203,6 @@ export function buildGlbLayer(e: GlbLayerEntity): EntityNodes | null {
     (err) => console.warn("GLB layer model unavailable", err),
   );
 
-  const hw = e.footprint.width / 2;
-  const hh = e.footprint.height / 2;
-  const material = new LineBasicMaterial({
-    color: e.placed ? PLACED_COLOR : UNPLACED_COLOR,
-    depthTest: false,
-  });
-  const outline = new LineLoop(
-    new BufferGeometry().setFromPoints([
-      new Vector3(-hw, -hh, 0),
-      new Vector3(hw, -hh, 0),
-      new Vector3(hw, hh, 0),
-      new Vector3(-hw, hh, 0),
-    ]),
-    material,
-  );
-  outline.renderOrder = 5;
-  group.add(outline);
-
   // Select tool: a handle at the layer centre; clicking it switches to Move for this layer.
   const nodeRadius = Math.min(
     Math.max(Math.max(e.footprint.width, e.footprint.height) * 0.03, 1),
@@ -245,9 +224,6 @@ export function buildGlbLayer(e: GlbLayerEntity): EntityNodes | null {
     gizmoTarget: group,
     labelPos,
     setSelected: (on) => {
-      material.color.setHex(
-        on ? SELECTED_COLOR : e.placed ? PLACED_COLOR : UNPLACED_COLOR,
-      );
       const tool = getViewportState().activeTool;
       node.visible = on && tool === "select";
       translucent = on && (tool === "move" || tool === "rotate");
@@ -264,8 +240,6 @@ export function buildGlbLayer(e: GlbLayerEntity): EntityNodes | null {
       for (const o of ownMaterials) {
         o.m.dispose();
       }
-      outline.geometry.dispose();
-      material.dispose();
       node.geometry.dispose();
       nodeMaterial.dispose();
     },

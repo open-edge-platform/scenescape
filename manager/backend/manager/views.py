@@ -1471,7 +1471,7 @@ class GeospatialGlbLayers(APIView):
 class GeospatialGlbLayer(APIView):
   """Move, place or remove one geospatial GLB layer.
 
-  PUT {anchor?, enabled?}: MOVE the anchor and/or PLACE/TAKE OFF the layer
+  PUT {anchor?, enabled?, name?}: MOVE the anchor, PLACE/TAKE OFF the layer and/or RENAME it
   DELETE: remove the layer
   """
   authentication_classes = [SessionAuthentication, TokenAuthentication]
@@ -1486,6 +1486,8 @@ class GeospatialGlbLayer(APIView):
     with transaction.atomic():
       scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
       layer = glb_state.get_layer(scene, layer_id)
+      if 'name' in data:
+        glb_state.rename_layer(layer, data['name'])
       # A move followed by a failed placement rolls back together, files included
       with glb_state.discard_files_on_failure(scene):
         if data.get('anchor') is not None:

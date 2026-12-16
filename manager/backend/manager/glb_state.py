@@ -552,6 +552,15 @@ def set_layer_enabled(scene, layer, enabled, save=True):
       scene.save()
 
 
+def rename_layer(layer, name):
+  """Set the display name of a stored layer; 400 unless it is text with a printable character."""
+  cleaned = glb_staging.clean_layer_name(name) if isinstance(name, str) else ''
+  if not cleaned:
+    raise GlbAlignmentError(400, 'name must be a non-empty string')
+  layer.name = cleaned
+  layer.save(update_fields=['name'])
+
+
 def move_layer(scene, layer, anchor, save=True):
   """Move a stored layer to a new anchor; a placed layer re-places the scene map."""
   lat, lng, heading = parse_anchor(anchor)

@@ -91,19 +91,20 @@ export function entityPersistKey(e: ViewportEntity): string {
         scale: e.scale,
       });
     case "glb":
-      return JSON.stringify({ anchor: e.anchor });
+      return JSON.stringify({ name: e.name, anchor: e.anchor });
     default:
       return e.id;
   }
 }
 
-/** Persist a GLB layer anchor (lat / lng / heading); a saved layer is placed on the map. */
+/** Persist a GLB layer name and anchor (lat / lng / heading); a saved layer is placed on the map. */
 export async function persistGlbEntity(
   authToken: string,
   sceneId: string,
   e: GlbLayerEntity,
 ): Promise<void> {
   await glbApi.updateLayer(authToken, sceneId, e.layerId, {
+    name: e.name,
     anchor: e.anchor,
     enabled: true,
   });

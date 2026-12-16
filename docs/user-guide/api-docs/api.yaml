@@ -2030,9 +2030,9 @@ paths:
       tags:
         - scene
       operationId: scene_geospatial_glbs_update
-      summary: Move a GLB layer, place it on the map, or take it off
+      summary: Move, rename, place or take off a GLB layer
       description: >-
-        Partially update one GLB layer. Both anchor and enabled are optional; omitted fields are not
+        Partially update one GLB layer. The anchor, enabled and name fields are optional; omitted fields are not
         updated. A new anchor moves the layer, and if the layer is applied the map pose and map_corners_lla
         are recomputed. enabled true places the layer on the scene map and false takes it off; the other
         layers keep their state. When present, enabled must be a JSON boolean; null or any other type
@@ -2075,6 +2075,9 @@ paths:
                 enabled:
                   type: boolean
                   description: True to place the layer on the scene map; false to take it off
+                name:
+                  type: string
+                  description: New display name of the layer; control characters are removed and it is cut to 100 characters. An empty or non-string name returns 400.
         required: true
       security:
         - tokenAuth: []

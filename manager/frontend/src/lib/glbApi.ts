@@ -39,7 +39,11 @@ export type GlbLayerCreate = {
   layer_id?: string;
 };
 
-export type GlbLayerUpdate = { anchor?: GlbAnchor; enabled?: boolean };
+export type GlbLayerUpdate = {
+  anchor?: GlbAnchor;
+  enabled?: boolean;
+  name?: string;
+};
 
 function layersPath(sceneId: string): string {
   return `/scene/${encodeURIComponent(sceneId)}/geospatial-glbs`;

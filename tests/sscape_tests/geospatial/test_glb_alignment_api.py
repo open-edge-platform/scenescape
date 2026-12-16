@@ -88,6 +88,28 @@ class TestGeospatialGlbApiPutEndpoint(_GlbApplyHelpers, TransactionTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {'error': 'enabled must be a boolean'})
 
+  def test_put_name_renames_the_layer_and_keeps_the_anchor(self):
+    """Positive: PUT with a name stores it and returns it without touching the anchor."""
+    anchor_before = self.layer.anchor
+
+    response = self._put({'name': 'Tower B'})
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.json()['name'], 'Tower B')
+    self.layer.refresh_from_db()
+    self.assertEqual(self.layer.name, 'Tower B')
+    self.assertEqual(self.layer.anchor, anchor_before)
+
+  def test_put_invalid_name_returns_400_and_keeps_the_name(self):
+    """Negative: a blank or non-string name is rejected."""
+    for value in ('', '  ', None, 3):
+      with self.subTest(name=value):
+        response = self._put({'name': value})
+
+        self.assertEqual(response.status_code, 400)
+    self.layer.refresh_from_db()
+    self.assertEqual(self.layer.name, '')
+
   def test_put_empty_anchor_returns_400_and_keeps_stored_anchor(self):
     """Negative: an empty anchor object is rejected instead of being ignored."""
     anchor_before = self.layer.anchor

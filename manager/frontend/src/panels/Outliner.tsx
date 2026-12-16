@@ -331,7 +331,7 @@ function OutlinerRow({
           }}
         >
           <i
-            className={`bi ${entity.placed ? "bi-pin-map-fill" : "bi-pin-map"}`}
+            className={`bi ${entity.placed ? "bi-geo-alt-fill" : "bi-geo-alt"}`}
             aria-hidden="true"
           />
         </button>
@@ -1054,6 +1054,13 @@ export function Outliner({
                   aria-hidden="true"
                 />
                 <span className="ss-outliner-group-label">{label}</span>
+                {type === "map" && glbBusy ? (
+                  <span
+                    className="ss-outliner-spinner"
+                    role="status"
+                    aria-label="Processing GLB"
+                  />
+                ) : null}
                 <span className="ss-outliner-badge">{count}</span>
               </button>
               <div className="ss-outliner-group-actions">

@@ -78,7 +78,7 @@ export async function loadGlbLayers(
     const prev = store.entities[id] as GlbLayerEntity | undefined;
     const entity = glbLayerToEntity(layer, prev?.visible ?? true);
     if (prev && isEntityPersistDirty(id)) {
-      return { ...entity, anchor: prev.anchor };
+      return { ...entity, name: prev.name, anchor: prev.anchor };
     }
     clean.push(id);
     return entity;

@@ -256,6 +256,31 @@ class TestGlbStateMachine(_MediaRootTestCase):
     layer.refresh_from_db()
     self.assertEqual(layer.name, 'Building A')
 
+  def test_rename_layer_stores_the_cleaned_name(self):
+    """Positive: the new name is trimmed, stripped of control characters and persisted."""
+    layer = self._create_scene().glb_layers.get()
+
+    glb_state.rename_layer(layer, '  Tower\x00 B \n')
+
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Tower B')
+    self.assertEqual(glb_state.saved_alignment(layer)['name'], 'Tower B')
+
+  def test_rename_layer_rejects_an_empty_or_non_string_name(self):
+    """Negative: blank, control-only and non-string names return 400 and leave the name alone."""
+    layer = self._create_scene().glb_layers.get()
+    GlbLayer.objects.filter(pk=layer.pk).update(name='Keep')
+    layer.refresh_from_db()
+
+    for bad in ('', '   ', '\x00', None, 5, ['x']):
+      with self.subTest(name=bad):
+        with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+          glb_state.rename_layer(layer, bad)
+        self.assertEqual(ctx.exception.status, 400)
+
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Keep')
+
   def test_layer_without_a_name_is_listed_by_its_position(self):
     """Negative: a layer stored without a name reports 'Layer N' from its draw order."""
     scene = self._create_scene()

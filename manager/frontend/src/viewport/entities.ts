@@ -1534,7 +1534,13 @@ export function useViewportEntities(
         if (e.type === "region") {
           nodes.setFillColor?.(regionFillHex(e));
         }
-        ensureLabel(e.id, e.name, nodes.labelPos);
+        if (e.type === "glb" && !e.placed) {
+          // A layer off the map is not drawn, so it gets no label either.
+          labelEls.get(e.id)?.el.remove();
+          labelEls.delete(e.id);
+        } else {
+          ensureLabel(e.id, e.name, nodes.labelPos);
+        }
       }
       for (const [id, nodes] of world.entityNodes) {
         if (!seen.has(id)) {

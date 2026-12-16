@@ -33,7 +33,6 @@ import {
 } from "../lib/entityPersist";
 import { api, type RestError } from "../lib/rest";
 import { glbApi, type GlbAnchor } from "../lib/glbApi";
-import { normalizeHeading } from "../lib/glbAlignment";
 import { loadGlbLayers } from "../lib/glbLayers";
 import {
   cameraCardFromRest,
@@ -1779,13 +1778,12 @@ function GlbProps({
 
   return (
     <>
-      <ReadField label="Name" value={e.name} />
+      <NameRow entity={e} />
       <ReadField label="UUID" value={e.layerId} />
       <ReadField
         label="Footprint (m)"
         value={`${fmt(e.footprint.width, 1)} × ${fmt(e.footprint.height, 1)}`}
       />
-      <span className="ss-prop-section">Anchor</span>
       <div className="ss-prop-grid2">
         <NumField
           label="Lat"
@@ -1800,14 +1798,6 @@ function GlbProps({
           onCommit={(v) =>
             setAnchor({ lng: Math.min(180, Math.max(-180, v)) })
           }
-        />
-      </div>
-      <div className="ss-prop-grid2">
-        <NumField
-          label="Heading (°)"
-          value={e.anchor.heading_deg}
-          digits={1}
-          onCommit={(v) => setAnchor({ heading_deg: normalizeHeading(v) })}
         />
       </div>
       <div className="ss-prop-actions">
@@ -1853,8 +1843,8 @@ function GlbProps({
         />
       </div>
       <p className="ss-prop-hint">
-        Set where the layer sits on the map. Save writes the anchor and places
-        the layer in the scene map.
+        Set where the layer sits on the map; turn it with the Rotate tool. Save
+        writes the name and anchor and places the layer in the scene map.
       </p>
     </>
   );
