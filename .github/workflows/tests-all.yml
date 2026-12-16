@@ -101,6 +101,53 @@ jobs:
         if: always()
         uses: ./.github/actions/cleanup
 
+  run_tracker_hierarchy_tests:
+    runs-on: [all]
+    name: "Tracker Hierarchy Tests"
+    permissions:
+      packages: write # For using GHCR as cache registry
+    timeout-minutes: 120
+    steps:
+      - name: "Pre-clean workspace"
+        run: |
+          sudo rm -rf "$GITHUB_WORKSPACE/test_data" "$GITHUB_WORKSPACE/tmp" || true
+          sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE" || true
+
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      # setup-tests builds all images, including the Tracker.
+      - name: Setup Tests Environment
+        id: setup-test-env
+        uses: $/.github/actions/setup-tests
+        with:
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Hierarchy Tests on the Tracker Stack
+        run: |
+          source tests/.venv/bin/activate
+          mkdir -p reports
+          pytest tests/functional/test_child_scene_event_propagation.py \
+            tests/functional/test_scene_retrack.py -k cpp-tracker \
+            --junitxml=reports/tracker_hierarchy_results.xml --log-level=ERROR
+
+      - name: Upload Test Report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tracker-hierarchy-report
+          path: |
+            **/reports/*.xml
+
+      - name: Cleanup
+        if: always()
+        uses: $/.github/actions/cleanup
+
   run_non_functional_tests:
     runs-on: [all]
     name: "Non-Functional Tests"

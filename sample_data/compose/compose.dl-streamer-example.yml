@@ -96,6 +96,38 @@ x-controller-base: &controller-base
   restart: always
   pids_limit: 1000
 
+x-analytics-base: &analytics-base
+  image: intel/scenescape-analytics:${VERSION:-latest}
+  init: true
+  user: "${UID:-1000}:${GID:-1000}"
+  networks:
+    scenescape:
+  depends_on:
+    web:
+      condition: service_healthy
+    broker:
+      condition: service_started
+    ntpserv:
+      condition: service_started
+  environment:
+    no_proxy: ${no_proxy},.scenescape.intel.com
+    NO_PROXY: ${NO_PROXY},.scenescape.intel.com
+    VISIBILITY_TOPIC: ${VISIBILITY:-regulated}
+  command: >
+    --restauth /run/secrets/controller.auth
+    --brokerauth /run/secrets/controller.auth
+    --broker broker.scenescape.intel.com
+    --visibility_topic ${VISIBILITY:-regulated}
+  volumes:
+    - vol-media:/home/scenescape/Scenescape/media
+  secrets:
+    - source: root-cert
+      target: certs/scenescape-ca.pem
+    - django
+    - controller.auth
+  restart: always
+  pids_limit: 1000
+
 # Profiles:
 # - Default (no profile): Core services including autocalibration
 # - mapping: Core services + mapping only
@@ -257,39 +289,21 @@ services:
       - controller
 
   analytics:
-    image: intel/scenescape-analytics:${VERSION:-latest}
-    init: true
-    user: "${UID:-1000}:${GID:-1000}"
-    networks:
-      scenescape:
+    <<: *analytics-base
     profiles:
       - controller
+
+  # Tracker replaces the Scene Controller, so Analytics also publishes hierarchy output.
+  analytics-tracker:
+    <<: *analytics-base
+    profiles:
       - tracker
-    depends_on:
-      web:
-        condition: service_healthy
-      broker:
-        condition: service_started
-      ntpserv:
-        condition: service_started
-    environment:
-      no_proxy: ${no_proxy},.scenescape.intel.com
-      NO_PROXY: ${NO_PROXY},.scenescape.intel.com
-      VISIBILITY_TOPIC: ${VISIBILITY:-regulated}
     command: >
       --restauth /run/secrets/controller.auth
       --brokerauth /run/secrets/controller.auth
       --broker broker.scenescape.intel.com
       --visibility_topic ${VISIBILITY:-regulated}
-    volumes:
-      - vol-media:/home/scenescape/Scenescape/media
-    secrets:
-      - source: root-cert
-        target: certs/scenescape-ca.pem
-      - django
-      - controller.auth
-    restart: always
-    pids_limit: 1000
+      --hierarchy
 
   positioning:
     image: intel/scenescape-positioning:${VERSION:-latest}

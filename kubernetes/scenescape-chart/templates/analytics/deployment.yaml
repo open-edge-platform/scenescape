@@ -43,6 +43,9 @@ spec:
           - --visibility_topic
           - {{ .Values.analytics.visibilityTopic | default "regulated" | quote }}
           - --healthcheck_port=8080
+          {{- if .Values.tracker.enabled }}
+          - --hierarchy
+          {{- end }}
           image: {{ .Values.repository }}/{{ .Values.analytics.image }}:{{ .Chart.AppVersion }}
           imagePullPolicy: {{ .Values.analytics.pullPolicy }}
           name: {{ .Release.Name }}-analytics

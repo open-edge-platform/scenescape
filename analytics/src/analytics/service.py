@@ -12,6 +12,7 @@ from analytics.reid_identity import REID_DECISION_TOPIC, ReidIdentityMap
 from scene_common.cache_manager import CacheManager
 from scene_common.detections_builder import buildDetectionsList, computeCameraBounds
 from scene_common import log
+from scene_common.geometry import Point
 from scene_common.mqtt import PubSub
 from scene_common.options import (
   POSE_CLASS_CALIBRATION,
@@ -21,8 +22,11 @@ from scene_common.options import (
 )
 from scene_common.schema import SchemaValidation
 from scene_common.timestamp import get_epoch_time, get_iso_time
+from scene_common.transform import applyChildTransform
 
 AVG_FRAMES = 100
+# Publisher-only agent fields; left on external/{scene_uid}/+ they are rejected on re-ingest.
+HIERARCHY_STRIPPED_FIELDS = ('source_id', 'pose', 'track')
 
 
 class AnalyticsService:
@@ -37,8 +41,10 @@ class AnalyticsService:
   def __init__(self, rewrite_all_time, mqtt_broker,
                mqtt_auth, rest_url, rest_auth, client_cert, root_cert,
                schema_file, visibility_topic, data_source,
-               scene_data_schema_file=None):
+               scene_data_schema_file=None, hierarchy=False):
     self.cert = client_cert
+    # Publish external/ and republish child events; must stay off next to a Controller.
+    self.hierarchy = hierarchy
     self.root_cert = root_cert
     self.rewrite_all_time = rewrite_all_time
     self.regulate_cache = {}
@@ -73,6 +79,7 @@ class AnalyticsService:
     self.visibility_topic = visibility_topic
     self.scenes = []
     log.info(f"AnalyticsService: visibility on {self.visibility_topic} topic")
+    log.info(f"AnalyticsService: hierarchy {'on' if self.hierarchy else 'off'}")
     return
 
   def loopForever(self):
@@ -89,10 +96,32 @@ class AnalyticsService:
       scene.last_published_detection = defaultdict(lambda: None)
     self.publishRegulatedDetections(scene, objects, otype, jdata, camera_id, observation_scene)
     self.publishRegionDetections(scene, objects, otype, jdata)
+    if self.hierarchy:
+      self.publishExternalDetections(scene, objects, otype, jdata, observation_scene)
     return
 
   def shouldPublish(self, last, now, max_delay):
     return last is None or now - last >= max_delay
+
+  def publishExternalDetections(self, scene, objects, otype, jdata, observation_scene=None):
+    """Publish *scene* output on external/{scene_uid}/{otype} for linked parent scenes."""
+    now = get_epoch_time()
+    if not self.shouldPublish(scene.last_published_detection[otype], now,
+                              1 / scene.external_update_rate):
+      return
+    scene.last_published_detection[otype] = now
+
+    external = {k: v for k, v in jdata.items() if k not in HIERARCHY_STRIPPED_FIELDS}
+    # Tracker-path scenes carry no embedding; withholding keeps ReID evidence off the wire.
+    external['objects'] = buildDetectionsList(
+      objects, observation_scene or scene, self.visibility_topic == 'unregulated',
+      include_sensors=True, attach_reid_provenance=True, withhold_reid=True,
+    )
+    self.pubsub.publish(
+      PubSub.formatTopic(PubSub.DATA_EXTERNAL, scene_id=scene.uid, thing_type=otype),
+      orjson.dumps(external, option=orjson.OPT_SERIALIZE_NUMPY),
+    )
+    return
 
   @staticmethod
   def _camera_state(camera):
@@ -296,6 +325,56 @@ class AnalyticsService:
                            observation_scene)
     return
 
+  def republishEvents(self, client, userdata, message):
+    """Republish a child scene event on the parent scene topic in the parent frame."""
+    topic = PubSub.parseTopic(message.topic)
+    try:
+      msg = orjson.loads(message.payload.decode('utf-8'))
+    except (orjson.JSONDecodeError, UnicodeDecodeError) as e:
+      log.error(f"Invalid event payload on {message.topic}: {e}")
+      return
+    if not isinstance(msg, dict) or not isinstance(msg.get('metadata'), dict):
+      log.error(f"Malformed event payload on {message.topic}")
+      return
+
+    sender_id = topic['scene_id']
+    sender = self.cache_manager.sceneWithID(sender_id)
+    if sender is None:
+      sender = self.cache_manager.sceneWithRemoteChildID(sender_id)
+    if sender is None:
+      log.error(f"UNKNOWN SENDER: {sender_id}")
+      return
+    if getattr(sender, 'parent', None) is None or getattr(sender, 'cameraPose', None) is None:
+      log.error(f"UNKNOWN PARENT: {sender_id}")
+      return
+    scene = self.cache_manager.sceneWithID(sender.parent)
+    if scene is None:
+      log.error(f"UNKNOWN PARENT: {sender.parent} of {sender_id}")
+      return
+
+    self.transformObjectsinEvent(msg, sender)
+    msg['metadata'] = applyChildTransform(msg['metadata'], sender.cameraPose)
+    if 'from_child_scene' not in msg['metadata']:
+      msg['metadata']['from_child_scene'] = sender.name
+    else:
+      msg['metadata']['from_child_scene'] = (
+        sender.name + " > " + msg['metadata']['from_child_scene'])
+    event_topic = PubSub.formatTopic(
+      PubSub.EVENT, region_type=topic['region_type'], event_type=topic['event_type'],
+      scene_id=scene.uid, region_id=topic['region_id'])
+    self.pubsub.publish(event_topic, orjson.dumps(msg, option=orjson.OPT_SERIALIZE_NUMPY))
+    return
+
+  @staticmethod
+  def transformObjectsinEvent(event, sender):
+    """Move event object translations from the child frame into the parent frame."""
+    for key in ('objects', 'entered', 'exited'):
+      for i, obj in enumerate(event[key]):
+        target = obj['object'] if key == 'exited' else obj
+        target['translation'] = sender.cameraPose.cameraPointToWorldPoint(
+          Point(target['translation'])).asNumpyCartesian.tolist()
+    return
+
   def handleReidDecisionMessage(self, client, userdata, message):
     """Record a reid-service identity decision (scenescape/data/reid/+/+)."""
     self.reid_identities.update(message.payload)
@@ -473,6 +552,12 @@ class AnalyticsService:
         need_subscribe.add((
           PubSub.formatTopic(PubSub.DATA_SENSOR, sensor_id=sensor),
           self.handleSensorMessage,
+        ))
+      if self.hierarchy and getattr(scene, 'parent', None) is not None:
+        need_subscribe.add((
+          PubSub.formatTopic(PubSub.EVENT, region_type="+", event_type="+",
+                             scene_id=scene.uid, region_id="+"),
+          self.republishEvents,
         ))
 
     new = need_subscribe - self.subscribed
