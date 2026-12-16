@@ -202,17 +202,17 @@ class Scene3dUserInterfaceTest(UserInterfaceTest):
     return
 
 @common.mock_display
-@pytest.mark.test_name("NEX-T10482")
+@pytest.mark.test_name("NEX-T10478")
 def test_pause_video_button_3d_ui(scenescape_env, request, result_recorder):
   """! Test the toggle "pause video" works as expected.
   @param    request                 List of test parameters.
   @param    result_recorder        Fixture for recording the test result.
   @return   None.
   """
-  log.info("Executing: NEX-T10482")
+  log.info("Executing: NEX-T10478")
   log.info("Test the toggle 'pause video' works as expected.")
 
-  test = Scene3dUserInterfaceTest("NEX-T10482", request)
+  test = Scene3dUserInterfaceTest("NEX-T10478", request)
   try:
     test.checkPauseVideoButton(result_recorder)
   finally:
