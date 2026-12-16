@@ -89,16 +89,16 @@ DLSPS read-only at `/models`, then:
 
 The defaults can be changed with these variables:
 
-| Variable               | Default                                                                                                                          |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `VIPPET_NETWORK`       | `visual-pipeline-and-platform-evaluation-tool_default`                                                                           |
-| `VIPPET_MODELS_DIR`    | Detected from a bind mount at `/models`; setting it forces bind mounting                                                         |
-| `VIPPET_MODELS_VOLUME` | Detected from a named volume mounted at `/models`                                                                                |
-| `VIPPET_URL`           | `http://vippet:7860/api/v1`                                                                                                      |
-| `DLSPS_URL`            | `http://dlsps.scenescape.intel.com:8080`                                                                                         |
+| Variable               | Default                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VIPPET_NETWORK`       | `visual-pipeline-and-platform-evaluation-tool_default`                                                                                           |
+| `VIPPET_MODELS_DIR`    | Detected from a bind mount at `/models`; setting it forces bind mounting                                                                         |
+| `VIPPET_MODELS_VOLUME` | Detected from a named volume mounted at `/models`                                                                                                |
+| `VIPPET_URL`           | `http://vippet:7860/api/v1`                                                                                                                      |
+| `DLSPS_URL`            | `http://dlsps.scenescape.intel.com:8080`                                                                                                         |
 | `DLSPS2_IMAGE`         | `intel/dlstreamer-pipeline-server:2027.0.0-20261215-weekly-ubuntu26-2.0@sha256:a8d3a43ea4fbc90de4f07b2247d8cb2ab9d10353415f673c9209e35618549fe1` |
-| `MLOPS_FLOW_RTSP_PORT` | `18554` (ViPPET's own media server already uses `8554`)                                                                          |
-| `DEMO_REBUILD_IMAGES`  | `true`; set to `false` to skip rebuilding images                                                                                 |
+| `MLOPS_FLOW_RTSP_PORT` | `18554` (ViPPET's own media server already uses `8554`)                                                                                          |
+| `DEMO_REBUILD_IMAGES`  | `true`; set to `false` to skip rebuilding images                                                                                                 |
 
 ## Create the Camera Pipelines in ViPPET
 
