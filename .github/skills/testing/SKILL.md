@@ -1,10 +1,10 @@
 ---
 name: testing
 description: >-
-  Create or modify Scenescape pytest cases (unit, functional, integration, UI, BAT)
-  with SCENESCAPE_SPEC, Zephyr IDs, and positive/negative coverage. Use when adding
-  or modifying tests under tests/, or choosing unit vs functional vs UI. Not for
-  running/diagnosing tests (test-verification-gate) or lint/format/license-only edits.
+  Use when authoring or editing Scenescape pytest cases (unit, functional, integration,
+  UI, BAT) under tests/ or service */tests/: SCENESCAPE_SPEC, Zephyr IDs, positive/negative
+  coverage, and category routing. Not for running or diagnosing test failures (use
+  test-verification-gate) and not for lint/format/license-only edits.
 ---
 
 <!--
@@ -22,8 +22,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Runtime verification (mandatory)
 
-After creating or modifying tests, follow
-[`.github/skills/test-verification-gate/SKILL.md`](../test-verification-gate/SKILL.md)
+After creating or modifying tests, load the `test-verification-gate` skill
 for target selection, image freshness, execution, and pass/fail reporting.
 Do not treat lint or syntax checks as verification.
 

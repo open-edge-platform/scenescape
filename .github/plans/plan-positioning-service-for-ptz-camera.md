@@ -109,7 +109,7 @@ Register all three topics together in `scene_common.mqtt.PubSub`, `PubSubACL.TOP
 
 **Infrastructure only:** Phase 3a contains no ONVIF client, no camera polling, no PTZ sample handling, no calibration interpretation, and no pose math. It establishes build, test, broker identity, and deployment wiring before runtime behavior is introduced.
 
-Create the service tree following `cluster_analytics/`: `positioning/Dockerfile`, `positioning/Makefile`, `requirements-build.txt`, `requirements-runtime.txt`, `src/positioning/` with a minimal service entrypoint, `config/positioning.json`, `tests/__init__.py`, `tests/service/`, `tests/README.md`, `README.md`, `docs/README.md`, and required `Agents.md`. Add SPDX headers to all new files.
+Create the service tree following `cluster_analytics/`: `positioning/Dockerfile`, `positioning/Makefile`, `requirements-build.txt`, `requirements-runtime.txt`, `src/positioning/` with a minimal service entrypoint, `config/positioning.json`, `tests/__init__.py`, `tests/service/`, `tests/README.md`, `README.md`, `docs/README.md`, and required `AGENTS.md`. Add SPDX headers to all new files.
 
 Update all root `Makefile` component registrations: `CORE_IMAGE_FOLDERS`, `IMAGE_FOLDERS`, the explicit `build-common` dependency list, `TEST_IMAGE_FOLDERS`, and `TEST_IMAGES` so `scenescape-positioning-test` is built by `make setup-tests` and its suite runs under root test targets. Update root help text and clean/rebuild targets as well.
 
@@ -131,9 +131,9 @@ Create root `deployment/` and `deployment/positioning-assignments.json` in 3a. T
 - `scenescape-positioning-test` builds and the minimal suite runs under root test targets.
 - The Compose fragment is included in Controller/scene and Tracker test compositions.
 - The Helm chart renders and deploys with the new template, config, secret, certificate, and NTP references.
-- `positioning/Agents.md`, `README.md`, `docs/README.md`, and the assignments manifest exist.
+- `positioning/AGENTS.md`, `README.md`, `docs/README.md`, and the assignments manifest exist.
 
-**Documentation:** Document component layout, build/test targets, certificate and broker identity provisioning, Compose/Helm deployment, assignment manifest, artifact sink, and rollback in `positioning/docs/README.md`; link it from `positioning/Agents.md` and `positioning/README.md`.
+**Documentation:** Document component layout, build/test targets, certificate and broker identity provisioning, Compose/Helm deployment, assignment manifest, artifact sink, and rollback in `positioning/docs/README.md`; link it from `positioning/AGENTS.md` and `positioning/README.md`.
 
 
 ### 3b. PTZ Poller and Resolver
