@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 VERSION:=$(shell cat ../version.txt)
-DOXYGEN_IMAGE:=ghcr.io/doxygen/doxygen
+DOXYGEN_IMAGE:=ghcr.io/doxygen/doxygen:latest@sha256:8aba94022760295003e157a3482487293db29b23cba73e39e52add597ddec732
 LOG_PATH=$$PWD/docs/doxygen/doxygen.log
 
 default: doxygen/html/index.html

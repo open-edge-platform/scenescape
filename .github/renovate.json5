@@ -66,7 +66,7 @@
         "/^\\.github/workflows/renovate-config-validator\\.yml$/",
       ],
       matchStrings: [
-        "# renovate: datasource=docker\\s+export RENOVATE_IMAGE=renovate/renovate:(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)\\s",
+        "# renovate: datasource=docker\\s+export RENOVATE_IMAGE=renovate/renovate:(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\\s",
       ],
       datasourceTemplate: "docker",
       depNameTemplate: "renovate/renovate",
