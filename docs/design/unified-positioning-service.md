@@ -207,12 +207,15 @@ validators therefore reject any added fields.
 
 `PoseContext` `schema_version: 2` **keeps `additionalProperties: false`** while
 explicitly adding optional properties for optics, $\mathrm{SE}(3)$ covariance,
-provenance, and scene-reference lineage. Rollout is **consumer-first**: consumer
-schemas and parsers in `scene_common`, Controller, Observation Processor, and
-Tracker are updated first to accept both `schema_version: 1` and
-`schema_version: 2` before Positioning switches MQTT emission to
-`schema_version: 2` (or while v2 fields are gated behind configuration during
-mixed-version upgrades):
+provenance, scene-reference lineage, and closed-`quality` fields
+(`inlier_ratio`, `angular_uncertainty_deg`), and extending the closed
+`reason_detail` enum (including `budget_exceeded`, `scene_index_warming`,
+`insufficient_matches`, and `reprojection_error_high`). Rollout is
+**consumer-first**: consumer schemas and parsers in `scene_common`, Controller,
+Observation Processor, and Tracker are updated first to accept both
+`schema_version: 1` and `schema_version: 2` before Positioning switches MQTT
+emission to `schema_version: 2` (or while v2 fields are gated behind
+configuration during mixed-version upgrades):
 
 ```json
 {
@@ -546,9 +549,13 @@ To prevent heavy visual indexing from starving 5 Hz PTZ polling:
      `tracker/schema/pose-context.schema.json`, plus `positioning_schema_guards`
      and consumer parsers, to accept integer `schema_version` `1` and `2`
      (adding optional `optics`, `covariance_6x6`, `scene_reference_version`,
-     `mode`, and `pose_provenance`; accepting `scene_from_camera` and
-     `scene_from_sensor` in `transform_direction`). Publish `schema_version: 2`
-     on MQTT only once updated consumers are deployed.
+     `mode`, and `pose_provenance`; optional closed-`quality` fields
+     `inlier_ratio` and `angular_uncertainty_deg`; extending the closed
+     `reason_detail` enum with `budget_exceeded`, `scene_index_warming`,
+     `insufficient_matches`, and `reprojection_error_high`; accepting
+     `scene_from_camera` and `scene_from_sensor` in `transform_direction`).
+     Publish `schema_version: 2` on MQTT only once updated consumers are
+     deployed.
    - Port solver engines (`atag`, `markerless/reloc`, `point_cloud`) into
      `positioning/src/positioning/solvers/` behind the common solver interface
      and `time_budget_ms` dispatcher.
