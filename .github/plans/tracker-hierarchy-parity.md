@@ -542,10 +542,10 @@ a reference in the same PR ([Section 7.5](#75-gating-rule)).
 
 ### Branching
 
-All six PRs are on branch `plan/tracker-hierarchy-parity`. They merge in order of their
+All six PRs are on branch `feature/tracker-hierarchy-parity`. They merge in order of their
 dependencies (PR 1 first, then PRs 2 and 3 in parallel, then PR 4, PR 5, PR 6).
 
-**After all PRs are merged** to `plan/tracker-hierarchy-parity`, it is merged to `main` as
+**After all PRs are merged** to `feature/tracker-hierarchy-parity`, it is merged to `main` as
 a single feature branch (not squashed), to preserve the commit history of each component.
 
 ### Delivery table
