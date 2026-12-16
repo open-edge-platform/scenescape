@@ -196,30 +196,42 @@ private:
     void process_chunk(Chunk chunk);
 
     /**
+     * @brief One tracking update: detections of the chunk frames that share a capture time slot.
+     *
+     * A camera appears at most once per wave, so frames of one camera (PTZ) are never fused as
+     * simultaneous views.
+     */
+    struct TrackingWave {
+        std::chrono::system_clock::time_point timestamp;
+        std::vector<std::vector<rv::tracking::TrackedObject>> objects_per_camera;
+    };
+
+    /**
      * @brief Run Hungarian matching, Kalman update, and ID conversion.
      *
      * Takes already-transformed world-coordinate detections, runs
-     * MOT association and Kalman filter update, then converts
-     * RobotVision tracks to output Track structs with UUID IDs.
+     * MOT association and Kalman filter update once per wave, in order, then converts
+     * the resulting RobotVision tracks to output Track structs with UUID IDs.
      *
-     * @param objects_per_camera Per-camera world-coordinate detections
+     * @param waves Time-ordered tracking updates; timestamps never decrease
      * @param chunk Input chunk (for category and debug logging)
-     * @param timestamp Canonical timestamp for tracker time advancement
      * @return Vector of reliable tracks in world coordinates
      */
-    std::vector<Track>
-    match_and_convert(std::vector<std::vector<rv::tracking::TrackedObject>>&& objects_per_camera,
-                      const Chunk& chunk, std::chrono::system_clock::time_point timestamp);
+    std::vector<Track> match_and_convert(std::vector<TrackingWave>&& waves, const Chunk& chunk);
 
     /**
      * @brief Process the detections of each camera batch and attach their detection data.
      *
-     * Skips batches the processor cannot process and detections without geometry.
+     * Skips batches the processor cannot process and detections without geometry. The frames of
+     * a camera are right-aligned across the waves in capture order, so the newest frame of every
+     * camera (all static cameras) lands in the last wave, stamped with @p timestamp.
      *
      * @param chunk Input chunk with per-camera detection batches
-     * @return Per-camera vectors of TrackedObjects in world coordinates
+     * @param timestamp Canonical timestamp of the chunk, used by the last wave
+     * @return Tracking waves in time order, never empty
      */
-    std::vector<std::vector<rv::tracking::TrackedObject>> transform_detections(const Chunk& chunk);
+    std::vector<TrackingWave> transform_detections(const Chunk& chunk,
+                                                   std::chrono::system_clock::time_point timestamp);
 
     /**
      * @brief Convert RobotVision tracks to output Track structs.

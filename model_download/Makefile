@@ -35,8 +35,8 @@ MODEL_DOWNLOADER_RUN_ARGS ?=
 .PHONY: install-models
 install-models:
 	@if [ "$(SKIP_MODEL_DOWNLOAD)" = "true" ] || \
-		docker run --rm -v "$(MODEL_VOLUME)":/models alpine:3.23 test -f "/models$(MODEL_CONFIG_MARKER)" >/dev/null 2>&1; then \
-		echo "Skipping model download into $(MODEL_VOLUME). To re-run it, unset SKIP_MODEL_DOWNLOAD and remove the marker: docker run --rm -v $(MODEL_VOLUME):/models alpine:3.23 rm -f /models$(MODEL_CONFIG_MARKER)"; \
+		docker run --rm -v "$(MODEL_VOLUME)":/models alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 test -f "/models$(MODEL_CONFIG_MARKER)" >/dev/null 2>&1; then \
+		echo "Skipping model download into $(MODEL_VOLUME). To re-run it, unset SKIP_MODEL_DOWNLOAD and remove the marker: docker run --rm -v $(MODEL_VOLUME):/models alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 rm -f /models$(MODEL_CONFIG_MARKER)"; \
 	else \
 		$(MAKE) create-models-volume start-model-downloader; \
 		trap '$(MAKE) stop-model-downloader' EXIT; \
@@ -55,7 +55,7 @@ create-models-volume:
 		docker volume create "$(MODEL_VOLUME)" >/dev/null; \
 	fi
 	@echo "Setting volume permissions..."
-	@docker run --rm -v "$(MODEL_VOLUME)":/dest alpine:3.23 chown -R $(MODEL_DOWNLOADER_UID):$(MODEL_DOWNLOADER_GID) /dest
+	@docker run --rm -v "$(MODEL_VOLUME)":/dest alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 chown -R $(MODEL_DOWNLOADER_UID):$(MODEL_DOWNLOADER_GID) /dest
 
 .PHONY: start-model-downloader
 start-model-downloader:
@@ -100,7 +100,7 @@ generate-model-config:
 		-v "$(MODEL_VOLUME)":/models \
 		-v "$(abspath src)":/work/src \
 		-v "$(abspath $(MODEL_CONFIG_FILE))":/work/models.json:ro \
-		python:3.11-slim \
+		python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 \
 		python /work/src/generate_model_config.py \
 			--models-path /models \
 			--config-file /work/models.json
@@ -108,7 +108,7 @@ generate-model-config:
 .PHONY: list-model-files
 list-model-files:
 	@echo "Listing downloaded model files in $(MODEL_VOLUME)..."
-	@docker run --rm -v "$(MODEL_VOLUME)":/models alpine:3.23 sh -c "find /models -type f | sort"
+	@docker run --rm -v "$(MODEL_VOLUME)":/models alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c "find /models -type f | sort"
 
 .PHONY: stop-model-downloader
 stop-model-downloader:

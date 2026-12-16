@@ -21,6 +21,8 @@ The service uses a multi-threaded pipeline: `MqttClient` receives detections →
 
 Uses dedicated Makefile with Conan 2.x + CMake + Ninja. All builds run inside Docker containers for reproducibility.
 
+Add C++ dependencies only through `conanfile.txt` with a pinned version, and only when no existing dependency (Eigen, OpenCV, RapidJSON, Quill, cpp-httplib, stduuid) covers the need.
+
 ### Key Makefile Targets
 
 | Target                    | Description                        |
@@ -43,6 +45,24 @@ Uses dedicated Makefile with Conan 2.x + CMake + Ninja. All builds run inside Do
 All configuration and message formats have JSON schemas in `schema/` — inspect that directory for current schemas.
 
 **CRITICAL**: All config and message format changes MUST validate against schemas. Schema modifications require updating BOTH the schema file AND design documentation in `docs/`.
+
+Validate external input (MQTT, REST, gRPC) against these schemas and with checks in code. RapidJSON validates schemas as draft-04: numeric `exclusiveMinimum`/`exclusiveMaximum` are ignored, so range checks must be in code (or use the Boolean form).
+
+## RobotVision Changes
+
+RobotVision (`controller/src/robot_vision/`) is shared with the Scene Controller (Python bindings). Change it only when the requirement cannot be met in the Tracker. If you change it, verify that legacy outputs stay bit-exact: run `RobotVisionTests` with `RV_SCENARIO_DIR` set on the base and changed builds, then `diff -r` the recordings, and run `make test-robot-vision`.
+
+## Code Conventions
+
+- Code lives in `namespace tracker`.
+- Log only with the `LOG_TRACE/DEBUG/INFO/WARN/ERROR` macros from `inc/logger.hpp` (Quill, `{}` format strings); no `printf`, `std::cout` or string concatenation. Do not log per detection or per message at INFO or above; rate-limit repeated warnings and check `Logger::should_log_debug()` before building expensive debug output.
+- Startup and configuration (`config_loader`, scene loading) throw with context and fail fast. The worker and message handler never let an exception escape their thread: catch at the chunk or message boundary, log, count it in a metric, and drop only that unit of work.
+- Inject the clock as `ClockFn clock_fn = makeSystemClock()`; see [NTP Time Synchronization](#ntp-time-synchronization).
+
+## Unit Tests
+
+- Put tests in `test/unit/<module>_test.cpp` and add the file to `add_executable(tracker_tests ...)` in `test/unit/CMakeLists.txt`.
+- Fixtures of code that logs call `Logger::init("warn")` in `SetUp` and `Logger::shutdown()` in `TearDown`.
 
 ## Environment Variable Overrides
 
@@ -79,6 +99,18 @@ Run `make test-unit-coverage` to verify locally. New code MUST maintain these th
 **Subscribes**: `scenescape/data/camera/+` — Detection messages from cameras
 
 **Publishes**: `scenescape/data/scene/<scene_id>` — Tracked object messages
+
+**PTZ (only when `ptz.enabled` or `ptz.shadow_mode` is on)**: subscribes to
+`scenescape/positioning/pose/{source_id}` for the assigned PTZ cameras of its scenes and to
+`scenescape/positioning/status/{resolver_id}` for their Resolvers. The dwell contract is a
+port of `scene_common.positioning_dwell` and must stay decision-identical with the
+Controller: both replay `tests/data/ptz/dwell_conformance.json` unmodified. The consumer core
+is source-agnostic (`positioning_*` files, `namespace tracker::positioning`); `Camera::ptz`
+is read only in `positionedSources()` and the PTZ admission is `ptz::DwellTracker`. Keep the
+PTZ hot path (`isPositioned` + `admit`) allocation-free (`ptz_allocation_test.cpp`) and keep
+`schema/pose-context.schema.json` and `schema/positioning-status.schema.json` verbatim
+copies of the Controller definitions (`ptz_schema_sync_test`). See
+[PTZ Pose Consumption](docs/ptz-pose-consumption.md).
 
 When `scenes.source=api`, the service also loads Manager `/api/v1/assets` for
 per-category projection (`shift_type`, footprint sizes) used by
@@ -150,6 +182,14 @@ Key entry points: `src/main.cpp` (service startup), `src/config_loader.cpp` (con
 4. Update design docs in `docs/`
 
 ### Performance Analysis
+
+All processing for one chunk must finish within one chunk period (66.7 ms at the default 15 FPS), or latency and drops grow. Size changes against the [SLI](../docs/design/tracker-service.md#slis) load profile (4 cameras × 15 fps × 300 objects), not a single detection.
+
+Back every performance claim, and every cost added on the hot path (per message, chunk or detection), with numbers: a Release micro-benchmark, `make profile` / `make flamegraph`, or `make test-load`. See ["Why local processing runs on every frame"](docs/implementation.md#why-local-processing-runs-on-every-frame) for the expected reasoning. Justify new per-message copies or allocations in the PR description.
+
+- Keep critical sections short, as `TimeChunkBuffer::pop_all()` does: move the data out under the lock and process it outside.
+- Process a camera's detections as one batch, as `CoordinateTransformer` does when it undistorts all boxes in one call.
+- A new pipeline stage gets its own `tracker.stage.*` duration histogram (`inc/metrics.hpp`).
 
 ```bash
 make profile       # Run perf profiling

@@ -33,7 +33,7 @@ modelDownload:
   image:
     repository: docker.io
     name: intel/model-download
-    tag: 2026.3.0
+    tag: 2026.3.0@sha256:fad2e84ef74115021de7e825f01d0d0e4542da8c22b4dbbceb18bbc00f8ae193
     pullPolicy: IfNotPresent
   commandArgs: "--plugins omz,huggingface,ultralytics"
   parallelDownloads: false
@@ -57,14 +57,14 @@ ntpserv:
 
 broker:
   image: eclipse-mosquitto
-  tag: "2.1-alpine"
+  tag: "2.1-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4"
   pullPolicy: IfNotPresent
   uid: 1000
   gid: 1000
 
 pgserver:
   image: postgres
-  tag: 17.6
+  tag: 17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
   pullPolicy: IfNotPresent
   repository: "docker.io"
   storage: 500Mi
@@ -106,6 +106,16 @@ tracker:
   image: intel/scenescape-tracker
   pullPolicy: IfNotPresent
   logLevel: info
+  # PTZ pose consumption; both modes are off by default and mutually exclusive.
+  # shadowMode only observes and logs; enabled gates PTZ detections and projects them
+  # with the PoseContext. Sources come from positioning.assignments.
+  ptz:
+    enabled: false
+    shadowMode: false
+    # Deployment-owned bounds, all required (no defaults) when either mode is on:
+    # max_pose_age_s, max_clock_offset_s, max_detection_pipeline_latency_s,
+    # max_detection_timestamp_uncertainty_s; optional shadow: {run_id, per_decision, sample_every_n}.
+    config: {}
   resources:
     requests:
       cpu: 100m
@@ -132,7 +142,7 @@ kubeclient:
   vaPipeline:
     repository: docker.io
     image: intel/dlstreamer-pipeline-server
-    tag: "2026.3.0-ubuntu24-rc4"
+    tag: "2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e"
     pullPolicy: IfNotPresent
 
 models:
@@ -154,13 +164,13 @@ reid:
     image:
       repository: docker.io
       name: intellabs/vdms
-      tag: v2.12.0
+      tag: v2.12.0@sha256:7b8a655ac3d42e5e86daa012762bd4d7f6e6a9faf842b0db7857fd39ea9eb45f
       pullPolicy: IfNotPresent
   qdrant:
     image:
       repository: docker.io
       name: qdrant/qdrant
-      tag: v1.13.2
+      tag: v1.13.2@sha256:81bdf0a9deedbeec68eed207145ade0b9d5db15e2f84069180711aa9698445b1
       pullPolicy: IfNotPresent
 
 clusterAnalytics:
@@ -229,7 +239,7 @@ mapping:
 busyboxImage:
   repository: docker.io
   name: busybox
-  tag: 1.37.0
+  tag: 1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
   pullPolicy: IfNotPresent
 
 # media folder pvc details

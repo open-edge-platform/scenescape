@@ -318,6 +318,8 @@ class MapboxPlugin extends MapInterface {
           // Update the map field with the generated filename
           const mapField = document.getElementById("id_map");
           if (mapField) {
+            // Drop any previously selected upload so it is not submitted with the generated map
+            mapField.value = "";
             // Hide the file input and show the generated filename instead
             mapField.style.display = "none";
 
