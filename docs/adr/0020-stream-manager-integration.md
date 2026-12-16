@@ -66,8 +66,70 @@ The frame time is taken from the value published over MQTT, so the NTP offset of
 - The export is reachable only inside the deployment network, because Stream Manager
   cannot send credentials.
 
-### Correlation TODO:
+### Correlation:
 
+Every tracked object in Scenescape output carries a reference to the camera frame
+that last measured it:
+
+```json
+"frame": {
+  "camera_id": "cam1",
+  "timestamp": "2026-12-15T10:00:00.123Z",
+  "bounding_box_px": { "x": 10, "y": 20, "width": 50, "height": 120 }
+}
+```
+
+- `camera_id`, `timestamp`, and `bounding_box_px` come from the last detection that
+  updated the object. They are not changed when the object is only predicted.
+- Controller: taken from `MovingObject.vectors[0]` and `boundingBoxPixels`.
+- Tracker service: each detection is tagged with these values in RobotVision
+  `attributes` in `toTrackerInputs`, and read back in `convert_tracks`. RobotVision
+  replaces track attributes with the measurement's on every correction and keeps them
+  during prediction (verified by test), so no RobotVision change is needed. The keys
+  must not use the `metadata.` prefix, which RobotVision fuses across corrections.
+- When several cameras update one object in the same chunk, the position is fused but
+  `frame` refers to one of them (last camera in the batch for an existing track, first
+  for a new one).
+- `frame.timestamp` can differ from the message `timestamp`: the message time and the
+  filtered position use the newest batch in the chunk.
+- Analytics and events pass object data through, so events get `frame` without extra
+  logic.
+- The field is optional; existing consumers are not affected.
+- The scene and event `timestamp` keep their meaning and are not used for frame lookup.
+- The controller must not rewrite detection time (`rewrite_all_time` and
+  `rewrite_bad_time` disabled) when export is used. The Tracker service does not
+  rewrite detection time.
+
+To get the video for an object or event:
+
+1. Map `frame.camera_id` to the Stream Manager stream with the same `sensor_id`.
+2. Retrieve the frame with `GET /v1/retrieve/{rec}/frame?timestamp=<frame.timestamp>&match=nearest`.
+3. Draw the object with `frame.bounding_box_px`.
+
+All exported streams share UTC, so frames from other cameras can be retrieved for the
+same time with `match=nearest`. The controller also provides projected bounds for them
+in `camera_bounds`; the Tracker service does not.
+
+The lookup is the same in both timestamp modes. In `generated` mode the time is the
+decode time, so the frame is exact within the exported stream.
+
+## Alternatives Considered
+
+- **Stream Manager connects directly to cameras**: simplest, but works only for NTP
+  cameras without credentials. Allowed where possible; not the general solution.
+- **DLSPS RTSP output**: no new code, but sender reports carry send time. Would need a
+  change in DLSPS.
+- **RTP header extension `rtphdrextntp64`**: carries frame time per packet, but Stream
+  Manager reads only RTCP sender reports.
+- **Switch modes at runtime (fallback)**: causes a time jump that fails the stream in
+  Stream Manager.
+- **Use the scene or event `timestamp` for frame lookup**: no schema change, but one
+  message mixes detections from several cameras and times, and the position is
+  filtered, so the frame cannot be identified.
+- **List all contributing detections per object**: more complete, but the controller
+  keeps only the last detection; one reference is enough to retrieve the video.
+- **Track measurement provenance inside RobotVision**: exact per-camera association,
+  but changes the MOT library; existing attribute propagation is sufficient.
 
 ## Consequences
 
