@@ -89,7 +89,8 @@ The **Auto Camera Calibration** service (formerly `camcalibration`) computes cam
 ```bash
 # From root directory
 make autocalibration                    # Build image
-make rebuild-autocalibration            # Clean + rebuild
+make rebuild-core-images                # Clean + rebuild core images only (includes autocalibration)
+# Avoid `make rebuild-core` here: it also deletes volumes, secrets, models, .env, and test data.
 
 # Build with dependencies
 make build-core                         # Includes autocalibration
@@ -126,7 +127,7 @@ for it at startup: AprilTag calibration is available immediately. Docker Compose
 `autocalibration-model-init` in parallel with the application and stores the verified model in
 `vol-netvlad_models`. Kubernetes runs the equivalent as a background sidecar (not a blocking
 init container) against a dedicated PVC, retrying until it succeeds. Both use
-`autocalibration/tools/ondemand_model_loader.py`, which verifies the download checksum.
+`autocalibration/tools/ondemand_model_loader.py`, which publishes the model only after its checksum is verified.
 Markerless calibration becomes available as soon as the verified model appears on the shared
 volume/PVC; requests made before that point fail with a clear error instead of hanging.
 Smoke-test deployments that don't exercise markerless calibration may set
@@ -177,13 +178,13 @@ pubsub.publish(f"calibration/result/{camera_id}", json.dumps(calibration_result)
 2. Implement calibration algorithm following existing patterns
 3. Update `auto_camera_calibration_controller.py` to support new mode
 4. Add configuration schema in `config/`
-5. Add unit tests in `tests/sscape_tests/autocalibration/`
+5. Add unit tests in `tests/sscape_tests/autocamcalib/`
 
 ### Modifying API Endpoints
 
 1. Edit `src/auto_camera_calibration_api.py`
-2. Update OpenAPI spec in `docs/user-guide/api-docs/autocalibration-api.yaml`
-3. Rebuild image: `make rebuild-autocalibration`
+2. Update OpenAPI spec in `docs/user-guide/microservices/auto-calibration/_assets/autocalibration-api.yaml`
+3. Rebuild image: `make autocalibration` (or `make rebuild-core-images` for an image-only clean rebuild of core services)
 4. Test with curl/Postman against running container
 
 ### Debugging Calibration Issues

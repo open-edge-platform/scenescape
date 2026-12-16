@@ -140,7 +140,8 @@ The **Scene Controller** is the central runtime state management service for Sce
 ```bash
 # From root directory
 make controller                         # Build image (alias: scene)
-make rebuild-controller                 # Clean + rebuild
+make -C controller rebuild              # No-cache rebuild of this image only
+make rebuild-core-images                # Clean + rebuild core images only (no volume/secret wipe)
 make build-core                         # Build all core services
 ```
 
@@ -173,7 +174,7 @@ docker compose exec scene bash
 - `CONTROLLER_ENABLE_METRICS`: Enable OpenTelemetry metrics (true/false)
 - `CONTROLLER_ENABLE_TRACING`: Enable OpenTelemetry tracing (true/false)
 - `CONTROLLER_EXPERIMENTAL_OBSERVATION_PROCESSOR` (or `--experimental-observation-processor`) with `CONTROLLER_OBSERVATION_PROCESSOR_HOST` / `_PORT`: experimental observation processor (`controller.observation_processor`); optional `_MODE` (`auto`), `_TIMEOUT_MS` (`50`), `_INSECURE` (`false`), `_CA_CERT`. gRPC stubs (`scenescape_api`) are generated at image build time and in `tests/sscape_tests/observation_processor/conftest.py`
-- `CONTROLLER_PTZ_ENABLED` / `CONTROLLER_PTZ_SHADOW_MODE`: PTZ pose consumption, both off by default and mutually exclusive. Settings and bounds live in `ptz-consumer-config.json` and `positioning-assignments.json` (`--ptz_config_file`, `--positioning_assignments_file`), read only when a mode is on. Startup fails on an invalid combination, including with `--rewriteAllTime` / `--rewriteBadTime`. Code is in `controller/ptz/`; see `docs/user-guide/microservices/controller/ptz-pose-consumption.md`.
+- `CONTROLLER_PTZ_ENABLED` / `CONTROLLER_PTZ_SHADOW_MODE`: PTZ pose consumption, both off by default and mutually exclusive. Settings and bounds live in `ptz-consumer-config.json` and `positioning-assignments.json` (`--ptz_config_file`, `--positioning_assignments_file`), read only when a mode is on. Startup fails on an invalid combination, including with `--rewriteAllTime` / `--rewriteBadTime`. Code is in `controller/src/controller/ptz/`; see `docs/user-guide/microservices/controller/ptz-pose-consumption.md`.
 - `REID_DATABASE`: ReID vector backend (`VDMS` default, or `QDRANT`) — the only backend selector
 - Shared connection/tuning (same for every backend): `REID_HOSTNAME` (`reid.scenescape.intel.com`), `REID_PORT` (`55555`), `REID_USE_TLS` (`true`), `REID_API_KEY`, `REID_CONFIDENCE_THRESHOLD`, `REID_CA_CERT`, `REID_CLIENT_CERT`, `REID_CLIENT_KEY`, `REID_DESCRIPTOR_TTL_SECS` (`86400`), `REID_PURGE_INTERVAL_SECS` (`300`) (see `controller.reid_env`)
 - `reid_env` parses strictly: out-of-range ports/thresholds/TTL/purge intervals and unrecognized booleans raise `ValueError` naming the variable and value. Read new typed settings through `_env_int` / `_env_float` / `_env_bool` rather than calling `int()` / `os.getenv` at the call site, so bad config fails at startup instead of degrading behaviour later.
@@ -183,10 +184,7 @@ User-facing switch steps: `docs/user-guide/other-topics/how-to-enable-reidentifi
 
 ### Configuration Files
 
-1. **`config/schema/`**: JSON schemas for message validation
-   - `detector.json`: Detector message schema
-   - `singleton.json`: Singleton detection schema
-   - `calibration.json`: Calibration result schema
+1. **`src/schema/`**: Shared JSON schemas used by the controller (currently `metadata.schema.json`)
 
 2. **Tracker Configuration** (`config/tracker-config.json`, read by `SceneController.extractTrackerConfigData`; documented in `docs/user-guide/microservices/controller/how-to-configure-tracker.md`):
 
