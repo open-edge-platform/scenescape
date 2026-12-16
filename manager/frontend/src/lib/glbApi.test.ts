@@ -96,14 +96,6 @@ describe("glbApi", () => {
     expect(init.method).toBe("DELETE");
   });
 
-  it("sets the apply-all switch with a boolean body", async () => {
-    await glbApi.applyAll("tok", "s1", true);
-    const [url, init] = lastCall();
-    expect(url).toBe("/api/v1/scene/s1/geospatial-glbs/apply-all");
-    expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({ apply: true });
-  });
-
   it("rejects with the server error message", async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse(

@@ -102,14 +102,4 @@ export const glbApi = {
       csrfHeader(),
     );
   },
-  /** Place every layer on the map (true) or take them all off (false). */
-  applyAll(token: string, sceneId: string, apply: boolean) {
-    return restJson<{ glb_apply_all: boolean }>(
-      "PUT",
-      `${layersPath(sceneId)}/apply-all`,
-      token,
-      { apply },
-      csrfHeader(),
-    );
-  },
 };

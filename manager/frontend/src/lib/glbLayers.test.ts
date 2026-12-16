@@ -11,7 +11,6 @@ vi.mock("./glbApi", () => ({ glbApi: { listLayers: vi.fn() } }));
 import { entityPersistKey } from "./entityPersist";
 import { glbApi, type GlbLayer } from "./glbApi";
 import {
-  allGlbLayersPlaced,
   glbLayerToEntity,
   loadGlbLayers,
   useGlbLayerStore,
@@ -125,13 +124,5 @@ describe("glb entities", () => {
     expect(
       entityPersistKey({ ...e, anchor: { ...e.anchor, heading_deg: 45 } }),
     ).not.toBe(base);
-  });
-
-  it("reports apply-all only when every layer is placed", () => {
-    const placed = glbLayerToEntity(layer("a", 0, true));
-    const off = glbLayerToEntity(layer("b", 1));
-    expect(allGlbLayersPlaced([])).toBe(false);
-    expect(allGlbLayersPlaced([placed, off])).toBe(false);
-    expect(allGlbLayersPlaced([placed])).toBe(true);
   });
 });

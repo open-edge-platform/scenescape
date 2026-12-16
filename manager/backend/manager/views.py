@@ -1429,14 +1429,6 @@ def _glb_request_body(request):
   return data
 
 
-def _glb_alignment_response(scene, layer):
-  """Layer alignment plus the scene-edit form values and state token the page must mirror."""
-  response = glb_state.write_response(layer)
-  response['scene_fields'] = glb_state.scene_form_fields(scene)
-  response['state_token'] = glb_state.scene_state_token(scene)
-  return JsonResponse(response)
-
-
 class GeospatialGlbLayers(APIView):
   """List or store the geospatial GLB layers of a scene.
 
@@ -1494,45 +1486,14 @@ class GeospatialGlbLayer(APIView):
           glb_state.move_layer(scene, layer, data['anchor'])
         if has_enabled and data['enabled'] != layer.enabled:
           glb_state.set_layer_enabled(scene, layer, data['enabled'])
-    return _glb_alignment_response(scene, layer)
+    return JsonResponse(glb_state.write_response(layer))
 
   @glb_api_errors('DELETE')
   def delete(self, request, scene_uid, layer_id):
     with transaction.atomic():
       scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
       glb_state.remove_layer(scene, glb_state.get_layer(scene, layer_id))
-    scene.refresh_from_db()
-    return JsonResponse({
-      'success': True,
-      'scene_fields': glb_state.scene_form_fields(scene),
-      'state_token': glb_state.scene_state_token(scene),
-    })
-
-
-class GeospatialGlbApplyAll(APIView):
-  """Set the scene's Apply all GLBs switch.
-
-  PUT {apply: bool}: ON enables every stored GLB layer and places the scene map from them;
-  OFF disables them all and restores the flat base map. The stored flag is returned with the
-  scene-edit values and state token that the page mirrors.
-  """
-  authentication_classes = [SessionAuthentication, TokenAuthentication]
-  permission_classes = [IsAdminOrReadOnly]
-
-  @glb_api_errors('apply-all')
-  def put(self, request, scene_uid):
-    data = _glb_request_body(request)
-    apply_all = data.get('apply')
-    if not isinstance(apply_all, bool):
-      raise glb_staging.GlbAlignmentError(400, 'apply must be a boolean')
-    with transaction.atomic():
-      scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
-      glb_state.set_apply_all(scene, apply_all)
-    return JsonResponse({
-      'glb_apply_all': scene.glb_apply_all,
-      'scene_fields': glb_state.scene_form_fields(scene),
-      'state_token': glb_state.scene_state_token(scene),
-    })
+    return JsonResponse({'success': True})
 
 
 @login_required

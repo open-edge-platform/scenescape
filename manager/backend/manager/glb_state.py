@@ -3,8 +3,6 @@
 
 """Store, apply, move and remove the GLB of a geospatial scene, and place it on the map."""
 
-import hashlib
-import json
 import math
 import os
 import uuid
@@ -37,16 +35,9 @@ from .models import (
   GlbLayer, Scene, delete_unreferenced_mapping_file, glb_preview_name, remove_stored_file
 )
 
-# Scene-edit form fields written by apply, unapply and move.
-SCENE_FORM_GLB_FIELDS = (
-  'scale', 'rotation_x', 'rotation_y', 'rotation_z',
-  'translation_x', 'translation_y', 'translation_z', 'map_corners_lla',
-)
 # Stored scene files that the layer writes change; a failed write discards the new ones.
 GLB_STORED_FILES = ('map', 'base_map', 'thumbnail')
-# State a GLB write changes; the scene-edit form carries its token to detect an out-of-date page.
-STATE_TOKEN_FIELDS = SCENE_FORM_GLB_FIELDS + ('use_glb_map',)
-# Passed to the scene page (data-max-anchor-km), which checks the anchor against it too.
+# Farthest an anchor may be from the scene map center.
 MAX_ANCHOR_DISTANCE_KM = 50.0
 EARTH_RADIUS_KM = 6371.0
 
@@ -272,27 +263,6 @@ def _remove_replaced_glb(storage, glb_name):
   remove_stored_file(storage, glb_preview_name(glb_name))
 
 
-def scene_state_token(scene):
-  """Digest of the scene map, pose, corners and GLB layer state that a GLB write changes."""
-  state = [getattr(scene, name) for name in STATE_TOKEN_FIELDS]
-  state += [scene.map.name]
-  state += [[str(layer.id), layer.order, layer.enabled, layer.anchor, layer.file.name]
-            for layer in scene.glb_layers.all()]
-  return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
-
-
-def reject_stale_form(stored, posted_token):
-  """Raise 409 when the form was rendered before the locked scene row changed.
-
-  A form loaded before a GLB apply, unapply or move would otherwise write the old pose back.
-  A form without a token is not checked.
-  @param stored        scene row locked by the caller
-  @param posted_token  scene_state_token() the form carried
-  """
-  if posted_token and posted_token != scene_state_token(stored):
-    raise GlbAlignmentError(409, 'Scene map or pose changed since the form was loaded; the form now shows the current values')
-
-
 def require_base_map(scene):
   """Raise 400 unless the scene has a flat (non-GLB) base map to place the GLB over.
 
@@ -425,19 +395,9 @@ def build_scene_map(scene):
   scene.saveThumbnail()
 
 
-def sync_apply_all(scene):
-  """Set glb_apply_all from the layers: on only when the scene has layers and all are enabled.
-
-  Call after every write that adds, removes or enables/disables a layer. Caller saves.
-  """
-  layers = scene.glb_layers
-  scene.glb_apply_all = layers.exists() and not layers.filter(enabled=False).exists()
-
-
 def disable_all_layers(scene):
   """Disable every layer and restore the base map; the rows and files are kept. Caller saves."""
   scene.glb_layers.update(enabled=False)
-  sync_apply_all(scene)
   if scene.use_glb_map:
     _restore_base_map(scene)
 
@@ -512,7 +472,6 @@ def commit_layer(scene, token, anchor, layer=None, enable=False, save=True, stor
     layer.save()
     if layer.enabled:
       build_scene_map(scene)
-    sync_apply_all(scene)
     if save:
       scene.save()
 
@@ -547,7 +506,6 @@ def set_layer_enabled(scene, layer, enabled, save=True):
     layer.enabled = enabled
     layer.save(update_fields=['enabled'])
     build_scene_map(scene)
-    sync_apply_all(scene)
     if save:
       scene.save()
 
@@ -592,36 +550,7 @@ def remove_layer(scene, layer):
     layer.delete()
     if was_enabled:
       build_scene_map(scene)
-    sync_apply_all(scene)
     scene.save()
-
-
-def set_apply_all(scene, apply_all):
-  """Apply every stored GLB layer, or take them all off and restore the flat base map.
-
-  ON enables each layer and places the scene map from them; it needs the flat base map that
-  require_base_map checks. OFF disables every layer. The stored flag is then recomputed from the
-  layers, so ON for a scene without layers leaves it off. Caller holds the scene row lock; this
-  saves the scene once.
-  """
-  with _failing_as('Failed to apply GLBs'), locked_scene_write(scene):
-    if apply_all:
-      require_base_map(scene)
-      scene.glb_layers.update(enabled=True)
-      build_scene_map(scene)
-    else:
-      disable_all_layers(scene)
-    sync_apply_all(scene)
-    scene.save()
-
-
-def scene_form_fields(scene):
-  """Values of scene-edit form fields that the GLB apply, unapply and move paths write.
-
-  The scene-edit form posts these fields as values, so the page must mirror them
-  after a GLB change; otherwise Save Scene Updates restores the previous values.
-  """
-  return {name: getattr(scene, name) for name in SCENE_FORM_GLB_FIELDS}
 
 
 def write_response(layer):

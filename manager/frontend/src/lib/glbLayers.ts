@@ -88,8 +88,3 @@ export async function loadGlbLayers(
     markEntityPersistClean(id);
   }
 }
-
-/** True when every stored layer is placed on the map. */
-export function allGlbLayersPlaced(layers: GlbLayerEntity[]): boolean {
-  return layers.length > 0 && layers.every((l) => l.placed);
-}
