@@ -33,7 +33,7 @@ modelDownload:
   image:
     repository: docker.io
     name: intel/model-download
-    tag: 2026.3.0@sha256:fad2e84ef74115021de7e825f01d0d0e4542da8c22b4dbbceb18bbc00f8ae193
+    tag: 2027.0.0-20261215-weekly
     pullPolicy: IfNotPresent
   commandArgs: "--plugins omz,huggingface,ultralytics"
   parallelDownloads: false
