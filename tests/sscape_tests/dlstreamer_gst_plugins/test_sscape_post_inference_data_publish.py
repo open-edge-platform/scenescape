@@ -723,7 +723,7 @@ class TestBuildImageData:
     car = {
       "translation": [0.0, 0.0, 10.0],
       "size": [2.0, 2.0, 4.0],
-      "license_plates": [{"bounding_box_px": {"x": 1000, "y": 1500, "width": 200, "height": 100}}],
+      "license_plate": [{"bounding_box_px": {"x": 1000, "y": 1500, "width": 200, "height": 100}}],
     }
     image = self._live_view(
       element, monkeypatch, {"car": [car]},
