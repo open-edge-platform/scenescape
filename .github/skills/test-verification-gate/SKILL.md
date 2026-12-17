@@ -1,6 +1,10 @@
 ---
 name: test-verification-gate
-description: Runtime test verification gate for Scenescape — use when running tests, diagnosing a failing test or test-job CI failure, or after adding/modifying tests. Covers image freshness checks, rebuild-before-test requirements, and retry policy. Not for lint/format/license-only failures.
+description: >-
+  Use when running Scenescape tests, diagnosing a failing test or test-job CI failure,
+  or verifying after tests were added/changed: image freshness, rebuild-before-test,
+  and retry policy. Not for writing new test cases (use testing) and not for
+  lint/format/license-only failures.
 ---
 
 <!--
@@ -34,11 +38,11 @@ Ensure runtime verification is completed and reported consistently.
 ## Image Freshness Mapping (Common)
 
 - Changed `controller/src/**`, testing with `pytest tests/functional/<test>.py`:
-  - `make rebuild-controller`
+  - `make controller` (or `make -C controller rebuild` for a no-cache image rebuild)
   - then run `pytest tests/functional/<test>.py`
 
 - Changed `manager/src/**`, testing with `pytest tests/functional/<test>.py`:
-  - `make rebuild-manager`
+  - `make manager` (or `make -C manager rebuild` for a no-cache image rebuild)
   - then run `pytest tests/functional/<test>.py`
 
 Unit tests in `tests/sscape_tests/` run on the host (no container images required).

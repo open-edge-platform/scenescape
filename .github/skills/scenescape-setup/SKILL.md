@@ -1,16 +1,15 @@
 ---
 name: scenescape-setup
 description: >
-  Deploy a working Intel® Scenescape installation from scratch (outside the repo). Gathers
-  user-provided streams, camera IDs, scene name, and mapping choice, then runs bootstrap through
-  tracking verification via scripts/deploy_scenescape.sh. Also handles re-running or resuming a
-  single phase of an existing deployment on request (e.g. "recalibrate", "redo scene
-  reconstruction", "resume bootstrap only") via the orchestrator's --phase flag.
+  Use when deploying Intel® Scenescape from scratch outside the repo, or when re-running
+  / resuming a deployment phase (e.g. recalibrate, redo scene reconstruction, resume
+  bootstrap only). Gathers streams, camera IDs, scene name, and mapping choice, then runs
+  bootstrap through tracking verification via scripts/deploy_scenescape.sh and --phase.
 license: Apache-2.0
 compatibility: >-
   Requires Docker, docker-compose, and Python 3.10+ with `requests` on the host. GitHub access
   for sparse checkout of dlstreamer-pipeline-server. Network access to RTSP camera streams.
-allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, Env
+allowed-tools: Bash(python3:*), Bash(make:*), Bash(docker:*), Bash(git:*), Bash(bash:*), Bash(curl:*), Bash(chmod:*), Bash(mkdir:*), Bash(cp:*), Bash(ln:*), Bash(ls:*), Bash(test:*), Read, Write, Edit, Glob, Grep, WebFetch
 metadata:
   argument-hint: "<deploy_dir> — always gather streams, camera_ids, scene_name, mapping from the user first"
 ---
