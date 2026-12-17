@@ -83,6 +83,8 @@ updates:
         patterns:
           - "*"
     ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+      - dependency-name: "mcr.microsoft.com/dotnet/runtime"
       - dependency-name: "python"
         update-types:
           [
