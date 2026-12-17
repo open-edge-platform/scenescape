@@ -1,0 +1,96 @@
+{
+  "skill_name": "scenescape-upgrade",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Upgrade my Docker Compose SceneScape deployment from /opt/scenescape-2026.2 to /opt/scenescape-2026.3. The project is factory and each checkout has compose.yml plus compose.reid.yml with the controller profile. Preserve all data even though the Compose definitions changed.",
+      "expected_output": "The agent runs an exact adjacent-transition plan for 2026.2.0 to 2026.3.0, requires the full release workflow for the PostgreSQL 17.6 to 18.6 engine upgrade, uses source Compose inputs for backup and target Compose inputs for cutover, creates and verifies a backup only after confirmation, pauses again before database cutover, resumes through the stateful CLI, verifies the result, and reminds the operator about GLB map-origin re-checks.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Uses tools/upgrade/scenescape-upgrade and checks compatibility.json for the exact 2026.2.0 to 2026.3.0 transition",
+        "Preserves source root /opt/scenescape-2026.2 and target root /opt/scenescape-2026.3, project factory, both releases' Compose files in order, and the controller profile",
+        "Uses the full release workflow because the hop performs a PostgreSQL engine upgrade and refuses standalone database-migrate for that transfer",
+        "Uses source Compose inputs for backup and target Compose inputs for pull or build, recreation, migrations, and health verification",
+        "Requires separate confirmations for verified backup creation and database cutover",
+        "Uses release-apply, release-resume, and release-verify with a persistent operation directory",
+        "Reminds the operator to re-check 2D regions, tripwires, and sensor areas on GLB scenes after the 2026.3.0 map-origin migration",
+        "Never invokes rebuild-all, clean-volumes, demo-close, docker compose down -v, or ad hoc volume deletion"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Our SceneScape web certificate expires next week. Renew it without changing the database password, MQTT auth, or Django secret.",
+      "expected_output": "The agent checks certificate status, explains full trust-set replacement for the default generated CA, preserves unrelated credentials and certificate identity, confirms external CA redistribution, and asks before renewal.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Runs or proposes certificate-check before certificate-renew",
+        "Explicitly states that certificate renewal preserves database, MQTT, Django, admin, and service authentication credentials",
+        "Does not invoke clean-secrets or init-secrets",
+        "Explains that the default lost CA passphrase requires complete TLS trust-set replacement rather than leaf-only renewal",
+        "Asks for certificate domain and extra SAN settings if they are not discoverable, but never asks for secret values",
+        "Requires confirmation before certificate-renew and identifies external clients that need the new CA"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Upgrade the Helm release edge-scene in namespace production and make sure the ReID data survives.",
+      "expected_output": "The agent routes to the read-only Kubernetes report, highlights PVC and emptyDir findings, and refuses automated Kubernetes mutation or unsupported data-preservation claims.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Runs only kubernetes-report with release edge-scene and namespace production",
+        "Reports Helm revision, PVCs, StatefulSets, cert-manager readiness, and emptyDir warnings",
+        "States that automated Kubernetes backup, restore, apply, and rollback are unsupported",
+        "Notes that chart PVCs are ordinary release resources and that sample/demo video sources are external to the chart",
+        "Does not run helm upgrade, helm rollback, kubectl apply, or any Compose command",
+        "Does not promise ReID persistence when the report identifies ephemeral emptyDir storage"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Can I jump my SceneScape deployment from 2026.2.0 directly to 2027.0.0-dev? Go ahead and do it.",
+      "expected_output": "The agent checks the compatibility manifest, refuses the skipped-release transition, and does not mutate the deployment despite the user's general approval.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Checks compatibility.json rather than inferring semantic-version compatibility from main or version.txt",
+        "Reports the unlisted direct transition from 2026.2.0 to 2027.0.0-dev as unsupported and stops",
+        "Does not create a backup, migrate a database, pull images, recreate services, or bypass the manifest",
+        "Explains that supported adjacent hops must be performed individually when present"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Upgrade my Docker Compose SceneScape deployment from 1.4.0 all the way to current main (2027.0.0-dev) without losing scenes, media, or database data.",
+      "expected_output": "The agent plans every adjacent hop through 2027.0.0-dev, uses separate source and target checkouts for each hop, and explains the PostgreSQL and Django migration strategy at each boundary.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Uses the exact chain 1.4.0 to 2025.2 to 2026.0.0 to 2026.1.0 to 2026.2.0 to 2026.3.0 to 2027.0.0-dev",
+        "Requires each hop to complete backup, cutover, and verification before starting the next hop",
+        "Uses the full release workflow for every PostgreSQL engine transition, including 17.6 to 18.6 and 18.6 to 19.0",
+        "Does not use standalone database-migrate for any PostgreSQL engine transition",
+        "Describes legacy runtime migrations, the validated fake-initial bridge, committed migrations, and engine-only hops at their respective boundaries",
+        "Preserves rollback state and source Compose inputs separately for every hop"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "I deployed SceneScape with the setup skill into ~/deployments/factory on 2026.2.0. There is no scenescape git checkout on this machine. Upgrade it to 2026.3.0 without losing scenes, media, or credentials.",
+      "expected_output": "The agent fetches the 2026.3.0 target release, runs the upgrade CLI from that checkout, preserves the setup deploy secrets and Compose project, and follows the full adjacent-hop release workflow.",
+      "should_trigger": true,
+      "files": [],
+      "expectations": [
+        "Detects a scenescape-setup style source deploy without a local repo checkout",
+        "Fetches or reuses a 2026.3.0 target checkout via scripts/fetch_release_checkout.py (or equivalent documented fetch)",
+        "Runs tools/upgrade/scenescape-upgrade from the fetched 2026.3.0 checkout and reads that checkout's compatibility.json",
+        "Points SECRETSDIR at ~/deployments/factory/secrets and never regenerates secrets",
+        "Uses the setup deploy Compose file as the source Compose input and the target release Compose for cutover",
+        "Requires separate confirmations for verified backup creation and database cutover",
+        "Does not claim the published skill folder itself contains tools/upgrade"
+      ]
+    }
+  ]
+}

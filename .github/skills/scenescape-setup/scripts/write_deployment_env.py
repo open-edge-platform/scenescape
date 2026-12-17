@@ -4,7 +4,7 @@
 """Write the deployment environment file from generated Scenescape secrets.
 
 Usage:
-  python write_deployment_env.py --deploy-dir <deploy_dir>
+  python write_deployment_env.py --deploy-dir <deploy_dir> [--version <tag>]
 """
 
 from __future__ import annotations
@@ -13,6 +13,10 @@ import argparse
 import os
 import re
 from pathlib import Path
+
+# Default for external developers: current stable release (not checkout *-dev).
+# Keep in sync with assets/docker-compose-template.md image defaults.
+DEFAULT_VERSION = "2026.3.0"
 
 
 def read_database_password(secrets_py: Path) -> str:
@@ -36,11 +40,34 @@ def join_no_proxy(*parts: str) -> str:
   return ",".join(hosts)
 
 
+def resolve_version(explicit: str | None) -> str:
+  """Resolve image tag for a new setup deploy.
+
+  Preference: --version, then the stable default. Never use os.environ['VERSION']
+  (Compose prefers shell over `.env`, so copying a polluted shell value would pin
+  the wrong release). Never auto-read checkout version.txt — that would pin
+  external setups to an in-tree *-dev tag. Feature builds: pass --version.
+  """
+  if explicit:
+    return explicit.strip()
+  return DEFAULT_VERSION
+
+
 def main() -> None:
   parser = argparse.ArgumentParser(
     description="Write the deployment environment file from generated secrets",
   )
   parser.add_argument("--deploy-dir", required=True, type=Path)
+  parser.add_argument(
+    "--skill-dir",
+    type=Path,
+    help="Accepted for bootstrap compatibility; unused for version resolution",
+  )
+  parser.add_argument(
+    "--version",
+    help="Scenescape image tag (default: stable "
+    f"{DEFAULT_VERSION}; set to try a feature/dev build)",
+  )
   parser.add_argument(
     "--append-no-proxy",
     action="append",
@@ -56,13 +83,14 @@ def main() -> None:
   database_password = read_database_password(secrets_dir / "django" / "secrets.py")
   supass = (secrets_dir / "supass").read_text(encoding="utf-8").strip()
   no_proxy = join_no_proxy(os.getenv("no_proxy", ""), os.getenv("NO_PROXY", ""), *args.append_no_proxy)
+  version = resolve_version(args.version)
 
   env_text = "\n".join(
     [
       f"SECRETSDIR={secrets_dir}",
       f"DATABASE_PASSWORD={database_password}",
       f"SUPASS={supass}",
-      f"VERSION={os.getenv('VERSION', 'latest')}",
+      f"VERSION={version}",
       f"UID={os.getenv('UID', str(os.getuid()))}",
       f"GID={os.getenv('GID', str(os.getgid()))}",
       f"http_proxy={os.getenv('http_proxy', '')}",

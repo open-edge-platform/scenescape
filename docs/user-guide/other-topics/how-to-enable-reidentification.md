@@ -148,8 +148,12 @@ Values are validated at controller startup. A port outside 1–65535, a confiden
    ```
 
 > [!NOTE]
-> Vector data is not migrated between VDMS and Qdrant. After a backend switch, identities are
-> matched only against embeddings stored in the newly selected database.
+> Compose stores VDMS and Qdrant data in separate named volumes, `vol-reid-vdms` and
+> `vol-reid-qdrant`. Recreating a backend container does not remove its embeddings unless the
+> volume is explicitly deleted. Vector data is not migrated between VDMS and Qdrant; switching
+> back to a previously used backend reconnects to that backend's existing volume. After a
+> backend switch, identities are matched only against embeddings stored in the newly selected
+> database.
 
 ### Kubernetes (Helm)
 
