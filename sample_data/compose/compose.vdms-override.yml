@@ -7,6 +7,10 @@
 #     -f compose.vdms-override.yml --profile controller up
 #
 # Use exactly one ReID backend override at a time.
+#
+# vol-reid-vdms mounts at /vdms/data. Existing deployments that stored embeddings
+# in anonymous/container storage must copy that data into this named volume
+# before first recreate; otherwise VDMS starts empty.
 
 secrets:
   reid-server-cert:
@@ -26,6 +30,9 @@ services:
       - OVERRIDE_ca_file=/run/secrets/certs/scenescape-ca.pem
       - OVERRIDE_cert_file=/run/secrets/certs/scenescape-reid-s.crt
       - OVERRIDE_key_file=/run/secrets/certs/scenescape-reid-s.key
+      - OVERRIDE_db_root_path=/vdms/data/db
+    volumes:
+      - vol-reid-vdms:/vdms/data
     secrets:
       - source: root-cert
         target: certs/scenescape-ca.pem
@@ -47,3 +54,6 @@ services:
     depends_on:
       reid:
         condition: service_started
+
+volumes:
+  vol-reid-vdms:

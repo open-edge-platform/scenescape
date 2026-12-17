@@ -375,6 +375,7 @@ def generate_secrets_and_env(
   deploy_dir: Path,
   skill_dir: Path,
   no_proxy_hosts: list[str],
+  version: str | None = None,
 ) -> None:
   subprocess.run(
     ["bash", "generate_secrets.sh"],
@@ -392,7 +393,10 @@ def generate_secrets_and_env(
     sys.executable,
     str(skill_dir / "scripts" / "write_deployment_env.py"),
     "--deploy-dir", str(deploy_dir),
+    "--skill-dir", str(skill_dir),
   ]
+  if version:
+    cmd.extend(["--version", version])
   for host in internal_hosts:
     cmd.extend(["--append-no-proxy", host])
 
@@ -405,6 +409,10 @@ def main() -> None:
   parser.add_argument("--skill-dir", required=True, type=Path)
   parser.add_argument("--inputs-file", type=Path, help="deploy-inputs.json from Step 1")
   parser.add_argument("--from-deploy-inputs", action="store_true", help="Read deploy-inputs.json in deploy-dir")
+  parser.add_argument(
+    "--version",
+    help="Image tag for deploy_dir/.env VERSION (default: stable release from write_deployment_env.py)",
+  )
   parser.add_argument("--camera-ids", nargs="+", metavar="CAMERA_ID")
   parser.add_argument("--streams", nargs="+", metavar="RTSP_URL")
   args = parser.parse_args()
@@ -452,7 +460,7 @@ def main() -> None:
   for line in adapt.stdout.splitlines():
     if line.startswith("no_proxy_hosts="):
       no_proxy_hosts = [h for h in line.split("=", 1)[1].split(",") if h]
-  generate_secrets_and_env(deploy_dir, skill_dir, no_proxy_hosts)
+  generate_secrets_and_env(deploy_dir, skill_dir, no_proxy_hosts, version=args.version)
 
   # Re-assert public-cert modes even when generate_secrets already ran — keeps
   # older deploy dirs / partial resumes readable by non-host UIDs.
