@@ -6,6 +6,8 @@ apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
   name: {{ .Release.Name }}-bootstrap-issuer
+  labels:
+    {{ include "releaseLabels" . | indent 4 }}
 spec:
   selfSigned: {}
 ---
@@ -13,6 +15,8 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: {{ .Release.Name }}-ca-cert
+  labels:
+    {{ include "releaseLabels" . | indent 4 }}
 spec:
   secretName: {{ .Release.Name }}-scenescape-ca.pem
   isCA: true
@@ -32,6 +36,8 @@ apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
   name: {{ .Release.Name }}-ca-issuer
+  labels:
+    {{ include "releaseLabels" . | indent 4 }}
 spec:
   ca:
     secretName: {{ .Release.Name }}-scenescape-ca.pem
