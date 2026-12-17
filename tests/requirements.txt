@@ -81,5 +81,6 @@ jsonpointer==2.4
 dask==2026.3.0
 pandas==3.0.2
 pyarrow==23.0.1
+osmium==4.3.2
 matplotlib==3.10.8
 pytest-cov==4.1.0

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Use local OpenStreetMap road data for "Suggest ROIs with OSM" (OSM_SOURCE=local).
+# Install the data once with `make install-osm OSM_EXTRACT=<path>`; this is an override file,
+# not a profile. Usage:
+#   make deploy DEPLOY_COMPOSE_ARGS="-f docker-compose.yml -f sample_data/compose/compose.osm-override.yml"
+# or:
+#   docker compose -f docker-compose.yml -f sample_data/compose/compose.osm-override.yml \
+#     --profile controller up
+
+services:
+  web:
+    environment:
+      - OSM_SOURCE=local
+      - OSM_DATA_DIR=/workspace/osm
+    volumes:
+      - vol-osm:/workspace/osm:ro
+
+volumes:
+  vol-osm:
