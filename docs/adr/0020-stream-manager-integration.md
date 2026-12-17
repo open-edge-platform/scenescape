@@ -47,6 +47,16 @@ Verified with GStreamer 1.28.8 (the version used by DL Streamer and DLSPS):
 - The same frame time goes to MQTT and to the RTCP sender reports of the exported
   stream.
 
+The export path follows where the frame time is known:
+
+- With NTP, `rtspsrc` attaches the camera time to the compressed buffers before
+  decode. The export branch is split off before the decoder and forwards the camera
+  video as is: no quality loss and no encode cost.
+- Without NTP, the time is assigned by `sscape_timestamp_capture` after decode. The
+  compressed buffers do not have it, so the export branch takes the decoded frames
+  and encodes them. This keeps one source of time, `sscape_timestamp_capture`, and
+  keeps the export a single linear branch.
+
 ### Scenescape RTSP export
 
 The DLSPS RTSP output is not used. Scenescape adds its own GStreamer Python element in
@@ -123,6 +133,17 @@ decode time, so the frame is exact within the exported stream.
   Manager reads only RTCP sender reports.
 - **Switch modes at runtime (fallback)**: causes a time jump that fails the stream in
   Stream Manager.
+- **Encode in both modes**: one export path, but wastes CPU/GPU and quality for NTP
+  cameras whose video can be forwarded.
+- **Forward without encode in `generated` mode, with a PTS-to-time map**: no encode
+  cost, but the compressed branch must hold frames until the decoded branch reports
+  their time, which couples the two branches and adds latency.
+- **Assign host time right after `rtspsrc` in `generated` mode**: both modes forward
+  without encode and the time is closer to capture, but it moves time assignment out of
+  `sscape_timestamp_capture`, and it is not verified that the reference meta passes
+  through `decodebin`. Can be revisited if encode cost becomes a problem.
+- **Forward video in both modes**: not possible for sources that are not H.264/H.265
+  over RTSP (for example USB or MJPEG); they must be encoded anyway.
 - **Use the scene or event `timestamp` for frame lookup**: no schema change, but one
   message mixes detections from several cameras and times, and the position is
   filtered, so the frame cannot be identified.
