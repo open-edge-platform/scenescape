@@ -3,10 +3,22 @@
 
 ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
 
+# The pinned Embree of observation_conditioning (cpp/cmake/embree), in its own stage: it is rebuilt
+# only when its CMake files change, not with every library change.
+FROM intel/scenescape-common-base AS scenescape-observation-conditioning-embree
+COPY spatial_performance_primitives/observation_conditioning/cpp/cmake /tmp/oc-cmake
+RUN curl -fsSL -o /tmp/embree-4.3.3.tar.gz https://github.com/embree/embree/archive/refs/tags/v4.3.3.tar.gz \
+    && cmake -S /tmp/oc-cmake/embree -B /tmp/oc-embree -DCMAKE_BUILD_TYPE=Release \
+       -DOC_EMBREE_URL=/tmp/embree-4.3.3.tar.gz \
+    && cmake --build /tmp/oc-embree --parallel "$(nproc)" \
+    && mkdir -p /opt/oc-embree \
+    && mv /tmp/oc-embree/embree/lib /tmp/oc-embree/embree/include /opt/oc-embree/ \
+    && rm -rf /tmp/oc-cmake /tmp/oc-embree /tmp/embree-4.3.3.tar.gz
+
 FROM intel/scenescape-common-base AS scenescape-observation-processor-builder
 
-# TBB headers for the frustum-gaussian C++ extension (common-base already has
-# cmake, g++, Eigen and pybind11).
+# TBB headers for the frustum-gaussian and observation-conditioning C++ extensions
+# (common-base already has cmake, g++, Eigen and pybind11).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libtbb-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -22,6 +34,24 @@ RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-runtime.txt \
 COPY spatial_performance_primitives/frustum_gaussian /tmp/frustum_gaussian
 RUN make -C /tmp/frustum_gaussian build PYTHON=/opt/venv/bin/python \
     && rm -rf /tmp/frustum_gaussian
+
+# Build and install the observation-conditioning wheel (Python package with the C++ extension,
+# which embeds Embree) into the venv, then check that the native backend loads.
+COPY --from=scenescape-observation-conditioning-embree /opt/oc-embree /opt/oc-embree
+COPY spatial_performance_primitives/frustum_gaussian/cpp/include \
+     /tmp/spp/frustum_gaussian/cpp/include
+COPY spatial_performance_primitives/observation_conditioning/.gitignore \
+     spatial_performance_primitives/observation_conditioning/Makefile \
+     spatial_performance_primitives/observation_conditioning/pyproject.toml \
+     spatial_performance_primitives/observation_conditioning/README.md \
+     /tmp/spp/observation_conditioning/
+COPY spatial_performance_primitives/observation_conditioning/cpp /tmp/spp/observation_conditioning/cpp
+COPY spatial_performance_primitives/observation_conditioning/python /tmp/spp/observation_conditioning/python
+RUN PIP_NO_CACHE_DIR=1 make -C /tmp/spp/observation_conditioning build-python \
+       PYTHON=/opt/venv/bin/python OC_EMBREE_PREFIX=/opt/oc-embree \
+    && OBSERVATION_CONDITIONING_BACKEND=native /opt/venv/bin/python -c \
+       "import observation_conditioning as oc; print('observation_conditioning backend:', oc.backend())" \
+    && rm -rf /tmp/spp
 
 # scene_common and fast_geometry come pre-installed in common-base system site-packages.
 RUN cp -r /usr/local/lib/python3.11/site-packages/scene_common \
@@ -42,6 +72,9 @@ ENV WSUSER=scenescape
 ENV SCENESCAPE_HOME=/home/$WSUSER/Scenescape
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PATH="/opt/venv/bin:$PATH"
+# The image always has the native observation_conditioning extension, so a broken one fails at
+# startup instead of falling back; OBSERVATION_CONDITIONING_BACKEND=python is the rollback.
+ENV OBSERVATION_CONDITIONING_BACKEND=native
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -60,7 +93,6 @@ RUN apt-get update \
 
 COPY --from=scenescape-observation-processor-builder /opt/venv /opt/venv
 COPY --chown=${USER_ID}:${GROUP_ID} observation_processor/src /app
-COPY --chown=${USER_ID}:${GROUP_ID} spatial_performance_primitives/observation_conditioning /app/observation_conditioning
 
 USER ${USER_ID}:${GROUP_ID}
 WORKDIR /app
