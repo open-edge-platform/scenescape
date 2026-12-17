@@ -142,7 +142,7 @@ kubeclient:
   vaPipeline:
     repository: docker.io
     image: intel/dlstreamer-pipeline-server
-    tag: "2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e"
+    tag: "2027.0.0-20261215-weekly-ubuntu24"
     pullPolicy: IfNotPresent
 
 models:

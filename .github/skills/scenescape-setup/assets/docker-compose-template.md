@@ -238,7 +238,7 @@ services:
     restart: always
 
   video-analytics:
-    image: intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: intel/dlstreamer-pipeline-server:2027.0.0-20261215-weekly-ubuntu24
     networks:
       scenescape:
     depends_on:
