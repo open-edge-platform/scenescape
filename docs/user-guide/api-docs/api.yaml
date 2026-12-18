@@ -2207,7 +2207,9 @@ paths:
       summary: Update a scene by UID
       description: >-
         Partial update. Only the fields in the request body are changed.
-        `POST /scene/{uid}` behaves the same.
+        `POST /scene/{uid}` behaves the same. A map upload is rejected with
+        400 while a GLB map is applied to the scene; remove the applied GLB
+        first.
       parameters:
         - in: path
           name: uid

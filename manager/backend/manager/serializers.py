@@ -1163,6 +1163,10 @@ class SceneSerializer(NonNullSerializer):
     """Store an uploaded map; True when a GLB was placed explicitly."""
     if not map_path:
       return False
+    if instance.use_glb_map:
+      raise serializers.ValidationError({
+        'map': ['A GLB map is applied to this scene. Remove it before uploading a new map.']
+      })
     validated_data.pop('map', None)
     ext = self._save_map_upload(instance, map_path)
     explicit_mesh_transform = any(

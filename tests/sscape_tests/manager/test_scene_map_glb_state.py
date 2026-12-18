@@ -3,11 +3,8 @@
 
 """GL-7: writers of Scene.map must not leave a stale GLB applied.
 
-The xfail tests assert an invariant that holds for either policy the author
-has not yet chosen:
-  (A) the write auto-unapplies the GLB (use_glb_map becomes False), or
-  (B) the write is rejected and Scene.map and use_glb_map are unchanged.
-Remove the xfail marker once the policy is implemented.
+Policy: a map upload is rejected with 400 while a GLB is applied; activating a
+source map clears use_glb_map.
 """
 
 import io
@@ -110,31 +107,19 @@ def _put_glb(api, scene):
                  {"name": scene.name, "map": upload}, format="multipart")
 
 
-@pytest.mark.xfail(strict=True, reason="GL-7: activation writes Scene.map under an applied GLB (policy pending)")
 def test_activate_source_map_while_glb_applied(scene):
   source = _upload_source(scene, "orbslam3")
   _upload_source(scene, "arkit", size=2.0)
   scene.refresh_from_db()
   _apply_glb_state(scene)
-  applied_name = scene.map.name
 
-  try:
-    mapping_store.activate_source_map(scene, source)
-  except (mapping_store.MappingStoreError, glb_staging.GlbAlignmentError):
-    rejected = True
-  else:
-    rejected = False
+  mapping_store.activate_source_map(scene, source)
 
   scene.refresh_from_db()
-  if rejected:
-    assert scene.use_glb_map is True
-    assert scene.map.name == applied_name
-  else:
-    assert scene.use_glb_map is False
-    assert scene.map.name == SceneSourceMap.objects.get(pk=source.pk).file.name
+  assert scene.use_glb_map is False
+  assert scene.map.name == SceneSourceMap.objects.get(pk=source.pk).file.name
 
 
-@pytest.mark.xfail(strict=True, reason="GL-7: API .glb upload keeps a GLB applied (policy pending)")
 def test_api_glb_upload_while_glb_applied(api_client, scene):
   _apply_glb_state(scene)
   before = scene.map.name
@@ -142,12 +127,9 @@ def test_api_glb_upload_while_glb_applied(api_client, scene):
   resp = _put_glb(api_client, scene)
 
   scene.refresh_from_db()
-  if resp.status_code == 400:
-    assert scene.use_glb_map is True
-    assert scene.map.name == before
-  else:
-    assert resp.status_code == 200, resp.content
-    assert scene.use_glb_map is False
+  assert resp.status_code == 400
+  assert scene.use_glb_map is True
+  assert scene.map.name == before
 
 
 def _png_bytes():

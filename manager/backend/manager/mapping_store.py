@@ -445,6 +445,7 @@ def _activate_locked(scene, source_map):
   rot = t.get("rotation", [0.0, 0.0, 0.0])
   sc = t.get("scale", [1.0, 1.0, 1.0])
   scene.map.name = source_map.file.name
+  scene.use_glb_map = False
   scene.translation_x, scene.translation_y, scene.translation_z = tr
   scene.rotation_x, scene.rotation_y, scene.rotation_z = rot
   scene.scale_x, scene.scale_y, scene.scale_z = sc
@@ -455,7 +456,7 @@ def _activate_locked(scene, source_map):
   scene.default_source_map = source_map
   Scene.objects.filter(pk=scene.pk).update(
     map=scene.map.name, thumbnail=scene.thumbnail.name, scale=scene.scale,
-    map_origin_x=scene.map_origin_x, map_origin_y=scene.map_origin_y,
+    map_origin_x=scene.map_origin_x, map_origin_y=scene.map_origin_y, use_glb_map=False,
     translation_x=tr[0], translation_y=tr[1], translation_z=tr[2],
     rotation_x=rot[0], rotation_y=rot[1], rotation_z=rot[2],
     scale_x=sc[0], scale_y=sc[1], scale_z=sc[2],
