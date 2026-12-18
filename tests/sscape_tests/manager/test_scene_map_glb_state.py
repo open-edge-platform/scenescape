@@ -122,6 +122,25 @@ def test_activate_source_map_while_glb_applied(scene):
   assert scene.map.name == SceneSourceMap.objects.get(pk=source.pk).file.name
 
 
+def test_activate_source_map_takes_applied_layers_off(scene):
+  """Activation leaves no enabled layer, base snapshot or GLB footprint corners behind."""
+  source = _upload_source(scene, "orbslam3")
+  _apply_glb_state(scene)
+  footprint = localFootprintCornersLLA(
+    center_lat=37.38689, center_lng=-121.96411, heading_deg=0.0,
+    width_m=10.0, height_m=10.0).tolist()
+  Scene.objects.filter(pk=scene.pk).update(map_corners_lla=footprint, base_scale=12.5)
+  scene.refresh_from_db()
+
+  mapping_store.activate_source_map(scene, source)
+
+  scene.refresh_from_db()
+  assert not scene.glb_layers.filter(enabled=True).exists()
+  assert not scene.base_map
+  assert scene.base_scale is None
+  assert scene.map_corners_lla == CORNERS
+
+
 def test_api_glb_upload_while_glb_applied(api_client, scene):
   _apply_glb_state(scene)
   before = scene.map.name

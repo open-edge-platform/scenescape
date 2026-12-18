@@ -26,7 +26,7 @@ from scene_common.earth_lla import (
 from scene_common.mesh_util import extractMeshFromGLB, getPosedMeshFootprint
 
 from . import glb_staging
-from .glb_bake import bake_layers
+from .glb_bake import bake_layers, estimate_memory_bytes
 from .glb_composite import baseFrameSizeM
 from .glb_staging import (
   GlbAlignmentError, adopt_staged_preview, ensure_glb_preview,
@@ -347,10 +347,10 @@ def _place_single_layer(scene, layer):
 
 def _place_baked_layers(scene, layers):
   """Place several layers as one baked GLB, so the scene map keeps an identity pose."""
-  total_bytes = sum(layer.file.size for layer in layers)
+  total_bytes = sum(estimate_memory_bytes(layer.file.path) for layer in layers)
   if total_bytes > settings.GLB_BAKE_MAX_BYTES:
     raise GlbAlignmentError(
-      409, f'Placed GLB layers total {total_bytes / (1024 * 1024):.0f} MB, '
+      409, f'Placed GLB layers need about {total_bytes / (1024 * 1024):.0f} MB to combine, '
            f'over the {settings.GLB_BAKE_MAX_BYTES / (1024 * 1024):g} MB limit for one scene map')
   frame_corners = _frame_corners(scene)
   frame_size = baseFrameSizeM(scene)

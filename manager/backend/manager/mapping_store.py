@@ -30,6 +30,7 @@ from django.core.files import File
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone as dj_timezone
 
+from manager import glb_state
 from manager.models import (
   Scene, SceneMappingArtifact, SceneSourceMap, sendUpdateCommand,
   delete_unreferenced_mapping_file,
@@ -440,6 +441,10 @@ def activate_source_map(scene, source_map):
 def _activate_locked(scene, source_map):
   previous_thumbnail = scene.thumbnail.name
   thumbnail_storage = scene.thumbnail.storage
+  if scene.use_glb_map:
+    # Same unapply as mesh generation; the restored base copy is replaced by the source map below
+    glb_state.disable_all_layers(scene)
+    glb_state.delete_replaced_file_after_commit(scene, scene.map.name)
   t = source_map.transform or {}
   tr = t.get("translation", [0.0, 0.0, 0.0])
   rot = t.get("rotation", [0.0, 0.0, 0.0])
@@ -462,6 +467,8 @@ def _activate_locked(scene, source_map):
     scale_x=sc[0], scale_y=sc[1], scale_z=sc[2],
     map_contributor=scene.map_contributor, map_processed=scene.map_processed,
     default_source_map=source_map,
+    base_map=scene.base_map.name or None, base_scale=scene.base_scale,
+    map_corners_lla=scene.map_corners_lla,
   )
   if not source_map.thumbnail and scene.thumbnail:
     source_map.thumbnail.name = scene.thumbnail.name

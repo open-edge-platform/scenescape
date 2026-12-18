@@ -9,6 +9,17 @@ export type RestError = {
   body?: unknown;
 };
 
+/** Message of a thrown Error or RestError; `fallback` when there is none. */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "message" in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === "string" && msg.trim()) {
+      return msg;
+    }
+  }
+  return fallback;
+}
+
 const API_BASE = "/api/v1";
 
 /** Flatten DRF / import-summary error trees (incl. tuple-shaped resource rows). */

@@ -1957,7 +1957,7 @@ paths:
         "404":
           description: Scene, layer_id, or staged GLB not found/expired
         "409":
-          description: The scene already holds max_layers GLB layers, or placing the layer would bake placed layer files totalling more than GLB_BAKE_MAX_SIZE_MB (default 512 MB) into one scene map
+          description: The scene already holds max_layers GLB layers, or placing the layer would combine placed layers whose estimated memory, geometry plus decoded textures, exceeds GLB_BAKE_MAX_SIZE_MB (default 1024 MB)
         "500":
           description: Internal server error
   /scene/{uid}/geospatial-glbs/{layer_id}:
@@ -2060,7 +2060,7 @@ paths:
         "404":
           description: Scene or GLB layer not found
         "409":
-          description: Placing the layer would bake placed layer files totalling more than GLB_BAKE_MAX_SIZE_MB (default 512 MB) into one scene map
+          description: Placing the layer would combine placed layers whose estimated memory, geometry plus decoded textures, exceeds GLB_BAKE_MAX_SIZE_MB (default 1024 MB)
         "500":
           description: Internal server error
     delete:

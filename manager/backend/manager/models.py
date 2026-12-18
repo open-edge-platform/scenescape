@@ -380,12 +380,12 @@ class Scene(models.Model):
   def frameCornersLLA(self):
     """Return the invariant (non-GLB) map frame corners.
 
-    For geospatial scenes, returns base_map_corners_lla if set
-    (the snapshot frame, preserved when GLB is applied/unapplied),
-    otherwise falls back to map_corners_lla.
+    For geospatial scenes with a GLB applied, returns base_map_corners_lla
+    (the snapshot frame, preserved while the GLB replaces map_corners_lla).
+    Otherwise map_corners_lla is the frame: the snapshot may predate a corners edit.
     For non-geospatial scenes, returns map_corners_lla.
     """
-    if self.map_type == 'geospatial_map' and self.base_map_corners_lla:
+    if self.map_type == 'geospatial_map' and self.use_glb_map and self.base_map_corners_lla:
       return self.base_map_corners_lla
     return self.map_corners_lla
 

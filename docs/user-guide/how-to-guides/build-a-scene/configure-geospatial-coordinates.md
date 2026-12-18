@@ -173,7 +173,7 @@ A scene can hold up to `GLB_MAX_LAYERS` 3D models, called layers. The default is
 - The placed layers are combined into the scene map. The Outliner offers **Add GLB layer** until the scene holds `GLB_MAX_LAYERS` layers.
 - Replacing the file of an existing layer does not count toward the limit. Adding a layer to a scene that already holds `GLB_MAX_LAYERS` layers is rejected with `409`.
 - Removing a layer deletes its file and preview. If it was placed, the scene map is rebuilt without it.
-- Placing two or more layers bakes their files into one scene map in memory. The files of the placed layers together must not exceed `GLB_BAKE_MAX_SIZE_MB` (default `512`), set in the Manager service's environment. Placing a layer that goes over the limit is rejected with `409`.
+- Placing two or more layers combines them into one scene map in memory. The placed layers together must stay under `GLB_BAKE_MAX_SIZE_MB` (default `1024`), set in the Manager service's environment. The size counts each layer's geometry and its textures decoded to RGBA, so a small file with large textures counts for more than its size. Placing a layer that goes over the limit is rejected with `409`.
 - The 50 km anchor limit, the file size limit, and the superuser requirement apply to each layer.
 - A client must re-read the scene after a change, because the map image, scale, and map origin depend on the scene map.
 

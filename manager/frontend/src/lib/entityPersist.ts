@@ -21,7 +21,7 @@ import type {
 import { persistGeometry } from "./legacyBridge";
 import { glbApi } from "./glbApi";
 import type { PersistGeometryResult } from "./roiPersist";
-import { api } from "./rest";
+import { api, errorMessage } from "./rest";
 import {
   writeRegionToModel,
   writeTripwireToModel,
@@ -103,10 +103,16 @@ export async function persistGlbEntity(
   sceneId: string,
   e: GlbLayerEntity,
 ): Promise<void> {
-  await glbApi.updateLayer(authToken, sceneId, e.layerId, {
+  const saved = await glbApi.updateLayer(authToken, sceneId, e.layerId, {
     name: e.name,
     anchor: e.anchor,
     enabled: true,
+  });
+  getViewportState().updateEntity(e.id, {
+    name: saved.name,
+    placed: saved.enabled,
+    anchor: saved.anchor,
+    footprint: saved.footprint_m,
   });
   // The write rebuilt the stored map.
   getViewportState().reloadSceneMap();
@@ -360,9 +366,7 @@ export async function saveAllDirtyEntities(args: {
         trips.push(e);
       }
     } catch (err) {
-      errors.push(
-        `${e.name}: ${err instanceof Error ? err.message : "Save failed"}`,
-      );
+      errors.push(`${e.name}: ${errorMessage(err, "Save failed")}`);
     }
   }
 
@@ -406,9 +410,7 @@ export async function saveAllDirtyEntities(args: {
         saved += 1;
       }
     } catch (err) {
-      errors.push(
-        `Geometry: ${err instanceof Error ? err.message : "Save failed"}`,
-      );
+      errors.push(`Geometry: ${errorMessage(err, "Save failed")}`);
     }
   }
 

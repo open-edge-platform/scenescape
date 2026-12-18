@@ -18,9 +18,11 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import trimesh
+from PIL import Image
 from django.test import TransactionTestCase, override_settings
 
-from manager import glb_staging, glb_state
+from manager import glb_bake, glb_staging, glb_state
 from manager.models import GlbLayer, Scene, SceneSourceMap, glb_preview_name
 from scene_common.earth_lla import llaToFrameLocalXY
 from scene_common.mesh_util import extractMeshFromGLB, getPosedMeshFootprint
@@ -516,7 +518,7 @@ class TestGlbStateMachine(_MediaRootTestCase):
     applied_map = scene.map.name
     before = self._stored_files()
 
-    with override_settings(GLB_BAKE_MAX_BYTES=first.file.size + 1):
+    with override_settings(GLB_BAKE_MAX_BYTES=glb_bake.estimate_memory_bytes(first.file.path) + 1):
       with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
         glb_state.set_layer_enabled(scene, second, True)
 
@@ -525,6 +527,29 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertFalse(second.enabled)
     self.assertEqual(Scene.objects.get(pk=scene.pk).map.name, applied_map)
     self.assertEqual(self._stored_files(), before)
+
+  def test_bake_budget_counts_decoded_textures_not_file_size(self):
+    """Negative: two layers with tiny files but 1024 px textures are 8 MiB decoded, over a 6 MiB budget."""
+    scene = self._create_scene()
+    first = scene.glb_layers.get()
+    second = self._add_layer(scene, 'second_glb.glb', order=1)
+    for name in ('test_glb.glb', 'second_glb.glb'):
+      box = trimesh.creation.box()
+      box.visual = trimesh.visual.TextureVisuals(
+        uv=np.zeros((len(box.vertices), 2)),
+        material=trimesh.visual.material.PBRMaterial(
+          baseColorTexture=Image.new('RGB', (1024, 1024), (1, 2, 3))))
+      with open(os.path.join(self.media_root, name), 'wb') as f:
+        f.write(box.export(file_type='glb'))
+    glb_state.set_layer_enabled(scene, first, True)
+    scene = Scene.objects.get(pk=scene.pk)
+
+    with override_settings(GLB_BAKE_MAX_BYTES=6 * 1024 * 1024):
+      with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+        glb_state.set_layer_enabled(scene, second, True)
+
+    self.assertEqual(ctx.exception.status, 409)
+    self.assertLess(first.file.size + second.file.size, 6 * 1024 * 1024)
 
   def test_removing_one_of_two_layers_keeps_the_other_applied(self):
     """Positive: removing a stored layer leaves the applied layer's row and file in place."""
