@@ -36,7 +36,7 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
    - Admin utilities
    - Data import/export tools
 
-4. **Static Assets** (`src/manager/static/` and `src/static/`):
+4. **Static Assets** (`src/manager/static/`):
    - Frontend JavaScript/CSS
    - UI components
    - Visualization tools
@@ -98,7 +98,8 @@ The **Manager** service is the Django-based web UI and REST API gateway for Scen
 ```bash
 # From root directory
 make manager                            # Build image
-make rebuild-manager                    # Clean + rebuild
+make -C manager rebuild                 # No-cache rebuild of this image only
+make rebuild-core-images                # Clean + rebuild core images only (no volume/secret wipe)
 
 # Build with dependencies
 make build-core                         # Includes manager
@@ -166,8 +167,8 @@ docker compose exec manager python manage.py createsuperuser
 # Initialize secrets (run once)
 make init-secrets
 
-# Regenerate secrets
-make clean-secrets && make init-secrets
+# Renew only TLS material while preserving application credentials
+make certificate-renew
 ```
 
 Secrets stored in `manager/secrets/`:

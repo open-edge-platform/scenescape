@@ -38,7 +38,7 @@ Running the `DeepScenario` script requires additional Python modules installed o
 Create a Dockerfile named `Dockerfile.dls-deepscenario` and copy the following into it:
 
 ```Dockerfile
-FROM docker.io/intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+FROM docker.io/intel/dlstreamer-pipeline-server:2027.0.0-20261215-weekly-ubuntu26-2.0@sha256:a8d3a43ea4fbc90de4f07b2247d8cb2ab9d10353415f673c9209e35618549fe1
 
 USER root
 

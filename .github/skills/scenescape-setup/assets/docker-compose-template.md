@@ -85,7 +85,7 @@ services:
     restart: always
 
   pgserver:
-    image: postgres:17.6
+    image: postgres:18.6
     environment:
       POSTGRES_USER: scenescape
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
@@ -94,7 +94,7 @@ services:
     networks:
       - scenescape
     volumes:
-      - vol-db:/var/lib/postgresql/data
+      - vol-db:/var/lib/postgresql
     restart: always
     healthcheck:
       test:
@@ -108,7 +108,7 @@ services:
       start_period: 5s
 
   web:
-    image: intel/scenescape-manager:${VERSION:-2026.2.0}
+    image: intel/scenescape-manager:${VERSION:-2026.3.0}
     init: true
     networks:
       scenescape:
@@ -130,13 +130,11 @@ services:
       --brokerauth /run/secrets/browser.auth
       --brokerrootcert /run/secrets/certs/scenescape-ca.pem
     healthcheck:
-      # Trust the deployment CA (mounted secret) and use the compose network alias so
-      # the certificate hostname matches.
-      test:
-        [
-          "CMD-SHELL",
-          'curl --cacert /run/secrets/certs/scenescape-ca.pem -fsS https://web.scenescape.intel.com:443/api/v1/health | grep -Eq ''"ready"[[:space:]]*:[[:space:]]*true''',
-        ]
+      # Process readiness only (not TLS trust validation): curl talks to loopback
+      # with --insecure because the leaf cert SAN is the service DNS name, and
+      # SNI to web.scenescape.intel.com returns 403 in this image. Host header
+      # required for the health route.
+      test: "curl --insecure -fsS -H 'Host: localhost' https://127.0.0.1:443/api/v1/health | grep -Eq '\"ready\"[[:space:]]*:[[:space:]]*true'"
       interval: 10s
       timeout: 120s
       retries: 10
@@ -167,7 +165,7 @@ services:
     restart: always
 
   scene:
-    image: intel/scenescape-controller:${VERSION:-2026.2.0}
+    image: intel/scenescape-controller:${VERSION:-2026.3.0}
     init: true
     # Match host UID so the controller can read 0600 secrets generated on the host.
     user: "${UID:-1000}:${GID:-1000}"
@@ -209,7 +207,7 @@ services:
   # Publishes regulated scene output + region/tripwire/sensor events. Consumes
   # unregulated per-category tracks from `scene` on scenescape/data/scene/...
   analytics:
-    image: intel/scenescape-analytics:${VERSION:-2026.2.0}
+    image: intel/scenescape-analytics:${VERSION:-2026.3.0}
     init: true
     user: "${UID:-1000}:${GID:-1000}"
     networks:
@@ -238,7 +236,7 @@ services:
     restart: always
 
   video-analytics:
-    image: intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
+    image: intel/dlstreamer-pipeline-server:2027.0.0-20261215-weekly-ubuntu26-2.0@sha256:a8d3a43ea4fbc90de4f07b2247d8cb2ab9d10353415f673c9209e35618549fe1
     networks:
       scenescape:
     depends_on:
@@ -297,7 +295,7 @@ services:
     restart: "no"
 
   mapping:
-    image: intel/scenescape-mapping:${VERSION:-2026.2.0}
+    image: intel/scenescape-mapping:${VERSION:-2026.3.0}
     profiles:
       - mapping
     init: true
@@ -375,12 +373,19 @@ txt = open('secrets/django/secrets.py').read()
 print(re.search(r\"DATABASE_PASSWORD='([^']+)'\", txt).group(1))
 ")
 SUPASS=$(cat secrets/supass)
-VERSION=2026.2.0
+VERSION=2026.3.0
 UID=$(id -u)
 GID=$(id -g)
 ```
 
-`write_deployment_env.py` (Step 6) writes `VERSION`, `UID`, and `GID` automatically.
+`write_deployment_env.py` (Step 6) writes `VERSION`, `UID`, and `GID`
+automatically. The default is the current **stable** release (`2026.3.0`) for
+external developers — not a checkout `*-dev` tag. Override with `--version`
+when trying a feature build; use the upgrade skill to move an existing stable
+deploy onto a newer build. The writer does **not** copy a shell `VERSION` into
+`.env` (Compose prefers shell over `.env`, which can pin the wrong release).
+Orchestrator/`docker compose` invocations unset shell `VERSION` so the deploy
+`.env` value wins.
 The published `intel/scenescape-mapping` image already embeds MapAnything (`MODEL_TYPE`
 defaults to `mapanything` in the image); no deploy-time model selector is required.
 Mapping runs as `${UID:-1000}:${GID:-1000}` inside the container, matching the host user like
