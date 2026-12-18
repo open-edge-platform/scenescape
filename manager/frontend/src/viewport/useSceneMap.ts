@@ -14,6 +14,7 @@ import {
 import {
   isGlbUrl,
   isSameMapUrl,
+  layersPlacedOverMap,
   sceneGeometryFromRest,
   withCacheBust,
   type SceneGeometrySpec,
@@ -98,7 +99,7 @@ export function useSceneMap(
     };
 
     const seedMapEntity = (spec: SceneGeometrySpec) => {
-      if (!spec.isGlb || spec.baseMapUrl) {
+      if (!spec.isGlb || layersPlacedOverMap(spec)) {
         if (getViewportState().entities[SCENE_MAP_ENTITY_ID]) {
           getViewportState().removeEntity(SCENE_MAP_ENTITY_ID);
         }
@@ -268,7 +269,7 @@ export function useSceneMap(
         }
         world.mapRoot.add(object);
         world.sceneMesh = object;
-        bakedLayersRef.current = spec.isGlb && Boolean(spec.baseMapUrl);
+        bakedLayersRef.current = layersPlacedOverMap(spec);
         object.visible =
           !bakedLayersRef.current || !useGlbLayerStore.getState().supported;
         try {

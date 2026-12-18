@@ -756,6 +756,10 @@ class MeshGenerationRequest(models.Model):
   state = models.CharField(
     max_length=32, choices=STATE_CHOICES, default=STATE_IN_PROGRESS
   )
+  replace_glb = models.BooleanField(
+    default=False,
+    help_text="The user confirmed replacing the GLB applied when the job started"
+  )
   created_at = models.DateTimeField(auto_now_add=True)
   updated_at = models.DateTimeField(auto_now=True)
 

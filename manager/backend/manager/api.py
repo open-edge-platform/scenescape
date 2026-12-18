@@ -1041,7 +1041,7 @@ class GenerateSceneMesh(APIView):
     uploaded_map = request.FILES.get("map", None)
     from manager.mesh_http import start_mesh_generation_payload
     payload, code = start_mesh_generation_payload(
-      scene, mesh_type, uploaded_map=uploaded_map
+      scene, mesh_type, uploaded_map=uploaded_map, replace_glb=scene.use_glb_map
     )
     return Response(payload, status=code)
 

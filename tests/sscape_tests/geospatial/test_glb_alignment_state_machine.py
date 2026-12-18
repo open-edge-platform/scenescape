@@ -22,6 +22,9 @@ from django.test import TransactionTestCase, override_settings
 
 from manager import glb_staging, glb_state
 from manager.models import GlbLayer, Scene, SceneSourceMap, glb_preview_name
+from scene_common.earth_lla import llaToFrameLocalXY
+from scene_common.mesh_util import extractMeshFromGLB, getPosedMeshFootprint
+from tests.utils.geo_footprint import localFootprintCornersLLA
 from tests.utils.glb_scene_fixtures import create_geo_scene, set_snapshot_map
 
 TEST_GLB_FILE = Path(__file__).resolve().parent.parent / "mesh_util" / "test_data" / "scene.glb"
@@ -393,6 +396,57 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertEqual(len(applied), 1)
     self.assertEqual(thumbnails(), [])
 
+  def test_frame_edited_while_unapplied_is_the_frame_of_the_next_apply(self):
+    """Positive: corners edited between an unapply and the next apply become the base frame and survive unapply."""
+    scene = self._create_scene()
+    layer = scene.glb_layers.get()
+    glb_state.set_layer_enabled(scene, layer, True)
+    scene = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(scene, layer, False)
+    scene = Scene.objects.get(pk=scene.pk)
+    edited = localFootprintCornersLLA(
+      center_lat=37.381, center_lng=-121.961, heading_deg=0.0, width_m=120.0, height_m=80.0).tolist()
+    scene.map_corners_lla = edited
+    scene.save()
+
+    scene = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(scene, layer, True)
+    applied = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(applied, layer, False)
+    restored = Scene.objects.get(pk=scene.pk)
+
+    self.assertEqual(applied.base_map_corners_lla, edited)
+    self.assertEqual(restored.map_corners_lla, edited)
+
+  def test_apply_places_the_glb_in_the_image_frame_of_the_base_map(self):
+    """Positive: with a 16 px snapshot at 0.2 px/m (80 m) inside 100 m corners, the pose centres on the anchor in image metres."""
+    scene = self._create_scene()
+    Scene.objects.filter(pk=scene.pk).update(scale=0.2)
+    scene.refresh_from_db()
+    layer = scene.glb_layers.get()
+
+    glb_state.set_layer_enabled(scene, layer, True)
+
+    applied = Scene.objects.get(pk=scene.pk)
+    mesh, _ = extractMeshFromGLB(layer.file.path, rotation=None)
+    footprint = getPosedMeshFootprint(
+      mesh, [applied.rotation_x, applied.rotation_y, applied.rotation_z],
+      [applied.translation_x, applied.translation_y, applied.translation_z])
+    expected = llaToFrameLocalXY(applied.base_map_corners_lla, ANCHOR['lat'], ANCHOR['lng'], (80.0, 80.0))
+    self.assertTrue(np.allclose(footprint[:, :2].mean(axis=0), expected, atol=1e-3))
+
+  def test_apply_renders_the_thumbnail_once(self):
+    """Positive: one apply costs one ortho render; Scene.save is the only thumbnail writer."""
+    scene = self._create_scene()
+    render = patch('manager.models.generateOrthoView',
+                   return_value=(np.zeros((8, 8, 3), dtype=np.uint8), 10.0, [0.0, 0.0]))
+
+    with patch.object(Scene, 'saveThumbnail', REAL_SAVE_THUMBNAIL), render as ortho:
+      glb_state.set_layer_enabled(scene, scene.glb_layers.get(), True)
+
+    self.assertEqual(ortho.call_count, 1)
+    self.assertTrue(Scene.objects.get(pk=scene.pk).thumbnail.name)
+
   def test_scene_delete_removes_glb_files(self):
     """Positive: deleting a scene deletes its GLB and cached preview with its map."""
     scene = self._create_scene()
@@ -451,6 +505,26 @@ class TestGlbStateMachine(_MediaRootTestCase):
         self.assertEqual(scene.use_glb_map, scene.glb_layers.filter(enabled=True).exists())
 
     self.assertFalse(scene.base_map)
+
+  def test_enabling_layers_past_the_bake_budget_is_refused_and_changes_nothing(self):
+    """Negative: layers whose files together exceed the bake budget are refused with 409 and nothing is baked."""
+    scene = self._create_scene()
+    first = scene.glb_layers.get()
+    second = self._add_layer(scene, 'second_glb.glb', order=1)
+    glb_state.set_layer_enabled(scene, first, True)
+    scene = Scene.objects.get(pk=scene.pk)
+    applied_map = scene.map.name
+    before = self._stored_files()
+
+    with override_settings(GLB_BAKE_MAX_BYTES=first.file.size + 1):
+      with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+        glb_state.set_layer_enabled(scene, second, True)
+
+    self.assertEqual(ctx.exception.status, 409)
+    second.refresh_from_db()
+    self.assertFalse(second.enabled)
+    self.assertEqual(Scene.objects.get(pk=scene.pk).map.name, applied_map)
+    self.assertEqual(self._stored_files(), before)
 
   def test_removing_one_of_two_layers_keeps_the_other_applied(self):
     """Positive: removing a stored layer leaves the applied layer's row and file in place."""

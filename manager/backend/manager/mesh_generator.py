@@ -536,16 +536,29 @@ class MeshGenerator:
 
     return None, mapping_result
 
-  def finalizeMeshFromStatus(self, scene, request_id: str):
+  def finalizeMeshFromStatus(self, scene, request_id: str, replace_glb: bool = False):
     """Install mapping-service mesh + poses for every camera in the scene.
 
     Prior DB poses/intrinsics are overwritten: Generate Mesh treats the mapping
     result as authoritative. Floor-align the mesh afterward and apply the same
     transform to all cameras so relative geometry stays consistent.
+
+    Call inside transaction.atomic(): the scene row stays locked until it ends, so a GLB
+    applied while the job ran cannot slip in before the mesh replaces the map. Such a GLB
+    was not confirmed for replacement unless replace_glb is set.
     """
     error_result, mapping_result = self._fetchCompletedMappingResult(request_id)
     if error_result is not None:
       return error_result
+
+    glb_state.lock_scene_row(scene)
+    scene.refresh_from_db()
+    if scene.use_glb_map and not replace_glb:
+      return {
+        "success": False,
+        "error": "A GLB map was applied after mesh generation started. Generate the mesh again to replace it.",
+        "glb_applied": True,
+      }
 
     cameras = scene.sensor_set.filter(type="camera").order_by("id")
 

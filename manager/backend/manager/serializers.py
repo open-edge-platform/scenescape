@@ -1377,8 +1377,8 @@ class SceneSerializer(NonNullSerializer):
               'minimum_number_of_matches', 'inlier_threshold', 'geospatial_provider', 'map_zoom',
               'map_center_lat', 'map_center_lng', 'map_bearing', 'georeferenced', 'map_contributor',
               'source', 'map_source', 'mapping_artifacts', 'calibration_markers',
-              'base_map', 'base_scale']
-    read_only_fields = ['base_map', 'base_scale']
+              'base_map', 'base_scale', 'use_glb_map']
+    read_only_fields = ['base_map', 'base_scale', 'use_glb_map']
 
 class PubSubACLSerializer(NonNullSerializer):
   class Meta:

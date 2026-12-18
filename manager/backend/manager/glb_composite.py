@@ -67,10 +67,29 @@ def compositeGlbOverBaseMap(base_rgb, glb_rgb, glb_mask, glb_ppm, base_scale, of
   return out
 
 
+def baseFrameSizeM(scene):
+  """! Extent in metres of the flat base map: its pixels over base_scale.
+
+  Cameras and regions are stored in the base map's own metres, which differ slightly from the
+  extent measured from its geographic corners.
+  @param  scene              Scene with base_map and base_scale.
+
+  @return                    (width, height) in metres, or None when the scene has no base image or scale.
+  """
+  if not (scene.base_map and scene.base_scale):
+    return None
+  try:
+    with scene.base_map.storage.open(scene.base_map.name, 'rb') as f:
+      width, height = Image.open(f).size
+  except FileNotFoundError:
+    return None
+  return width / scene.base_scale, height / scene.base_scale
+
+
 def glbOffsetFromBaseMap(scene):
   """Local (x, y) of the GLB's own corner in the base map frame."""
   lat, lng = scene.map_corners_lla[0][:2]
-  return llaToFrameLocalXY(scene.base_map_corners_lla, lat, lng).tolist()
+  return llaToFrameLocalXY(scene.base_map_corners_lla, lat, lng, baseFrameSizeM(scene)).tolist()
 
 
 def hybridThumbnail(scene):

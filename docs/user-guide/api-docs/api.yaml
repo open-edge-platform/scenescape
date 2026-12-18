@@ -1957,7 +1957,7 @@ paths:
         "404":
           description: Scene, layer_id, or staged GLB not found/expired
         "409":
-          description: The scene already holds max_layers GLB layers
+          description: The scene already holds max_layers GLB layers, or placing the layer would bake placed layer files totalling more than GLB_BAKE_MAX_SIZE_MB (default 512 MB) into one scene map
         "500":
           description: Internal server error
   /scene/{uid}/geospatial-glbs/{layer_id}:
@@ -2059,6 +2059,8 @@ paths:
           description: Forbidden (requires superuser)
         "404":
           description: Scene or GLB layer not found
+        "409":
+          description: Placing the layer would bake placed layer files totalling more than GLB_BAKE_MAX_SIZE_MB (default 512 MB) into one scene map
         "500":
           description: Internal server error
     delete:
@@ -3822,6 +3824,8 @@ paths:
           description: Forbidden - superuser required
         "404":
           description: Scene not found
+        "409":
+          description: A GLB map was applied after generation started, so the generated mesh was not installed. Generate the mesh again and confirm replacing the GLB
   /import-scene/:
     post:
       tags:
@@ -5503,6 +5507,10 @@ components:
           readOnly: true
           nullable: true
           description: Pixels per metre of base_map
+        use_glb_map:
+          type: boolean
+          readOnly: true
+          description: True when at least one GLB layer is placed on the scene map
         name:
           type: string
           description: >
@@ -5997,6 +6005,10 @@ components:
           readOnly: true
           nullable: true
           description: Pixels per metre of base_map
+        use_glb_map:
+          type: boolean
+          readOnly: true
+          description: True when at least one GLB layer is placed on the scene map
         name:
           type: string
           description: >

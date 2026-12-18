@@ -245,7 +245,7 @@ def calculateTRSLocal2LLAFromSurfacePoints(map_xyz_pts, lla_pts, z_shift: float 
   trs_mat = convertLLAToCartesianTRS(map_xyz_pts, lla_pts)
   return trs_mat
 
-def llaToFrameLocalXY(frame_corners_lla, lat, lng):
+def llaToFrameLocalXY(frame_corners_lla, lat, lng, frame_size=None):
   """! Local (x, y) metres of a geographic point in a map frame.
 
   The frame's origin is its south-west corner and its axes follow the frame's own edges, the same
@@ -254,9 +254,13 @@ def llaToFrameLocalXY(frame_corners_lla, lat, lng):
   @param      frame_corners_lla  Four frame corners in LLA, in either winding
   @param      lat                Latitude of the point in degrees
   @param      lng                Longitude of the point in degrees
+  @param      frame_size         (width, height) in metres of the image the corners enclose; the
+                                 extent measured from the corners when None
   @returns    numpy.ndarray      [x, y] in metres
   """
   _, _, _, width, height = footprintAnchorFromCornersLLA(frame_corners_lla)
+  if frame_size is not None:
+    width, height = frame_size
   frame_corners_local = np.array([
     [0.0, 0.0, 0.0],
     [width, 0.0, 0.0],

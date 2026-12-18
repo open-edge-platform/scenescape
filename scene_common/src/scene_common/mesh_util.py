@@ -3,6 +3,7 @@
 
 import os
 import math
+import tempfile
 
 from typing import Tuple
 import numpy as np
@@ -396,8 +397,10 @@ def extractMeshFromGLB(glb_file, rotation=None):
   if len(mesh.meshes) > 1:
     scene = trimesh.load(glb_file)
     merged_mesh = mergeMesh(scene)
-    merged_mesh.export(glb_file)
-    mesh =  o3d.io.read_triangle_model(glb_file)
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      merged_glb = os.path.join(tmp_dir, "merged.glb")
+      merged_mesh.export(merged_glb)
+      mesh = o3d.io.read_triangle_model(merged_glb)
 
   tensor_mesh = getTensorMeshesFromModel(mesh)
 

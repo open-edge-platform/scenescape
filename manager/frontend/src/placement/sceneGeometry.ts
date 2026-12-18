@@ -16,7 +16,14 @@ export type SceneGeometrySpec = {
   baseMapUrl?: string | null;
   /** Pixels per meter of the hybrid base map. */
   baseScale?: number | null;
+  /** GLB layers are placed: the GLB map is their bake, with or without a base map. */
+  useGlbMap?: boolean;
 };
+
+/** True when the GLB map is the bake of placed layers, which show as their own models. */
+export function layersPlacedOverMap(spec: SceneGeometrySpec): boolean {
+  return spec.isGlb && spec.useGlbMap === true;
+}
 
 function asUrl(value: unknown): string | null {
   if (typeof value !== "string") {
@@ -216,6 +223,7 @@ export function sceneGeometryFromRest(
     meshPose: isGlb ? meshPoseFromRest(payload) : { ...IDENTITY_POSE },
     baseMapUrl,
     baseScale: baseMapUrl ? asPositiveNumber(payload.base_scale) : null,
+    useGlbMap: isGlb && payload.use_glb_map === true,
   };
 }
 

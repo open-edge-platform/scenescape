@@ -27,6 +27,7 @@ from scene_common.mesh_util import extractMeshFromGLB, getPosedMeshFootprint
 
 from . import glb_staging
 from .glb_bake import bake_layers
+from .glb_composite import baseFrameSizeM
 from .glb_staging import (
   GlbAlignmentError, adopt_staged_preview, ensure_glb_preview,
   purge_stale_files, remove_staged_files, staged_glb_name, staged_glb_path
@@ -110,7 +111,7 @@ def _get_aligned_footprint_size_m(glb_path):
 
 
 def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anchor_heading,
-                                  glb_path=None):
+                                  glb_path=None, frame_size=None):
   """Compute GLB mesh pose and map_corners_lla to place it at the anchor in the frame.
 
   Frame local origin is at the SW corner (0, 0), with local corners:
@@ -123,6 +124,8 @@ def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anch
   - The frame's local->LLA transform is preserved
 
   glb_path must be provided to load the actual mesh and extract vertex data.
+  frame_size is the (width, height) in metres of the image the frame corners enclose; when None
+  the extent is measured from the corners.
 
   Returns (rotation, translation, map_corners_lla):
     rotation: [rotation_x, rotation_y, rotation_z] in degrees (Euler XYZ intrinsic)
@@ -136,7 +139,7 @@ def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anch
   _, _, frame_heading, _, _ = footprintAnchorFromCornersLLA(frame_corners_lla)
 
   # Convert anchor (global LLA) to frame-local metres
-  anchor_local = llaToFrameLocalXY(frame_corners_lla, anchor_lat, anchor_lng)
+  anchor_local = llaToFrameLocalXY(frame_corners_lla, anchor_lat, anchor_lng, frame_size)
 
   # Load raw mesh and apply axis conversion
   mesh, _ = extractMeshFromGLB(glb_path, rotation=None)
@@ -175,12 +178,14 @@ def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anch
   # Compute map_corners_lla using controller's path:
   # getPosedMeshFootprint(RAW mesh, rotation, translation) -> calculateTRSLocal2LLAFromSurfacePoints
   mesh_footprint = getPosedMeshFootprint(mesh, rotation, translation)
-  return rotation, translation, footprint_to_lla(frame_corners_lla, mesh_footprint)
+  return rotation, translation, footprint_to_lla(frame_corners_lla, mesh_footprint, frame_size)
 
 
-def footprint_to_lla(frame_corners_lla, footprint):
+def footprint_to_lla(frame_corners_lla, footprint, frame_size=None):
   """Convert a frame-local footprint (4x3, corners SW, SE, NE, NW at z=0) to LLA corners."""
   _, _, _, frame_width, frame_height = footprintAnchorFromCornersLLA(frame_corners_lla)
+  if frame_size is not None:
+    frame_width, frame_height = frame_size
   frame_corners_local = np.array([
     [0.0, 0.0, 0.0],
     [frame_width, 0.0, 0.0],
@@ -297,8 +302,7 @@ def _snapshot_base_map(scene):
     scene.base_map.save(f'base_{scene.name}{base_ext}', File(f), save=False)
   delete_replaced_file_after_commit(scene, previous_base)
   scene.base_scale = scene.scale
-  if not scene.base_map_corners_lla:
-    scene.base_map_corners_lla = scene.map_corners_lla
+  scene.base_map_corners_lla = scene.map_corners_lla
 
 
 def _restore_base_map(scene):
@@ -336,21 +340,27 @@ def _place_single_layer(scene, layer):
   anchor = layer.anchor
   rotation, translation, map_corners = compute_glb_pose_and_corners(
     _frame_corners(scene), anchor['lat'], anchor['lng'], anchor['heading_deg'],
-    glb_path=layer.file.path
+    glb_path=layer.file.path, frame_size=baseFrameSizeM(scene)
   )
   _set_pose(scene, rotation, translation, map_corners)
 
 
 def _place_baked_layers(scene, layers):
   """Place several layers as one baked GLB, so the scene map keeps an identity pose."""
+  total_bytes = sum(layer.file.size for layer in layers)
+  if total_bytes > settings.GLB_BAKE_MAX_BYTES:
+    raise GlbAlignmentError(
+      409, f'Placed GLB layers total {total_bytes / (1024 * 1024):.0f} MB, '
+           f'over the {settings.GLB_BAKE_MAX_BYTES / (1024 * 1024):g} MB limit for one scene map')
   frame_corners = _frame_corners(scene)
+  frame_size = baseFrameSizeM(scene)
   parts = []
   footprints = []
   for layer in layers:
     anchor = layer.anchor
     rotation, translation, _ = compute_glb_pose_and_corners(
       frame_corners, anchor['lat'], anchor['lng'], anchor['heading_deg'],
-      glb_path=layer.file.path
+      glb_path=layer.file.path, frame_size=frame_size
     )
     parts.append((layer.file.path, rotation, translation))
     raw_mesh, _ = extractMeshFromGLB(layer.file.path, rotation=None)
@@ -372,13 +382,14 @@ def _place_baked_layers(scene, layers):
   delete_replaced_file_after_commit(scene, previous_map)
   scene.resetRotation()
   scene.resetTranslation()
-  scene.map_corners_lla = footprint_to_lla(frame_corners, baked_corners)
+  scene.map_corners_lla = footprint_to_lla(frame_corners, baked_corners, frame_size)
 
 
 def build_scene_map(scene):
   """Place the enabled layers as the scene map: one layer directly, several baked into one GLB.
 
-  The only writer of the scene map pose. Callers hold the scene row lock and save the scene.
+  The only writer of the scene map pose. Callers hold the scene row lock and save the scene,
+  and that save renders the thumbnail because the map and pose changed.
   """
   layers = list(scene.glb_layers.filter(enabled=True))
   if not layers:
@@ -393,7 +404,6 @@ def build_scene_map(scene):
     _place_baked_layers(scene, layers)
   scene.scale_x, scene.scale_y, scene.scale_z = 1.0, 1.0, 1.0
   scene.use_glb_map = True
-  scene.saveThumbnail()
 
 
 def disable_all_layers(scene):

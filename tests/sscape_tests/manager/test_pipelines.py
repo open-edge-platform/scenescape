@@ -302,9 +302,9 @@ class PipelineTests(TestCase):
     self.assertEqual(executor.loader.detect_conflicts(), {})
     graph = executor.loader.graph
     self.assertEqual(graph.leaf_nodes('manager'),
-                     [('manager', '0022_remove_scene_glb_apply_all')])
+                     [('manager', '0020_meshgenerationrequest_replace_glb')])
     self.assertIn(('manager', '0013_dlsps_pipeline_integration'),
-                  graph.forwards_plan(('manager', '0022_remove_scene_glb_apply_all')))
+                  graph.forwards_plan(('manager', '0020_meshgenerationrequest_replace_glb')))
     state = executor.loader.project_state()
     historical = state.apps.get_model('manager', 'Pipeline')
     for name in ('id', 'name', 'pipeline', 'vippet_pipeline_id'):

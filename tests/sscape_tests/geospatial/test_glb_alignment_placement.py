@@ -311,6 +311,43 @@ def test_aligned_footprint_size_matches_rotated_vertex_extent(mesh_type, align_r
   assert np.allclose([width, height], expected, atol=1e-6)
 
 
+@pytest.mark.parametrize("frame_heading", [0.0, 25.0])
+@pytest.mark.parametrize("anchor_offset", [(0.0, 0.0), (30.0, -10.0)])
+def test_pose_uses_the_image_extent_when_it_differs_from_the_corner_extent(
+    frame_heading, anchor_offset, temp_glb_dir):
+  """Cameras sit in image metres (pixels / scale), so the pose and corners must use that frame.
+
+  The corners span 120x80 m but the image is 100x70 m (as a real snapshot differs by 0.1 to 0.6 %,
+  exaggerated here). The posed footprint must be centred on the anchor in image metres, and its
+  corners must equal the image-frame TRS of the posed footprint.
+  """
+  image_size = (100.0, 70.0)
+  glb_path = _create_box_glb(width_m=30.0, height_m=3.0, depth_m=20.0,
+                             path=os.path.join(temp_glb_dir, 'box.glb'))
+  frame_corners_lla = localFootprintCornersLLA(
+    center_lat=52.0, center_lng=21.0, heading_deg=frame_heading, width_m=120.0, height_m=80.0
+  )
+  frame_trs = calculateTRSLocal2LLAFromSurfacePoints(
+    np.array([[0, 0, 0], [image_size[0], 0, 0], [image_size[0], image_size[1], 0],
+              [0, image_size[1], 0]]), frame_corners_lla
+  )
+  anchor_local = np.array([image_size[0] / 2 + anchor_offset[0], image_size[1] / 2 + anchor_offset[1], 0.0])
+  anchor_lla = convertECEFToLLA(frame_trs[:3, :3] @ anchor_local + frame_trs[:3, 3])
+
+  with patch.object(glb_staging, 'ALIGN_ROTATION_X', 90.0):
+    rotation, translation, map_corners_lla = glb_state.compute_glb_pose_and_corners(
+      frame_corners_lla, anchor_lla[0], anchor_lla[1], frame_heading, glb_path=glb_path,
+      frame_size=image_size
+    )
+
+  mesh, _ = extractMeshFromGLB(glb_path, rotation=None)
+  footprint = getPosedMeshFootprint(mesh, rotation, translation)
+  assert np.allclose(footprint[:, :2].mean(axis=0), anchor_local[:2], atol=1e-3)
+  expected_ecef = (frame_trs[:3, :3] @ footprint.T).T + frame_trs[:3, 3]
+  expected_lla = np.array([convertECEFToLLA(c) for c in expected_ecef])
+  assert np.abs(expected_lla[:, :2] - np.asarray(map_corners_lla)[:, :2]).max() < 1e-6
+
+
 def test_missing_glb_path_raises_error():
   """Negative: missing glb_path raises GlbAlignmentError(400)."""
   frame_corners_lla = localFootprintCornersLLA(

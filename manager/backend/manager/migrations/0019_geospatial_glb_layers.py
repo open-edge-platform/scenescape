@@ -87,6 +87,7 @@ class Migration(migrations.Migration):
         ('anchor', models.JSONField(default=dict)),
         ('enabled', models.BooleanField(default=False)),
         ('order', models.PositiveSmallIntegerField()),
+        ('name', models.CharField(blank=True, default='', max_length=100)),
         ('scene', models.ForeignKey(
           on_delete=django.db.models.deletion.CASCADE,
           related_name='glb_layers', to='manager.scene')),

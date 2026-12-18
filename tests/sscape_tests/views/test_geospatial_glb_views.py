@@ -330,8 +330,8 @@ class TestGeospatialGlbCommit(CommitBaseSetup):
     self.assertTrue(self.scene.map)
     self.assertTrue(self.scene.map.name.endswith('.png'))
 
-  def test_commit_stores_thumbnail_when_save_skips_regeneration(self):
-    """Thumbnail is stored on apply even when Scene.save() skips regenerating it."""
+  def test_apply_stores_thumbnail_with_one_render(self):
+    """Applying a GLB stores the thumbnail and renders it once, in Scene.save()."""
     self._create_old_map()
     self._set_frame()
     token = self._stage_glb()
@@ -339,13 +339,14 @@ class TestGeospatialGlbCommit(CommitBaseSetup):
 
     with self.captureOnCommitCallbacks(execute=True):
       self._post_commit(**body)
-    with patch.object(Scene, "regenerateThumbnail", return_value=False):
-      with self.captureOnCommitCallbacks(execute=True):
-        resp = self._apply_glb()
+    self.render_mock.reset_mock()
+    with self.captureOnCommitCallbacks(execute=True):
+      resp = self._apply_glb()
 
     self.assertEqual(resp.status_code, 200)
     self.scene.refresh_from_db()
     self.assertTrue(self.scene.thumbnail)
+    self.assertEqual(self.render_mock.call_count, 1)
 
   def test_commit_anchor_round_trips_with_tolerance(self):
     """GET after commit returns anchor matching posted within 1e-6 deg / 0.01 deg heading."""

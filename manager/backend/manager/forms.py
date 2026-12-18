@@ -251,6 +251,10 @@ class SceneUpdateForm(ModelForm):
     map_file_ext = os.path.splitext(self.instance.map.name)[1].lower() if self.instance.map else None
 
     if new_map_file:
+      if self.instance.use_glb_map:
+        raise forms.ValidationError({
+          'map': ['A GLB map is applied to this scene. Remove it before uploading a new map.']
+        })
       map_file_ext = os.path.splitext(new_map_file.name)[1].lower()
       if map_file_ext == ".zip":
         self.updatePolycamHash(new_map_file)
