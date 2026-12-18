@@ -1,15 +1,17 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-"""Static security regression checks for repository configuration and source.
+"""Static security checks for repository configuration and source.
 
-The Zephyr creator skips marked tests unless --force is used. The current markers
-are placeholders: replace them with the created keys before uploading results.
-Using --force again after creation would create duplicate cases.
+These tests read files from the repository and make pattern or structure assertions;
+they do not start services or exercise runtime behavior. A failing test means the
+checked-in configuration or source does not currently satisfy the asserted mitigation.
+It is not, by itself, proof that the issue is exploitable.
+
+Run the complete set with: pytest tests/security/static
 """
 
-# Replace provisional Zephyr IDs with the assigned IDs before merge.
-
+import ast
 import json
 import re
 from pathlib import Path
@@ -31,7 +33,7 @@ def _load_yaml(relative_path: str) -> dict:
   return data
 
 
-@pytest.mark.test_name("NEX-T99901")
+@pytest.mark.test_name("NEX-T32154")
 def test_t001_broker_rejects_anonymous_clients(result_recorder):
   """
   ## Name
@@ -51,7 +53,7 @@ def test_t001_broker_rejects_anonymous_clients(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99902")
+@pytest.mark.test_name("NEX-T32155")
 def test_t003_helm_broker_nodeport_is_disabled_by_default(result_recorder):
   """
   ## Name
@@ -70,7 +72,7 @@ def test_t003_helm_broker_nodeport_is_disabled_by_default(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99903")
+@pytest.mark.test_name("NEX-T32156")
 def test_t005_controller_validates_inbound_detection_messages(result_recorder):
   """
   ## Name
@@ -90,7 +92,7 @@ def test_t005_controller_validates_inbound_detection_messages(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99904")
+@pytest.mark.test_name("NEX-T32157")
 def test_t006_service_accounts_are_not_superusers(result_recorder):
   """
   ## Name
@@ -109,7 +111,7 @@ def test_t006_service_accounts_are_not_superusers(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99905")
+@pytest.mark.test_name("NEX-T32158")
 def test_t007_broker_does_not_mount_the_entire_secrets_directory(result_recorder):
   """
   ## Name
@@ -128,7 +130,7 @@ def test_t007_broker_does_not_mount_the_entire_secrets_directory(result_recorder
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99906")
+@pytest.mark.test_name("NEX-T32159")
 def test_t008_mapping_api_enforces_authentication(result_recorder):
   """
   ## Name
@@ -147,7 +149,7 @@ def test_t008_mapping_api_enforces_authentication(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99907")
+@pytest.mark.test_name("NEX-T32160")
 def test_t009_reid_grpc_server_does_not_bind_an_insecure_port(result_recorder):
   """
   ## Name
@@ -166,7 +168,7 @@ def test_t009_reid_grpc_server_does_not_bind_an_insecure_port(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99908")
+@pytest.mark.test_name("NEX-T32161")
 def test_t010_broker_limits_message_size(result_recorder):
   """
   ## Name
@@ -185,7 +187,7 @@ def test_t010_broker_limits_message_size(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99909")
+@pytest.mark.test_name("NEX-T32162")
 def test_t011_demo_rtsp_port_is_not_published_on_all_interfaces(result_recorder):
   """
   ## Name
@@ -204,7 +206,7 @@ def test_t011_demo_rtsp_port_is_not_published_on_all_interfaces(result_recorder)
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99910")
+@pytest.mark.test_name("NEX-T32163")
 def test_t012_manager_build_does_not_download_an_unpinned_latest_artifact(result_recorder):
   """
   ## Name
@@ -223,7 +225,7 @@ def test_t012_manager_build_does_not_download_an_unpinned_latest_artifact(result
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99911")
+@pytest.mark.test_name("NEX-T32164")
 def test_t013_postgres_pod_does_not_disable_apparmor(result_recorder):
   """
   ## Name
@@ -243,7 +245,7 @@ def test_t013_postgres_pod_does_not_disable_apparmor(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99912")
+@pytest.mark.test_name("NEX-T32165")
 def test_t014_web_container_enables_no_new_privileges(result_recorder):
   """
   ## Name
@@ -263,7 +265,7 @@ def test_t014_web_container_enables_no_new_privileges(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99913")
+@pytest.mark.test_name("NEX-T32166")
 def test_t015_service_password_is_not_written_to_env_file(result_recorder):
   """
   ## Name
@@ -282,7 +284,7 @@ def test_t015_service_password_is_not_written_to_env_file(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99914")
+@pytest.mark.test_name("NEX-T32167")
 def test_t016_allowed_hosts_are_not_wildcarded_by_default(result_recorder):
   """
   ## Name
@@ -301,7 +303,7 @@ def test_t016_allowed_hosts_are_not_wildcarded_by_default(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99915")
+@pytest.mark.test_name("NEX-T32168")
 def test_t017_tracker_container_is_read_only_and_drops_capabilities(result_recorder):
   """
   ## Name
@@ -322,7 +324,7 @@ def test_t017_tracker_container_is_read_only_and_drops_capabilities(result_recor
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99916")
+@pytest.mark.test_name("NEX-T32169")
 def test_t020_model_zip_extraction_checks_uncompressed_size(result_recorder):
   """
   ## Name
@@ -341,7 +343,7 @@ def test_t020_model_zip_extraction_checks_uncompressed_size(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99917")
+@pytest.mark.test_name("NEX-T32170")
 def test_t021_model_directory_responses_do_not_echo_raw_exceptions(result_recorder):
   """
   ## Name
@@ -360,7 +362,7 @@ def test_t021_model_directory_responses_do_not_echo_raw_exceptions(result_record
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99918")
+@pytest.mark.test_name("NEX-T32171")
 def test_t022_django_debug_is_disabled_by_default(result_recorder):
   """
   ## Name
@@ -379,7 +381,7 @@ def test_t022_django_debug_is_disabled_by_default(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99919")
+@pytest.mark.test_name("NEX-T32172")
 def test_t023_session_and_csrf_cookies_are_secure(result_recorder):
   """
   ## Name
@@ -400,7 +402,7 @@ def test_t023_session_and_csrf_cookies_are_secure(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99920")
+@pytest.mark.test_name("NEX-T32173")
 def test_t024_public_tls_listener_rejects_tls12(result_recorder):
   """
   ## Name
@@ -419,7 +421,7 @@ def test_t024_public_tls_listener_rejects_tls12(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99921")
+@pytest.mark.test_name("NEX-T32174")
 def test_t025_controller_tracing_does_not_force_insecure_transport(result_recorder):
   """
   ## Name
@@ -438,7 +440,7 @@ def test_t025_controller_tracing_does_not_force_insecure_transport(result_record
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99922")
+@pytest.mark.test_name("NEX-T32175")
 def test_t026_postgres_port_is_not_published(result_recorder):
   """
   ## Name
@@ -457,7 +459,7 @@ def test_t026_postgres_port_is_not_published(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99923")
+@pytest.mark.test_name("NEX-T32176")
 def test_t027_ntp_port_is_not_published(result_recorder):
   """
   ## Name
@@ -476,7 +478,7 @@ def test_t027_ntp_port_is_not_published(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99924")
+@pytest.mark.test_name("NEX-T32177")
 def test_t029_proxy_checks_backend_certificate_names(result_recorder):
   """
   ## Name
@@ -495,27 +497,46 @@ def test_t029_proxy_checks_backend_certificate_names(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99925")
+@pytest.mark.test_name("NEX-T32178")
 def test_t031_calibration_model_hash_is_verified(result_recorder):
   """
   ## Name
   T-031 Calibration Model SHA-256 Verification
 
   ## Objective
-  Check the calibration model loader source for SHA-256 and actual digest references.
+  Check that the calibration model loader compares the computed SHA-256 digest with the
+  expected digest and rejects the model on a mismatch.
 
   ## Steps
-  1. Read autocalibration/tools/ondemand_model_loader.py.
-  2. Verify the source contains hashlib.sha256() and actual_sha256.
+  1. Parse autocalibration/tools/ondemand_model_loader.py.
+  2. Locate check_model_integrity and verify it contains an inequality comparison against
+     EXPECTED_SHA256.
+  3. Verify the branch taken on a mismatch returns False.
   """
-  content = _read_text("autocalibration/tools/ondemand_model_loader.py")
+  tree = ast.parse(_read_text("autocalibration/tools/ondemand_model_loader.py"))
+  function = next(
+    node for node in ast.walk(tree)
+    if isinstance(node, ast.FunctionDef) and node.name == "check_model_integrity"
+  )
+  mismatch_branches = [
+    node for node in ast.walk(function)
+    if isinstance(node, ast.If)
+    and isinstance(node.test, ast.Compare)
+    and isinstance(node.test.ops[0], ast.NotEq)
+    and "EXPECTED_SHA256" in ast.unparse(node.test)
+  ]
 
-  assert "hashlib.sha256()" in content
-  assert "actual_sha256" in content
+  assert len(mismatch_branches) == 1
+  assert any(
+    isinstance(node, ast.Return)
+    and isinstance(node.value, ast.Constant)
+    and node.value.value is False
+    for node in ast.walk(ast.Module(body=mismatch_branches[0].body, type_ignores=[]))
+  )
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99926")
+@pytest.mark.test_name("NEX-T32179")
 def test_t033_manager_logging_is_configured(result_recorder):
   """
   ## Name
@@ -534,7 +555,7 @@ def test_t033_manager_logging_is_configured(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99927")
+@pytest.mark.test_name("NEX-T32180")
 def test_t034_content_security_policy_does_not_allow_unsafe_eval(result_recorder):
   """
   ## Name
@@ -553,7 +574,7 @@ def test_t034_content_security_policy_does_not_allow_unsafe_eval(result_recorder
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99928")
+@pytest.mark.test_name("NEX-T32181")
 def test_t035_cluster_analytics_webui_enforces_authentication(result_recorder):
   """
   ## Name
@@ -572,7 +593,7 @@ def test_t035_cluster_analytics_webui_enforces_authentication(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99929")
+@pytest.mark.test_name("NEX-T32182")
 def test_t039_codeql_actions_are_pinned_to_commit_shas(result_recorder):
   """
   ## Name
@@ -591,7 +612,7 @@ def test_t039_codeql_actions_are_pinned_to_commit_shas(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99930")
+@pytest.mark.test_name("NEX-T32183")
 def test_t040_apache_connection_limits_are_configured(result_recorder):
   """
   ## Name
@@ -610,7 +631,7 @@ def test_t040_apache_connection_limits_are_configured(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99931")
+@pytest.mark.test_name("NEX-T32184")
 def test_t041_hardening_guide_covers_api_key_protection(result_recorder):
   """
   ## Name
@@ -629,8 +650,8 @@ def test_t041_hardening_guide_covers_api_key_protection(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99932")
-def test_t043_tracker_observation_processor_client_uses_tls_by_default(result_recorder):
+@pytest.mark.test_name("NEX-T32185")
+def test_t043_tracker_observation_processor_client_has_tls_credentials_path(result_recorder):
   """
   ## Name
   T-043 Tracker Observation Processor TLS Configuration
@@ -650,7 +671,7 @@ def test_t043_tracker_observation_processor_client_uses_tls_by_default(result_re
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99933")
+@pytest.mark.test_name("NEX-T32186")
 def test_t044_observation_processor_requires_client_authentication(result_recorder):
   """
   ## Name
@@ -669,7 +690,7 @@ def test_t044_observation_processor_requires_client_authentication(result_record
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99934")
+@pytest.mark.test_name("NEX-T32187")
 def test_t046_mapping_identifiers_are_fully_matched(result_recorder):
   """
   ## Name
@@ -691,7 +712,7 @@ def test_t046_mapping_identifiers_are_fully_matched(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99935")
+@pytest.mark.test_name("NEX-T32188")
 def test_t047_mqtt_callback_exceptions_are_contained(result_recorder):
   """
   ## Name
@@ -711,7 +732,7 @@ def test_t047_mqtt_callback_exceptions_are_contained(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99936")
+@pytest.mark.test_name("NEX-T32189")
 def test_t048_manager_dlsps_client_authenticates_to_dlsps(result_recorder):
   """
   ## Name
@@ -730,7 +751,7 @@ def test_t048_manager_dlsps_client_authenticates_to_dlsps(result_recorder):
   result_recorder.success()
 
 
-@pytest.mark.test_name("NEX-T99937")
+@pytest.mark.test_name("NEX-T32190")
 def test_t051_dlsps_container_is_hardened(result_recorder):
   """
   ## Name
