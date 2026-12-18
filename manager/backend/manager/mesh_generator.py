@@ -705,6 +705,7 @@ class MeshGenerator:
         with glb_state.discard_files_on_failure(scene):
           # Disables every GLB layer and restores the pre-GLB base map before the mesh overwrites scene.map
           glb_state.disable_all_layers(scene)
+          glb_state.delete_replaced_file_after_commit(scene, scene.map.name)
           scene.map.save(glb_filename, ContentFile(glb_exported_bytes), save=False)
 
           scene.map_processed = get_iso_time()

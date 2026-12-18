@@ -24,7 +24,7 @@ const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(input.path, 'utf8') + ';this.MapInterface = MapInterface;', ctx);
 const calc = ctx.MapInterface.prototype.calculateScale;
 const out = input.cases.map(([lat, zoom, tile]) =>
-  tile === undefined ? calc.call({}, lat, zoom) : calc.call({}, lat, zoom, tile));
+  calc.call({ _tileSizePx: () => tile ?? 256 }, lat, zoom));
 console.log(JSON.stringify(out));
 """
 

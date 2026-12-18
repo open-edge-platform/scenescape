@@ -301,7 +301,7 @@ def test_aligned_footprint_size_matches_rotated_vertex_extent(mesh_type, align_r
     _create_l_shaped_prism_glb(path=path)
 
   mesh, _ = extractMeshFromGLB(path, rotation=None)
-  rotated = (Rotation.from_euler('x', [align_rotation_x], degrees=True).as_matrix()
+  rotated = (Rotation.from_euler('x', align_rotation_x, degrees=True).as_matrix()
              @ mesh.vertex.positions.numpy().T).T
   expected = rotated[:, :2].max(axis=0) - rotated[:, :2].min(axis=0)
 

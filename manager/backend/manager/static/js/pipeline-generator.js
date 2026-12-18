@@ -1,9 +1,32 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-/* global getCsrfToken, requestJson */
-
 "use strict";
+
+function getCsrfToken() {
+  const input = document.querySelector("[name=csrfmiddlewaretoken]");
+  if (input && input.value) {
+    return input.value;
+  }
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+async function requestJson(url, { method, csrfToken, body }) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw Object.assign(new Error(`HTTP ${response.status}`), { data });
+  }
+  return data;
+}
 
 // Initialize pipeline generation functionality when DOM is loaded
 document.addEventListener("DOMContentLoaded", function () {

@@ -128,7 +128,11 @@ def staged_glb_path(token):
   except (ValueError, AttributeError):
     raise GlbAlignmentError(400, 'Invalid token')
   path = os.path.join(staging_dir(), f'{canonical}.glb')
-  if not os.path.isfile(path):
+  try:
+    expired = time.time() - os.path.getmtime(path) > STAGING_TTL_SECONDS
+  except OSError:
+    expired = True
+  if expired:
     raise GlbAlignmentError(404, 'Staged GLB not found or expired')
   return path
 

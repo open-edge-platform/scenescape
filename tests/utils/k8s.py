@@ -488,9 +488,10 @@ class K8sManager:
     ]
 
     # The default 600s progress deadline would fail rollouts before the wait below ends.
+    # Web keeps the chart's own progressDeadlineSeconds, so it is not patched.
     deadline = json.dumps({"spec": {"progressDeadlineSeconds": _ROLLOUT_TIMEOUT}})
     for resource in _CORE_RESOURCES:
-      if resource.startswith("deployment/"):
+      if resource.startswith("deployment/") and resource != f"deployment/{_RELEASE_NAME}-web-dep":
         _run([
           "kubectl", "patch", resource, "-n", _NAMESPACE,
           "--kubeconfig", self.kubeconfig, "--type=merge", "-p", deadline,

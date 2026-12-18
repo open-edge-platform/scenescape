@@ -3760,6 +3760,10 @@ paths:
                 map:
                   type: string
                   format: binary
+                override_glb:
+                  type: boolean
+                  default: false
+                  description: Set to true to replace an applied GLB map with the generated mesh
           application/json:
             schema:
               type: object
@@ -3778,6 +3782,8 @@ paths:
           description: Forbidden - superuser required
         "404":
           description: Scene not found
+        "409":
+          description: A GLB map is applied to the scene and override_glb is not true; generation does not start
         "500":
           description: Mapping service error
   /scene/{uid}/generate-mesh-status/:

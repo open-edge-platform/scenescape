@@ -11,6 +11,7 @@ import {
 import { getViewportState } from "../viewport/store";
 import { glbEntityId, type GlbLayerEntity } from "../viewport/types";
 import { glbApi, type GlbLayer } from "./glbApi";
+import type { RestError } from "./rest";
 
 type GlbLayerState = {
   /** The scene is geospatial, so the layer endpoints answer. */
@@ -47,18 +48,30 @@ function glbEntities(): GlbLayerEntity[] {
   );
 }
 
+let latestLoad = 0;
+
 /** Fetch the layers and mirror them into the viewport store; unsaved anchor edits survive. */
 export async function loadGlbLayers(
   authToken: string,
   sceneId: string,
 ): Promise<void> {
+  const load = ++latestLoad;
   let data;
   try {
     data = await glbApi.listLayers(authToken, sceneId);
-  } catch {
+  } catch (err) {
+    if (
+      load !== latestLoad ||
+      (err as RestError | undefined)?.status !== 400
+    ) {
+      return;
+    }
     // Non-geospatial scenes have no layers; the endpoints refuse them.
     useGlbLayerStore.setState({ supported: false, maxLayers: 0 });
     getViewportState().removeEntities(glbEntities().map((e) => e.id));
+    return;
+  }
+  if (load !== latestLoad) {
     return;
   }
   useGlbLayerStore.setState({ supported: true, maxLayers: data.max_layers });

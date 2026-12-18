@@ -143,7 +143,7 @@ def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anch
   vertices_raw = mesh.vertex.positions.numpy()  # (N, 3)
 
   # Apply axis conversion: A = Rx(ALIGN_ROTATION_X)
-  R_x = Rotation.from_euler('x', [glb_staging.ALIGN_ROTATION_X], degrees=True)
+  R_x = Rotation.from_euler('x', glb_staging.ALIGN_ROTATION_X, degrees=True)
   min_z_a = np.min(vertices_raw @ R_x.as_matrix()[2])
 
   # Rectangle centre in aligned frame (SW and NE are opposite corners, z=0)
@@ -158,7 +158,7 @@ def compute_glb_pose_and_corners(frame_corners_lla, anchor_lat, anchor_lng, anch
   theta_deg = (frame_heading - anchor_heading) % 360.0
 
   # R_total = Rz(theta) @ Rx(ALIGN_ROTATION_X)
-  R_rz = Rotation.from_euler('z', [theta_deg], degrees=True)
+  R_rz = Rotation.from_euler('z', theta_deg, degrees=True)
   R_total = R_rz * R_x  # scipy: multiply in order of application (A first, then Rz)
   euler_xyz = R_total.as_euler('XYZ', degrees=True)
   rotation = euler_xyz.tolist()
@@ -192,7 +192,7 @@ def footprint_to_lla(frame_corners_lla, footprint):
   return np.array([convertECEFToLLA(corner) for corner in posed_ecef]).tolist()
 
 
-def _delete_replaced_file_after_commit(scene, name):
+def delete_replaced_file_after_commit(scene, name):
   """Schedule deletion of a stored file that a scene field no longer points to.
 
   Runs on commit only: a rollback restores the row, which still needs the file.
@@ -295,7 +295,7 @@ def _snapshot_base_map(scene):
   previous_base = scene.base_map.name
   with scene.map.storage.open(scene.map.name, 'rb') as f:
     scene.base_map.save(f'base_{scene.name}{base_ext}', File(f), save=False)
-  _delete_replaced_file_after_commit(scene, previous_base)
+  delete_replaced_file_after_commit(scene, previous_base)
   scene.base_scale = scene.scale
   if not scene.base_map_corners_lla:
     scene.base_map_corners_lla = scene.map_corners_lla
@@ -310,18 +310,18 @@ def _restore_base_map(scene):
       scene.map.save(f'{scene.name}{base_ext}', File(f), save=False)
   else:
     scene.map = ''  # None crashes Scene.save() on the map-name check
-  _delete_replaced_file_after_commit(scene, previous_map)
+  delete_replaced_file_after_commit(scene, previous_map)
 
   scene.scale = scene.base_scale
   scene.map_corners_lla = scene.base_map_corners_lla
   scene.resetRotation()
   scene.resetTranslation()
-  _delete_replaced_file_after_commit(scene, scene.thumbnail.name)
+  delete_replaced_file_after_commit(scene, scene.thumbnail.name)
   scene.thumbnail = None
   scene.use_glb_map = False
 
   # The base file is removed on commit only: a rollback restores base_map, which still needs it
-  _delete_replaced_file_after_commit(scene, scene.base_map.name)
+  delete_replaced_file_after_commit(scene, scene.base_map.name)
   scene.base_map = None
   scene.base_scale = None
 
@@ -331,7 +331,7 @@ def _place_single_layer(scene, layer):
   previous_map = scene.map.name
   with layer.file.storage.open(layer.file.name, 'rb') as f:
     scene.map.save(f'{scene.name}.glb', File(f), save=False)
-  _delete_replaced_file_after_commit(scene, previous_map)
+  delete_replaced_file_after_commit(scene, previous_map)
 
   anchor = layer.anchor
   rotation, translation, map_corners = compute_glb_pose_and_corners(
@@ -369,7 +369,7 @@ def _place_baked_layers(scene, layers):
 
   previous_map = scene.map.name
   scene.map.save(f'{scene.name}.glb', ContentFile(bake_layers(parts)), save=False)
-  _delete_replaced_file_after_commit(scene, previous_map)
+  delete_replaced_file_after_commit(scene, previous_map)
   scene.resetRotation()
   scene.resetTranslation()
   scene.map_corners_lla = footprint_to_lla(frame_corners, baked_corners)
@@ -391,6 +391,7 @@ def build_scene_map(scene):
     _place_single_layer(scene, layers[0])
   else:
     _place_baked_layers(scene, layers)
+  scene.scale_x, scene.scale_y, scene.scale_z = 1.0, 1.0, 1.0
   scene.use_glb_map = True
   scene.saveThumbnail()
 

@@ -22,7 +22,7 @@ TEST_FLAGS=
 # This also bounds the web rollout wait below. The web Deployment's
 # progressDeadlineSeconds defaults to 2400s (web.progressDeadlineSeconds), so
 # raise INSTALL_TIMEOUT to at least that value if the first model download is slow.
-INSTALL_TIMEOUT?=1800s
+INSTALL_TIMEOUT?=3000s
 
 ifeq ($(DEPLOYMENT_TEST), 1)
 	TEST_FLAGS=--debug
