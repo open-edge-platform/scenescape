@@ -131,6 +131,11 @@ public:
     static std::array<double, 4> yawToQuaternion(double yaw_radians);
 
     /**
+     * @brief Compute 3x3 rotation matrix from Euler angles (XYZ intrinsic, degrees).
+     */
+    static cv::Matx33d eulerToRotationMatrix(const std::array<double, 3>& euler_degrees);
+
+    /**
      * @brief Get the camera position in world coordinates.
      */
     cv::Point3d getCameraOrigin() const;
@@ -162,11 +167,6 @@ private:
      */
     void batchNormalizedToWorld(const std::vector<cv::Point2f>& normalized,
                                 std::vector<cv::Point2d>& world, std::vector<uint8_t>& valid) const;
-
-    /**
-     * @brief Compute 3x3 rotation matrix from Euler angles (XYZ intrinsic, degrees).
-     */
-    static cv::Matx33d eulerToRotationMatrix(const std::array<double, 3>& euler_degrees);
 
     /**
      * @brief Convert degrees to radians.

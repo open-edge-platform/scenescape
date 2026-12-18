@@ -49,8 +49,6 @@ Explicitly out of scope:
 - **Object re-identification** — Track IDs reset on camera handoff (when non-overlapping) or long-term occlusion or object re-entry
 - **Historical persistence** — Tracking state lost on service restart
 - **Lease-based scaling** — Static scene partitioning only
-- **Multi-scene fusion** — No cross-scene track handoff
-- **Scene hierarchy** — Flat scene structure only; no parent-child scene relationships or nested regions
 - **Sensor tagging of a track** — No visibility array or per-sensor metadata on tracks
 - **Multi-camera detection metadata merging** — When a track is observed by multiple cameras in the same time chunk, detection metadata (`confidence`, `metadata`) from the last processed camera overwrites earlier values (last-write-wins, inherent RobotVision attributes API limitation)
 
@@ -73,10 +71,18 @@ graph LR
 
 **Topics Subscribed:**
 
-| Topic                      | Description                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| `scenescape/data/camera/+` | Detection messages with pixel bounding boxes or sensor-frame 3D measurements |
-| `scenescape/cmd/database`  | Database change notifications from Manager API (dynamic mode only)           |
+| Topic                                | Description                                                                                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `scenescape/data/camera/{camera_id}` | Detection messages with pixel bounding boxes or sensor-frame 3D measurements, one subscription per camera |
+| `scenescape/external/{child_id}/+`   | Tracks of a linked child scene (scene hierarchy), one subscription per child link                         |
+| `scenescape/cmd/database`            | Database change notifications from Manager API (dynamic mode only)                                        |
+
+**Scene hierarchy.** A parent scene lists its linked children (`children` in the scene configuration; in API mode read from `GET /api/v1/scenes/child`). The Tracker subscribes to `scenescape/external/{child_id}/+` for each link, validates messages against `scene-data.schema.json` and the `max_lag_s` check, moves the child's tracks into the parent frame with the link pose (position, velocity and rotation; size is unchanged) and publishes them with the parent's own tracks on `scenescape/data/scene/{parent_id}/{category}`. Child tracks are not tracked again:
+
+- `retrack=false`: the child's track IDs are kept.
+- `retrack=true`: the parent assigns its own IDs, stable while the child keeps reporting the track.
+
+The latest set of each child is held until the child's next message replaces it, or removed after `tracking.max_unreliable_time_s` of silence (an empty message removes it at once). While a scope holds child tracks it receives a chunk on every tick, so a parent without cameras keeps publishing and ends with an empty message. Link and `retrack` changes restart the service like any other database change. A scene may have no cameras if it has linked children. The `GET scenes/child` response contains broker credentials of remote children; only `child`, `remote_child_id`, `parent`, `retrack` and `transform` are read and the response is never logged.
 
 **Detection Message:**
 

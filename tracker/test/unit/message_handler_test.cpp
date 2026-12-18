@@ -1484,5 +1484,152 @@ TEST_F(MessageHandlerTest, Start_NoSubscriptionsWithEmptyRegistry) {
     handler.start();
 }
 
+// ----- Child scene tracks (external/{publisher_id}/{thing_type}) ---------------------------------
+
+constexpr const char* PARENT_ID = "parent-scene";
+constexpr const char* CHILD_ID = "child-scene";
+
+SceneRegistry createHierarchyRegistry(bool retrack = false) {
+    ChildLink link;
+    link.uid = CHILD_ID;
+    link.retrack = retrack;
+    link.transform.translation = {5.0, 0.0, 0.0};
+
+    Scene parent; // camera-less
+    parent.uid = PARENT_ID;
+    parent.name = "Parent";
+    parent.children = {link};
+
+    SceneRegistry registry;
+    registry.register_scenes({parent});
+    return registry;
+}
+
+std::string childMessage(const std::string& objects = R"([{
+        "id": "child-track", "translation": [1, 2, 0], "velocity": [0, 0, 0],
+        "size": [0.5, 0.5, 1.8], "rotation": [0, 0, 0, 1], "confidence": 0.8,
+        "metadata": {"hair": "brown", "reid": {"embedding": "abc"}}}])") {
+    return std::format(R"({{"id": "{}", "name": "Child", "timestamp": "2026-01-27T12:00:00.000Z",
+                         "objects": {}}})",
+                       CHILD_ID, objects);
+}
+
+TEST_F(MessageHandlerTest, Start_SubscribesToLinkedChildren) {
+    const auto registry = createHierarchyRegistry();
+    EXPECT_CALL(*mock_client_,
+                subscribe(std::format(MessageHandler::TOPIC_EXTERNAL_SUBSCRIBE_PATTERN, CHILD_ID)))
+        .Times(1);
+
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_BufferedAsTrackBatchOfParentScope) {
+    const auto registry = createHierarchyRegistry(true);
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/person", CHILD_ID),
+                                  childMessage());
+
+    EXPECT_EQ(handler.getBufferedCount(), 1);
+    EXPECT_TRUE(test_buffer_.pop_all().empty());
+    auto snapshot = test_buffer_.pop_all_tracks();
+    const TrackingScope scope{PARENT_ID, "person"};
+    ASSERT_TRUE(snapshot.contains(scope));
+    const auto& batch = snapshot[scope].at(CHILD_ID);
+    EXPECT_TRUE(batch.retrack);
+    EXPECT_EQ(batch.transform.translation[0], 5.0);
+    ASSERT_EQ(batch.tracks.size(), 1u);
+    const auto& track = batch.tracks[0];
+    EXPECT_EQ(track.id, "child-track");
+    EXPECT_EQ(track.category, "person");
+    EXPECT_EQ(track.translation[1], 2.0);
+    EXPECT_EQ(track.confidence, 0.8);
+    EXPECT_EQ(track.metadata_json, R"({"hair":"brown"})") << "reid must not be copied";
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_FromUnlinkedPublisherIsIgnored) {
+    const auto registry = createHierarchyRegistry();
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+
+    mock_client_->simulateMessage("scenescape/external/stranger/person", childMessage());
+
+    EXPECT_EQ(handler.getBufferedCount(), 0);
+    EXPECT_EQ(handler.getRejectedCount(), 1);
+    EXPECT_TRUE(test_buffer_.empty());
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_LaggedMessageIsDropped) {
+    const auto registry = createHierarchyRegistry();
+    TrackingConfig lag_config{.max_lag_s = 0.001, .time_chunking_rate_fps = 15, .max_workers = 10};
+    MessageHandler handler(mock_client_, registry, test_buffer_, lag_config, false);
+    handler.start();
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/person", CHILD_ID),
+                                  childMessage());
+
+    EXPECT_EQ(handler.getLaggedCount(), 1);
+    EXPECT_TRUE(test_buffer_.empty());
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_SchemaInvalidMessageIsRejected) {
+    const auto registry = createHierarchyRegistry();
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, true,
+                           TRACKER_SCHEMA_DIR);
+    handler.start();
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/person", CHILD_ID),
+                                  R"({"id": "x", "timestamp": "2026-01-27T12:00:00.000Z"})");
+
+    EXPECT_EQ(handler.getRejectedCount(), 1);
+    EXPECT_TRUE(test_buffer_.empty());
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_InvalidCategoryIsRejected) {
+    const auto registry = createHierarchyRegistry();
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/per+son", CHILD_ID),
+                                  childMessage());
+
+    EXPECT_EQ(handler.getRejectedCount(), 1);
+    EXPECT_TRUE(test_buffer_.empty());
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_SkipsInvalidObjectsKeepsValidOnes) {
+    const auto registry = createHierarchyRegistry();
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+    const auto objects = R"([
+        {"id": "bad", "translation": [1, 2], "velocity": [0, 0, 0],
+         "size": [1, 1, 1], "rotation": [0, 0, 0, 1]},
+        {"id": "good", "translation": [1, 2, 0], "velocity": [0, 0, 0],
+         "size": [1, 1, 1], "rotation": [0, 0, 0, 1]}])";
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/person", CHILD_ID),
+                                  childMessage(objects));
+
+    auto snapshot = test_buffer_.pop_all_tracks();
+    const auto& tracks = snapshot[{PARENT_ID, "person"}].at(CHILD_ID).tracks;
+    ASSERT_EQ(tracks.size(), 1u);
+    EXPECT_EQ(tracks[0].id, "good");
+}
+
+TEST_F(MessageHandlerTest, ChildMessage_EmptyObjectsBecomesEmptyBatch) {
+    const auto registry = createHierarchyRegistry();
+    MessageHandler handler(mock_client_, registry, test_buffer_, test_config_, false);
+    handler.start();
+
+    mock_client_->simulateMessage(std::format("scenescape/external/{}/person", CHILD_ID),
+                                  childMessage("[]"));
+
+    auto snapshot = test_buffer_.pop_all_tracks();
+    const auto& tracks = snapshot[{PARENT_ID, "person"}].at(CHILD_ID).tracks;
+    EXPECT_TRUE(tracks.empty());
+}
+
 } // namespace
 } // namespace tracker

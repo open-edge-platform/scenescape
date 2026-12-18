@@ -302,3 +302,62 @@ def tracker_service_api(tls_certs):
   finally:
     print(f"\nCleaning up: {project_name}")
     docker.compose.down(remove_orphans=True, volumes=True)
+
+
+@pytest.fixture(scope="function")
+def tracker_service_hierarchy(tls_certs):
+  """
+  Fixture that starts tracker with a mock Manager serving a camera-less parent scene
+  and two linked child scenes (one with retrack=false, one remote with retrack=true).
+
+  Yields:
+      dict: Contains 'docker' client
+  """
+  service_dir = Path(__file__).parent
+  compose_file = service_dir / "compose.yml"
+
+  project_name = f"tracker-hier-{uuid.uuid4().hex[:8]}"
+
+  env_file = tls_certs.temp_dir / ".env"
+  env_file.write_text(
+      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+      f"TRACKER_SCENES_SOURCE=api\n"
+      f"TRACKER_MANAGER_URL=http://mock-manager:8000\n"
+      f"TRACKER_MANAGER_AUTH_PATH=/run/secrets/mock-auth\n"
+      f"MOCK_SCENES_FILE={service_dir / 'fixtures' / 'hierarchy-scenes-api.json'}\n"
+      f"MOCK_CHILD_SCENES_FILE="
+      f"{service_dir / 'fixtures' / 'hierarchy-child-scenes-api.json'}\n"
+  )
+
+  docker = DockerClient(
+      compose_files=[compose_file],
+      compose_project_name=project_name,
+      compose_project_directory=str(service_dir),
+      compose_env_files=[str(env_file)],
+      compose_profiles=["api"],
+  )
+
+  try:
+    print(f"\nStarting hierarchy test environment: {project_name}")
+    docker.compose.up(services=["mock-manager"], detach=True, wait=True)
+    docker.compose.up(detach=True, wait=False)
+
+    try:
+      wait_for_readiness(docker, timeout=30)
+    except Exception:
+      print("\nTracker failed to become ready in hierarchy mode. Logs:")
+      print("--- Tracker logs ---")
+      print(get_container_logs(docker, "tracker"))
+      print("--- Mock Manager logs ---")
+      print(get_container_logs(docker, "mock-manager"))
+      raise
+
+    yield {"docker": docker}
+
+  finally:
+    print(f"\nCleaning up: {project_name}")
+    docker.compose.down(remove_orphans=True, volumes=True)

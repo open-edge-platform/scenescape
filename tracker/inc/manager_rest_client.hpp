@@ -46,6 +46,17 @@ public:
      * @throws std::runtime_error if not authenticated, connection fails, or HTTP error
      */
     virtual std::string fetchAssets() = 0;
+
+    /**
+     * @brief Fetch the child scene links from the Manager API.
+     *
+     * The response rows include broker credentials of remote children: callers must read only
+     * the fields they need and must never log the body.
+     *
+     * @return Raw JSON response body string
+     * @throws std::runtime_error if not authenticated, connection fails, or HTTP error
+     */
+    virtual std::string fetchChildScenes() = 0;
 };
 
 /**
@@ -71,9 +82,10 @@ public:
     void authenticate(const std::string& username, const std::string& password) override;
     std::string fetchScenes() override;
     std::string fetchAssets() override;
+    std::string fetchChildScenes() override;
 
 private:
-    std::string fetch(std::string_view resource);
+    std::string fetch(std::string_view resource, bool include_error_body = true);
 
     std::string url_;
     std::optional<std::string> ca_cert_path_;

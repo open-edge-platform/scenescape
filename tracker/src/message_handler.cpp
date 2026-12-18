@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "message_handler.hpp"
+#include "json_utils.hpp"
 #include "logger.hpp"
 #include "metrics.hpp"
 #include "observability_context.hpp"
@@ -138,6 +139,27 @@ void MessageHandler::start() {
                            .operation(TOPIC_DATABASE_UPDATE));
     }
 
+    // Subscribe to each linked child scene's track topic (validate UIDs against topic injection)
+    const auto child_ids = scene_registry_.get_all_child_ids();
+    for (const auto& child_id : child_ids) {
+        if (!isValidTopicSegment(child_id)) {
+            LOG_ERROR_ENTRY(
+                LogEntry("Child scene ID contains invalid characters for MQTT topic, skipping")
+                    .component("mqtt")
+                    .domain({.camera_id = child_id})
+                    .error({.type = "validation_error",
+                            .message =
+                                "UID must contain only alphanumeric, hyphen, underscore, dot"}));
+            continue;
+        }
+        mqtt_client_->subscribe(std::format(TOPIC_EXTERNAL_SUBSCRIBE_PATTERN, child_id));
+    }
+    if (!child_ids.empty()) {
+        LOG_INFO_ENTRY(LogEntry("Queued child scene subscriptions")
+                           .component("mqtt")
+                           .operation(std::format("{} child scenes", child_ids.size())));
+    }
+
     // Subscribe to each registered camera's topic
     auto camera_ids = scene_registry_.get_all_camera_ids();
     if (camera_ids.empty()) {
@@ -173,6 +195,13 @@ void MessageHandler::stop() {
              received_count_.load(), buffered_count_.load(), rejected_count_.load(),
              lagged_count_.load());
 
+    // Unsubscribe from child scene topics (skip invalid UIDs - same validation as start())
+    for (const auto& child_id : scene_registry_.get_all_child_ids()) {
+        if (isValidTopicSegment(child_id)) {
+            mqtt_client_->unsubscribe(std::format(TOPIC_EXTERNAL_SUBSCRIBE_PATTERN, child_id));
+        }
+    }
+
     // Unsubscribe from all camera topics (skip invalid UIDs - same validation as start())
     auto camera_ids = scene_registry_.get_all_camera_ids();
     for (const auto& camera_id : camera_ids) {
@@ -194,6 +223,8 @@ void MessageHandler::stop() {
 void MessageHandler::routeMessage(const std::string& topic, const std::string& payload) {
     if (dynamic_mode_ && topic == TOPIC_DATABASE_UPDATE) {
         handleDatabaseUpdateMessage(topic, payload);
+    } else if (topic.starts_with(TOPIC_EXTERNAL_PREFIX)) {
+        handleExternalMessage(topic, payload);
     } else {
         handleCameraMessage(topic, payload);
     }
@@ -360,6 +391,193 @@ void MessageHandler::handleCameraMessage(const std::string& topic, const std::st
     Metrics::inc_messages({{kAttrScene, std::string(scene->uid)},
                            {kAttrCameraId, camera_id},
                            {kAttrReason, kReasonAccepted}});
+}
+
+void MessageHandler::handleExternalMessage(const std::string& topic, const std::string& payload) {
+    ObservabilityContext obs_ctx;
+    obs_ctx.captureReceiveTime();
+    received_count_++;
+
+    // Topic format: scenescape/external/{publisher_id}/{thing_type}
+    constexpr size_t prefix_len = std::char_traits<char>::length(TOPIC_EXTERNAL_PREFIX);
+    const auto rest = std::string_view{topic}.substr(prefix_len);
+    const auto slash = rest.find('/');
+    if (slash == std::string_view::npos || slash == 0 || slash + 1 >= rest.size() ||
+        rest.find('/', slash + 1) != std::string_view::npos) {
+        LOG_WARN("Failed to extract publisher_id and category from topic: {}", topic);
+        rejected_count_++;
+        obs_ctx.abort(kReasonRejectedParse);
+        return;
+    }
+    const std::string publisher_id{rest.substr(0, slash)};
+    const std::string category{rest.substr(slash + 1)};
+    obs_ctx.camera_id = publisher_id;
+
+    // Only linked children are track sources; anything else on external/ is not for this service.
+    const auto binding = scene_registry_.find_child_link(publisher_id);
+    if (!binding) {
+        LOG_DEBUG("Ignoring message from unlinked publisher '{}'", publisher_id);
+        rejected_count_++;
+        obs_ctx.abort(kReasonRejectedUnknownTopic);
+        return;
+    }
+    const std::string& scene_id = binding->parent->uid;
+    obs_ctx.scene_id = scene_id;
+
+    if (!isValidTopicSegment(category)) {
+        LOG_ERROR_ENTRY(LogEntry("Category contains invalid characters for MQTT topic, skipping")
+                            .component("message_handler")
+                            .domain({.scene_id = scene_id, .object_category = category})
+                            .error({.type = "validation_error",
+                                    .message = "Category must contain only alphanumeric, hyphen, "
+                                               "underscore, dot"}));
+        rejected_count_++;
+        obs_ctx.abort(kReasonRejectedInvalidCategory);
+        return;
+    }
+    obs_ctx.category = category;
+
+    rapidjson::Document doc;
+    doc.Parse(payload.c_str());
+    if (doc.HasParseError() ||
+        (schema_validation_ && scene_schema_ && !validateJson(doc, scene_schema_.get()))) {
+        LOG_WARN_ENTRY(LogEntry("Failed to parse child scene message")
+                           .component("message_handler")
+                           .domain({.camera_id = publisher_id, .scene_id = scene_id})
+                           .error({.type = "parse_error",
+                                   .message = "Invalid JSON or schema validation failed"}));
+        rejected_count_++;
+        obs_ctx.abort(kReasonRejectedSchema);
+        return;
+    }
+    obs_ctx.captureParseTime();
+
+    const auto* timestamp_val = PTR_TIMESTAMP.Get(doc);
+    const auto msg_time = timestamp_val && timestamp_val->IsString()
+                              ? parseTimestamp(timestamp_val->GetString())
+                              : std::nullopt;
+    if (!msg_time) {
+        LOG_WARN("Missing or invalid timestamp in message from child scene '{}', dropping",
+                 publisher_id);
+        rejected_count_++;
+        obs_ctx.abort(kReasonRejectedParse);
+        return;
+    }
+
+    if (isMessageLagged(*msg_time)) {
+        LOG_WARN_ENTRY(
+            LogEntry("Dropping lagged message")
+                .component("message_handler")
+                .domain({.camera_id = publisher_id, .scene_id = scene_id})
+                .error({.type = "fell_behind", .message = "Message timestamp exceeds max_lag_s"}));
+        lagged_count_++;
+        obs_ctx.abort(kReasonRejectedLag);
+        return;
+    }
+
+    const TrackingScope scope{scene_id, category};
+    {
+        std::lock_guard<std::mutex> lock(categories_mutex_);
+        validated_categories_.insert(category);
+        active_scopes_.insert(scope);
+    }
+
+    TrackBatch batch;
+    batch.publisher_id = publisher_id;
+    batch.retrack = binding->link->retrack;
+    batch.transform = binding->link->transform;
+    batch.receive_time = std::chrono::steady_clock::now();
+    batch.timestamp_iso = timestamp_val->GetString();
+    batch.timestamp = *msg_time;
+    batch.tracks = parseExternalTracks(doc, category);
+    batch.obs_ctx = obs_ctx;
+    batch.obs_ctx.captureBufferTime();
+
+    buffer_.add_tracks(scope, publisher_id, std::move(batch));
+    buffered_count_++;
+
+    Metrics::inc_messages(
+        {{kAttrScene, scene_id}, {kAttrCameraId, publisher_id}, {kAttrReason, kReasonAccepted}});
+}
+
+std::vector<Track> MessageHandler::parseExternalTracks(const rapidjson::Document& doc,
+                                                       const std::string& category) {
+    static const rapidjson::Value kNullValue;
+    const auto member = [](const rapidjson::Value& parent,
+                           const char* name) -> const rapidjson::Value& {
+        if (!parent.IsObject()) {
+            return kNullValue;
+        }
+        const auto it = parent.FindMember(name);
+        return it != parent.MemberEnd() ? it->value : kNullValue;
+    };
+
+    std::vector<Track> tracks;
+    const auto* objects = PTR_OBJECTS.Get(doc);
+    if (!objects || !objects->IsArray()) {
+        return tracks;
+    }
+    tracks.reserve(objects->Size());
+
+    for (const auto& obj : objects->GetArray()) {
+        const auto& id = member(obj, "id");
+        const auto translation = parseNumericArray<3>(member(obj, "translation"));
+        const auto velocity = parseNumericArray<3>(member(obj, "velocity"));
+        const auto size = parseNumericArray<3>(member(obj, "size"));
+        auto rotation = parseNumericArray<4>(member(obj, "rotation"));
+        if (!id.IsString() || id.GetStringLength() == 0 || !translation || !velocity || !size ||
+            !rotation ||
+            !std::all_of(size->begin(), size->end(), [](double value) { return value >= 0.0; })) {
+            LOG_WARN("Skipping child scene object with missing or invalid fields");
+            continue;
+        }
+
+        Track track{};
+        track.id = id.GetString();
+        track.category = category;
+        track.translation = *translation;
+        track.velocity = *velocity;
+        track.size = *size;
+        track.rotation = *rotation;
+
+        if (const auto& angular_velocity = member(obj, "angular_velocity");
+            !angular_velocity.IsNull()) {
+            const auto parsed = parseNumericArray<3>(angular_velocity);
+            if (!parsed) {
+                LOG_WARN("Skipping child scene object with invalid angular_velocity");
+                continue;
+            }
+            track.angular_velocity = *parsed;
+        }
+
+        if (const auto& confidence = member(obj, "confidence"); confidence.IsNumber() &&
+                                                                confidence.GetDouble() >= 0.0 &&
+                                                                confidence.GetDouble() <= 1.0) {
+            track.confidence = confidence.GetDouble();
+        }
+
+        if (const auto& metadata = member(obj, "metadata"); metadata.IsObject()) {
+            rapidjson::Document copy;
+            copy.CopyFrom(metadata, copy.GetAllocator());
+            copy.RemoveMember("reid");
+            if (!copy.ObjectEmpty()) {
+                track.metadata_json = detail::to_json_string(copy);
+            }
+        }
+
+        if (const auto& uncertainty = member(obj, "uncertainty"); uncertainty.IsObject()) {
+            TrackUncertainty parsed;
+            parsed.translation = parseNumericArray<9>(member(uncertainty, "translation"));
+            parsed.velocity = parseNumericArray<9>(member(uncertainty, "velocity"));
+            parsed.size = parseNumericArray<9>(member(uncertainty, "size"));
+            if (parsed.translation || parsed.velocity || parsed.size) {
+                track.uncertainty = parsed;
+            }
+        }
+
+        tracks.push_back(std::move(track));
+    }
+    return tracks;
 }
 
 std::string_view MessageHandler::extractCameraId(const std::string& topic) {

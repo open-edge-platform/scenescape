@@ -28,9 +28,27 @@ BufferMap TimeChunkBuffer::pop_all() {
     return snapshot;
 }
 
+void TimeChunkBuffer::add_tracks(const TrackingScope& scope, const std::string& publisher_id,
+                                 TrackBatch&& batch) {
+    std::lock_guard lock(mutex_);
+    auto& publishers = track_buffer_[scope];
+    if (publishers.find(publisher_id) != publishers.end()) {
+        Metrics::inc_time_chunking_duplicated_cameras(
+            {{kAttrScene, scope.scene_id}, {kAttrCategory, scope.category}});
+    }
+    publishers[publisher_id] = std::move(batch);
+}
+
+TrackBufferMap TimeChunkBuffer::pop_all_tracks() {
+    std::lock_guard lock(mutex_);
+    TrackBufferMap snapshot = std::move(track_buffer_);
+    track_buffer_.clear();
+    return snapshot;
+}
+
 bool TimeChunkBuffer::empty() const {
     std::lock_guard lock(mutex_);
-    return buffer_.empty();
+    return buffer_.empty() && track_buffer_.empty();
 }
 
 size_t TimeChunkBuffer::scope_count() const {

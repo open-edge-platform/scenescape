@@ -595,6 +595,58 @@ TEST_F(TimeChunkSchedulerTest, Dispatch_AppliesRotationFromVelocityPerCategory) 
         << "Category without an asset entry should publish identity rotation";
 }
 
+// A camera-less parent keeps publishing a child's tracks without new input, then ends with an
+// empty message once the hold time has passed.
+TEST_F(TimeChunkSchedulerTest, Dispatch_AgesHeldChildTracksWithoutNewInput) {
+    TimeChunkBuffer buffer;
+    SceneRegistry registry;
+    Scene parent;
+    parent.uid = "parent";
+    parent.name = "Parent";
+    parent.children.push_back(ChildLink{.uid = "child-1", .retrack = false});
+    registry.register_scenes({parent});
+
+    TrackingConfig config = createConfig(100, 10);
+    config.max_unreliable_time_s = 0.3;
+
+    std::mutex mtx;
+    std::condition_variable cv;
+    int with_track = 0;
+    bool ended_empty = false;
+    PublishCallback callback = [&](const std::string&, const std::string&, const std::string&,
+                                   const std::string&, const std::vector<Track>& tracks) {
+        std::lock_guard lock(mtx);
+        if (!tracks.empty()) {
+            with_track++;
+        } else if (with_track > 0) {
+            ended_empty = true;
+        }
+        cv.notify_one();
+    };
+
+    TimeChunkScheduler scheduler(buffer, registry, config, callback);
+    scheduler.start();
+
+    Track track{};
+    track.id = "child-track";
+    track.size = {0.5, 0.5, 1.8};
+    track.rotation = {0.0, 0.0, 0.0, 1.0};
+    TrackBatch batch;
+    batch.publisher_id = "child-1";
+    batch.retrack = false;
+    batch.receive_time = std::chrono::steady_clock::now();
+    batch.tracks.push_back(track);
+    buffer.add_tracks({"parent", "person"}, "child-1", std::move(batch));
+
+    {
+        std::unique_lock lock(mtx);
+        EXPECT_TRUE(cv.wait_for(lock, std::chrono::seconds(3), [&] { return ended_empty; }));
+    }
+    scheduler.stop();
+
+    EXPECT_GE(with_track, 2) << "held track should be republished by aging chunks";
+}
+
 TEST_F(TimeChunkSchedulerTest, WorkerCount_StartsAtZero) {
     TimeChunkBuffer buffer;
     SceneRegistry registry;

@@ -16,6 +16,7 @@ Override defaults for boundary testing:
 """
 
 import warnings
+from pathlib import Path
 
 import pytest
 
@@ -104,12 +105,29 @@ class TestSLI:
     must maintain exactly that many active tracks once steady state is
     reached.
 
-    Threshold: active_tracks == NUM_OBJECTS.
+    With NUM_CHILD_SOURCES the child scenes' tracks (CHILD_OBJECTS each) are
+    published by the same scope, so the expected count includes them.
+
+    The gauge keeps the last published count, so without children the final value is
+    used. With children their sets expire after the load stops, so the peak during
+    the run is used instead.
+
+    Threshold: active_tracks == NUM_OBJECTS + NUM_CHILD_SOURCES * CHILD_OBJECTS.
     """
     tracks = prometheus.get_gauge(ACTIVE_TRACKS)
+    if load_config["num_child_sources"] > 0:
+      # Child tracks expire once the load stops, so the final value no longer includes them:
+      # use the peak that sample_gauge.py recorded during the run.
+      try:
+        tracks = float(Path(load_config["active_tracks_peak_file"]).read_text())
+      except (OSError, ValueError):
+        pytest.fail("No active tracks peak recorded (is sample_gauge.py running?)")
     metrics_summary["active_tracks"] = tracks
 
-    expected = load_config["num_objects"]
+    # Each child scene adds its tracks to the parent's output
+    expected = load_config["num_objects"] + (
+      load_config["num_child_sources"] * load_config["child_objects"]
+    )
     assert tracks is not None, f"Gauge {ACTIVE_TRACKS} not found"
     assert tracks == expected, (
       f"Active tracks {tracks:.0f} != {expected} objects"

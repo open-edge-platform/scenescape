@@ -29,6 +29,7 @@ set(TRACKER_LIB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/time_chunk_scheduler.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/tracking_worker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/track_publisher.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../src/track_transform.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/proxy_utils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/time_utils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../src/topic_utils.cpp
@@ -58,6 +59,7 @@ add_executable(tracker_tests
     tracking_replay_test.cpp
     proxy_utils_test.cpp
     track_publisher_test.cpp
+    track_transform_test.cpp
     track_uncertainty_test.cpp
     time_chunk_scheduler_test.cpp
     callback_guard_test.cpp

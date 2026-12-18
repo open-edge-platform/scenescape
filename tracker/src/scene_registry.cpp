@@ -10,6 +10,7 @@ void SceneRegistry::register_scenes(const std::vector<Scene>& scenes) {
     scenes_.clear();
     camera_to_scene_.clear();
     camera_to_camera_.clear();
+    child_links_.clear();
 
     // Copy scenes and build mappings
     scenes_ = scenes;
@@ -29,6 +30,10 @@ void SceneRegistry::register_scenes(const std::vector<Scene>& scenes) {
 
             camera_to_scene_[camera.uid] = scene_idx;
             camera_to_camera_[camera.uid] = cam_idx;
+        }
+
+        for (size_t link_idx = 0; link_idx < scene.children.size(); ++link_idx) {
+            child_links_.emplace(scene.children[link_idx].uid, std::pair{scene_idx, link_idx});
         }
     }
 }
@@ -89,6 +94,24 @@ std::vector<std::string> SceneRegistry::get_all_camera_ids() const {
     }
 
     return camera_ids;
+}
+
+std::optional<ChildBinding> SceneRegistry::find_child_link(const std::string& publisher_id) const {
+    auto it = child_links_.find(publisher_id);
+    if (it == child_links_.end()) {
+        return std::nullopt;
+    }
+    const auto& scene = scenes_[it->second.first];
+    return ChildBinding{&scene, &scene.children[it->second.second]};
+}
+
+std::vector<std::string> SceneRegistry::get_all_child_ids() const {
+    std::vector<std::string> child_ids;
+    child_ids.reserve(child_links_.size());
+    for (const auto& [publisher_id, _] : child_links_) {
+        child_ids.push_back(publisher_id);
+    }
+    return child_ids;
 }
 
 } // namespace tracker

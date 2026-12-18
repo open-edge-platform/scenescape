@@ -7,6 +7,8 @@
 #include "logger.hpp"
 #include "metrics.hpp"
 #include "time_utils.hpp"
+#include "track_transform.hpp"
+#include "uuid.hpp"
 
 #include <rv/tracking/MetadataFusion.hpp>
 #include <rv/tracking/ObjectMatching.hpp>
@@ -182,7 +184,7 @@ TrackingWorker::TrackingWorker(TrackingScope scope, std::string scene_name, int 
       rotation_from_velocity_(rotation_from_velocity), z_reference_(z_reference),
       tracker_(build_tracker_config(tracking_config)),
       association_config_(tracking_config.association), processor_(std::move(processor)),
-      clock_fn_(std::move(clock_fn)) {
+      hold_time_s_(tracking_config.max_unreliable_time_s), clock_fn_(std::move(clock_fn)) {
     if (!processor_) {
         throw std::invalid_argument("TrackingWorker requires an observation processor");
     }
@@ -211,7 +213,7 @@ bool TrackingWorker::try_enqueue(Chunk&& chunk) {
 
     if (static_cast<int>(queue_.size()) >= queue_capacity_) {
         // Drop current chunk (not oldest) per implementation.md
-        size_t msg_count = chunk.camera_batches.size();
+        size_t msg_count = chunk.camera_batches.size() + chunk.track_batches.size();
         dropped_count_.fetch_add(1);
         Metrics::inc_dropped_n(msg_count, {{kAttrScene, scope_.scene_id},
                                            {kAttrCategory, scope_.category},
@@ -272,7 +274,7 @@ void TrackingWorker::run() {
         // calls std::terminate and stops every scope. An exception thrown inside robot_vision's
         // OpenMP loops still terminates; this covers the serial parts of the processor, track()
         // and the publish callback.
-        const size_t msg_count = chunk.camera_batches.size();
+        const size_t msg_count = chunk.camera_batches.size() + chunk.track_batches.size();
         try {
             process_chunk(std::move(chunk));
         } catch (const std::exception& error) {
@@ -309,6 +311,8 @@ void TrackingWorker::process_chunk(Chunk chunk) {
     // Run Hungarian matching, Kalman filter, and ID conversion
     auto tracks = match_and_convert(std::move(objects_per_camera), chunk, track_timestamp);
     reid_sightings_.clear();
+    update_held_tracks(chunk);
+    append_child_tracks(tracks);
     chunk.obs_ctx.captureTrackTime();
 
     // Update active tracks gauge for this scope
@@ -324,6 +328,74 @@ void TrackingWorker::process_chunk(Chunk chunk) {
     chunk.obs_ctx.finalize();
 
     processed_count_.fetch_add(1);
+}
+
+void TrackingWorker::update_held_tracks(const Chunk& chunk) {
+    for (const auto& batch : chunk.track_batches) {
+        if (batch.tracks.empty()) {
+            held_tracks_.erase(batch.publisher_id);
+            parent_ids_.erase(batch.publisher_id);
+            continue;
+        }
+        HeldTracks held;
+        held.retrack = batch.retrack;
+        held.received = batch.receive_time;
+        held.tracks.reserve(batch.tracks.size());
+        for (const auto& track : batch.tracks) {
+            held.tracks.push_back(transform_track(track, batch.transform));
+        }
+        held_tracks_[batch.publisher_id] = std::move(held);
+    }
+
+    const auto hold_time = std::chrono::duration<double>(hold_time_s_);
+    for (auto it = held_tracks_.begin(); it != held_tracks_.end();) {
+        if (chunk.chunk_time - it->second.received > hold_time) {
+            parent_ids_.erase(it->first);
+            it = held_tracks_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    holds_tracks_ = !held_tracks_.empty();
+}
+
+void TrackingWorker::append_child_tracks(std::vector<Track>& tracks) {
+    std::unordered_set<std::string> taken_ids;
+    for (const auto& track : tracks) {
+        taken_ids.insert(track.id);
+    }
+
+    // held_tracks_ is ordered by publisher ID: on a clash the lowest publisher ID keeps the track.
+    for (const auto& [publisher_id, held] : held_tracks_) {
+        if (held.retrack) {
+            auto& previous = parent_ids_[publisher_id];
+            std::unordered_map<std::string, std::string> current;
+            for (const auto& track : held.tracks) {
+                auto [entry, is_new] = current.try_emplace(track.id);
+                if (!is_new) {
+                    continue; // same child ID twice in one message
+                }
+                const auto known = previous.find(track.id);
+                entry->second = known != previous.end() ? known->second : generate_uuid_v4();
+                tracks.push_back(track);
+                tracks.back().id = entry->second;
+            }
+            previous = std::move(current);
+            continue;
+        }
+
+        for (const auto& track : held.tracks) {
+            if (!taken_ids.insert(track.id).second) {
+                Metrics::inc_dropped_n(1, {{kAttrScene, scope_.scene_id},
+                                           {kAttrCategory, scope_.category},
+                                           {kAttrReason, kReasonDroppedDuplicateTrackId}});
+                LOG_DEBUG("Dropped child track with duplicate ID in {}/{} from {}", scope_.scene_id,
+                          scope_.category, publisher_id);
+                continue;
+            }
+            tracks.push_back(track);
+        }
+    }
 }
 
 std::vector<std::vector<rv::tracking::TrackedObject>>

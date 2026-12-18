@@ -18,7 +18,12 @@
             "fy": 571.26,
             "cx": 320.0,
             "cy": 240.0,
-            "distortion": { "k1": 0.0, "k2": 0.0, "p1": 0.0, "p2": 0.0 }
+            "distortion": {
+              "k1": 0.0,
+              "k2": 0.0,
+              "p1": 0.0,
+              "p2": 0.0
+            }
           },
           "extrinsics": {
             "translation": [
@@ -38,7 +43,12 @@
             "fy": 571.26,
             "cx": 320.0,
             "cy": 240.0,
-            "distortion": { "k1": 0.0, "k2": 0.0, "p1": 0.0, "p2": 0.0 }
+            "distortion": {
+              "k1": 0.0,
+              "k2": 0.0,
+              "p1": 0.0,
+              "p2": 0.0
+            }
           },
           "extrinsics": {
             "translation": [
@@ -66,13 +76,82 @@
     },
     "cameras": {
       "type": "array",
-      "description": "Cameras assigned to this scene with calibration data",
+      "description": "Cameras assigned to this scene with calibration data. May be empty when the scene has linked children.",
       "items": {
         "$ref": "#/$defs/camera"
-      },
-      "minItems": 1
+      }
+    },
+    "children": {
+      "type": "array",
+      "description": "Linked child scenes. Each child publishes tracks on scenescape/external/{uid}/{thing_type}; the Tracker moves them into this scene's frame with transform. Built by the loader from the Manager child-scene links.",
+      "items": {
+        "type": "object",
+        "description": "Link from this scene to one child scene",
+        "required": ["uid"],
+        "properties": {
+          "uid": {
+            "type": "string",
+            "description": "Publisher ID: the child scene UID (local child) or remote_child_id (remote child)"
+          },
+          "retrack": {
+            "type": "boolean",
+            "description": "true: the parent assigns its own IDs to child tracks; false: child IDs are kept. Default true",
+            "default": true
+          },
+          "transform": {
+            "type": "object",
+            "description": "Pose of the child frame in this scene's frame; missing members default to identity",
+            "properties": {
+              "translation": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "rotation": {
+                "type": "array",
+                "description": "Euler angles [X, Y, Z] (degrees), XYZ order, as for camera extrinsics",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "scale": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
     }
   },
+  "anyOf": [
+    {
+      "properties": {
+        "cameras": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": ["children"],
+      "properties": {
+        "children": {
+          "minItems": 1
+        }
+      }
+    }
+  ],
   "$defs": {
     "camera": {
       "type": "object",
@@ -142,21 +221,27 @@
             "translation": {
               "type": "array",
               "description": "Camera position in world coordinates [x, y, z] (meters)",
-              "items": { "type": "number" },
+              "items": {
+                "type": "number"
+              },
               "minItems": 3,
               "maxItems": 3
             },
             "rotation": {
               "type": "array",
               "description": "Camera orientation as Euler angles [X, Y, Z] (degrees). Uses XYZ rotation order, matching Python controller's Rotation.from_euler('XYZ', rotation, degrees=True)",
-              "items": { "type": "number" },
+              "items": {
+                "type": "number"
+              },
               "minItems": 3,
               "maxItems": 3
             },
             "scale": {
               "type": "array",
               "description": "Scale factors [x, y, z] applied to pose matrix",
-              "items": { "type": "number" },
+              "items": {
+                "type": "number"
+              },
               "minItems": 3,
               "maxItems": 3
             }

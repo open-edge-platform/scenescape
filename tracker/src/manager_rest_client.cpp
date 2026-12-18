@@ -140,7 +140,12 @@ std::string ManagerRestClient::fetchAssets() {
     return fetch("assets");
 }
 
-std::string ManagerRestClient::fetch(std::string_view resource) {
+std::string ManagerRestClient::fetchChildScenes() {
+    // The rows carry broker credentials: the body stays out of errors and logs.
+    return fetch("scenes/child", false);
+}
+
+std::string ManagerRestClient::fetch(std::string_view resource, bool include_error_body) {
     if (token_.empty()) {
         throw std::runtime_error("Manager API not authenticated — call authenticate() first");
     }
@@ -162,8 +167,12 @@ std::string ManagerRestClient::fetch(std::string_view resource) {
     }
 
     if (result->status != 200) {
-        throw std::runtime_error("Manager API " + std::string(resource) + " request failed (HTTP " +
-                                 std::to_string(result->status) + "): " + result->body);
+        std::string message = "Manager API " + std::string(resource) + " request failed (HTTP " +
+                              std::to_string(result->status) + ")";
+        if (include_error_body) {
+            message += ": " + result->body;
+        }
+        throw std::runtime_error(message);
     }
 
     LOG_INFO("Fetched {} from Manager API ({} bytes)", resource, result->body.size());

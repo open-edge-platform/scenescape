@@ -101,8 +101,9 @@ void TimeChunkScheduler::run() {
 
         // Collect all buffered data
         BufferMap snapshot = buffer_.pop_all();
+        TrackBufferMap track_snapshot = buffer_.pop_all_tracks();
 
-        if (snapshot.empty()) {
+        if (snapshot.empty() && track_snapshot.empty()) {
             Metrics::inc_time_chunking_empty_chunks();
         } else {
             Metrics::inc_time_chunking_non_empty_chunks();
@@ -114,8 +115,9 @@ void TimeChunkScheduler::run() {
                 }
             }
             Metrics::inc_time_chunking_unique_cameras_n(unique_cameras.size());
-            dispatch(std::move(snapshot));
         }
+        // Always dispatch: scopes holding child tracks need a chunk even without new input.
+        dispatch(std::move(snapshot), std::move(track_snapshot));
     }
 }
 
@@ -124,26 +126,62 @@ void TimeChunkScheduler::wait_for_interval() {
     cv_.wait_for(lock, interval_, [this] { return stop_requested_.load(); });
 }
 
-void TimeChunkScheduler::dispatch(BufferMap&& snapshot) {
+void TimeChunkScheduler::dispatch(BufferMap&& snapshot, TrackBufferMap&& track_snapshot) {
+    std::unordered_set<TrackingScope, TrackingScopeHash> dispatched;
+
     for (auto& [scope, cameras] : snapshot) {
-        auto* worker = get_or_create_worker(scope);
-        if (worker == nullptr) {
-            // Max workers reached, drop this scope's data
-            size_t msg_count = cameras.size();
-            scope_limit_drops_.fetch_add(1);
-            Metrics::inc_dropped_n(msg_count, {{kAttrScene, scope.scene_id},
-                                               {kAttrCategory, scope.category},
-                                               {kAttrReason, kReasonDroppedMaxWorkers}});
-            LOG_WARN("Dropped chunk for scope {}/{}: max_workers limit ({}) reached, messages={}",
-                     scope.scene_id, scope.category, config_.max_workers, msg_count);
+        TrackBatchMap tracks;
+        if (auto it = track_snapshot.find(scope); it != track_snapshot.end()) {
+            tracks = std::move(it->second);
+            track_snapshot.erase(it);
+        }
+        dispatched.insert(scope);
+        dispatch_scope(scope, std::move(cameras), std::move(tracks));
+    }
+    for (auto& [scope, tracks] : track_snapshot) {
+        dispatched.insert(scope);
+        dispatch_scope(scope, {}, std::move(tracks));
+    }
+
+    dispatch_aging(dispatched);
+}
+
+void TimeChunkScheduler::dispatch_scope(const TrackingScope& scope, CameraMap&& cameras,
+                                        TrackBatchMap&& tracks) {
+    auto* worker = get_or_create_worker(scope);
+    if (worker == nullptr) {
+        // Max workers reached, drop this scope's data
+        size_t msg_count = cameras.size() + tracks.size();
+        scope_limit_drops_.fetch_add(1);
+        Metrics::inc_dropped_n(msg_count, {{kAttrScene, scope.scene_id},
+                                           {kAttrCategory, scope.category},
+                                           {kAttrReason, kReasonDroppedMaxWorkers}});
+        LOG_WARN("Dropped chunk for scope {}/{}: max_workers limit ({}) reached, messages={}",
+                 scope.scene_id, scope.category, config_.max_workers, msg_count);
+        return;
+    }
+
+    Chunk chunk = build_chunk(scope, std::move(cameras), std::move(tracks));
+    if (worker->try_enqueue(std::move(chunk))) {
+        dispatched_count_.fetch_add(1);
+    }
+    // Note: if try_enqueue fails, worker already logged and counted the drop
+}
+
+void TimeChunkScheduler::dispatch_aging(
+    const std::unordered_set<TrackingScope, TrackingScopeHash>& dispatched) {
+    std::lock_guard lock(workers_mutex_);
+    for (auto& [scope, worker] : workers_) {
+        if (!worker->holds_tracks() || dispatched.contains(scope)) {
             continue;
         }
-
-        Chunk chunk = build_chunk(scope, std::move(cameras));
+        Chunk chunk;
+        chunk.scene_id = scope.scene_id;
+        chunk.category = scope.category;
+        chunk.chunk_time = std::chrono::steady_clock::now();
         if (worker->try_enqueue(std::move(chunk))) {
             dispatched_count_.fetch_add(1);
         }
-        // Note: if try_enqueue fails, worker already logged and counted the drop
     }
 }
 
@@ -195,7 +233,8 @@ TrackingWorker* TimeChunkScheduler::get_or_create_worker(const TrackingScope& sc
     return ptr;
 }
 
-Chunk TimeChunkScheduler::build_chunk(const TrackingScope& scope, CameraMap&& cameras) {
+Chunk TimeChunkScheduler::build_chunk(const TrackingScope& scope, CameraMap&& cameras,
+                                      TrackBatchMap&& tracks) {
     Chunk chunk;
     chunk.scene_id = scope.scene_id;
     chunk.category = scope.category;
@@ -216,6 +255,15 @@ Chunk TimeChunkScheduler::build_chunk(const TrackingScope& scope, CameraMap&& ca
     // Propagate earliest batch's observability context to chunk level
     if (!chunk.camera_batches.empty()) {
         chunk.obs_ctx = chunk.camera_batches.front().obs_ctx;
+        chunk.obs_ctx.captureDispatchTime();
+    }
+
+    chunk.track_batches.reserve(tracks.size());
+    for (auto& [publisher_id, batch] : tracks) {
+        chunk.track_batches.push_back(std::move(batch));
+    }
+    if (chunk.camera_batches.empty() && !chunk.track_batches.empty()) {
+        chunk.obs_ctx = chunk.track_batches.front().obs_ctx;
         chunk.obs_ctx.captureDispatchTime();
     }
 

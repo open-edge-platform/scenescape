@@ -44,12 +44,12 @@ private:
 // ---------------------------------------------------------------------------
 // Helper: create a mock client factory returning a pre-configured mock
 // ---------------------------------------------------------------------------
-ManagerClientFactory
-make_mock_factory(const std::string& scenes_response,
-                  const std::string& assets_response =
-                      R"({"count":0,"next":null,"previous":null,"results":[]})") {
-    return [scenes_response,
-            assets_response](const ManagerConfig&) -> std::unique_ptr<IManagerRestClient> {
+ManagerClientFactory make_mock_factory(
+    const std::string& scenes_response,
+    const std::string& assets_response = R"({"count":0,"next":null,"previous":null,"results":[]})",
+    const std::string& child_response = "") {
+    return [scenes_response, assets_response,
+            child_response](const ManagerConfig&) -> std::unique_ptr<IManagerRestClient> {
         auto mock = std::make_unique<test::MockManagerRestClient>();
         EXPECT_CALL(*mock, authenticate(_, _)).Times(1);
         EXPECT_CALL(*mock, fetchScenes()).WillOnce(Return(scenes_response));
@@ -57,6 +57,9 @@ make_mock_factory(const std::string& scenes_response,
         EXPECT_CALL(*mock, fetchAssets())
             .Times(::testing::AnyNumber())
             .WillRepeatedly(Return(assets_response));
+        EXPECT_CALL(*mock, fetchChildScenes())
+            .Times(::testing::AnyNumber())
+            .WillRepeatedly(Return(child_response));
         return mock;
     };
 }
@@ -451,6 +454,40 @@ TEST_F(ValidateScenesTest, EmptyArrayReturnsEmpty) {
     EXPECT_EQ(result.GetArray().Size(), 0);
 }
 
+TEST_F(ValidateScenesTest, CameraLessSceneRequiresValidChildLinks) {
+    const char* json = R"([
+        {"uid": "no-cameras", "name": "A", "cameras": []},
+        {"uid": "empty-children", "name": "B", "cameras": [], "children": []},
+        {"uid": "bad-link", "name": "C", "cameras": [], "children": [{"retrack": true}]},
+        {"uid": "bad-transform", "name": "D", "cameras": [],
+         "children": [{"uid": "x", "transform": {"translation": [1, 2]}}]},
+        {"uid": "parent", "name": "E", "cameras": [],
+         "children": [{"uid": "child", "retrack": false,
+                       "transform": {"translation": [1, 2, 3]}}]}
+    ])";
+    rapidjson::Document doc;
+    doc.Parse(json);
+
+    auto result = detail::validate_scenes(doc, schema_path_);
+
+    ASSERT_EQ(result.GetArray().Size(), 1);
+    EXPECT_STREQ(result[0]["uid"].GetString(), "parent");
+}
+
+TEST(SceneParserChildrenTest, MissingTransformMembersDefaultToIdentity) {
+    rapidjson::Document doc;
+    doc.Parse(R"({"uid": "p", "name": "P", "cameras": [],
+                  "children": [{"uid": "c", "transform": {"translation": [1, 2, 3]}}]})");
+
+    const auto scene = detail::parse_scene(doc);
+
+    ASSERT_EQ(scene.children.size(), 1u);
+    EXPECT_TRUE(scene.children[0].retrack);
+    EXPECT_DOUBLE_EQ(scene.children[0].transform.translation[2], 3.0);
+    EXPECT_DOUBLE_EQ(scene.children[0].transform.scale[0], 1.0);
+    EXPECT_DOUBLE_EQ(scene.children[0].transform.rotation[0], 0.0);
+}
+
 TEST(ValidateScenesTest_NoFixture, MissingSchemaFileThrows) {
     rapidjson::Document doc;
     doc.SetArray();
@@ -533,6 +570,90 @@ TEST_F(ApiSceneLoaderPipelineTest, FullPipelineReturnsScenes) {
     EXPECT_DOUBLE_EQ(scenes[0].cameras[0].intrinsics.fx, 500.0);
     EXPECT_DOUBLE_EQ(scenes[0].cameras[0].intrinsics.distortion.k1, 0.1);
     EXPECT_TRUE(loader->objectClasses().empty());
+}
+
+TEST_F(ApiSceneLoaderPipelineTest, CameraLessParentLoadsLinkedChildren) {
+    TempFile auth_file(R"({"user": "admin", "password": "pass123"})");
+    ManagerConfig mgr;
+    mgr.url = "https://localhost:443";
+    mgr.auth_path = auth_file.path().string();
+
+    // The Manager's own `children` (nested scene dumps) must be replaced by the link rows.
+    const std::string scenes = R"({"results": [
+        {"uid": "parent", "name": "Parent", "cameras": [],
+         "children": [{"name": "remote-one", "uid": "ignored"}]},
+        {"uid": "other", "name": "Other", "cameras": []}]})";
+    const std::string rows = R"({"results": [
+        {"child": "local-child", "parent": "parent", "retrack": false,
+         "transform": {"translation": [1, 2, 3], "rotation": [0, 0, 90], "scale": [2, 2, 2]}},
+        {"remote_child_id": "remote-child", "parent": "parent",
+         "mqtt_username": "u", "mqtt_password": "secret"},
+        {"child": "orphan", "parent": "unknown-parent"}]})";
+
+    auto loader = create_api_scene_loader(mgr, schema_dir_,
+                                          make_mock_factory(scenes, R"({"results":[]})", rows));
+
+    auto loaded = loader->load();
+
+    ASSERT_EQ(loaded.size(), 1u) << "scene without cameras and children is invalid";
+    ASSERT_EQ(loaded[0].uid, "parent");
+    ASSERT_EQ(loaded[0].children.size(), 2u);
+    EXPECT_EQ(loaded[0].children[0].uid, "local-child");
+    EXPECT_FALSE(loaded[0].children[0].retrack);
+    EXPECT_DOUBLE_EQ(loaded[0].children[0].transform.translation[2], 3.0);
+    EXPECT_DOUBLE_EQ(loaded[0].children[0].transform.rotation[2], 90.0);
+    EXPECT_DOUBLE_EQ(loaded[0].children[0].transform.scale[0], 2.0);
+    EXPECT_EQ(loaded[0].children[1].uid, "remote-child");
+    EXPECT_TRUE(loaded[0].children[1].retrack);
+    EXPECT_DOUBLE_EQ(loaded[0].children[1].transform.scale[1], 1.0);
+}
+
+TEST_F(ApiSceneLoaderPipelineTest, ChildLinkFetchFailureKeepsScenes) {
+    TempFile auth_file(R"({"user": "admin", "password": "pass123"})");
+    ManagerConfig mgr;
+    mgr.url = "https://localhost:443";
+    mgr.auth_path = auth_file.path().string();
+    const auto response = make_api_response();
+
+    auto loader = create_api_scene_loader(
+        mgr, schema_dir_, [response](const ManagerConfig&) -> std::unique_ptr<IManagerRestClient> {
+            auto mock = std::make_unique<test::MockManagerRestClient>();
+            EXPECT_CALL(*mock, authenticate(_, _));
+            EXPECT_CALL(*mock, fetchScenes()).WillOnce(Return(response));
+            EXPECT_CALL(*mock, fetchAssets()).WillOnce(Return(R"({"results":[]})"));
+            EXPECT_CALL(*mock, fetchChildScenes())
+                .WillOnce(Throw(std::runtime_error("child endpoint failed")));
+            return mock;
+        });
+
+    auto loaded = loader->load();
+
+    ASSERT_EQ(loaded.size(), 1u);
+    EXPECT_TRUE(loaded[0].children.empty());
+}
+
+TEST(AttachChildLinksTest, CopiesOnlyLinkFields) {
+    rapidjson::Document scenes;
+    scenes.Parse(R"([{"uid": "p", "name": "P", "cameras": []}])");
+    detail::attach_child_links(
+        scenes, R"({"results": [{"child": "c", "parent": "p", "mqtt_password": "secret"}]})");
+
+    ASSERT_TRUE(scenes[0].HasMember("children"));
+    ASSERT_EQ(scenes[0]["children"].Size(), 1u);
+    const auto& link = scenes[0]["children"][0];
+    EXPECT_STREQ(link["uid"].GetString(), "c");
+    EXPECT_FALSE(link.HasMember("mqtt_password"));
+}
+
+TEST(AttachChildLinksTest, MalformedResponseLeavesNoChildren) {
+    Logger::init("warn");
+    rapidjson::Document scenes;
+    scenes.Parse(R"([{"uid": "p", "name": "P", "cameras": [], "children": [{"name": "x"}]}])");
+
+    detail::attach_child_links(scenes, "not json");
+
+    EXPECT_FALSE(scenes[0].HasMember("children"));
+    Logger::shutdown();
 }
 
 TEST_F(ApiSceneLoaderPipelineTest, LoadsObjectClassesFromAssets) {

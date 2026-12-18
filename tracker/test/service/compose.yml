@@ -58,6 +58,8 @@ services:
         target: /app/mock_manager.py
       - source: mock-scenes
         target: /data/scenes.json
+      - source: mock-child-scenes
+        target: /data/child-scenes.json
     restart: no
     healthcheck:
       test:
@@ -197,6 +199,8 @@ configs:
   mock-manager-script:
     file: ./mocks/mock_manager.py
   mock-scenes:
-    file: ./fixtures/test-scenes-api.json
+    file: ${MOCK_SCENES_FILE:-./fixtures/test-scenes-api.json}
+  mock-child-scenes:
+    file: ${MOCK_CHILD_SCENES_FILE:-./fixtures/test-child-scenes-api.json}
   observation-processor-proto:
     file: ../../../observation_processor/proto/observation_processor.proto

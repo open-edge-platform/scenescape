@@ -7,6 +7,7 @@
 # Usage (via Makefile):
 #   make test-load
 #   NUM_CAMERAS=8 FPS=30 NUM_OBJECTS=500 DURATION=5m make test-load
+#   NUM_CHILD_SOURCES=4 CHILD_OBJECTS=50 make test-load   # scene hierarchy load
 #
 # Services:
 #   broker        — Mosquitto MQTT (plaintext, port 1883)
@@ -115,6 +116,9 @@ services:
       - CAMERA_ID_PREFIX=atag-qcam
       - LOAD_MODE=${LOAD_MODE:-2d}
       - MIXED_3D_RATIO=${MIXED_3D_RATIO:-0.5}
+      - CHILD_SOURCE_COUNT=${NUM_CHILD_SOURCES:-0}
+      - CHILD_OBJECT_COUNT=${CHILD_OBJECTS:-50}
+      - CHILD_ID_PREFIX=load-child-
     command: ["run", "--no-usage-report", "/scripts/simulate-detections.js"]
     depends_on:
       tracker:
@@ -128,7 +132,7 @@ configs:
   mosquitto_config:
     file: ./config/mosquitto.conf
   tracker_scenes:
-    file: ./config/scenes.json
+    file: ${SCENES_FILE:-./config/scenes.json}
 
 networks:
   load-test:

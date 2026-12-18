@@ -273,5 +273,36 @@ TEST(SceneRegistryTest, EmptySceneListClearsRegistry) {
     EXPECT_TRUE(registry.empty());
 }
 
+//
+// Child link tests
+//
+
+TEST(SceneRegistryTest, FindChildLinkResolvesParentAndLinkForCameraLessParent) {
+    SceneRegistry registry;
+    Scene parent = make_scene("parent", "Parent", {});
+    ChildLink link;
+    link.uid = "child-1";
+    link.retrack = false;
+    link.transform.translation = {1.0, 2.0, 3.0};
+    parent.children = {link};
+
+    registry.register_scenes({parent});
+
+    const auto binding = registry.find_child_link("child-1");
+    ASSERT_TRUE(binding.has_value());
+    EXPECT_EQ(binding->parent->uid, "parent");
+    EXPECT_FALSE(binding->link->retrack);
+    EXPECT_EQ(binding->link->transform.translation[1], 2.0);
+    EXPECT_EQ(registry.get_all_child_ids(), std::vector<std::string>{"child-1"});
+}
+
+TEST(SceneRegistryTest, UnlinkedPublisherHasNoBinding) {
+    SceneRegistry registry;
+    registry.register_scenes({make_scene("scene-001", "Test", {make_camera("cam-001")})});
+
+    EXPECT_FALSE(registry.find_child_link("cam-001").has_value());
+    EXPECT_TRUE(registry.get_all_child_ids().empty());
+}
+
 } // namespace
 } // namespace tracker

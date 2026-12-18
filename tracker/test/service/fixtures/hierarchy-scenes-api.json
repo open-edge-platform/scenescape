@@ -1,0 +1,26 @@
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "uid": "aaaaaaaa-0000-4000-8000-000000000001",
+      "name": "Hierarchy parent",
+      "map_type": "map_upload",
+      "use_tracker": true,
+      "output_lla": false,
+      "cameras": [],
+      "children": [
+        {
+          "uid": "aaaaaaaa-0000-4000-8000-000000000002",
+          "name": "Child keep",
+          "link": {
+            "child": "aaaaaaaa-0000-4000-8000-000000000002",
+            "parent": "aaaaaaaa-0000-4000-8000-000000000001",
+            "retrack": false
+          }
+        }
+      ]
+    }
+  ]
+}
