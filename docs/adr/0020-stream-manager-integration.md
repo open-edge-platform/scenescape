@@ -78,31 +78,36 @@ The frame time is taken from the value published over MQTT, so the NTP offset of
 
 ### Correlation:
 
-Every tracked object in Scenescape output carries a reference to the camera frame
-that last measured it:
+Every tracked object in Scenescape output lists the camera frames whose detections
+were used in its last update, one entry per camera:
 
 ```json
-"frame": {
-  "camera_id": "cam1",
-  "timestamp": "2026-12-15T10:00:00.123Z",
-  "bounding_box_px": { "x": 10, "y": 20, "width": 50, "height": 120 }
-}
+"frames": [
+  {
+    "camera_id": "cam1",
+    "timestamp": "2026-12-15T10:00:00.123Z",
+    "bounding_box_px": { "x": 10, "y": 20, "width": 50, "height": 120 }
+  },
+  {
+    "camera_id": "cam2",
+    "timestamp": "2026-12-15T10:00:00.140Z",
+    "bounding_box_px": { "x": 300, "y": 80, "width": 40, "height": 100 }
+  }
+]
 ```
 
-- `camera_id`, `timestamp`, and `bounding_box_px` come from the last detection that
-  updated the object. They are not changed when the object is only predicted.
-- Controller: taken from `MovingObject.vectors[0]` and `boundingBoxPixels`.
-- Tracker service: each detection is tagged with these values in RobotVision
-  `attributes` in `toTrackerInputs`, and read back in `convert_tracks`. RobotVision
-  replaces track attributes with the measurement's on every correction and keeps them
-  during prediction (verified by test), so no RobotVision change is needed. The keys
-  must not use the `metadata.` prefix, which RobotVision fuses across corrections.
-- When several cameras update one object in the same chunk, the position is fused but
-  `frame` refers to one of them (last camera in the batch for an existing track, first
-  for a new one).
-- `frame.timestamp` can differ from the message `timestamp`: the message time and the
-  filtered position use the newest batch in the chunk.
-- Analytics and events pass object data through, so events get `frame` without extra
+- RobotVision already groups all detections matched to a track in one update
+  (`matches` in `MultipleObjectTracker`), but keeps the attributes of only one camera.
+  It is extended to store the list of contributing detections in the track, both when
+  a detection updates an existing track and when several cameras create a new one.
+- The list is replaced on every update and kept unchanged while the object is only
+  predicted, in the same way as track `attributes`.
+- The controller and the Tracker service publish the list as `frames`. Each detection
+  carries its `camera_id`, `timestamp`, and `bounding_box_px` into the tracker.
+- A camera that sees the object but did not detect it is not listed.
+- Each entry has its own camera time; it can differ from the message `timestamp`,
+  which uses the newest batch in the chunk.
+- Analytics and events pass object data through, so events get `frames` without extra
   logic.
 - The field is optional; existing consumers are not affected.
 - The scene and event `timestamp` keep their meaning and are not used for frame lookup.
@@ -110,15 +115,15 @@ that last measured it:
   `rewrite_bad_time` disabled) when export is used. The Tracker service does not
   rewrite detection time.
 
-To get the video for an object or event:
+To get the video for an object or event, for each entry in `frames`:
 
-1. Map `frame.camera_id` to the Stream Manager stream with the same `sensor_id`.
-2. Retrieve the frame with `GET /v1/retrieve/{rec}/frame?timestamp=<frame.timestamp>&match=nearest`.
-3. Draw the object with `frame.bounding_box_px`.
+1. Map `camera_id` to the Stream Manager stream with the same `sensor_id`.
+2. Retrieve the frame with `GET /v1/retrieve/{rec}/frame?timestamp=<timestamp>&match=nearest`.
+3. Draw the object with `bounding_box_px`.
 
-All exported streams share UTC, so frames from other cameras can be retrieved for the
-same time with `match=nearest`. The controller also provides projected bounds for them
-in `camera_bounds`; the Tracker service does not.
+Cameras not in `frames` can be retrieved for the same time with `match=nearest`, since
+all exported streams share UTC. Analytics provides projected bounds for them in
+`camera_bounds` on the regulated topic (`visibility_topic=regulated`).
 
 The lookup is the same in both timestamp modes. In `generated` mode the time is the
 decode time, so the frame is exact within the exported stream.
@@ -144,13 +149,14 @@ decode time, so the frame is exact within the exported stream.
   through `decodebin`. Can be revisited if encode cost becomes a problem.
 - **Forward video in both modes**: not possible for sources that are not H.264/H.265
   over RTSP (for example USB or MJPEG); they must be encoded anyway.
-- **Use the scene or event `timestamp` for frame lookup**: no schema change, but one
-  message mixes detections from several cameras and times, and the position is
+- **Use the scene or event `timestamp` for frame lookup** (including the regulated
+  topic with `visibility_topic=regulated`): no schema change, but one message mixes
+  detections from several cameras and times, the regulated output is published on a
+  wall-clock rate with objects cached from earlier messages, and the position is
   filtered, so the frame cannot be identified.
-- **List all contributing detections per object**: more complete, but the controller
-  keeps only the last detection; one reference is enough to retrieve the video.
-- **Track measurement provenance inside RobotVision**: exact per-camera association,
-  but changes the MOT library; existing attribute propagation is sufficient.
+- **One frame reference per object (last matched camera)**: no RobotVision change
+  (uses existing attribute propagation), but when several cameras detect the object
+  only one of them is kept, chosen by camera order.
 
 ## Consequences
 
@@ -159,12 +165,14 @@ decode time, so the frame is exact within the exported stream.
 - One simple rule per camera; existing pipelines without export are unchanged.
 - Reuses existing `rtspsrc` NTP support and `sscape_timestamp_capture`.
 - No changes to DLSPS, DL Streamer, or Stream Manager.
-- Any object or event can be linked to a video frame with one lookup.
+- Any object or event can be linked to the video frames of every camera that detected
+  it.
 
 ### Negative
 
 - Scenescape maintains its own RTSP export element.
-- The object schema, controller, and Tracker service change to add `frame`.
+- The object schema, RobotVision, controller, and Tracker service change to add
+  `frames`.
 - Cameras without NTP get the decode time, not the capture time. Time difference between decode time and capture time is marginal.
 - Encoding exported streams costs CPU/GPU per camera.
 - Not yet verified: `vah264enc`, long runs (clock drift and steps), and end-to-end with
