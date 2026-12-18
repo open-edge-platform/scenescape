@@ -424,11 +424,13 @@ The Cauchy decay `Σ_char² / (Σ_char² + σ_d²)` with `Σ_char = 30 m` produc
 
 ### 5.5 Why no detector-resolution ceiling on `depth_hi`?
 
-An earlier revision added `DetectorNoise.min_box_px` (default 16 px for YOLO-family detectors) as a hard upper bound on depth: if the detector cannot fire below a minimum box edge in pixels, then $d_{\text{res}} = \textit{dim}_{\text{lo}} \cdot f / \textit{min\_box\_px}$ would cap `depth_hi` independently of the observed box geometry. That approach was reverted.
+An earlier revision added `DetectorNoise.min_box_px` (default 16 px for YOLO-family detectors) as a hard upper bound on depth: if the detector cannot fire below a minimum box edge in pixels, then $`d_{\text{res}} = \mathit{dim}_{\text{lo}} \cdot f / \mathit{min\_box\_px}`$ would cap `depth_hi` independently of the observed box geometry. That approach was reverted.
 
 The observed bounding box already carries resolution information implicitly: a detection cannot exist if the object were too small or too distant to subtend the box. Intersecting an external `min_box_px` heuristic into `depth_hi` mixes a detector engineering parameter into a purely geometric bound and does not tighten the result in any regime where depth estimation is already reliable. The far bound therefore remains solely
 
-$$\textit{depth\_hi} = \min\!\bigl(\textit{dim\_hi}/(2\tan(\alpha_x/2)),\; \textit{dim\_hi}/(2\tan(\alpha_y/2))\bigr).$$
+```math
+\mathit{depth\_hi} = \min\!\bigl(\mathit{dim\_hi}/(2\tan(\alpha_x/2)),\; \mathit{dim\_hi}/(2\tan(\alpha_y/2))\bigr).
+```
 
 ---
 
@@ -459,4 +461,3 @@ The `ray` field is rotated (not translated) — it remains a direction vector.
 - [Observation Processor design](../../docs/design/observation-processor-service.md) — service that consumes this library
 - Eigen3 — [https://eigen.tuxfamily.org](https://eigen.tuxfamily.org)
 - Intel oneTBB — [https://github.com/oneapi-src/oneTBB](https://github.com/oneapi-src/oneTBB)
-$$
