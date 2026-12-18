@@ -373,6 +373,8 @@ def _trip_from_dict(trip_dict):
   }
   if isinstance(trip_dict.get('height'), (int, float)):
     fields['height'] = trip_dict['height']
+  if 'type' in trip_dict or 'tripwire_type' in trip_dict:
+    fields['type'] = str(trip_dict.get('type') or trip_dict.get('tripwire_type') or '')
   return namedtuple('TripIn', fields.keys())(*fields.values())
 
 
@@ -385,19 +387,18 @@ def _save_one_tripwire(scene, trip, seen_names):
 
   trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
   trip_title = _dedupe_name(trip_title, seen_names)
+  trip_type = str(getattr(trip, 'type', '') or '')
+  _check_name_and_type('Tripwire', trip_title, trip_type, TRIPWIRE_NAME_MAX_LENGTH, TRIPWIRE_TYPE_MAX_LENGTH)
 
   defaults = {'scene': scene, 'name': trip_title}
   if hasattr(trip, 'height'):
     defaults['height'] = trip.height
+  if hasattr(trip, 'type'):
+    defaults['tripwire_type'] = trip_type
   tripwire, _ = Tripwire.objects.update_or_create(uuid=query_uuid, defaults=defaults)
 
-  current_tripwire_point_ids = set()
-  for point in trip.points:
-    point, _ = TripwirePoint.objects.update_or_create(
-      tripwire=tripwire, x=point[0], y=point[1])
-    current_tripwire_point_ids.add(point.id)
-  TripwirePoint.objects.filter(tripwire=tripwire).exclude(
-    id__in=current_tripwire_point_ids).delete()
+  # sequence field stores order of points
+  _write_points(TripwirePoint, 'tripwire', tripwire, trip.points)
   return tripwire
 
 

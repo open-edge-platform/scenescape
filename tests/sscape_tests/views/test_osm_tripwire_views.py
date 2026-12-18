@@ -245,12 +245,13 @@ class TestOsmTripwireCategories(_OsmTripwireTestBase):
 
     self.assertEqual(response.status_code, 200)
     result = json.loads(response.content)
-    self.assertEqual([c["key"] for c in result["categories"]], ["road", "pedestrian", "bike"])
+    self.assertEqual([c["key"] for c in result["categories"]], ["road", "pedestrian", "bike", "other"])
     road = result["categories"][0]
     self.assertEqual(road["label"], "Road")
     self.assertIn("residential", road["way_types"])
     self.assertIn("footway", result["way_types"])
     self.assertEqual(result["limits"], {
+      "min_types": osm_tripwire.MIN_TRIPWIRE_CATEGORIES,
       "max_types": osm_tripwire.MAX_TRIPWIRE_CATEGORIES,
       "max_pairs": osm_tripwire.MAX_TRIPWIRE_PAIRS,
       "max_tripwires": 42,
@@ -417,3 +418,51 @@ class TestOsmTripwires(_OsmTripwireTestBase):
         response = self._post({"tripwires": [{"points": [[0, 0], [1, 1]], field: "x" * limit}]})
         self.assertEqual(response.status_code, 200)
     self.assertEqual(Tripwire.objects.filter(scene=self.scene).count(), 3)
+
+
+class TestSceneGeometryTripwires(_OsmTripwireTestBase):
+  """Verifies the scene geometry batch keeps tripwire type, point order and length limits."""
+
+  def _post(self, tripwires):
+    url = reverse("scene_geometry_batch", kwargs={"scene_uid": self.scene.id})
+    return _post_json(self.client, url, {"rois": [], "tripwires": tripwires})
+
+  def _seed_tripwire(self, points, tripwire_type="Road -> Pedestrian"):
+    tripwire = Tripwire.objects.create(scene=self.scene, name="gate", tripwire_type=tripwire_type)
+    for sequence, (x, y) in enumerate(points):
+      TripwirePoint.objects.create(tripwire=tripwire, x=x, y=y, sequence=sequence)
+    return tripwire
+
+  def test_saved_tripwire_keeps_its_type(self):
+    client_uuid = str(uuid.uuid4())
+    response = self._post([{"uuid": client_uuid, "title": "gate",
+                            "type": "Road -> Pedestrian", "points": [[0, 0], [1, 1]]}])
+    self.assertEqual(response.status_code, 200)
+    server_uuid = json.loads(response.content)["trip_ids"][client_uuid]
+    self.assertEqual(Tripwire.objects.get(uuid=server_uuid).tripwire_type, "Road -> Pedestrian")
+
+  def test_payload_without_type_keeps_stored_type(self):
+    tripwire = self._seed_tripwire([(0, 0), (1, 1)])
+    response = self._post([{"uuid": str(tripwire.uuid), "title": "gate",
+                            "points": [[0, 0], [1, 1]]}])
+    self.assertEqual(response.status_code, 200)
+    tripwire.refresh_from_db()
+    self.assertEqual(tripwire.tripwire_type, "Road -> Pedestrian")
+
+  def test_moving_first_endpoint_keeps_direction(self):
+    tripwire = self._seed_tripwire([(0, 0), (10, 0)])
+    response = self._post([{"uuid": str(tripwire.uuid), "title": "gate",
+                            "type": "Road -> Pedestrian", "points": [[2, 0], [10, 0]]}])
+    self.assertEqual(response.status_code, 200)
+    stored = next(t for t in json.loads(self.scene.tripwireJSON())
+                  if t["uuid"] == str(tripwire.uuid))
+    self.assertEqual(stored["points"], [[2, 0], [10, 0]])
+    sequences = list(tripwire.points.order_by("sequence", "id").values_list("sequence", flat=True))
+    self.assertEqual(sequences, [0, 1])
+
+  def test_overlong_type_is_rejected(self):
+    limit = Tripwire._meta.get_field("tripwire_type").max_length
+    response = self._post([{"uuid": str(uuid.uuid4()), "title": "gate",
+                            "type": "x" * (limit + 1), "points": [[0, 0], [1, 1]]}])
+    self.assertEqual(response.status_code, 400)
+    self.assertFalse(Tripwire.objects.filter(scene=self.scene).exists())

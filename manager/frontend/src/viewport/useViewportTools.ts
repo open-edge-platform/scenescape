@@ -37,6 +37,7 @@ import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
 import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
 import { DEFAULT_REGION_TYPE } from "./regionTypeGroups";
+import { UNGROUPED_TRIPWIRE_COLOR } from "./tripwireTypeGroups";
 import { areaFromDrag, entityIdsInSelection } from "./areaEntities";
 import type {
   AreaSelection,
@@ -459,7 +460,9 @@ export function useViewportTools(world: ViewportWorld | null): void {
           points: pts.map(([x, y]) => [x, y] as [number, number]),
           a: pts[0],
           b: pts[pts.length - 1],
-          color: "#ff9f0a",
+          color: UNGROUPED_TRIPWIRE_COLOR,
+          tripwireType: "",
+          osmDerived: false,
         };
         s.upsertEntities([entity]);
         writeTripwireToModel(entity);

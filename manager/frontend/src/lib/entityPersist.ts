@@ -82,6 +82,7 @@ export function entityPersistKey(e: ViewportEntity): string {
       return JSON.stringify({
         name: e.name,
         points: e.points,
+        tripwireType: e.tripwireType,
       });
     case "map":
       return JSON.stringify({

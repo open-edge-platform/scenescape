@@ -21,7 +21,7 @@ from shapely.ops import linemerge, unary_union
 
 from . import osm_query
 from .models import Tripwire
-from .osm_roi import OSM_TYPE_LABELS, ROAD_WIDTH_BY_TYPE_M
+from .osm_roi import OSM_TYPE_LABELS
 
 logger = logging.getLogger(__name__)
 
@@ -30,38 +30,36 @@ class TripwireLimitError(Exception):
   """Raised when a preview would return more tripwires than the configured cap."""
 
 
-# Presets only simplify OSM's many near-duplicate way types; callers are not limited to them.
+# Presets are disjoint groups that together cover every non-node-only OSM highway value
+# (plus footway sub-values), so each way type belongs to exactly one preset. Callers may still
+# pass any single way type from KNOWN_WAY_TYPES as a raw category.
 # Add a preset here and it appears in the UI checkbox list and the categories endpoint.
 TRIPWIRE_CATEGORIES = {
   "road": {
     "label": "Road",
     "way_types": ("motorway", "trunk", "primary", "secondary", "tertiary", "unclassified",
-                  "residential", "service", "living_street", "track",
-                  "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"),
+                  "residential", "service", "living_street", "track", "road", "construction",
+                  "proposed", "motorway_link", "trunk_link", "primary_link", "secondary_link",
+                  "tertiary_link"),
   },
   "pedestrian": {
     "label": "Pedestrian",
-    "way_types": ("footway", "path", "pedestrian", "steps", "platform"),
+    "way_types": ("footway", "path", "pedestrian", "steps", "platform", "corridor", "sidewalk",
+                  "crossing", "traffic_island", "alley"),
   },
   "bike": {
     "label": "Bike",
     "way_types": ("cycleway",),
   },
+  "other": {
+    "label": "Other",
+    "way_types": ("bridleway", "busway", "bus_guideway", "raceway", "escape", "via_ferrata",
+                  "ladder", "elevator", "emergency_bay", "rest_area", "services"),
+  },
 }
 TRIPWIRE_CATEGORY_LABELS = {key: spec["label"] for key, spec in TRIPWIRE_CATEGORIES.items()}
 TRIPWIRE_CATEGORY_WAY_TYPES = {key: spec["way_types"] for key, spec in TRIPWIRE_CATEGORIES.items()}
-
-# Further standard OSM highway values accepted as raw categories; the ohsome filter returns them all.
-_EXTRA_OSM_WAY_TYPES = (
-  "bridleway", "bus_guideway", "busway", "construction", "corridor", "elevator", "escape",
-  "proposed", "raceway", "rest_area", "road", "services", "via_ferrata",
-)
-KNOWN_WAY_TYPES = (
-  frozenset(ROAD_WIDTH_BY_TYPE_M)
-  | frozenset(OSM_TYPE_LABELS)
-  | frozenset(_EXTRA_OSM_WAY_TYPES)
-  | frozenset(t for way_types in TRIPWIRE_CATEGORY_WAY_TYPES.values() for t in way_types)
-)
+KNOWN_WAY_TYPES = frozenset(t for way_types in TRIPWIRE_CATEGORY_WAY_TYPES.values() for t in way_types)
 
 # Request bounds; entries are matched against fixed sets, never sent to ohsome.
 MIN_TRIPWIRE_CATEGORIES = 2
@@ -176,6 +174,7 @@ def describe_categories() -> Dict[str, Any]:
     ],
     "way_types": sorted(KNOWN_WAY_TYPES),
     "limits": {
+      "min_types": MIN_TRIPWIRE_CATEGORIES,
       "max_types": MAX_TRIPWIRE_CATEGORIES,
       "max_pairs": MAX_TRIPWIRE_PAIRS,
       "max_tripwires": get_max_tripwires(),

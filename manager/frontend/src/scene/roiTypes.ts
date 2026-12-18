@@ -51,6 +51,7 @@ export type TripwireLoadJson = {
   title?: string;
   uuid?: string;
   points?: number[][];
+  type?: string;
 };
 
 export function sectorMin(

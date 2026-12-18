@@ -58,6 +58,7 @@ export function seedGeometryFromLoad(
     }
     upsertTripMeta(uuid, {
       title: (raw.title || "").trim(),
+      tripwire_type: (raw.type || "").trim(),
       points: (raw.points || []).map(
         (p) => [Number(p[0]), Number(p[1])] as [number, number],
       ),

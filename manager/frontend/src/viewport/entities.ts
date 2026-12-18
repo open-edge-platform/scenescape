@@ -1177,8 +1177,15 @@ async function seedSensors(
 function geometrySignature(): string {
   const { regions, tripwires } = seedEntitiesFromGeometry();
   return JSON.stringify([
-    regions.map((r) => [r.id, r.points, r.height, r.volumetric, r.name]),
-    tripwires.map((t) => [t.id, t.points, t.name]),
+    regions.map((r) => [
+      r.id,
+      r.points,
+      r.height,
+      r.volumetric,
+      r.name,
+      r.osmDerived,
+    ]),
+    tripwires.map((t) => [t.id, t.points, t.name, t.osmDerived]),
   ]);
 }
 

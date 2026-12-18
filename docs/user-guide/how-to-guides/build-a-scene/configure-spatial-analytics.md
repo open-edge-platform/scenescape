@@ -141,7 +141,7 @@ By default, Regions of Interest trigger events when the center point of each obj
 
 #### Auto-Generate Tripwires from OpenStreetMap (Geospatial Scenes)
 
-For scenes using a geospatial map, Scenescape can propose tripwires along the boundaries between the `Road`, `Pedestrian`, and `Bike` areas in OpenStreetMap, for example where a sidewalk meets a street. This works independently of the ROI suggestions: it builds the same buffered road and footway polygons, but only keeps the shared edges between the chosen categories.
+For scenes using a geospatial map, Scenescape can propose tripwires along the boundaries between the `Road`, `Pedestrian`, `Bike`, and `Other` areas in OpenStreetMap, for example where a sidewalk meets a street. This works independently of the ROI suggestions: it builds the same buffered road and footway polygons, but only keeps the shared edges between the chosen categories.
 
 **Prerequisites:**
 
@@ -152,7 +152,7 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
 
 1. Click on the `Tripwires` tab below the scene map view.
 2. **Optional**: Click `Select Area` and drag a box over part of the map to limit suggestions to that area. A suggestion is kept, whole and unclipped, if its line intersects the box. The box is cleared once the suggestions are drawn.
-3. In the `Suggest tripwires from OSM` panel, select at least two categories.
+3. In the `Suggest tripwires from OSM` panel, select at least two categories. The four categories cover every OpenStreetMap way type that is not a plain node, and each way type belongs to exactly one category.
 4. Click `Suggest Tripwires with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
 5. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and drawn with a dashed line. It is named after the two ROIs it separates, for example `Main St / Sidewalk`. If several suggestions share the same name, the later ones get a number suffix, such as `Main St / Sidewalk-2`.
 6. Suggested tripwires are editable like any other tripwire (drag endpoints, rename, change type, merge, delete).
@@ -164,11 +164,12 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
 
   | Category     | OpenStreetMap way types                                                                                                                                                                                                                     |
   | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `Road`       | `motorway`, `trunk`, `primary`, `secondary`, `tertiary`, `unclassified`, `residential`, `service`, `living_street`, `track`, and the `*_link` slip roads (`motorway_link`, `trunk_link`, `primary_link`, `secondary_link`, `tertiary_link`) |
-  | `Pedestrian` | `footway`, `path`, `pedestrian`, `steps`, `platform`                                                                                                                                                                                        |
+  | `Road`       | `motorway`, `trunk`, `primary`, `secondary`, `tertiary`, `unclassified`, `residential`, `service`, `living_street`, `track`, `road`, `construction`, `proposed`, and the `*_link` slip roads (`motorway_link`, `trunk_link`, `primary_link`, `secondary_link`, `tertiary_link`) |
+  | `Pedestrian` | `footway`, `path`, `pedestrian`, `steps`, `platform`, `corridor`, and the footway sub-values `sidewalk`, `crossing`, `traffic_island`, `alley` |
   | `Bike`       | `cycleway`                                                                                                                                                                                                                                  |
+  | `Other`      | `bridleway`, `busway`, `bus_guideway`, `raceway`, `escape`, `via_ferrata`, `ladder`, `elevator`, `emergency_bay`, `rest_area`, `services` |
 
-- **Direction.** Every tripwire runs so that crossing from the first category of its pair into the second reports `direction` `1`. In the UI the pairs follow the fixed order of the checkboxes (`Road`, `Pedestrian`, `Bike`): with all three selected you get `Road -> Pedestrian`, `Road -> Bike` and `Pedestrian -> Bike`. To get the opposite order, such as `Pedestrian -> Road`, flip the tripwire by dragging its endpoints, or request the pair through the REST API, which takes the order you give it.
+- **Direction.** Every tripwire runs so that crossing from the first category of its pair into the second reports `direction` `1`. In the UI the pairs follow the fixed order of the checkboxes (`Road`, `Pedestrian`, `Bike`, `Other`): with all four selected you get `Road -> Pedestrian`, `Road -> Bike`, `Road -> Other`, `Pedestrian -> Bike`, `Pedestrian -> Other` and `Bike -> Other`. To get the opposite order, such as `Pedestrian -> Road`, flip the tripwire by dragging its endpoints, or request the pair through the REST API, which takes the order you give it.
 - **One straight segment per tripwire.** A tripwire is a single line between two points. A curved boundary becomes several tripwires, one per straight segment. Merging two of them gives one straight line (see the chord note under [Merge Tripwires](#merge-tripwires)).
 - **Where categories overlap**, such as a pedestrian crossing that runs over a road, both sides of a boundary can lie inside the second category. The `1` side is then the side that belongs only to the second category. If that does not decide it, the side away from the part that belongs only to the first category is used, and as a last resort the line runs toward the larger x (then y) coordinate. The result does not depend on the order of the OpenStreetMap data.
 - **Touching is a heuristic.** OpenStreetMap shapes rarely meet exactly, so two categories count as touching when the gap between their areas is at most 1 meter. This tolerance is fixed and may be revisited. Fragments shorter than 1.5 meters, and the short perpendicular ends that the tolerance leaves at both ends of a shared edge, are dropped.
@@ -199,7 +200,7 @@ curl -sk -X POST https://<manager-host>/api/v1/scene/<scene_uid>/osm-tripwires \
     -d @-
 ```
 
-- `types` takes at least two categories; each is a preset key (`road`, `pedestrian`, `bike`) or a raw OpenStreetMap way type such as `footway` or `residential`. Presets win if a name is both, so `pedestrian` is the preset, not the single `pedestrian` way type. Entries must be lowercase letters, digits and underscores, at most 40 characters, and entries that share a way type (for example `road` and `residential`) cannot be paired. Up to 12 entries are accepted.
+- `types` takes at least two categories; each is a preset key (`road`, `pedestrian`, `bike`, `other`) or a raw OpenStreetMap way type such as `footway` or `residential`. Presets win if a name is both, so `pedestrian` is the preset, not the single `pedestrian` way type. Entries must be lowercase letters, digits and underscores, at most 40 characters, and entries that share a way type (for example `road` and `residential`) cannot be paired. Up to 12 entries are accepted.
 - `pairs` replaces `types` when you need an explicit direction: `{"pairs": [["pedestrian", "road"], ["road", "bike"]]}` gives `Pedestrian -> Road` and `Road -> Bike`. Up to 32 pairs are accepted. Send `types` or `pairs`, not both.
 - `bounds` (`{"minX": ..., "minY": ..., "maxX": ..., "maxY": ...}` in scene-local meters) limits the result like `Select Area` does, with the same bearing limitation.
 - The accept call takes the preview shape (`uuid`, `name`, `type`, `points`) directly. It creates all tripwires in one transaction and keeps the point order, which sets the direction. A `uuid` that already exists returns `409` and creates nothing. To edit or delete tripwires afterwards, use the regular `tripwire` endpoints; merging in the UI ends in the same update and delete calls.

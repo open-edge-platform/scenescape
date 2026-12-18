@@ -31,6 +31,7 @@ import {
   occupancyFromSectors,
   sectorsFromOccupancy,
 } from "./regionOccupancy";
+import { tripwireGroupColor } from "./tripwireTypeGroups";
 
 export type { RoiGeometry, TripwireGeometry };
 
@@ -70,7 +71,12 @@ export function restoreGeometry(snap: GeometrySnapshot): void {
     });
   }
   for (const t of snap.trips) {
-    upsertTripMeta(t.uuid, { title: t.title, points: t.points });
+    upsertTripMeta(t.uuid, {
+      title: t.title,
+      points: t.points,
+      tripwire_type: t.tripwire_type,
+      osm_derived: t.osm_derived,
+    });
   }
   publishGeometryDirty("roi", true);
   publishGeometryDirty("trip", true);
@@ -121,7 +127,6 @@ export function centroidOf(points: [number, number][]): [number, number] {
 }
 
 const DEFAULT_REGION_COLOR = "#30d158";
-const DEFAULT_TRIPWIRE_COLOR = "#ff9f0a";
 
 /** Geometry model → viewport entities (seed + 2D-edit sync). */
 export function seedEntitiesFromGeometry(): {
@@ -164,7 +169,9 @@ export function seedEntitiesFromGeometry(): {
       points,
       a: points[0] ?? [0, 0],
       b: points[points.length - 1] ?? [0, 0],
-      color: DEFAULT_TRIPWIRE_COLOR,
+      color: tripwireGroupColor(t.tripwire_type),
+      tripwireType: t.tripwire_type ?? "",
+      osmDerived: Boolean(t.osm_derived),
     };
   });
   return { regions, tripwires };
@@ -200,7 +207,11 @@ export function writeRegionToModel(e: RegionEntity): void {
 }
 
 export function writeTripwireToModel(e: TripwireEntity): void {
-  upsertTripMeta(e.id, { title: e.name });
+  upsertTripMeta(e.id, {
+    title: e.name,
+    tripwire_type: e.tripwireType,
+    osm_derived: e.osmDerived,
+  });
   replaceTripPoints(e.id, e.points);
   publishGeometryDirty("trip", true);
 }

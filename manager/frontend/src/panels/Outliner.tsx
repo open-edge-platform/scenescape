@@ -38,6 +38,12 @@ import {
   regionTypeOf,
   ungroupedRegions,
 } from "../viewport/regionTypeGroups";
+import {
+  groupTripwiresByType,
+  tripwireGroupColor,
+  tripwireTypeOf,
+  ungroupedTripwires,
+} from "../viewport/tripwireTypeGroups";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
@@ -45,6 +51,7 @@ import type {
   GlbLayerEntity,
   RegionEntity,
   ToolId,
+  TripwireEntity,
   ViewportEntity,
   ViewportEntityType,
 } from "../viewport/types";
@@ -111,6 +118,38 @@ const TYPE_ICON: Record<ViewportEntityType, string> = {
   child: "bi-diagram-2",
   glb: "bi-layers",
 };
+
+/** Icon color for entities whose color follows their type group. */
+function groupIconStyle(entity: ViewportEntity): { color: string } | undefined {
+  if (entity.type === "region") {
+    return { color: regionGroupColor(entity.roiType) };
+  }
+  if (entity.type === "tripwire") {
+    return { color: tripwireGroupColor(entity.tripwireType) };
+  }
+  return undefined;
+}
+
+/** Copy of a set with the key added or removed. */
+function toggleKey(prev: Set<string>, key: string): Set<string> {
+  const next = new Set(prev);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  return next;
+}
+
+/** The set without the key; the same set when the key is absent. */
+function revealKey(prev: Set<string>, key: string): Set<string> {
+  if (!prev.has(key)) {
+    return prev;
+  }
+  const next = new Set(prev);
+  next.delete(key);
+  return next;
+}
 
 /** Entity types shown in a group besides its own (GLB layers sit in Scene map). */
 const GROUP_MEMBERS: Partial<Record<ViewportEntityType, ViewportEntityType[]>> =
@@ -356,11 +395,7 @@ function OutlinerRow({
       )}
       <i
         className={`bi ${TYPE_ICON[entity.type]} ss-outliner-icon`}
-        style={
-          entity.type === "region"
-            ? { color: regionGroupColor(entity.roiType) }
-            : undefined
-        }
+        style={groupIconStyle(entity)}
         aria-hidden="true"
       />
       <span className="ss-outliner-name" title={entity.name}>
@@ -471,23 +506,27 @@ function OutlinerRow({
   );
 }
 
-/** Regions of one type inside the Regions group: collapsible, selectable, and shown or hidden as a set. */
-function RegionTypeSubgroup({
+/** Regions or tripwires of one type inside their group: collapsible, selectable, and shown or hidden as a set. */
+function TypeSubgroup<T extends RegionEntity | TripwireEntity>({
+  noun,
   typeKey,
-  regions,
+  color,
+  members,
   collapsed,
   onToggle,
   renderRow,
 }: {
+  noun: "region" | "tripwire";
   typeKey: string;
-  regions: RegionEntity[];
+  color: string;
+  members: T[];
   collapsed: boolean;
   onToggle: (key: string) => void;
-  renderRow: (entity: RegionEntity, revealed: boolean) => ReactNode;
+  renderRow: (entity: T, revealed: boolean) => ReactNode;
 }) {
   const bodyId = useId();
-  const allVisible = regions.every((r) => r.visible);
-  const ids = regions.map((r) => r.id);
+  const allVisible = members.every((m) => m.visible);
+  const ids = members.map((m) => m.id);
   return (
     <div className="ss-outliner-subgroup">
       <div className="ss-outliner-subgroup-head">
@@ -506,33 +545,33 @@ function RegionTypeSubgroup({
         </button>
         <span
           className="ss-outliner-swatch"
-          style={{ background: regionGroupColor(typeKey) }}
+          style={{ background: color }}
           title={`${typeKey} outline color`}
           aria-hidden="true"
         />
         <button
           type="button"
           className="ss-outliner-subgroup-name"
-          title={`Select all ${typeKey} regions`}
+          title={`Select all ${typeKey} ${noun}s`}
           onClick={() => getViewportState().selectMany(ids)}
         >
           {typeKey}
         </button>
-        <span className="ss-outliner-badge">{regions.length}</span>
+        <span className="ss-outliner-badge">{members.length}</span>
         <div className="ss-outliner-group-actions">
           <button
             type="button"
             className="ss-outliner-eye"
             aria-label={
               allVisible
-                ? `Hide all ${typeKey} regions`
-                : `Show all ${typeKey} regions`
+                ? `Hide all ${typeKey} ${noun}s`
+                : `Show all ${typeKey} ${noun}s`
             }
             aria-pressed={allVisible}
             onClick={() => {
               const store = getViewportState();
-              for (const r of regions) {
-                store.updateEntity(r.id, { visible: !allVisible });
+              for (const m of members) {
+                store.updateEntity(m.id, { visible: !allVisible });
               }
             }}
           >
@@ -550,7 +589,7 @@ function RegionTypeSubgroup({
         role="group"
         aria-label={typeKey}
       >
-        {regions.map((r) => renderRow(r, !collapsed))}
+        {members.map((m) => renderRow(m, !collapsed))}
       </div>
     </div>
   );
@@ -711,37 +750,40 @@ export function Outliner({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [bulkDeleteIds, setBulkDeleteIds] = useState<string[] | null>(null);
-  const [collapsedRegionTypes, setCollapsedRegionTypes] = useState<
+  const [collapsedRegionTypes, setCollapsedRegionTypes] = useState<Set<string>>(
+    new Set(),
+  );
+  const [collapsedTripwireTypes, setCollapsedTripwireTypes] = useState<
     Set<string>
   >(new Set());
   const selectedRegionType = useViewportStore((s) => {
     const sel = s.selectedId ? s.entities[s.selectedId] : undefined;
     return sel?.type === "region" ? regionTypeOf(sel.roiType) : null;
   });
-  // Expand the type sub-group of the selected region.
+  const selectedTripwireType = useViewportStore((s) => {
+    const sel = s.selectedId ? s.entities[s.selectedId] : undefined;
+    return sel?.type === "tripwire"
+      ? tripwireTypeOf(sel.tripwireType) || null
+      : null;
+  });
+  // Expand the type sub-group of the selected region or tripwire.
   useEffect(() => {
     if (!selectedRegionType) {
       return;
     }
-    setCollapsedRegionTypes((prev) => {
-      if (!prev.has(selectedRegionType)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.delete(selectedRegionType);
-      return next;
-    });
+    setCollapsedRegionTypes((prev) => revealKey(prev, selectedRegionType));
   }, [selectedRegionType]);
+  useEffect(() => {
+    if (!selectedTripwireType) {
+      return;
+    }
+    setCollapsedTripwireTypes((prev) => revealKey(prev, selectedTripwireType));
+  }, [selectedTripwireType]);
   const toggleRegionType = useCallback((key: string) => {
-    setCollapsedRegionTypes((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
+    setCollapsedRegionTypes((prev) => toggleKey(prev, key));
+  }, []);
+  const toggleTripwireType = useCallback((key: string) => {
+    setCollapsedTripwireTypes((prev) => toggleKey(prev, key));
   }, []);
 
   useEffect(() => {
@@ -995,7 +1037,11 @@ export function Outliner({
           .filter((e) => members.includes(e.type))
           .sort((a, b) => rowRank(a) - rowRank(b));
         const rows: ViewportEntity[] =
-          type === "region" ? ungroupedRegions(items) : items;
+          type === "region"
+            ? ungroupedRegions(items)
+            : type === "tripwire"
+              ? ungroupedTripwires(items)
+              : items;
         const showSheetAdd = Boolean(isSuperuser && addHref);
         const showToolAdd = Boolean(addTool);
         const mapMenu: AddMenuItem[] = [];
@@ -1035,6 +1081,22 @@ export function Outliner({
         }
         const isCollapsed = collapsed.has(type);
         const bodyId = `ss-outliner-body-${type}`;
+        const renderGroupedRow = (e: ViewportEntity, revealed: boolean) => (
+          <OutlinerRow
+            key={e.id}
+            entity={e}
+            revealed={revealed && !isCollapsed}
+            deletable={canDeleteEntity(
+              e,
+              cameras,
+              sensors,
+              children,
+              isSuperuser,
+            )}
+            onDelete={requestDelete}
+            isSuperuser={isSuperuser}
+          />
+        );
         return (
           <div
             key={type}
@@ -1170,28 +1232,29 @@ export function Outliner({
             >
               {type === "region"
                 ? groupRegionsByType(items).map(({ key, regions }) => (
-                    <RegionTypeSubgroup
+                    <TypeSubgroup
                       key={key}
+                      noun="region"
                       typeKey={key}
-                      regions={regions}
+                      color={regionGroupColor(key)}
+                      members={regions}
                       collapsed={collapsedRegionTypes.has(key)}
                       onToggle={toggleRegionType}
-                      renderRow={(e, revealed) => (
-                        <OutlinerRow
-                          key={e.id}
-                          entity={e}
-                          revealed={revealed && !isCollapsed}
-                          deletable={canDeleteEntity(
-                            e,
-                            cameras,
-                            sensors,
-                            children,
-                            isSuperuser,
-                          )}
-                          onDelete={requestDelete}
-                          isSuperuser={isSuperuser}
-                        />
-                      )}
+                      renderRow={renderGroupedRow}
+                    />
+                  ))
+                : null}
+              {type === "tripwire"
+                ? groupTripwiresByType(items).map(({ key, tripwires }) => (
+                    <TypeSubgroup
+                      key={key}
+                      noun="tripwire"
+                      typeKey={key}
+                      color={tripwireGroupColor(key)}
+                      members={tripwires}
+                      collapsed={collapsedTripwireTypes.has(key)}
+                      onToggle={toggleTripwireType}
+                      renderRow={renderGroupedRow}
                     />
                   ))
                 : null}

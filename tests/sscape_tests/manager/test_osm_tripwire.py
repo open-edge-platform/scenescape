@@ -8,12 +8,12 @@ import logging
 import pytest
 from shapely.geometry import LineString, Polygon
 
-from manager import osm_tripwire
+from manager import osm_roi, osm_tripwire
 
 BOUNDS = {"minX": 0, "minY": 0, "maxX": 10, "maxY": 10}
 LIMIT = osm_tripwire.TRIPWIRE_NAME_MAX_LENGTH
 LONGEST_CATEGORIES = [
-  "road", "pedestrian", "bike", "bridleway", "busway", "corridor", "raceway", "services",
+  "motorway", "footway", "cycleway", "bridleway", "busway", "corridor", "raceway", "services",
   "via_ferrata", "escape", "elevator", "construction",
 ]
 assert len(LONGEST_CATEGORIES) == osm_tripwire.MAX_TRIPWIRE_CATEGORIES
@@ -44,7 +44,7 @@ def _shape(tripwires):
     (["road", "road", "bike"], ["road", "bike"]),            # duplicates collapse
     (["footway", "residential"], ["footway", "residential"]),  # raw OSM way types
     (["road", "footway"], ["road", "footway"]),              # preset mixed with a raw type
-    (["road", "bridleway"], ["road", "bridleway"]),         # raw type outside every preset
+    (["road", "bridleway"], ["road", "bridleway"]),         # raw type from the other preset
     (["pedestrian", "primary_link"], ["pedestrian", "primary_link"]),  # raw type from the road preset
     (LONGEST_CATEGORIES, LONGEST_CATEGORIES),                # longest allowed list
   ],
@@ -123,7 +123,18 @@ def test_category_helpers():
   assert osm_tripwire.category_label("bus_guideway") == "Bus Guideway"
   assert set(osm_tripwire.TRIPWIRE_CATEGORY_LABELS) == set(osm_tripwire.TRIPWIRE_CATEGORIES)
   assert osm_tripwire.way_category("cycleway") == "bike"
-  assert osm_tripwire.way_category("bridleway") is None
+  assert osm_tripwire.way_category("bridleway") == "other"
+  assert osm_tripwire.way_category("unknown_type") is None
+
+
+def test_preset_groups_are_disjoint_and_cover_every_known_way_type():
+  grouped = [t for way_types in osm_tripwire.TRIPWIRE_CATEGORY_WAY_TYPES.values() for t in way_types]
+
+  assert len(grouped) == len(set(grouped))
+  assert set(grouped) == set(osm_tripwire.KNOWN_WAY_TYPES)
+  assert set(osm_roi.ROAD_WIDTH_BY_TYPE_M) <= set(grouped)
+  assert set(osm_roi.OSM_TYPE_LABELS) <= set(grouped)
+  assert set(osm_tripwire.KNOWN_WAY_TYPES) >= {"sidewalk", "crossing", "traffic_island", "alley"}
 
 
 # --- tripwire cap ---------------------------------------------------------------------------

@@ -36,6 +36,7 @@ type TripDraft = {
   uuid?: string;
   points?: number[][];
   height?: number;
+  type?: string;
 };
 
 function parseHiddenJson<T>(id: string): T[] {
@@ -98,6 +99,7 @@ function tripBatchPayload(trip: TripDraft): Record<string, unknown> {
     title: (trip.title || "").trim() || `tripwire_${trip.uuid || "new"}`,
     points: trip.points || [],
     ...(typeof trip.height === "number" ? { height: trip.height } : {}),
+    ...(typeof trip.type === "string" ? { type: trip.type } : {}),
   };
 }
 
@@ -183,6 +185,7 @@ export async function persistSceneGeometry(
       uuid: t.uuid,
       title: t.title,
       points: t.points,
+      type: t.tripwire_type,
     }));
   }
 
@@ -197,7 +200,9 @@ export async function persistSceneGeometry(
   // Saved suggestions must stop being treated as unsaved, or a later batch
   // with their group unchecked would delete them on the server.
   clearOsmDerivedFlags(
-    rois.map((r) => r.uuid).filter((u): u is string => Boolean(u)),
+    [...rois, ...trips]
+      .map((r) => r.uuid)
+      .filter((u): u is string => Boolean(u)),
   );
 
   let remapped = false;

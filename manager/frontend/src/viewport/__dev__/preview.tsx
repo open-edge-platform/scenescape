@@ -78,6 +78,8 @@ function seedSyntheticEntities(): void {
     a: [-8, 6],
     b: [3, 9],
     color: "#ff9f0a",
+    tripwireType: "",
+    osmDerived: false,
   };
   const camera: CameraEntity = {
     id: "cam-1",

@@ -256,6 +256,8 @@ describe("buildTripwire light curtain", () => {
       a: points[0],
       b: points[points.length - 1],
       color: "#ff9f0a",
+      tripwireType: "",
+      osmDerived: false,
     };
   }
 

@@ -89,8 +89,31 @@ describe("entityPersistKey", () => {
       a: [0, 0],
       b: [1, 1],
       color: "#ff9f0a",
+      tripwireType: "",
+      osmDerived: false,
     };
     expect(entityPersistKey({ ...t, color: "#000000" })).toBe(
+      entityPersistKey(t),
+    );
+  });
+
+  it("changes when the tripwire type changes", () => {
+    const t: TripwireEntity = {
+      id: "t2",
+      type: "tripwire",
+      name: "Gate",
+      visible: true,
+      points: [
+        [0, 0],
+        [1, 1],
+      ],
+      a: [0, 0],
+      b: [1, 1],
+      color: "#ff9f0a",
+      tripwireType: "",
+      osmDerived: false,
+    };
+    expect(entityPersistKey({ ...t, tripwireType: "Vehicle" })).not.toBe(
       entityPersistKey(t),
     );
   });

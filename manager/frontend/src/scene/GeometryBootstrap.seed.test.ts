@@ -19,13 +19,46 @@ vi.mock("../lib/rest", () => ({
 
 import { seedGeometryFromLoad } from "./GeometryBootstrap";
 import { persistSceneGeometry } from "../lib/roiPersist";
-import { getRoiList, resetGeometryModel } from "./map/geometryModel";
+import {
+  getRoiList,
+  getTripwireList,
+  resetGeometryModel,
+} from "./map/geometryModel";
 
 const UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
 beforeEach(() => {
   resetGeometryModel();
   saveSceneGeometry.mockClear();
+});
+
+describe("GeometryBootstrap tripwire type on load", () => {
+  it("keeps a loaded tripwire type through the next geometry save", async () => {
+    seedGeometryFromLoad(
+      "scene-1",
+      [],
+      [
+        {
+          uuid: UUID,
+          title: "Gate",
+          type: "Door",
+          points: [
+            [0, 0],
+            [4, 4],
+          ],
+        },
+      ],
+    );
+
+    expect(getTripwireList()[0].tripwire_type).toBe("Door");
+
+    await persistSceneGeometry("token", "scene-1");
+
+    const payload = saveSceneGeometry.mock.calls[0][2] as {
+      tripwires: { uuid: string; type: string }[];
+    };
+    expect(payload.tripwires[0]).toMatchObject({ uuid: UUID, type: "Door" });
+  });
 });
 
 describe("GeometryBootstrap region type on load", () => {

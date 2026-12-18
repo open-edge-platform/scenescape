@@ -15,7 +15,7 @@ import pytest
 from manager import osm_tripwire
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-GEOMETRY_JS = REPO_ROOT / "manager" / "src" / "manager" / "static" / "js" / "regions" / "polygon-geometry.js"
+GEOMETRY_JS = REPO_ROOT / "manager" / "backend" / "manager" / "static" / "js" / "regions" / "polygon-geometry.js"
 NODE = shutil.which("node")
 REQUIRED = os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
 

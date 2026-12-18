@@ -564,7 +564,7 @@ class TestSceneDetailOsmRoiState(TestCase):
     self.assertEqual(response.status_code, 200)
     self.assertIsNone(response.context["osm_roi_disabled_reason"])
     keys = [c["key"] for c in response.context["osm_tripwire_categories"]]
-    self.assertEqual(keys, ["road", "pedestrian", "bike"])
+    self.assertEqual(keys, ["road", "pedestrian", "bike", "other"])
 
   def test_geospatial_map_without_api_key_reports_missing_key(self):
     """A geospatial_map scene without the OSM API key reports the missing key."""
