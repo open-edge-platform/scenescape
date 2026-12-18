@@ -17,6 +17,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace tracker {
 
@@ -107,9 +108,23 @@ private:
     /**
      * @brief Dispatch buffered data to workers.
      *
-     * @param snapshot Buffer snapshot from pop_all()
+     * Scopes without new input that still hold child tracks get an empty (aging) chunk, so
+     * their held tracks expire on time.
+     *
+     * @param snapshot Camera batches from pop_all()
+     * @param track_snapshot Track batches from pop_all_tracks()
      */
-    void dispatch(BufferMap&& snapshot);
+    void dispatch(BufferMap&& snapshot, TrackBufferMap&& track_snapshot);
+
+    /**
+     * @brief Dispatch the input of one scope to its worker.
+     */
+    void dispatch_scope(const TrackingScope& scope, CameraMap&& cameras, TrackBatchMap&& tracks);
+
+    /**
+     * @brief Send an empty chunk to each worker that holds child tracks and was not dispatched.
+     */
+    void dispatch_aging(const std::unordered_set<TrackingScope, TrackingScopeHash>& dispatched);
 
     /**
      * @brief Get or create a worker for a scope.
@@ -120,13 +135,14 @@ private:
     TrackingWorker* get_or_create_worker(const TrackingScope& scope);
 
     /**
-     * @brief Build a Chunk from camera map data.
+     * @brief Build a Chunk from camera and track batch data.
      *
      * @param scope Tracking scope
      * @param cameras Camera data map
+     * @param tracks Track batch map
      * @return Chunk ready for dispatch
      */
-    Chunk build_chunk(const TrackingScope& scope, CameraMap&& cameras);
+    Chunk build_chunk(const TrackingScope& scope, CameraMap&& cameras, TrackBatchMap&& tracks);
 
     TimeChunkBuffer& buffer_;
     const SceneRegistry& registry_;

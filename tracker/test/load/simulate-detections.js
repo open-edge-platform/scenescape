@@ -25,6 +25,12 @@ Environment configuration (all set via k6 --env or OS environment):
     REID_EMBEDDING_ENCODING    float_list (default) or base64 (little-endian float32)
     EXTRA_METADATA            none (default) or age_gender
 
+  Optional scene hierarchy load (child scene sources, one VU each, after the cameras):
+    CHILD_SOURCE_COUNT    Number of simulated child scenes publishing tracks on
+                          scenescape/external/{CHILD_ID_PREFIX}{n}/person (default 0)
+    CHILD_OBJECT_COUNT    Tracks per child scene message (default 50)
+    CHILD_ID_PREFIX       Prefix of child scene IDs (default "load-child-")
+
   Required when MQTT_HOST starts with ssl://, mqtts://, or wss://:
     CA_ROOT               Path to CA root certificate
     CLIENT_CERT_PATH      Path to client certificate
@@ -63,6 +69,17 @@ if (
 ) {
   fail("REID_EMBEDDING_DIMENSIONS must be an integer between 0 and 4096");
 }
+const childSourceCount = Number(__ENV.CHILD_SOURCE_COUNT || "0");
+const childObjectCount = Number(__ENV.CHILD_OBJECT_COUNT || "50");
+const childIdPrefix = __ENV.CHILD_ID_PREFIX || "load-child-";
+for (const [name, value] of [
+  ["CHILD_SOURCE_COUNT", childSourceCount],
+  ["CHILD_OBJECT_COUNT", childObjectCount],
+]) {
+  if (!Number.isInteger(value) || value < 0) {
+    fail(`${name} must be a non-negative integer; got ${value}`);
+  }
+}
 const loadMode = __ENV.LOAD_MODE || "2d";
 const mixed3dRatio = Number(__ENV.MIXED_3D_RATIO || "0.5");
 if (!["2d", "3d", "mixed"].includes(loadMode)) {
@@ -74,6 +91,9 @@ if (!Number.isFinite(mixed3dRatio) || mixed3dRatio < 0 || mixed3dRatio > 1) {
 // camera id
 const cameraIdPrefix = getRequiredEnv("CAMERA_ID_PREFIX");
 const cameraId = `${cameraIdPrefix}${__VU}`;
+// VUs after the cameras simulate child scenes
+const isChildSource = __VU > Number(cameraCount);
+const childId = `${childIdPrefix}${__VU - Number(cameraCount)}`;
 
 // SSL/TLS configuration - only required for secure connections
 const isSecure =
@@ -86,7 +106,9 @@ const clientCertKeyPath = isSecure ? getRequiredEnv("CLIENT_KEY_PATH") : "";
 
 // scene topic
 
-const sceneTopic = `scenescape/data/camera/${cameraId}`;
+const sceneTopic = isChildSource
+  ? `scenescape/external/${childId}/person`
+  : `scenescape/data/camera/${cameraId}`;
 // Connect IDs one connection per VU
 const k6PubId = `k6-pub-${__VU}`;
 
@@ -96,7 +118,7 @@ export const options = {
   scenarios: {
     cameras: {
       executor: "constant-vus",
-      vus: cameraCount,
+      vus: Number(cameraCount) + childSourceCount,
       duration: testDuration,
     },
   },
@@ -375,11 +397,33 @@ function createBaseMessage(objectCount) {
   };
 }
 
+// Static tracks of one child scene in its own frame, on a 3 m grid.
+function createChildMessage() {
+  const columns = Math.ceil(Math.sqrt(childObjectCount));
+  const objects = [];
+  for (let i = 0; i < childObjectCount; i++) {
+    objects.push({
+      id: `${childId}-${i}`,
+      category: "person",
+      translation: [(i % columns) * 3, Math.floor(i / columns) * 3, 0],
+      velocity: [0, 0, 0],
+      angular_velocity: [0, 0, 0],
+      size: [0.5, 0.5, 1.8],
+      rotation: IDENTITY_ROTATION,
+    });
+  }
+  return { id: childId, name: childId, timestamp: "", objects };
+}
+
 // Function to update only timestamps in the message
 function updateTimestamps(baseMessage) {
   const now = new Date();
   baseMessage.timestamp = now.toISOString();
-  baseMessage.debug_timestamp_end = new Date(now.getTime() + 25).toISOString();
+  if (!isChildSource) {
+    baseMessage.debug_timestamp_end = new Date(
+      now.getTime() + 25,
+    ).toISOString();
+  }
 }
 
 // Function to update positions using realistic movement patterns
@@ -400,13 +444,15 @@ function updatePositions(baseMessage) {
 }
 
 // Precompute the base message structure once
-let baseMessage = createBaseMessage(objectCount);
+let baseMessage = isChildSource
+  ? createChildMessage()
+  : createBaseMessage(objectCount);
 
 export default function () {
   const iterStart = Date.now();
 
   // Update positions only every 10th iteration
-  if (__ITER % 10 === 0) {
+  if (!isChildSource && __ITER % 10 === 0) {
     updatePositions(baseMessage);
   }
   updateTimestamps(baseMessage);

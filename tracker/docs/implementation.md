@@ -248,6 +248,17 @@ void TimeChunkScheduler::dispatch(const TrackingScope& scope, CameraMap&& camera
 
 Workers are created lazily on first detection per scene+category. Each owns a dedicated thread and RobotVision instance.
 
+### Child scene tracks (scene hierarchy)
+
+Tracks of a linked child scene take a separate path from camera detections and never enter RobotVision:
+
+1. `MessageHandler` parses `scenescape/external/{child_id}/{category}` into a `TrackBatch` (allow-listed fields copied into `Track` values, `metadata.reid` dropped) and `TimeChunkBuffer::add_tracks` keeps the latest batch per `(scope, child_id)`.
+2. The scheduler pops camera and track batches together and puts both into one `Chunk` (`camera_batches`, `track_batches`). A worker that holds child tracks (`holds_tracks()`) and has no new input gets an empty chunk on every tick.
+3. `TrackingWorker::update_held_tracks` moves each batch into the parent frame (`transform_track`) and replaces the held set of its publisher. Sets older than `max_unreliable_time_s` are removed.
+4. `TrackingWorker::append_child_tracks` appends the held tracks to the scope's own tracks before publishing. `retrack=false` sets keep child IDs (a track whose ID is already taken is dropped and counted as `dropped_duplicate_track_id`); `retrack=true` tracks get parent UUIDs that persist while the child reports the track.
+
+Scopes without child links hold no tracks, so `append_child_tracks` adds nothing and no aging chunks are sent to them.
+
 ---
 
 ## Message Flow

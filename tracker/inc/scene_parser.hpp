@@ -102,6 +102,31 @@ inline Scene parse_scene(const rapidjson::Value& scene_val) {
         scene.cameras.push_back(std::move(camera));
     }
 
+    if (auto* children = Pointer(scene_json::SCENE_CHILDREN).Get(scene_val);
+        children && children->IsArray()) {
+        for (const auto& child_val : children->GetArray()) {
+            ChildLink link;
+            link.uid = require_value<std::string>(child_val, scene_json::CHILD_UID, "child link");
+            if (child_val.HasMember("retrack") && child_val["retrack"].IsBool()) {
+                link.retrack = child_val["retrack"].GetBool();
+            }
+            const std::string link_context = "child link '" + link.uid + "'";
+            if (Pointer(scene_json::CHILD_TRANSFORM_TRANSLATION).Get(child_val)) {
+                link.transform.translation = require_array3(
+                    child_val, scene_json::CHILD_TRANSFORM_TRANSLATION, link_context);
+            }
+            if (Pointer(scene_json::CHILD_TRANSFORM_ROTATION).Get(child_val)) {
+                link.transform.rotation =
+                    require_array3(child_val, scene_json::CHILD_TRANSFORM_ROTATION, link_context);
+            }
+            if (Pointer(scene_json::CHILD_TRANSFORM_SCALE).Get(child_val)) {
+                link.transform.scale =
+                    require_array3(child_val, scene_json::CHILD_TRANSFORM_SCALE, link_context);
+            }
+            scene.children.push_back(std::move(link));
+        }
+    }
+
     return scene;
 }
 

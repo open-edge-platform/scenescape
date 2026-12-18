@@ -42,7 +42,13 @@ def load_config(request):
   if not 0.0 <= mixed_3d_ratio <= 1.0:
     pytest.fail(f"MIXED_3D_RATIO must be between 0 and 1; got {mixed_3d_ratio}")
 
+  num_child_sources = int(os.getenv("NUM_CHILD_SOURCES", "0"))
+  child_objects = int(os.getenv("CHILD_OBJECTS", "50"))
+
   cfg = {
+    "active_tracks_peak_file": os.getenv("ACTIVE_TRACKS_PEAK_FILE", "./.active_tracks_peak"),
+    "num_child_sources": num_child_sources,
+    "child_objects": child_objects,
     "num_cameras": num_cameras,
     "fps": fps,
     "load_mode": load_mode,
@@ -55,7 +61,7 @@ def load_config(request):
     "latency_p50_ms": float(os.getenv("LATENCY_P50_MS", str(1000.0 / fps))),
     "latency_p99_ms": float(os.getenv("LATENCY_P99_MS", str(2000.0 / fps))),
     "throughput_min": float(os.getenv("THROUGHPUT_MIN",
-                                      str(num_cameras * fps * 0.95))),
+                                      str((num_cameras + num_child_sources) * fps * 0.95))),
     "drop_max_ratio": float(os.getenv("DROP_MAX_RATIO", "0.001")),
     "prometheus_url": os.getenv("PROMETHEUS_URL", "http://localhost:8889/metrics"),
     "metrics_timeout": int(os.getenv("METRICS_TIMEOUT", "60")),
@@ -308,6 +314,9 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
   w.line(f"  Load:     {load_cfg['num_cameras']} cam \u00d7 {load_cfg['fps']} FPS "
          f"\u00d7 {load_cfg['num_objects']} obj = {input_rate} msg/s "
          f"for {load_cfg['duration']} ({duration_s}s)")
+  if load_cfg["num_child_sources"]:
+    w.line(f"  Children: {load_cfg['num_child_sources']} child scenes \u00d7 "
+           f"{load_cfg['fps']} FPS \u00d7 {load_cfg['child_objects']} tracks")
   w.line(f"  ReID:     {load_cfg['embedding_dimensions']} dimensions per 2D detection "
          f"({load_cfg['embedding_encoding']}); extra metadata: {load_cfg['extra_metadata']}")
   mode_description = load_cfg["load_mode"]
@@ -335,7 +344,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
 
   # Active tracks
   tracks = summary.get("active_tracks")
-  expected = load_cfg["num_objects"]
+  expected = load_cfg["num_objects"] + load_cfg["num_child_sources"] * load_cfg["child_objects"]
   tracks_str = f"{tracks:.0f}" if tracks is not None else "n/a"
   rows.append((
     "Active tracks",

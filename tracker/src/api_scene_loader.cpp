@@ -10,6 +10,7 @@
 
 #include <fstream>
 #include <stdexcept>
+#include <string_view>
 
 #include <rapidjson/document.h>
 #include <rapidjson/istreamwrapper.h>
@@ -79,6 +80,79 @@ void transform_api_scenes(rapidjson::Document& doc) {
             for (auto& cam_val : scene_val["cameras"].GetArray()) {
                 transform_camera_to_schema(cam_val, alloc);
             }
+        }
+    }
+}
+
+void attach_child_links(rapidjson::Document& scenes_doc, const std::string& child_rows_json) {
+    if (!scenes_doc.IsArray()) {
+        return;
+    }
+    auto& alloc = scenes_doc.GetAllocator();
+
+    // The Manager's own `children` holds nested scene dumps, not the link list the Tracker needs.
+    for (auto& scene_val : scenes_doc.GetArray()) {
+        if (scene_val.IsObject()) {
+            scene_val.RemoveMember("children");
+        }
+    }
+    if (child_rows_json.empty()) {
+        return;
+    }
+
+    rapidjson::Document rows_doc;
+    rows_doc.Parse(child_rows_json.c_str());
+    if (rows_doc.HasParseError() || !rows_doc.IsObject() || !rows_doc.HasMember("results") ||
+        !rows_doc["results"].IsArray()) {
+        LOG_WARN("Manager child scene response is not a results array, ignoring child links");
+        return;
+    }
+
+    const auto string_member = [](const rapidjson::Value& obj, const char* name) -> const char* {
+        return obj.HasMember(name) && obj[name].IsString() ? obj[name].GetString() : nullptr;
+    };
+
+    for (const auto& row : rows_doc["results"].GetArray()) {
+        if (!row.IsObject()) {
+            continue;
+        }
+        const char* parent_uid = string_member(row, "parent");
+        const char* child_uid = string_member(row, "child");
+        if (child_uid == nullptr) {
+            child_uid = string_member(row, "remote_child_id");
+        }
+        if (parent_uid == nullptr || child_uid == nullptr) {
+            continue;
+        }
+
+        for (auto& scene_val : scenes_doc.GetArray()) {
+            const char* scene_uid =
+                scene_val.IsObject() ? string_member(scene_val, "uid") : nullptr;
+            if (scene_uid == nullptr || std::string_view(scene_uid) != parent_uid) {
+                continue;
+            }
+
+            rapidjson::Value link(rapidjson::kObjectType);
+            link.AddMember("uid", rapidjson::Value(child_uid, alloc), alloc);
+            if (row.HasMember("retrack") && row["retrack"].IsBool()) {
+                link.AddMember("retrack", row["retrack"].GetBool(), alloc);
+            }
+            if (row.HasMember("transform") && row["transform"].IsObject()) {
+                rapidjson::Value transform(rapidjson::kObjectType);
+                for (const char* key : {"translation", "rotation", "scale"}) {
+                    if (row["transform"].HasMember(key) && row["transform"][key].IsArray()) {
+                        rapidjson::Value arr(row["transform"][key], alloc);
+                        transform.AddMember(rapidjson::Value(key, alloc), arr, alloc);
+                    }
+                }
+                link.AddMember("transform", transform, alloc);
+            }
+
+            if (!scene_val.HasMember("children")) {
+                scene_val.AddMember("children", rapidjson::Value(rapidjson::kArrayType), alloc);
+            }
+            scene_val["children"].PushBack(link, alloc);
+            break;
         }
     }
 }
@@ -205,6 +279,16 @@ public:
             object_classes_.clear();
             LOG_WARN("Failed to load Manager assets (using TYPE_1 defaults): {}", e.what());
         }
+
+        // Child links come from a separate endpoint. Soft-fail like assets: without them the
+        // scenes still track their own cameras. The response is never logged (credentials).
+        std::string child_rows;
+        try {
+            child_rows = client->fetchChildScenes();
+        } catch (const std::exception& e) {
+            LOG_WARN("Failed to load child scene links (hierarchy disabled): {}", e.what());
+        }
+        detail::attach_child_links(scenes_doc, child_rows);
 
         // Validate each scene against scene.schema.json (skips invalid scenes with warning)
         auto scene_schema_path = schema_dir_ / "scene.schema.json";

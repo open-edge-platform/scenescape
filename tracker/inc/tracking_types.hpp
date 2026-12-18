@@ -5,6 +5,7 @@
 
 #include "association_window.hpp"
 #include "observability_context.hpp"
+#include "scene_loader.hpp"
 #include "track_uncertainty.hpp"
 
 #include <array>
@@ -65,30 +66,6 @@ struct DetectionBatch {
 };
 
 /**
- * @brief Aggregated batches from multiple cameras within one time interval.
- *
- * Dispatched to TrackingWorker for processing. Camera batches are sorted
- * by timestamp before dispatch.
- */
-struct Chunk {
-    std::string scene_id;
-    std::string category;
-    std::chrono::steady_clock::time_point chunk_time;
-    std::vector<DetectionBatch> camera_batches; ///< Sorted by timestamp
-    ObservabilityContext obs_ctx;               ///< Earliest batch's observability context
-
-    /**
-     * @brief Check if this is a sentinel chunk (signals shutdown).
-     */
-    [[nodiscard]] bool is_sentinel() const { return scene_id.empty(); }
-
-    /**
-     * @brief Create a sentinel chunk for graceful shutdown.
-     */
-    static Chunk make_sentinel() { return Chunk{}; }
-};
-
-/**
  * @brief Tracked object output in world coordinates.
  *
  * Matches the output schema from scene-data.schema.json.
@@ -110,6 +87,47 @@ struct Track {
     std::string reid_sighting_json; ///< Current-chunk detection crop and embedding, if any
     std::optional<TrackUncertainty>
         uncertainty; ///< Covariance of the published state (experimental observation processor)
+};
+
+/**
+ * @brief Tracks reported by one linked child scene, in the child's frame.
+ *
+ * This is the unit stored in TimeChunkBuffer per track source within a scope.
+ */
+struct TrackBatch {
+    std::string publisher_id;   ///< Child scene UID (external/{publisher_id}/{category})
+    bool retrack = true;        ///< Link mode: the parent assigns its own IDs when true
+    CameraExtrinsics transform; ///< Link pose: child frame to parent frame
+    std::chrono::steady_clock::time_point receive_time;
+    std::string timestamp_iso;
+    std::chrono::system_clock::time_point timestamp;
+    std::vector<Track> tracks;
+    ObservabilityContext obs_ctx;
+};
+
+/**
+ * @brief Aggregated batches from multiple cameras within one time interval.
+ *
+ * Dispatched to TrackingWorker for processing. Camera batches are sorted
+ * by timestamp before dispatch.
+ */
+struct Chunk {
+    std::string scene_id;
+    std::string category;
+    std::chrono::steady_clock::time_point chunk_time;
+    std::vector<DetectionBatch> camera_batches; ///< Sorted by timestamp
+    std::vector<TrackBatch> track_batches;      ///< Child scene tracks; empty in aging chunks
+    ObservabilityContext obs_ctx;               ///< Earliest batch's observability context
+
+    /**
+     * @brief Check if this is a sentinel chunk (signals shutdown).
+     */
+    [[nodiscard]] bool is_sentinel() const { return scene_id.empty(); }
+
+    /**
+     * @brief Create a sentinel chunk for graceful shutdown.
+     */
+    static Chunk make_sentinel() { return Chunk{}; }
 };
 
 /**
@@ -143,5 +161,8 @@ struct TrackingScopeHash {
 using CameraMap = std::unordered_map<std::string, DetectionBatch>; ///< camera_id → batch
 using BufferMap =
     std::unordered_map<TrackingScope, CameraMap, TrackingScopeHash>; ///< scope → cameras
+using TrackBatchMap = std::unordered_map<std::string, TrackBatch>;   ///< publisher_id → batch
+using TrackBufferMap =
+    std::unordered_map<TrackingScope, TrackBatchMap, TrackingScopeHash>; ///< scope → publishers
 
 } // namespace tracker

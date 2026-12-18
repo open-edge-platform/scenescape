@@ -67,12 +67,22 @@ struct Camera {
 };
 
 /**
+ * @brief Link from a parent scene to one child scene (a static track source).
+ */
+struct ChildLink {
+    std::string uid;            ///< Publisher ID: external/{uid}/{category}
+    bool retrack = true;        ///< true: parent assigns its own IDs; false: child IDs are kept
+    CameraExtrinsics transform; ///< Pose of the child frame in the parent frame
+};
+
+/**
  * @brief Scene configuration with assigned cameras.
  */
 struct Scene {
-    std::string uid;             ///< Scene identifier (UUID, used in MQTT topic)
-    std::string name;            ///< Human-readable scene name
-    std::vector<Camera> cameras; ///< Cameras assigned to this scene
+    std::string uid;                 ///< Scene identifier (UUID, used in MQTT topic)
+    std::string name;                ///< Human-readable scene name
+    std::vector<Camera> cameras;     ///< Cameras assigned to this scene
+    std::vector<ChildLink> children; ///< Linked child scenes
 };
 
 /**
@@ -142,6 +152,13 @@ namespace scene_json {
 constexpr char SCENE_UID[] = "/uid";
 constexpr char SCENE_NAME[] = "/name";
 constexpr char SCENE_CAMERAS[] = "/cameras";
+constexpr char SCENE_CHILDREN[] = "/children";
+
+// Child link fields (relative pointers within child link object)
+constexpr char CHILD_UID[] = "/uid";
+constexpr char CHILD_TRANSFORM_TRANSLATION[] = "/transform/translation";
+constexpr char CHILD_TRANSFORM_ROTATION[] = "/transform/rotation";
+constexpr char CHILD_TRANSFORM_SCALE[] = "/transform/scale";
 
 // Camera fields (relative pointers within camera object)
 constexpr char CAMERA_UID[] = "/uid";
@@ -175,6 +192,11 @@ void transform_camera_to_schema(rapidjson::Value& camera,
 
 /// Transform API response scenes array to tracker schema format.
 void transform_api_scenes(rapidjson::Document& doc);
+
+/// Replace the `children` of each scene with the links of a `scenes/child` response.
+/// Reads only child, remote_child_id, parent, retrack and transform; the rows also carry
+/// broker credentials, which are never copied or logged.
+void attach_child_links(rapidjson::Document& scenes_doc, const std::string& child_rows_json);
 
 /// Read username and password from JSON auth file.
 std::pair<std::string, std::string> read_auth_file(const std::string& path);

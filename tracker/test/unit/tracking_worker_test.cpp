@@ -4,8 +4,12 @@
 #include <gtest/gtest.h>
 
 #include "logger.hpp"
+#include "metrics.hpp"
+#include "telemetry.hpp"
 #include "tracking_worker.hpp"
+#include "utils/in_memory_metrics.hpp"
 
+#include <opentelemetry/sdk/metrics/data/point_data.h>
 #include <rv/tracking/ObjectMatching.hpp>
 #include <rv/tracking/OrientationAttributes.hpp>
 #include <rv/Utils.hpp>
@@ -2306,6 +2310,182 @@ TEST_F(TrackingWorkerTest, CentreOfMass_MeasuredZTrackPublishesTheFullUncertaint
     EXPECT_GT((*uncertainty.velocity)[8], 0.0);
     EXPECT_EQ(tracks[0].angular_velocity[0], 0.0);
     EXPECT_EQ(tracks[0].angular_velocity[1], 0.0);
+}
+
+// ----- Child scene tracks ---------------------------------------------------------------------
+
+Track make_child_track(const std::string& id, double x) {
+    Track track{};
+    track.id = id;
+    track.category = "person";
+    track.translation = {x, 0.0, 0.0};
+    track.size = {0.5, 0.5, 1.8};
+    track.rotation = {0.0, 0.0, 0.0, 1.0};
+    return track;
+}
+
+TrackBatch make_child_batch(const std::string& publisher, bool retrack, std::vector<Track> tracks,
+                            std::chrono::steady_clock::time_point at) {
+    TrackBatch batch;
+    batch.publisher_id = publisher;
+    batch.retrack = retrack;
+    batch.receive_time = at;
+    batch.tracks = std::move(tracks);
+    return batch;
+}
+
+Chunk make_child_chunk(std::chrono::steady_clock::time_point at, std::vector<TrackBatch> batches) {
+    Chunk chunk;
+    chunk.scene_id = "scene-1";
+    chunk.category = "person";
+    chunk.chunk_time = at;
+    chunk.track_batches = std::move(batches);
+    return chunk;
+}
+
+class ChildTracksTest : public TrackingWorkerTest {
+protected:
+    void SetUp() override {
+        TrackingWorkerTest::SetUp();
+        Metrics::reset();
+        auto [exporter, data] = test::make_in_memory_exporter();
+        metric_data_ = data;
+        ServiceConfig config;
+        config.observability.metrics.enabled = true;
+        config.observability.metrics.export_interval_s = 1;
+        Telemetry::init(config, std::move(exporter));
+    }
+
+    void TearDown() override {
+        Telemetry::shutdown();
+        Metrics::reset();
+        TrackingWorkerTest::TearDown();
+    }
+
+    /// Value of tracker.mqtt.dropped for `reason`; flushes telemetry, so call once at the end.
+    int64_t droppedWith(const std::string& reason) {
+        Telemetry::shutdown();
+        int64_t total = 0;
+        for (const auto& [attributes, point] : metric_data_->Get(kMeterName, kMetricMqttDropped)) {
+            const auto found = attributes.find(kAttrReason);
+            if (found == attributes.end() || std::get<std::string>(found->second) != reason) {
+                continue;
+            }
+            if (const auto* sum = std::get_if<opentelemetry::sdk::metrics::SumPointData>(&point)) {
+                total += std::get<int64_t>(sum->value_);
+            }
+        }
+        return total;
+    }
+
+    std::shared_ptr<test::LatestInMemoryMetricData> metric_data_;
+    void send(TrackingWorker& worker, Chunk chunk) {
+        const int expected = worker.processed_count() + 1;
+        ASSERT_TRUE(worker.try_enqueue(std::move(chunk)));
+        ASSERT_EQ(get_processed_count_wait(worker, expected), expected);
+    }
+
+    PublishedFrames published_;
+    TrackingScope scope_{"scene-1", "person"};
+    std::chrono::steady_clock::time_point t0_ = std::chrono::steady_clock::now();
+};
+
+TEST_F(ChildTracksTest, RetrackFalse_KeepsChildIdAndMovesIntoParentFrame) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+    auto batch = make_child_batch("child-1", false, {make_child_track("child-id", 1.0)}, t0_);
+    batch.transform.translation = {10.0, 0.0, 0.0};
+
+    send(worker, make_child_chunk(t0_, {std::move(batch)}));
+
+    const auto frames = published_.wait_for(1);
+    ASSERT_EQ(frames[0].size(), 1u);
+    EXPECT_EQ(frames[0][0].id, "child-id");
+    EXPECT_NEAR(frames[0][0].translation[0], 11.0, 1e-9);
+    EXPECT_TRUE(worker.holds_tracks());
+}
+
+TEST_F(ChildTracksTest, RetrackTrue_AssignsParentIdThatStaysWithTheChildTrack) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker,
+         make_child_chunk(
+             t0_, {make_child_batch("child-1", true, {make_child_track("child-id", 1.0)}, t0_)}));
+    send(worker,
+         make_child_chunk(
+             t0_, {make_child_batch("child-1", true, {make_child_track("child-id", 1.1)}, t0_)}));
+
+    const auto frames = published_.wait_for(2);
+    ASSERT_EQ(frames[0].size(), 1u);
+    ASSERT_EQ(frames[1].size(), 1u);
+    EXPECT_NE(frames[0][0].id, "child-id");
+    EXPECT_EQ(frames[0][0].id, frames[1][0].id);
+}
+
+TEST_F(ChildTracksTest, HeldTracksAreRepublishedUntilTheHoldTimeEnds) {
+    tracking_config_.max_unreliable_time_s = 1.0;
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker, make_child_chunk(
+                     t0_, {make_child_batch("child-1", false, {make_child_track("a", 0.0)}, t0_)}));
+    send(worker, make_child_chunk(t0_ + std::chrono::milliseconds(500), {}));
+    send(worker, make_child_chunk(t0_ + std::chrono::seconds(2), {}));
+
+    const auto frames = published_.wait_for(3);
+    EXPECT_EQ(frames[1].size(), 1u);
+    EXPECT_TRUE(frames[2].empty());
+    EXPECT_FALSE(worker.holds_tracks());
+}
+
+TEST_F(ChildTracksTest, EmptyBatchClearsThePublisher) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker, make_child_chunk(
+                     t0_, {make_child_batch("child-1", false, {make_child_track("a", 0.0)}, t0_)}));
+    send(worker, make_child_chunk(t0_, {make_child_batch("child-1", false, {}, t0_)}));
+
+    const auto frames = published_.wait_for(2);
+    EXPECT_EQ(frames[0].size(), 1u);
+    EXPECT_TRUE(frames[1].empty());
+    EXPECT_FALSE(worker.holds_tracks());
+}
+
+// Order is explicit: the scope's own tracks first, then child sets by ascending publisher ID.
+TEST_F(ChildTracksTest, SameIdFromTwoPublishersKeepsTheLowestPublisherIdAndCountsTheDrop) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker,
+         make_child_chunk(
+             t0_, {make_child_batch("child-b", false, {make_child_track("same", 5.0)}, t0_),
+                   make_child_batch("child-a", false, {make_child_track("same", 1.0)}, t0_)}));
+
+    const auto frames = published_.wait_for(1);
+    ASSERT_EQ(frames[0].size(), 1u);
+    EXPECT_NEAR(frames[0][0].translation[0], 1.0, 1e-9);
+    EXPECT_EQ(droppedWith(kReasonDroppedDuplicateTrackId), 1);
+}
+
+TEST_F(ChildTracksTest, DistinctIdsFromTwoPublishersDropNothing) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker,
+         make_child_chunk(
+             t0_, {make_child_batch("child-a", false, {make_child_track("one", 1.0)}, t0_),
+                   make_child_batch("child-b", false, {make_child_track("two", 5.0)}, t0_)}));
+
+    EXPECT_EQ(published_.wait_for(1)[0].size(), 2u);
+    EXPECT_EQ(droppedWith(kReasonDroppedDuplicateTrackId), 0);
+}
+
+TEST_F(ChildTracksTest, PublishersAreHeldIndependently) {
+    TrackingWorker worker(scope_, "Parent", 2, published_.callback(), tracking_config_, cameras_);
+
+    send(worker, make_child_chunk(
+                     t0_, {make_child_batch("child-1", false, {make_child_track("a", 0.0)}, t0_)}));
+    send(worker, make_child_chunk(
+                     t0_, {make_child_batch("child-2", false, {make_child_track("b", 3.0)}, t0_)}));
+
+    const auto frames = published_.wait_for(2);
+    EXPECT_EQ(frames[1].size(), 2u);
 }
 
 } // namespace

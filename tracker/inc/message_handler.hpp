@@ -59,6 +59,12 @@ public:
     /// Topic pattern for scene output (format with scene_id and thing_type)
     static constexpr const char* TOPIC_SCENE_DATA_PATTERN = "scenescape/data/scene/{}/{}";
 
+    /// Topic prefix for child scene tracks: scenescape/external/{publisher_id}/{thing_type}
+    static constexpr const char* TOPIC_EXTERNAL_PREFIX = "scenescape/external/";
+
+    /// Topic pattern for child scene subscriptions (format with publisher_id)
+    static constexpr const char* TOPIC_EXTERNAL_SUBSCRIBE_PATTERN = "scenescape/external/{}/+";
+
     /// Topic for database update notifications (dynamic mode)
     static constexpr const char* TOPIC_DATABASE_UPDATE = "scenescape/cmd/database";
 
@@ -137,6 +143,30 @@ private:
      * @param payload JSON message payload
      */
     void handleCameraMessage(const std::string& topic, const std::string& payload);
+
+    /**
+     * @brief Handle a track message from a linked child scene.
+     *
+     * Messages from publishers without a link are dropped. Valid messages are buffered as a
+     * track batch of the parent scene's scope.
+     *
+     * @param topic MQTT topic (scenescape/external/{publisher_id}/{thing_type})
+     * @param payload JSON message payload (scene-data schema)
+     */
+    void handleExternalMessage(const std::string& topic, const std::string& payload);
+
+    /**
+     * @brief Parse the tracks of a child scene message.
+     *
+     * Copies an allow-list of fields; visibility, sensors, regions, camera bounds and every ReID
+     * field of the child are not copied. Objects with invalid fields are skipped.
+     *
+     * @param doc Parsed (and, when enabled, validated) payload
+     * @param category Category from the topic, set on every track
+     * @return Tracks in the child frame
+     */
+    static std::vector<Track> parseExternalTracks(const rapidjson::Document& doc,
+                                                  const std::string& category);
 
     /**
      * @brief Handle database update notification (dynamic mode).

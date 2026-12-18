@@ -190,5 +190,32 @@ TEST_F(TimeChunkBufferTest, PopAll_ClearsBuffer) {
     EXPECT_TRUE(snapshot2.empty());
 }
 
+// Track batches keep the latest per (scope, publisher) and are popped separately from cameras
+TEST_F(TimeChunkBufferTest, AddTracks_KeepsLatestPerPublisher) {
+    TimeChunkBuffer buffer;
+    TrackingScope scope{"scene-1", "person"};
+
+    TrackBatch first;
+    first.publisher_id = "child-1";
+    first.timestamp_iso = "2026-01-27T12:00:00.000Z";
+    buffer.add_tracks(scope, "child-1", std::move(first));
+    TrackBatch second;
+    second.publisher_id = "child-1";
+    second.timestamp_iso = "2026-01-27T12:00:01.000Z";
+    buffer.add_tracks(scope, "child-1", std::move(second));
+    TrackBatch other;
+    other.publisher_id = "child-2";
+    buffer.add_tracks(scope, "child-2", std::move(other));
+
+    EXPECT_FALSE(buffer.empty());
+    EXPECT_TRUE(buffer.pop_all().empty());
+
+    auto snapshot = buffer.pop_all_tracks();
+    ASSERT_EQ(snapshot[scope].size(), 2u);
+    EXPECT_EQ(snapshot[scope]["child-1"].timestamp_iso, "2026-01-27T12:00:01.000Z");
+    EXPECT_TRUE(buffer.empty());
+    EXPECT_TRUE(buffer.pop_all_tracks().empty());
+}
+
 } // namespace
 } // namespace tracker

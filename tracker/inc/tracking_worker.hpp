@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -178,6 +179,13 @@ public:
     [[nodiscard]] int dropped_count() const { return dropped_count_.load(); }
 
     /**
+     * @brief True while the worker holds child tracks that need chunks to expire.
+     *
+     * Read by the scheduler to send empty (aging) chunks to scopes without new input.
+     */
+    [[nodiscard]] bool holds_tracks() const { return holds_tracks_.load(); }
+
+    /**
      * @brief Association settings applied to RobotVision match()/track().
      */
     [[nodiscard]] const AssociationConfig& associationConfig() const { return association_config_; }
@@ -233,6 +241,22 @@ private:
     std::vector<Track> convert_tracks(std::vector<rv::tracking::TrackedObject>&& rv_tracks,
                                       const std::string& category);
 
+    /**
+     * @brief Replace the held track set of each publisher in the chunk and drop expired sets.
+     *
+     * An empty batch clears its publisher. Sets not replaced within the hold time
+     * (`max_unreliable_time_s`) are removed.
+     */
+    void update_held_tracks(const Chunk& chunk);
+
+    /**
+     * @brief Append the held child tracks to the scope's own tracks.
+     *
+     * `retrack=false` sets keep their child IDs; a track whose ID is already taken is dropped.
+     * `retrack=true` tracks get parent IDs that stay with the child track while it lives.
+     */
+    void append_child_tracks(std::vector<Track>& tracks);
+
     TrackingScope scope_;
     std::string scene_name_;
     int queue_capacity_;
@@ -252,6 +276,19 @@ private:
     std::unordered_map<int32_t, std::string> id_map_;
 
     ReidSightingIndex reid_sightings_;
+
+    /// Latest track set of one child publisher, already in the scene frame.
+    struct HeldTracks {
+        std::vector<Track> tracks;
+        bool retrack = true;
+        std::chrono::steady_clock::time_point received;
+    };
+    double hold_time_s_;
+    std::map<std::string, HeldTracks>
+        held_tracks_; ///< publisher_id -> set; the order decides ID clashes
+    /// publisher_id -> child track ID -> parent ID, for `retrack=true` sets
+    std::unordered_map<std::string, std::unordered_map<std::string, std::string>> parent_ids_;
+    std::atomic<bool> holds_tracks_{false};
 
     std::unordered_map<int32_t, VelocityRotationState> rotation_states_;
     uint64_t chunk_sequence_ = 0;

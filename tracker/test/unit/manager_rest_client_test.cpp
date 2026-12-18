@@ -5,7 +5,11 @@
 #include "manager_rest_client.hpp"
 #include "scene_loader.hpp"
 
+#include "utils/test_sink.hpp"
+
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 #include <gtest/gtest.h>
@@ -31,6 +35,10 @@ protected:
         server_.Get("/api/v1/assets", [this](const httplib::Request& req, httplib::Response& res) {
             assets_handler(req, res);
         });
+        server_.Get("/api/v1/scenes/child",
+                    [this](const httplib::Request& req, httplib::Response& res) {
+                        child_scenes_handler(req, res);
+                    });
 
         // Listen on ephemeral port on localhost
         port_ = server_.bind_to_any_port("127.0.0.1");
@@ -68,6 +76,11 @@ protected:
         };
 
     std::function<void(const httplib::Request&, httplib::Response&)> assets_handler =
+        [](const httplib::Request&, httplib::Response& res) {
+            res.set_content(R"({"results":[]})", "application/json");
+        };
+
+    std::function<void(const httplib::Request&, httplib::Response&)> child_scenes_handler =
         [](const httplib::Request&, httplib::Response& res) {
             res.set_content(R"({"results":[]})", "application/json");
         };
@@ -393,4 +406,115 @@ TEST_F(ManagerRestClientTest, DefaultFactoryCreatesManagerRestClient) {
     ASSERT_NE(client, nullptr);
     // Verify it's a real ManagerRestClient by calling authenticate against our server
     EXPECT_NO_THROW(client->authenticate("u", "p"));
+}
+
+// ===== scenes/child: credentials never reach errors or logs =====
+
+namespace {
+
+constexpr const char* kSecret = "hunter2-broker-password";
+
+constexpr const char* kSceneBody = R"({"results":[{"uid":"parent","name":"Parent","cameras":[],
+    "children":[]}]})";
+
+std::string childRowsWithSecret() {
+    return std::string(R"({"results":[{"remote_child_id":"remote","parent":"parent",
+        "mqtt_username":"user","mqtt_password":")") +
+           kSecret + R"("}]})";
+}
+
+/// Loads scenes through the real REST client with logging captured, then returns the log.
+std::vector<std::string> loadAndCaptureLog(const std::string& base_url, const char* sink_name,
+                                           std::vector<Scene>& scenes) {
+    const auto auth_path =
+        std::filesystem::temp_directory_path() / (std::string(sink_name) + ".json");
+    std::ofstream(auth_path) << R"({"user": "admin", "password": "pass"})";
+
+    auto sink = quill::Frontend::create_or_get_sink<test::TestSink>(sink_name);
+    Logger::shutdown();
+    Logger::init("debug", sink);
+
+    ManagerConfig mgr;
+    mgr.url = base_url;
+    mgr.auth_path = auth_path.string();
+    auto loader = create_api_scene_loader(mgr, TRACKER_SCHEMA_DIR);
+    scenes = loader->load();
+
+    Logger::shutdown();
+    std::filesystem::remove(auth_path);
+    return static_cast<test::TestSink*>(sink.get())->get_statements();
+}
+
+bool anyContains(const std::vector<std::string>& lines, const std::string& text) {
+    for (const auto& line : lines) {
+        if (line.find(text) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_F(ManagerRestClientTest, FetchChildScenesSuccessReturnsBody) {
+    child_scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(R"({"results":[{"child":"c","parent":"p"}]})", "application/json");
+    };
+    ManagerRestClient client(base_url_);
+    client.authenticate("u", "p");
+
+    EXPECT_NE(client.fetchChildScenes().find("\"child\":\"c\""), std::string::npos);
+}
+
+TEST_F(ManagerRestClientTest, FetchChildScenesErrorOmitsResponseBody) {
+    child_scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.status = 500;
+        res.set_content(childRowsWithSecret(), "application/json");
+    };
+    ManagerRestClient client(base_url_);
+    client.authenticate("u", "p");
+
+    try {
+        client.fetchChildScenes();
+        FAIL() << "expected a runtime_error";
+    } catch (const std::runtime_error& error) {
+        EXPECT_NE(std::string(error.what()).find("HTTP 500"), std::string::npos);
+        EXPECT_EQ(std::string(error.what()).find(kSecret), std::string::npos);
+    }
+}
+
+TEST_F(ManagerRestClientTest, LoaderLogOmitsChildScenesBodyOnHttpError) {
+    scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(kSceneBody, "application/json");
+    };
+    child_scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.status = 500;
+        res.set_content(childRowsWithSecret(), "application/json");
+    };
+
+    std::vector<Scene> scenes;
+    const auto log = loadAndCaptureLog(base_url_, "child_links_http_error", scenes);
+
+    EXPECT_TRUE(anyContains(log, "Failed to load child scene links"));
+    EXPECT_FALSE(anyContains(log, kSecret));
+    EXPECT_FALSE(anyContains(log, "mqtt_password"));
+}
+
+TEST_F(ManagerRestClientTest, LoaderLogOmitsChildScenesBodyOnSuccess) {
+    scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(kSceneBody, "application/json");
+    };
+    child_scenes_handler = [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(childRowsWithSecret(), "application/json");
+    };
+
+    std::vector<Scene> scenes;
+    const auto log = loadAndCaptureLog(base_url_, "child_links_success", scenes);
+
+    ASSERT_EQ(scenes.size(), 1u);
+    ASSERT_EQ(scenes[0].children.size(), 1u);
+    EXPECT_EQ(scenes[0].children[0].uid, "remote");
+    EXPECT_TRUE(anyContains(log, "Fetched scenes/child"));
+    EXPECT_FALSE(anyContains(log, kSecret));
+    EXPECT_FALSE(anyContains(log, "mqtt_password"));
 }

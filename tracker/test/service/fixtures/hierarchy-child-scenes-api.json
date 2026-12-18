@@ -1,0 +1,36 @@
+{
+  "count": 2,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "uid": "1",
+      "child": "aaaaaaaa-0000-4000-8000-000000000002",
+      "parent": "aaaaaaaa-0000-4000-8000-000000000001",
+      "retrack": false,
+      "transform": {
+        "translation": [10.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 90.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "child_type": "local",
+      "name": "Child keep"
+    },
+    {
+      "uid": "2",
+      "remote_child_id": "aaaaaaaa-0000-4000-8000-000000000003",
+      "parent": "aaaaaaaa-0000-4000-8000-000000000001",
+      "retrack": true,
+      "transform": {
+        "translation": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "child_type": "remote",
+      "name": "Child retrack",
+      "host_name": "remote.example",
+      "mqtt_username": "remote-user",
+      "mqtt_password": "never-log-this-broker-password"
+    }
+  ]
+}

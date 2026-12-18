@@ -5,9 +5,11 @@
 
 #include "scene_loader.hpp"
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace tracker {
@@ -31,6 +33,14 @@ private:
     std::string camera_id_;
     std::string scene1_;
     std::string scene2_;
+};
+
+/**
+ * @brief A bound track source: a child scene and the parent scene it reports into.
+ */
+struct ChildBinding {
+    const Scene* parent;
+    const ChildLink* link;
 };
 
 /**
@@ -97,6 +107,20 @@ public:
     [[nodiscard]] std::vector<std::string> get_all_camera_ids() const;
 
     /**
+     * @brief Find the parent scene and link of a child scene publisher.
+     *
+     * @param publisher_id Child scene UID from the `external/` topic
+     * @return Binding with the parent and link, or nullopt if the publisher is not linked
+     */
+    [[nodiscard]] std::optional<ChildBinding>
+    find_child_link(const std::string& publisher_id) const;
+
+    /**
+     * @brief Get the publisher IDs of all linked child scenes.
+     */
+    [[nodiscard]] std::vector<std::string> get_all_child_ids() const;
+
+    /**
      * @brief Check if registry has any scenes registered.
      */
     [[nodiscard]] bool empty() const { return scenes_.empty(); }
@@ -115,6 +139,8 @@ private:
     std::vector<Scene> scenes_;
     std::unordered_map<std::string, size_t> camera_to_scene_;  // camera_id -> scene index
     std::unordered_map<std::string, size_t> camera_to_camera_; // camera_id -> camera index in scene
+    // publisher_id -> (scene index, child link index); the first link of a publisher wins
+    std::unordered_map<std::string, std::pair<size_t, size_t>> child_links_;
 };
 
 } // namespace tracker

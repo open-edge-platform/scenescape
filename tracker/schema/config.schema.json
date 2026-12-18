@@ -262,7 +262,7 @@
         },
         "max_unreliable_time_s": {
           "type": "number",
-          "description": "Time in seconds before a track becomes reliable and is published. Filters out spurious detections.",
+          "description": "Time in seconds before a track becomes reliable and is published. Filters out spurious detections. Also the time a linked child scene's latest track set is held without a new message before it is removed from the parent.",
           "default": 1.0,
           "minimum": 0
         },

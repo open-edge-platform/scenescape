@@ -32,6 +32,7 @@ inline constexpr const char* kReasonRejectedInvalidCategory = "rejected_invalid_
 inline constexpr const char* kReasonDroppedQueueFull = "dropped_queue_full";
 inline constexpr const char* kReasonDroppedMaxWorkers = "dropped_max_workers";
 inline constexpr const char* kReasonDroppedProcessingError = "dropped_processing_error";
+inline constexpr const char* kReasonDroppedDuplicateTrackId = "dropped_duplicate_track_id";
 
 // Metric name constants
 inline constexpr const char* kMetricMqttLatency = "tracker.mqtt.latency";

@@ -23,6 +23,19 @@ Override defaults for boundary testing:
 NUM_CAMERAS=8 FPS=30 NUM_OBJECTS=500 DURATION=5m make test-load
 ```
 
+Exercise scene hierarchy: `NUM_CHILD_SOURCES` linked child scenes (one k6 VU each, after
+the cameras) publish `CHILD_OBJECTS` static tracks each at `FPS` on
+`scenescape/external/load-child-{n}/person`. `make_scenes.py` links them to the load scene
+(`CHILD_RETRACK=true|false`, default `true`):
+
+```bash
+NUM_CHILD_SOURCES=4 CHILD_OBJECTS=50 make test-load
+```
+
+The active tracks gate then expects `NUM_OBJECTS + NUM_CHILD_SOURCES * CHILD_OBJECTS`. Child
+tracks expire after the load stops, so the gate uses the peak recorded during the run by
+`sample_gauge.py` instead of the final gauge value.
+
 Exercise the metadata hot path with deterministic float-list embeddings:
 
 ```bash

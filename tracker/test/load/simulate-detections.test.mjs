@@ -13,6 +13,7 @@ const source = await readFile(
 
 async function generate(overrides = {}, camera = 1) {
   let message;
+  let topic;
   const context = createContext({
     __ENV: {
       OBJECT_COUNT: "4",
@@ -38,7 +39,8 @@ async function generate(overrides = {}, camera = 1) {
       default: {
         Client: class {
           connect() {}
-          publish(_topic, _qos, payload) {
+          publish(publishTopic, _qos, payload) {
+            topic = publishTopic;
             message = JSON.parse(payload);
           }
           close() {}
@@ -68,6 +70,7 @@ async function generate(overrides = {}, camera = 1) {
   await module.evaluate();
   module.namespace.default();
   module.namespace.teardown();
+  message.topic = topic;
   return message;
 }
 
@@ -168,4 +171,32 @@ test("invalid encoding, metadata profile, and dimensions fail explicitly", async
   ]) {
     await assert.rejects(generate(overrides), /must be/);
   }
+});
+
+test("child sources publish static tracks on the external topic after the cameras", async () => {
+  const overrides = {
+    CHILD_SOURCE_COUNT: "2",
+    CHILD_OBJECT_COUNT: "5",
+    CHILD_ID_PREFIX: "child-",
+  };
+
+  const camera = await generate(overrides, 4);
+  assert.equal(camera.topic, "scenescape/data/camera/camera-4");
+
+  const child = await generate(overrides, 6);
+  assert.equal(child.topic, "scenescape/external/child-2/person");
+  assert.equal(child.id, "child-2");
+  assert.equal(child.objects.length, 5);
+  assert.equal(new Set(child.objects.map((object) => object.id)).size, 5);
+  for (const object of child.objects) {
+    assert.equal(object.translation.length, 3);
+    assert.equal(object.size.length, 3);
+    assert.equal(object.rotation.length, 4);
+  }
+  assert.ok(!Number.isNaN(Date.parse(child.timestamp)));
+});
+
+test("child source options are validated", async () => {
+  await assert.rejects(generate({ CHILD_SOURCE_COUNT: "-1" }), /must be/);
+  await assert.rejects(generate({ CHILD_OBJECT_COUNT: "1.5" }), /must be/);
 });

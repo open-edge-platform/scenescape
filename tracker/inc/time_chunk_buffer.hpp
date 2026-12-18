@@ -34,6 +34,18 @@ public:
     void add(const TrackingScope& scope, const std::string& camera_id, DetectionBatch&& batch);
 
     /**
+     * @brief Add a child scene's track batch to the buffer.
+     *
+     * Same keep-latest semantics as add(), per (scope, publisher).
+     *
+     * @param scope Tracking scope (parent scene_id + category)
+     * @param publisher_id Child scene identifier
+     * @param batch Track batch to add
+     */
+    void add_tracks(const TrackingScope& scope, const std::string& publisher_id,
+                    TrackBatch&& batch);
+
+    /**
      * @brief Atomically retrieve and clear all buffered data.
      *
      * Returns a snapshot of all buffered data and clears the internal buffer.
@@ -44,7 +56,12 @@ public:
     [[nodiscard]] BufferMap pop_all();
 
     /**
-     * @brief Check if buffer is empty.
+     * @brief Atomically retrieve and clear all buffered track batches.
+     */
+    [[nodiscard]] TrackBufferMap pop_all_tracks();
+
+    /**
+     * @brief Check if buffer is empty (no camera and no track batches).
      */
     [[nodiscard]] bool empty() const;
 
@@ -56,6 +73,7 @@ public:
 private:
     mutable std::mutex mutex_;
     BufferMap buffer_;
+    TrackBufferMap track_buffer_;
 };
 
 } // namespace tracker
