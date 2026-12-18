@@ -593,6 +593,19 @@ def test_t035_cluster_analytics_webui_enforces_authentication(result_recorder):
   result_recorder.success()
 
 
+def _unpinned_action_references(workflow: dict) -> list:
+  """Return external action references that are not pinned to a full commit SHA."""
+  references = []
+  for job in workflow.get("jobs", {}).values():
+    references.append(job.get("uses"))
+    references.extend(step.get("uses") for step in job.get("steps", []))
+  external = [
+    ref for ref in references
+    if ref and not ref.startswith(("./", "docker://"))
+  ]
+  return [ref for ref in external if not re.fullmatch(r".+@[0-9a-f]{40}", ref)]
+
+
 @pytest.mark.test_name("NEX-T32182")
 def test_t039_codeql_actions_are_pinned_to_commit_shas(result_recorder):
   """
@@ -600,15 +613,17 @@ def test_t039_codeql_actions_are_pinned_to_commit_shas(result_recorder):
   T-039 CodeQL Workflow Action References
 
   ## Objective
-  Check the CodeQL workflow for external action references using version tags.
+  Check that every external action or reusable workflow used by the CodeQL workflow is
+  pinned to a full commit SHA.
 
   ## Steps
-  1. Read .github/workflows/codeql.yml.
-  2. Verify it contains no external uses reference matching the @v followed by a digit pattern.
+  1. Parse .github/workflows/codeql.yml.
+  2. Collect the uses references of all jobs and steps, excluding local and docker:// references.
+  3. Verify each reference ends with @ followed by a 40-character hexadecimal commit SHA.
   """
-  content = _read_text(".github/workflows/codeql.yml")
+  workflow = _load_yaml(".github/workflows/codeql.yml")
 
-  assert not re.search(r"uses:\s+[A-Za-z0-9_-]+/[^\s@]+@v\d", content)
+  assert _unpinned_action_references(workflow) == []
   result_recorder.success()
 
 
