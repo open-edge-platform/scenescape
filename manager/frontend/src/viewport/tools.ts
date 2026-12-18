@@ -11,6 +11,8 @@ export interface ToolDef {
   icon: string;
   shortcut: string;
   hint: string;
+  /** Tools sharing a group render as one flyout button on the rail. */
+  group?: "analytics";
 }
 
 export const TOOLS: ToolDef[] = [
@@ -48,13 +50,15 @@ export const TOOLS: ToolDef[] = [
     icon: "bi-bounding-box",
     shortcut: "G",
     hint: "Click floor points, double-click/Enter to finish (Esc cancels)",
+    group: "analytics",
   },
   {
     id: "tripwire",
     label: "Tripwire",
     icon: "bi-slash",
     shortcut: "T",
-    hint: "Click 2+ floor points, double-click/Enter to finish (Esc cancels)",
+    hint: "Click two floor points to place it (Esc cancels). Then double-click the line to add a middle point and drag points to reshape",
+    group: "analytics",
   },
   {
     id: "camera",
@@ -85,6 +89,8 @@ export const TOOLS: ToolDef[] = [
     hint: "Drag to select the regions, tripwires and GLB layers in an area (Esc clears). Click a selected layer's node to move it. On geospatial maps the area can also suggest OSM ROIs",
   },
 ];
+
+export const ANALYTICS_TOOLS = TOOLS.filter((t) => t.group === "analytics");
 
 /** Tools that attach the TransformControls gizmo to the selection. */
 export const TRANSFORM_TOOLS: ToolId[] = ["move", "rotate", "scale"];

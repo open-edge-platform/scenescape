@@ -26,6 +26,7 @@ import {
   bboxOf,
   removeRegionFromModel,
   writeRegionToModel,
+  writeTripwireToModel,
 } from "./geometrySync";
 import {
   EDGE_HIT_PX,
@@ -36,14 +37,16 @@ import {
   validMergePicks,
 } from "./regionVertexEdit";
 import { getViewportState, useViewportStore } from "./store";
-import type { RegionEntity } from "./types";
+import type { RegionEntity, TripwireEntity } from "./types";
 import { floorPoint } from "./useViewportTools";
 import type { ViewportWorld } from "./world";
 
 /**
- * Region point editing in the 3D viewport (Live tool, one region selected):
+ * Region point editing in the 3D viewport (Live tool, one region or tripwire
+ * selected):
  * - drag a point to move it (one undo step per drag);
- * - double-click an edge to add a point;
+ * - double-click an edge to add a point (a tripwire starts with two points and
+ *   grows this way);
  * - Shift+click a point to remove it;
  * - Ctrl+click two points on the selected region, then two on another region,
  *   to merge them into the first. Picked points stay marked while another
@@ -66,7 +69,10 @@ const HANDLE_ORDER = 1000;
 const SELECTED_ORDER_BOOST = 10;
 
 /** Flat slabs top out at 0.19 m; volumetric regions at their height. */
-function handleZ(e: RegionEntity): number {
+function handleZ(e: RegionEntity | TripwireEntity): number {
+  if (e.type === "tripwire") {
+    return 0.12;
+  }
   return (e.volumetric && e.height > 0.01 ? e.height : 0.19) + 0.02;
 }
 
@@ -99,8 +105,8 @@ function toScreen(
   ];
 }
 
-/** The single selected region whose points can be edited right now, if any. */
-function editableRegion(): RegionEntity | null {
+/** The single selected region or tripwire whose points can be edited right now, if any. */
+function editablePath(): RegionEntity | TripwireEntity | null {
   const s = getViewportState();
   if (
     s.activeTool !== "live" ||
@@ -111,7 +117,9 @@ function editableRegion(): RegionEntity | null {
     return null;
   }
   const e = s.entities[s.selectedId];
-  return e?.type === "region" && e.visible !== false ? e : null;
+  return (e?.type === "region" || e?.type === "tripwire") && e.visible !== false
+    ? e
+    : null;
 }
 
 interface Drag {
@@ -196,7 +204,7 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
     const rebuild = () => {
       clearLayer();
       const s = getViewportState();
-      const sel = editableRegion();
+      const sel = editablePath();
       const isPicked = (uuid: string, index: number) =>
         s.mergePicks.some((p) => p.uuid === uuid && p.index === index);
       const g = new Group();
@@ -216,7 +224,9 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
         if (drag && drag.moved) {
           const line = new Line(
             new BufferGeometry().setFromPoints(
-              [...ring, ring[0]].map(([x, y]) => new Vector3(x, y, z)),
+              (sel.type === "region" ? [...ring, ring[0]] : ring).map(
+                ([x, y]) => new Vector3(x, y, z),
+              ),
             ),
             lineMat,
           );
@@ -278,6 +288,18 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
     const commitPoints = (id: string, points: [number, number][]) => {
       const s = getViewportState();
       const cur = s.entities[id];
+      if (cur?.type === "tripwire") {
+        const updated: TripwireEntity = {
+          ...cur,
+          points,
+          a: points[0],
+          b: points[points.length - 1],
+        };
+        s.commitHistory();
+        s.upsertEntities([updated]);
+        writeTripwireToModel(updated);
+        return;
+      }
       if (cur?.type !== "region") {
         return;
       }
@@ -296,10 +318,16 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
       }
     };
 
-    const removePoint = (sel: RegionEntity, index: number) => {
-      const next = removeVertex(sel.points, index);
+    const removePoint = (sel: RegionEntity | TripwireEntity, index: number) => {
+      const isRegion = sel.type === "region";
+      const next = removeVertex(sel.points, index, isRegion ? 3 : 2);
       if (!next) {
-        toastRef.current.show("A region needs at least 3 points.", "bad");
+        toastRef.current.show(
+          isRegion
+            ? "A region needs at least 3 points."
+            : "A tripwire needs at least 2 points.",
+          "bad",
+        );
         return;
       }
       commitPoints(sel.id, next);
@@ -342,7 +370,10 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
       }
     };
 
-    const hitPoint = (ev: PointerEvent | MouseEvent, sel: RegionEntity) => {
+    const hitPoint = (
+      ev: PointerEvent | MouseEvent,
+      sel: RegionEntity | TripwireEntity,
+    ) => {
       const z = handleZ(sel);
       const screen = sel.points.map(([x, y]) => toScreen(world, x, y, z));
       return nearestPointIndex(screen, [ev.clientX, ev.clientY], POINT_HIT_PX);
@@ -396,7 +427,7 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
       if (ev.button !== 0) {
         return;
       }
-      const sel = editableRegion();
+      const sel = editablePath();
       if (!sel) {
         return;
       }
@@ -408,7 +439,9 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
       ev.stopImmediatePropagation();
       ev.preventDefault();
       if (ev.ctrlKey || ev.metaKey) {
-        pickPoint(sel, index);
+        if (sel.type === "region") {
+          pickPoint(sel, index);
+        }
         return;
       }
       if (ev.shiftKey) {
@@ -435,7 +468,7 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
     };
 
     const onDblClick = (ev: MouseEvent) => {
-      const sel = editableRegion();
+      const sel = editablePath();
       if (!sel) {
         return;
       }
@@ -452,6 +485,7 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
         floor,
         EDGE_HIT_PX,
         POINT_HIT_PX,
+        sel.type === "region",
       );
       if (!hit) {
         return;

@@ -28,7 +28,6 @@ PAGE_WAIT_SEC = 100
 DRAG_START = (0.3, 0.3)
 DRAG_END = (0.6, 0.6)
 AREA_BAR_NOTE_RE = re.compile(r"^Area [\d.]+ m × [\d.]+ m · (\d+) selected$")
-OSM_ITEM_LABEL = "Suggest ROIs from OSM"
 
 
 class SinglePaneOsmFlowsUserInterfaceTest(UserInterfaceTest):
@@ -153,27 +152,23 @@ class SinglePaneOsmFlowsUserInterfaceTest(UserInterfaceTest):
     result_recorder.success()
     return
 
-  def check_generate_osm_disabled(self, result_recorder):
+  def check_region_auto_hidden(self, result_recorder):
     assert self.login(), "Failed to log in to the web UI"
     self.open_single_pane()
 
-    log.info("1. Open the Generate flyout on the tool rail.")
+    log.info("1. Open the Analytics flyout on the tool rail.")
     trigger = WebDriverWait(self.browser, PAGE_WAIT_SEC).until(
-      EC.presence_of_element_located((By.CSS_SELECTOR, ".ss-gen-trigger")))
+      EC.presence_of_element_located((By.CSS_SELECTOR, ".ss-flyout-trigger")))
     ActionChains(self.browser).move_to_element(trigger).perform()
-    item = WebDriverWait(self.browser, PAGE_WAIT_SEC).until(
+    WebDriverWait(self.browser, PAGE_WAIT_SEC).until(
       EC.visibility_of_element_located((
         By.XPATH,
-        f"//button[@role='menuitem' and contains(., '{OSM_ITEM_LABEL}')]",
+        "//button[@role='menuitemradio' and contains(., 'Region')]",
       )))
 
-    log.info("2. The OSM item is disabled on a scene without a geo transform.")
-    assert item.get_attribute("aria-disabled") == "true", (
-      "Suggest ROIs from OSM should be disabled on a non-geospatial scene")
-    reason = item.get_attribute("title")
-    assert reason and reason != OSM_ITEM_LABEL, (
-      f"Disabled item should show its reason as a tooltip, got {reason!r}")
-    log.info(f"Disabled reason: {reason}")
+    log.info("2. The Region Auto button is absent on a scene without a geo transform.")
+    auto = self.browser.find_elements(By.CSS_SELECTOR, ".ss-flyout-auto")
+    assert not auto, "Region Auto button should be hidden on a non-geospatial scene"
 
     result_recorder.success()
     return
@@ -200,8 +195,8 @@ def test_single_pane_select_area_local(demo_scene, request, result_recorder):
 
 @common.mock_display
 @pytest.mark.test_name("NEX-T31990")
-def test_single_pane_generate_osm_disabled_non_geo(demo_scene, request, result_recorder):
-  """! Generate > Suggest ROIs from OSM is disabled with a reason on a non-geospatial scene.
+def test_single_pane_region_auto_hidden_non_geo(demo_scene, request, result_recorder):
+  """! The Region Auto (OSM) button is hidden on a non-geospatial scene.
   @param    demo_scene             Created Demo scene UID.
   @param    request                List of test parameters.
   @param    result_recorder        Fixture for recording the test result.
@@ -210,7 +205,7 @@ def test_single_pane_generate_osm_disabled_non_geo(demo_scene, request, result_r
   log.info("Executing: NEX-T31990")
   test = SinglePaneOsmFlowsUserInterfaceTest("NEX-T31990", request, demo_scene)
   try:
-    test.check_generate_osm_disabled(result_recorder)
+    test.check_region_auto_hidden(result_recorder)
   finally:
     browser = getattr(test, "browser", None)
     if browser is not None:

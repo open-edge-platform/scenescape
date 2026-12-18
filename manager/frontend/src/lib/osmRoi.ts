@@ -60,7 +60,7 @@ export interface OsmSuggestResult {
 
 /**
  * Fetch OSM ROI previews (optionally limited to `bbox`) and add them as
- * unsaved regions. Shared by the Select-area confirm bar and Generate menu.
+ * unsaved regions. Used by the Region Auto button (whole map or Select-area box).
  * An oversize bbox is rejected locally, before any request is sent.
  */
 export async function suggestOsmRois(

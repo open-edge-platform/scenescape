@@ -18,7 +18,7 @@ import { useCalibrateStore } from "./calibrate/calibrateStore";
 import { useCalibrateSession } from "./calibrate/useCalibrateSession";
 import { AreaSelectBar } from "./AreaSelectBar";
 import { useViewportEntities } from "./entities";
-import { GenerateMenu } from "./GenerateMenu";
+import { AnalyticsMenu } from "./AnalyticsMenu";
 import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
 import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
@@ -30,7 +30,7 @@ import { useGlbLayers } from "./useGlbLayers";
 import { useMapSeeThrough } from "./useMapSeeThrough";
 import { useSceneMap } from "./useSceneMap";
 import { getViewportState, useViewportStore } from "./store";
-import { TOOLS, entityCanScale } from "./tools";
+import { ANALYTICS_TOOLS, TOOLS, entityCanScale } from "./tools";
 import type { ToolId } from "./types";
 import { useViewportTools } from "./useViewportTools";
 import { ViewportMenuBar, ViewportPoweredBy } from "./ViewportMenuBar";
@@ -92,7 +92,7 @@ interface SceneViewportProps {
   showTopChrome?: boolean;
   /** Show Calibrate on the Live visualize bar. */
   isSuperuser?: boolean;
-  /** Set when OSM ROI suggestions are unavailable; disables Generate > OSM. */
+  /** Set when OSM ROI suggestions are unavailable; hides the Region Auto button. */
   osmRoiDisabledReason?: string | null;
 }
 
@@ -242,6 +242,18 @@ function ToolHeader({
     >
       <div className="ss-tools-group" role="group" aria-label="Tools">
         {TOOLS.map((t) => {
+          if (t.group === "analytics") {
+            return t.id === ANALYTICS_TOOLS[0].id ? (
+              <AnalyticsMenu
+                key="analytics"
+                activeTool={activeTool}
+                onPick={pickTool}
+                sceneId={sceneId}
+                authToken={authToken}
+                osmRoiDisabledReason={osmRoiDisabledReason}
+              />
+            ) : null;
+          }
           const disabled =
             (t.id === "scale" && !scaleEnabled) ||
             (t.id === "select" && !selectEnabled);
@@ -267,12 +279,6 @@ function ToolHeader({
           );
         })}
       </div>
-      <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <GenerateMenu
-        sceneId={sceneId}
-        authToken={authToken}
-        osmRoiDisabledReason={osmRoiDisabledReason}
-      />
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-tools-group" role="group" aria-label="History">
         <button
@@ -495,10 +501,7 @@ export function SceneViewport({
         </>
       ) : null}
       {!emptyScene && calibrating ? (
-        <CalibrateWizard
-          sceneId={sceneId || ""}
-          authToken={authToken}
-        />
+        <CalibrateWizard sceneId={sceneId || ""} authToken={authToken} />
       ) : null}
       {!emptyScene && visualizing && !calibrating ? (
         <VisualizeBar cameras={cameras} isSuperuser={isSuperuser} />
@@ -551,13 +554,7 @@ export function SceneViewport({
                 </Button>
               </div>
             ) : null}
-            {sceneId ? (
-              <AreaSelectBar
-                sceneId={sceneId}
-                authToken={authToken}
-                osmRoiDisabledReason={osmRoiDisabledReason}
-              />
-            ) : null}
+            {sceneId ? <AreaSelectBar /> : null}
             {sceneId ? <RegionMergeBar /> : null}
           </div>
           {calibrating ? <CalibrateFeedPane cameras={cameras} /> : null}

@@ -248,17 +248,6 @@
   white-space: nowrap;
 }
 
-.ss-area-bar-btn.is-primary {
-  background: var(--ss-brand);
-  border-color: var(--ss-brand);
-  color: #fff;
-}
-
-.ss-area-bar-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .ss-vlabel {
   position: absolute;
   left: 0;
@@ -499,16 +488,16 @@
   opacity: 1;
 }
 
-/* Generate flyout on the vertical tool rail (setup only). */
-.ss-viewport-tools.is-vertical .ss-gen {
+/* Flyout menus on the vertical tool rail (hover / focus opens the panel). */
+.ss-viewport-tools.is-vertical .ss-flyout {
   position: relative;
 }
 
-.ss-viewport-tools.is-vertical .ss-gen-trigger::after {
+.ss-viewport-tools.is-vertical .ss-flyout-trigger::after {
   content: none;
 }
 
-.ss-gen-panel {
+.ss-flyout-panel {
   display: none;
   position: absolute;
   left: calc(100% + 10px);
@@ -527,7 +516,7 @@
 }
 
 /* Invisible bridge so the pointer can cross the gap without closing the menu. */
-.ss-gen-panel::before {
+.ss-flyout-panel::before {
   content: "";
   position: absolute;
   right: 100%;
@@ -536,12 +525,12 @@
   width: 12px;
 }
 
-.ss-gen:hover .ss-gen-panel,
-.ss-gen:focus-within .ss-gen-panel {
+.ss-flyout:hover .ss-flyout-panel,
+.ss-flyout:focus-within .ss-flyout-panel {
   display: flex;
 }
 
-.ss-gen-title {
+.ss-flyout-title {
   padding: 2px 8px 4px;
   font-size: 11px;
   font-weight: 600;
@@ -550,11 +539,18 @@
   color: var(--ss-text-muted);
 }
 
-.ss-gen-item {
+.ss-flyout-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ss-flyout-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -566,17 +562,64 @@
   cursor: pointer;
 }
 
-.ss-gen-item:hover:not([aria-disabled="true"]) {
+.ss-flyout-item:hover:not([aria-disabled="true"]) {
   background: var(--ss-hover-bg);
 }
 
-.ss-gen-item[aria-disabled="true"] {
+.ss-flyout-item[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
 
-.ss-gen-item .bi {
+.ss-flyout-item .bi {
   font-size: 14px;
+}
+
+.ss-flyout-item.on {
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+}
+
+.ss-flyout-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--ss-text-muted);
+}
+
+.ss-flyout-item.on .ss-flyout-shortcut {
+  color: inherit;
+}
+
+/* Sits on the Region row so it reads as a Region action, not a Tripwire one. */
+.ss-flyout-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: var(--ss-brand);
+  color: var(--ss-on-brand, #fff);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ss-flyout-auto:hover:not([aria-disabled="true"]) {
+  filter: brightness(1.12);
+}
+
+.ss-flyout-auto[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ss-flyout-auto .bi {
+  font-size: 13px;
 }
 
 .ss-vlabel--entity {
