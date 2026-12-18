@@ -164,7 +164,7 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
 **Steps:**
 
 1. **Optional**: Press `Q` or pick `Select Area` in the tool rail and drag a box over part of the map to limit suggestions to that area. A suggestion is kept, whole and unclipped, if its line intersects the box.
-2. Hover over the `Analytics` button in the tool rail and click `Auto by tripwires` on the `Tripwire` row. The button appears only when the scene is geospatial, its map is loaded, and an OSM API key is configured. With a box drawn, the button reads `Auto by tripwires (area)`. The box is cleared once the suggestions are added.
+2. Hover over the `Analytics` button in the tool rail and click `Auto` on the `Tripwire` row. The button appears only when the scene is geospatial, its map is loaded, and an OSM API key is configured. With a box drawn, the button reads `Auto (area)`. The box is cleared once the suggestions are added.
 3. In the dialog, select at least two categories. The four categories cover every OpenStreetMap way type that is not a plain node, and each way type belongs to exactly one category.
 4. Click `Suggest`. The button stays disabled until at least two categories are selected.
 5. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and drawn with a dashed line. It is named after the two ROIs it separates, for example `Main St / Sidewalk`. If several suggestions share the same name, the later ones get a number suffix, such as `Main St / Sidewalk-2`.

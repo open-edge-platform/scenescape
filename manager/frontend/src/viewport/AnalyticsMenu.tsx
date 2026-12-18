@@ -80,8 +80,8 @@ function RegionAutoButton({
 }
 
 /**
- * Blue "Auto by tripwires" pill on the Tripwire row: opens the OSM tripwire
- * dialog, limited to the Select-area box when one is drawn. Same gating as the
+ * Blue "Auto" pill on the Tripwire row: opens the OSM tripwire dialog,
+ * limited to the Select-area box when one is drawn. Same gating as the
  * Region pill. The dialog is portaled, so it survives the flyout closing.
  */
 function TripwireAutoButton({
@@ -105,13 +105,13 @@ function TripwireAutoButton({
         className="ss-flyout-auto"
         title={
           bounds
-            ? "Suggest tripwires from OpenStreetMap in the selected area"
-            : "Suggest tripwires from OpenStreetMap for the whole map"
+            ? "Auto-generate tripwires from OpenStreetMap in the selected area"
+            : "Auto-generate tripwires from OpenStreetMap for the whole map"
         }
         onClick={() => setOpen(true)}
       >
         <i className="bi bi-magic" aria-hidden="true" />
-        <span>{bounds ? "Auto by tripwires (area)" : "Auto by tripwires"}</span>
+        <span>{bounds ? "Auto (area)" : "Auto"}</span>
       </button>
       <OsmTripwireDialog
         open={open}
