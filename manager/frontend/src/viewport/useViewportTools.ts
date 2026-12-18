@@ -64,7 +64,8 @@ import type { ViewportWorld } from "./world";
  * - Select area (Q): drag a box (lon/lat on geospatial scenes, scene meters
  *   otherwise) to select the regions and tripwires in it, and on geospatial
  *   scenes suggest OSM ROIs; Esc or a tool change clears it.
- * - Region points (useRegionVertexEdit): drag, add, remove, and merge points.
+ * - Region and tripwire points (useRegionVertexEdit): drag, add, and remove
+ *   points; merge regions.
  * - Keyboard: Q/W/E/R/G/T/C/S/M/L tools, Delete, Ctrl+Z / Ctrl+Shift+Z,
  *   Esc (cancel), Enter (finish draft).
  */
@@ -959,18 +960,20 @@ export function useViewportTools(world: ViewportWorld | null): void {
       return;
     }
     gizmo.setMode(tool === "move" ? "translate" : tool);
-    // Regions/tripwires are floor-plan geometry: rotate about Z only, and
-    // scale in the floor plane (+Z for volumetric height).
+    // Regions/tripwires are floor-plan geometry: rotate about Z only. Scale
+    // stays in the floor plane; regions also scale +Z for volumetric height.
     const planarOnly =
       (tool === "rotate" || tool === "scale") &&
       (entity.type === "region" || entity.type === "tripwire");
     // GLB layers sit on the ground: move in the floor plane, rotate about Z.
     const groundLayer = entity.type === "glb";
-    const rotateAboutZOnly =
-      (planarOnly || groundLayer) && tool === "rotate";
+    // Tripwires are vertical curtains on the floor: move and scale in x/y only.
+    // Rotate keeps the Z ring, which spins the line about vertical.
+    const tripwireFlat = entity.type === "tripwire" && tool !== "rotate";
+    const rotateAboutZOnly = (planarOnly || groundLayer) && tool === "rotate";
     gizmo.showX = !rotateAboutZOnly;
     gizmo.showY = !rotateAboutZOnly;
-    gizmo.showZ = !(groundLayer && tool === "move");
+    gizmo.showZ = !((groundLayer && tool === "move") || tripwireFlat);
     gizmo.attach(nodes.gizmoTarget);
 
     const onDraggingChanged = (ev: { value: unknown }) => {

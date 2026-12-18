@@ -19,7 +19,7 @@ export const TOOLS: ToolDef[] = [
     label: "Live",
     icon: "bi-play-circle",
     shortcut: "L",
-    hint: "Orbit (left-drag) and click to select (default). On a selected region: drag a point to move it, double-click an edge to add a point, Shift+click a point to remove it, Ctrl+click two points on each of two regions to merge them",
+    hint: "Orbit (left-drag) and click to select (default). On a selected region: drag a point to move it, double-click an edge to add a point, Shift+click a point to remove it, Ctrl+click two points on each of two regions to merge them. On a selected tripwire: drag a point to stretch it, double-click an edge to add a point, Shift+click a point to remove it, Ctrl+click one end point on each of two tripwires to join them",
   },
   {
     id: "move",

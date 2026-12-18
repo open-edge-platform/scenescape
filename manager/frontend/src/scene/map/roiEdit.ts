@@ -52,13 +52,13 @@ export function insertVertex<T>(
   return next;
 }
 
-/** Points without vertex `index`, or null when too few would remain. */
-export function removeVertex<T>(points: T[], index: number): T[] | null {
-  if (
-    points.length <= MIN_ROI_VERTICES ||
-    index < 0 ||
-    index >= points.length
-  ) {
+/** Points without vertex `index`, or null when fewer than `min` would remain. */
+export function removeVertex<T>(
+  points: T[],
+  index: number,
+  min = MIN_ROI_VERTICES,
+): T[] | null {
+  if (points.length <= min || index < 0 || index >= points.length) {
     return null;
   }
   return points.filter((_, i) => i !== index);

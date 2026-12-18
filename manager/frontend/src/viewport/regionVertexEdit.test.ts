@@ -10,11 +10,13 @@ vi.stubGlobal("window", { dispatchEvent: () => undefined });
 import {
   edgeInsertion,
   mergeRegionPicks,
+  mergeTripwirePicks,
   nearestPointIndex,
+  nextTripwirePicks,
   validMergePicks,
 } from "./regionVertexEdit";
 import type { Ring } from "../scene/map/polygonGeometry";
-import type { RegionEntity, ViewportEntity } from "./types";
+import type { RegionEntity, TripwireEntity, ViewportEntity } from "./types";
 
 const square: Ring = [
   [0, 0],
@@ -25,6 +27,17 @@ const square: Ring = [
 
 function region(id: string, points: Ring): RegionEntity {
   return { id, type: "region", name: id, points } as unknown as RegionEntity;
+}
+
+function tripwire(id: string, points: Ring): TripwireEntity {
+  return {
+    id,
+    type: "tripwire",
+    name: id,
+    points,
+    a: points[0],
+    b: points[points.length - 1],
+  } as unknown as TripwireEntity;
 }
 
 describe("nearestPointIndex", () => {
@@ -54,6 +67,37 @@ describe("edgeInsertion", () => {
 
   it("ignores clicks on an existing point", () => {
     expect(edgeInsertion(square, square, [10, 0.5], [10, 0], 3, 2)).toBeNull();
+  });
+});
+
+describe("open polyline edgeInsertion (tripwires)", () => {
+  const elbow: Ring = [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+  ];
+
+  it("adds a point on an interior segment", () => {
+    const hit = edgeInsertion(elbow, elbow, [5, 1], [5, 0.4], 3, 2, false);
+    expect(hit).toEqual({ after: 0, point: [5, 0] });
+  });
+
+  it("has no closing edge from the last point back to the first", () => {
+    // [6, 6] lies on the closing diagonal only; the open line must ignore it.
+    expect(edgeInsertion(elbow, elbow, [6, 6], [6, 6], 3, 2, false)).toBeNull();
+    expect(edgeInsertion(elbow, elbow, [6, 6], [6, 6], 3, 2)).toEqual({
+      after: 2,
+      point: [6, 6],
+    });
+  });
+
+  it("works for a two-point tripwire", () => {
+    const line: Ring = [
+      [0, 0],
+      [10, 0],
+    ];
+    const hit = edgeInsertion(line, line, [5, 1], [5, 0.4], 3, 2, false);
+    expect(hit).toEqual({ after: 0, point: [5, 0] });
   });
 });
 
@@ -148,5 +192,244 @@ describe("mergeRegionPicks", () => {
       ),
     };
     expect(mergeRegionPicks(entities, picksFor([1, 1], [0, 3]))).toBeNull();
+  });
+});
+
+describe("validMergePicks for tripwires", () => {
+  const entities: Record<string, ViewportEntity> = {
+    t1: tripwire("t1", [
+      [0, 0],
+      [10, 0],
+    ]),
+    t2: tripwire("t2", [
+      [20, 0],
+      [30, 0],
+    ]),
+    a: region("a", square),
+  };
+  const picks = [{ uuid: "t1", index: 0 }];
+
+  it("keeps tripwire picks while a tripwire is selected, even another one", () => {
+    expect(validMergePicks(picks, entities, "t1")).toBe(picks);
+    expect(validMergePicks(picks, entities, "t2")).toBe(picks);
+  });
+
+  it("drops tripwire picks when a region is selected", () => {
+    expect(validMergePicks(picks, entities, "a")).toEqual([]);
+  });
+
+  it("drops region picks when a tripwire is selected", () => {
+    const regionPicks = [{ uuid: "a", index: 0 }];
+    expect(validMergePicks(regionPicks, entities, "t1")).toEqual([]);
+  });
+});
+
+describe("nextTripwirePicks", () => {
+  it("records the first pick and reports not ready", () => {
+    const res = nextTripwirePicks([], { uuid: "t1", index: 0 });
+    expect(res).toEqual({ picks: [{ uuid: "t1", index: 0 }], ready: false });
+  });
+
+  it("is ready with one point on each of two tripwires", () => {
+    const first = [{ uuid: "t1", index: 0 }];
+    const res = nextTripwirePicks(first, { uuid: "t2", index: 1 });
+    expect(res.ready).toBe(true);
+    expect(res.picks).toEqual([
+      { uuid: "t1", index: 0 },
+      { uuid: "t2", index: 1 },
+    ]);
+  });
+
+  it("unpicks a point that is already picked", () => {
+    const res = nextTripwirePicks([{ uuid: "t1", index: 0 }], {
+      uuid: "t1",
+      index: 0,
+    });
+    expect(res).toEqual({ picks: [], ready: false });
+  });
+
+  it("rejects a second point on the same tripwire", () => {
+    const first = [{ uuid: "t1", index: 0 }];
+    expect(nextTripwirePicks(first, { uuid: "t1", index: 1 }).picks).toBe(
+      first,
+    );
+  });
+
+  it("rejects a third tripwire", () => {
+    const full = [
+      { uuid: "t1", index: 0 },
+      { uuid: "t2", index: 0 },
+    ];
+    expect(nextTripwirePicks(full, { uuid: "t3", index: 0 }).picks).toBe(full);
+  });
+});
+
+describe("mergeTripwirePicks", () => {
+  const entities: Record<string, ViewportEntity> = {
+    t1: tripwire("t1", [
+      [0, 0],
+      [10, 0],
+    ]),
+    t2: tripwire("t2", [
+      [12, 0],
+      [20, 0],
+    ]),
+  };
+
+  it("joins the picked ends with a wall between them", () => {
+    const apart = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [10, 0],
+      ]),
+      t2: tripwire("t2", [
+        [12, 4],
+        [20, 4],
+      ]),
+    };
+    const merged = mergeTripwirePicks(apart, [
+      { uuid: "t1", index: 1 },
+      { uuid: "t2", index: 0 },
+    ]);
+    expect(merged?.removeId).toBe("t2");
+    expect(merged?.keep.id).toBe("t1");
+    expect(merged?.keep.points).toEqual([
+      [0, 0],
+      [10, 0],
+      [12, 4],
+      [20, 4],
+    ]);
+    expect(merged?.keep.a).toEqual([0, 0]);
+    expect(merged?.keep.b).toEqual([20, 4]);
+  });
+
+  it("reverses a tripwire so its picked end sits on the wall", () => {
+    const apart = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [10, 0],
+      ]),
+      t2: tripwire("t2", [
+        [12, 4],
+        [20, 4],
+      ]),
+    };
+    const merged = mergeTripwirePicks(apart, [
+      { uuid: "t1", index: 0 },
+      { uuid: "t2", index: 1 },
+    ]);
+    expect(merged?.keep.points).toEqual([
+      [10, 0],
+      [0, 0],
+      [20, 4],
+      [12, 4],
+    ]);
+    expect(merged?.keep.a).toEqual([10, 0]);
+    expect(merged?.keep.b).toEqual([12, 4]);
+  });
+
+  it("keeps the first tripwire's name and type", () => {
+    const named = {
+      t1: { ...entities.t1, name: "Left", tripwireType: "Road" },
+      t2: entities.t2,
+    } as unknown as Record<string, ViewportEntity>;
+    const merged = mergeTripwirePicks(named, [
+      { uuid: "t1", index: 1 },
+      { uuid: "t2", index: 0 },
+    ]);
+    expect(merged?.keep.name).toBe("Left");
+    expect(merged?.keep.tripwireType).toBe("Road");
+  });
+
+  it("rejects a pick on a middle point", () => {
+    const bent = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [5, 3],
+        [10, 0],
+      ]),
+      t2: entities.t2,
+    };
+    expect(
+      mergeTripwirePicks(bent, [
+        { uuid: "t1", index: 1 },
+        { uuid: "t2", index: 0 },
+      ]),
+    ).toBeNull();
+  });
+
+  it("keeps every point of a longer tripwire when joined at its end", () => {
+    const bent = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [5, 3],
+        [10, 0],
+      ]),
+      t2: entities.t2,
+    };
+    const merged = mergeTripwirePicks(bent, [
+      { uuid: "t1", index: 2 },
+      { uuid: "t2", index: 0 },
+    ]);
+    expect(merged?.keep.points).toEqual([
+      [0, 0],
+      [5, 3],
+      [10, 0],
+      [12, 0],
+      [20, 0],
+    ]);
+  });
+
+  it("rejects a join whose wall would cross the tripwire itself", () => {
+    const crossing = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ]),
+      t2: tripwire("t2", [
+        [20, 5],
+        [30, 5],
+      ]),
+    };
+    expect(
+      mergeTripwirePicks(crossing, [
+        { uuid: "t1", index: 0 },
+        { uuid: "t2", index: 0 },
+      ]),
+    ).toBeNull();
+  });
+
+  it("needs exactly two picks on two different tripwires", () => {
+    expect(mergeTripwirePicks(entities, [{ uuid: "t1", index: 0 }])).toBeNull();
+    expect(
+      mergeTripwirePicks(entities, [
+        { uuid: "t1", index: 0 },
+        { uuid: "t1", index: 1 },
+      ]),
+    ).toBeNull();
+  });
+
+  it("merges coincident picks into one point", () => {
+    const touching = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [10, 0],
+      ]),
+      t2: tripwire("t2", [
+        [10, 0],
+        [20, 5],
+      ]),
+    };
+    const result = mergeTripwirePicks(touching, [
+      { uuid: "t1", index: 1 },
+      { uuid: "t2", index: 0 },
+    ]);
+    expect(result?.removeId).toBe("t2");
+    expect(result?.keep.points).toEqual([
+      [0, 0],
+      [10, 0],
+      [20, 5],
+    ]);
   });
 });

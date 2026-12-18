@@ -261,6 +261,13 @@ The edge, orientation and tolerance logic is about 400 lines of shapely in
    `writeTripwireToModel` or region write can set the flag back from that stale
    entity. The region path already behaves this way. Verify in F7; if confirmed,
    the fix is to refresh the entity flag after save, not to guess here.
+9. (Phase 3 merge) The first design joined the two farthest ends and dropped the
+   middle points. Replaced on user request: the merge keeps all points, joins at
+   the picks, and refuses self-crossing. The user was unavailable, so the agent
+   chose "keep all points, join at the picks" over "wall only" and "keep both,
+   add wall". "Overlap" is read as coincident picks (under 1e-6 world units),
+   which merge into one point. Tripwires that cross elsewhere, away from the
+   picks, are not handled. Confirm with the user.
 
 ## Phase 1: working suggestion flow, close to auto ROI
 
@@ -484,6 +491,14 @@ starts at A's remaining endpoint, so direction must be checked. Clicking the
 background cancels. This is a viewport tool; run the `architect` skill before
 building it.
 
+Implemented design (not run in a browser): Ctrl/Cmd+click one end point on each
+of two tripwires. A keeps all its points, oriented so the pick is last; B keeps
+all its points, oriented so the pick is first. Apart picks are joined by a
+straight wall. Coincident picks become one point. A keeps its name and type, B
+is removed, and a merge that would make the line cross itself is refused. Non-end
+picks are refused at pick time. Helpers: `mergeTripwirePicks` and
+`isSimplePolyline` in `viewport/regionVertexEdit.ts`.
+
 ## Reference map
 
 | Concern | Backend | Frontend |
@@ -524,3 +539,4 @@ building it.
 | F7 | 2026-12-18 | Partial | Automated: tsc exit 0; full vitest 515/515 (62 files). New `viewport/tripwireTypeRoundTrip.test.ts` (3 tests: edited type saved and reseeded; blank type saved as `""` and reseeded as ungrouped; edited OSM suggestion has `osm_derived` cleared in the model after save). Prettier clean on the new file; `entities.ts` has the same 17 Prettier diffs as HEAD, so no new churn. Risk 7 fix: `geometrySignature` in `viewport/entities.ts` now includes `osmDerived` for regions and tripwires, so the flag change from `clearOsmDerivedFlags` reseeds the store. Confirmed from code, not at runtime. Backend: `test_osm_tripwire_views.py` passes; `test_osm_roi_views.py` has 3 failures (`KeyError: 'osm_roi_disabled_reason'`), pre-existing and not fixed. Complexity: only `CamSerializer::create_update` (14 > 12), pre-existing and not fixed. Manual check steps 1-5: NOT RUN (needs a running stack, a geospatial scene and an OSM key). F7 stays unticked until they run. Open question 2 answered from code, not run: `addOsmTripwirePreviews` dispatches `ss-trip-dirty`, so toolbar Save all picks up a fresh suggestion; `useViewportEntities` baselines non-draft entities at seed time, so the per-entity Properties Save may stay disabled. Needs a runtime check |
 | F4 follow-up | 2026-12-18 | Pass | UI-only change to `OsmTripwireDialog.tsx`: each category is a clickable card (`label` wrapping the checkbox) with the OSM `way_types` in gray subtext. New `viewport/OsmTripwireDialog.css`. Gate: tsc 0; vitest 515/515 (62 files); Prettier clean on both files. Visual check in a browser not run |
 | Group redesign | 2026-12-18 | Pass (backend, docs); keys assertion not reached | `osm_tripwire.py`: four disjoint presets (`road`, `pedestrian`, `bike`, `other`) cover every non-node-only highway value and footway sub-value; `KNOWN_WAY_TYPES` is the union of the groups; unused `ROAD_WIDTH_BY_TYPE_M` import removed. Tests: `LONGEST_CATEGORIES` now 12 raw types; `bridleway` -> `other`; new disjoint-and-coverage test; views keys include `other`. `test_osm_tripwire.py` and `test_osm_tripwire_views.py` pass. `test_osm_roi_views.py`: the 3 pre-existing `osm_roi_disabled_reason` failures stop the run before the updated keys assertion (line 566), so that assertion is unverified. Complexity: only `CamSerializer::create_update` (pre-existing). Docs: `configure-spatial-analytics.md` table, prose and types list; `api.yaml` summaries and preset text. No frontend change; no hard-coded preset keys in `manager/frontend/src`. Deviation: test edits and doc edits follow the behaviour change, see Open questions 8 |
+| Phase 3 merge | 2026-12-18 | Pass (automated); browser check not run | Wall-merge design, coincident picks merge into one point, self-crossing refused. `regionVertexEdit.ts`, its test file (new merge describe, existing region assertions untouched), hook copy, `configure-spatial-analytics.md` Merge Tripwires section. tsc exit 0; vitest 62 files, 536/536; Prettier clean on touched files. Deviation: see Open questions 9. F7 and F8 not ticked |

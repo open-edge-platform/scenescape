@@ -139,6 +139,19 @@ By default, Regions of Interest trigger events when the center point of each obj
 
 > **Note:** The `Type` field is available in the tripwire form for superuser accounts.
 
+#### Merge Tripwires
+
+1. Click on the `Tripwires` tab below the scene map view.
+2. Click on a tripwire on the scene to select it.
+3. Ctrl+click an end point of the selected tripwire, then Ctrl+click an end point of a second tripwire.
+4. The two tripwires join at the picked points. If the picked points are apart, a straight wall runs between them. If they overlap, they become one shared point. The first tripwire keeps its name, type, and points, followed by the second tripwire's points. The second tripwire is removed.
+5. Click `Save` to persist the merge. To drop the picks before merging, click `Cancel` in the merge bar.
+
+**Rules:**
+
+- Only end points can be picked. Middle points of a tripwire are rejected.
+- A merge is refused when the joined tripwire would cross itself, and both tripwires stay unchanged.
+
 #### Auto-Generate Tripwires from OpenStreetMap (Geospatial Scenes)
 
 For scenes using a geospatial map, Scenescape can propose tripwires along the boundaries between the `Road`, `Pedestrian`, `Bike`, and `Other` areas in OpenStreetMap, for example where a sidewalk meets a street. This works independently of the ROI suggestions: it builds the same buffered road and footway polygons, but only keeps the shared edges between the chosen categories.
@@ -170,7 +183,7 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
   | `Other`      | `bridleway`, `busway`, `bus_guideway`, `raceway`, `escape`, `via_ferrata`, `ladder`, `elevator`, `emergency_bay`, `rest_area`, `services` |
 
 - **Direction.** Every tripwire runs so that crossing from the first category of its pair into the second reports `direction` `1`. In the UI the pairs follow the fixed order of the checkboxes (`Road`, `Pedestrian`, `Bike`, `Other`): with all four selected you get `Road -> Pedestrian`, `Road -> Bike`, `Road -> Other`, `Pedestrian -> Bike`, `Pedestrian -> Other` and `Bike -> Other`. To get the opposite order, such as `Pedestrian -> Road`, flip the tripwire by dragging its endpoints, or request the pair through the REST API, which takes the order you give it.
-- **One straight segment per tripwire.** A tripwire is a single line between two points. A curved boundary becomes several tripwires, one per straight segment. Merging two of them gives one straight line (see the chord note under [Merge Tripwires](#merge-tripwires)).
+- **One straight segment per tripwire.** Each suggestion is a single straight line between two points. A curved boundary becomes several tripwires, one per straight segment. To join them, see [Merge Tripwires](#merge-tripwires).
 - **Where categories overlap**, such as a pedestrian crossing that runs over a road, both sides of a boundary can lie inside the second category. The `1` side is then the side that belongs only to the second category. If that does not decide it, the side away from the part that belongs only to the first category is used, and as a last resort the line runs toward the larger x (then y) coordinate. The result does not depend on the order of the OpenStreetMap data.
 - **Touching is a heuristic.** OpenStreetMap shapes rarely meet exactly, so two categories count as touching when the gap between their areas is at most 1 meter. This tolerance is fixed and may be revisited. Fragments shorter than 1.5 meters, and the short perpendicular ends that the tolerance leaves at both ends of a shared edge, are dropped.
 - **Limits.** A suggestion fails with a request to select a smaller area or fewer categories if it would return more than `OSM_MAX_TRIPWIRES` tripwires (default 200, range 1-2000). Each boundary segment is one tripwire, so this limit is separate from `OSM_MAX_ROI_FEATURES` (default 200), which caps the OpenStreetMap ways fetched for the area. Either can trigger first. See [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md) to change them. Names longer than the name limit are truncated.
