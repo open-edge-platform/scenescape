@@ -18,10 +18,15 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import trimesh
+from PIL import Image
 from django.test import TransactionTestCase, override_settings
 
-from manager import glb_staging, glb_state
+from manager import glb_bake, glb_staging, glb_state
 from manager.models import GlbLayer, Scene, SceneSourceMap, glb_preview_name
+from scene_common.earth_lla import llaToFrameLocalXY
+from scene_common.mesh_util import extractMeshFromGLB, getPosedMeshFootprint
+from tests.utils.geo_footprint import localFootprintCornersLLA
 from tests.utils.glb_scene_fixtures import create_geo_scene, set_snapshot_map
 
 TEST_GLB_FILE = Path(__file__).resolve().parent.parent / "mesh_util" / "test_data" / "scene.glb"
@@ -238,6 +243,64 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertTrue(result['preview_url'].endswith('_preview.png'))
     self.assertFalse(os.path.exists(staged_png))
 
+  def test_commit_stores_the_staged_name(self):
+    """Positive: a new layer takes the name recorded at staging; a replacement without one keeps it."""
+    scene = self._create_scene()
+    token = self._stage_glb()
+    with open(os.path.join(glb_staging.staging_dir(), f'{token}.name'), 'w', encoding='utf-8') as f:
+      f.write('Building A')
+
+    result = self._commit(scene, token)
+    layer = GlbLayer.objects.get(pk=result['id'])
+
+    self.assertEqual(result['name'], 'Building A')
+    self.assertEqual(layer.name, 'Building A')
+    self.assertFalse(os.path.exists(os.path.join(glb_staging.staging_dir(), f'{token}.name')))
+
+    self._commit(scene, self._stage_glb(), layer=layer)
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Building A')
+
+  def test_rename_layer_stores_the_cleaned_name(self):
+    """Positive: the new name is trimmed, stripped of control characters and persisted."""
+    layer = self._create_scene().glb_layers.get()
+
+    glb_state.rename_layer(layer, '  Tower\x00 B \n')
+
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Tower B')
+    self.assertEqual(glb_state.saved_alignment(layer)['name'], 'Tower B')
+
+  def test_rename_layer_rejects_an_empty_or_non_string_name(self):
+    """Negative: blank, control-only and non-string names return 400 and leave the name alone."""
+    layer = self._create_scene().glb_layers.get()
+    GlbLayer.objects.filter(pk=layer.pk).update(name='Keep')
+    layer.refresh_from_db()
+
+    for bad in ('', '   ', '\x00', None, 5, ['x']):
+      with self.subTest(name=bad):
+        with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+          glb_state.rename_layer(layer, bad)
+        self.assertEqual(ctx.exception.status, 400)
+
+    layer.refresh_from_db()
+    self.assertEqual(layer.name, 'Keep')
+
+  def test_layer_without_a_name_is_listed_by_its_position(self):
+    """Negative: a layer stored without a name reports 'Layer N' from its draw order."""
+    scene = self._create_scene()
+
+    self.assertEqual(glb_state.list_layers(scene)[0]['name'], 'Layer 1')
+
+  def test_layer_name_from_upload_drops_path_extension_and_control_characters(self):
+    """Positive and negative: only a printable stem within the length cap is kept."""
+    self.assertEqual(glb_staging.layer_name_from_upload('Building A.glb'), 'Building A')
+    self.assertEqual(glb_staging.layer_name_from_upload('../../evil.glb'), 'evil')
+    self.assertEqual(glb_staging.layer_name_from_upload('a\x00b\nc.glb'), 'abc')
+    self.assertEqual(glb_staging.layer_name_from_upload(''), '')
+    self.assertEqual(
+      len(glb_staging.layer_name_from_upload('x' * 300 + '.glb')), glb_staging.MAX_LAYER_NAME_LENGTH)
+
   def test_failed_commit_removes_the_new_glb_and_preview(self):
     """Negative: a commit that fails removes the GLB and preview it stored and keeps the staged files."""
     scene = self._create_scene()
@@ -335,6 +398,57 @@ class TestGlbStateMachine(_MediaRootTestCase):
     self.assertEqual(len(applied), 1)
     self.assertEqual(thumbnails(), [])
 
+  def test_frame_edited_while_unapplied_is_the_frame_of_the_next_apply(self):
+    """Positive: corners edited between an unapply and the next apply become the base frame and survive unapply."""
+    scene = self._create_scene()
+    layer = scene.glb_layers.get()
+    glb_state.set_layer_enabled(scene, layer, True)
+    scene = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(scene, layer, False)
+    scene = Scene.objects.get(pk=scene.pk)
+    edited = localFootprintCornersLLA(
+      center_lat=37.381, center_lng=-121.961, heading_deg=0.0, width_m=120.0, height_m=80.0).tolist()
+    scene.map_corners_lla = edited
+    scene.save()
+
+    scene = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(scene, layer, True)
+    applied = Scene.objects.get(pk=scene.pk)
+    glb_state.set_layer_enabled(applied, layer, False)
+    restored = Scene.objects.get(pk=scene.pk)
+
+    self.assertEqual(applied.base_map_corners_lla, edited)
+    self.assertEqual(restored.map_corners_lla, edited)
+
+  def test_apply_places_the_glb_in_the_image_frame_of_the_base_map(self):
+    """Positive: with a 16 px snapshot at 0.2 px/m (80 m) inside 100 m corners, the pose centres on the anchor in image metres."""
+    scene = self._create_scene()
+    Scene.objects.filter(pk=scene.pk).update(scale=0.2)
+    scene.refresh_from_db()
+    layer = scene.glb_layers.get()
+
+    glb_state.set_layer_enabled(scene, layer, True)
+
+    applied = Scene.objects.get(pk=scene.pk)
+    mesh, _ = extractMeshFromGLB(layer.file.path, rotation=None)
+    footprint = getPosedMeshFootprint(
+      mesh, [applied.rotation_x, applied.rotation_y, applied.rotation_z],
+      [applied.translation_x, applied.translation_y, applied.translation_z])
+    expected = llaToFrameLocalXY(applied.base_map_corners_lla, ANCHOR['lat'], ANCHOR['lng'], (80.0, 80.0))
+    self.assertTrue(np.allclose(footprint[:, :2].mean(axis=0), expected, atol=1e-3))
+
+  def test_apply_renders_the_thumbnail_once(self):
+    """Positive: one apply costs one ortho render; Scene.save is the only thumbnail writer."""
+    scene = self._create_scene()
+    render = patch('manager.models.generateOrthoView',
+                   return_value=(np.zeros((8, 8, 3), dtype=np.uint8), 10.0, [0.0, 0.0]))
+
+    with patch.object(Scene, 'saveThumbnail', REAL_SAVE_THUMBNAIL), render as ortho:
+      glb_state.set_layer_enabled(scene, scene.glb_layers.get(), True)
+
+    self.assertEqual(ortho.call_count, 1)
+    self.assertTrue(Scene.objects.get(pk=scene.pk).thumbnail.name)
+
   def test_scene_delete_removes_glb_files(self):
     """Positive: deleting a scene deletes its GLB and cached preview with its map."""
     scene = self._create_scene()
@@ -393,6 +507,49 @@ class TestGlbStateMachine(_MediaRootTestCase):
         self.assertEqual(scene.use_glb_map, scene.glb_layers.filter(enabled=True).exists())
 
     self.assertFalse(scene.base_map)
+
+  def test_enabling_layers_past_the_bake_budget_is_refused_and_changes_nothing(self):
+    """Negative: layers whose files together exceed the bake budget are refused with 409 and nothing is baked."""
+    scene = self._create_scene()
+    first = scene.glb_layers.get()
+    second = self._add_layer(scene, 'second_glb.glb', order=1)
+    glb_state.set_layer_enabled(scene, first, True)
+    scene = Scene.objects.get(pk=scene.pk)
+    applied_map = scene.map.name
+    before = self._stored_files()
+
+    with override_settings(GLB_BAKE_MAX_BYTES=glb_bake.estimate_memory_bytes(first.file.path) + 1):
+      with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+        glb_state.set_layer_enabled(scene, second, True)
+
+    self.assertEqual(ctx.exception.status, 409)
+    second.refresh_from_db()
+    self.assertFalse(second.enabled)
+    self.assertEqual(Scene.objects.get(pk=scene.pk).map.name, applied_map)
+    self.assertEqual(self._stored_files(), before)
+
+  def test_bake_budget_counts_decoded_textures_not_file_size(self):
+    """Negative: two layers with tiny files but 1024 px textures are 8 MiB decoded, over a 6 MiB budget."""
+    scene = self._create_scene()
+    first = scene.glb_layers.get()
+    second = self._add_layer(scene, 'second_glb.glb', order=1)
+    for name in ('test_glb.glb', 'second_glb.glb'):
+      box = trimesh.creation.box()
+      box.visual = trimesh.visual.TextureVisuals(
+        uv=np.zeros((len(box.vertices), 2)),
+        material=trimesh.visual.material.PBRMaterial(
+          baseColorTexture=Image.new('RGB', (1024, 1024), (1, 2, 3))))
+      with open(os.path.join(self.media_root, name), 'wb') as f:
+        f.write(box.export(file_type='glb'))
+    glb_state.set_layer_enabled(scene, first, True)
+    scene = Scene.objects.get(pk=scene.pk)
+
+    with override_settings(GLB_BAKE_MAX_BYTES=6 * 1024 * 1024):
+      with self.assertRaises(glb_staging.GlbAlignmentError) as ctx:
+        glb_state.set_layer_enabled(scene, second, True)
+
+    self.assertEqual(ctx.exception.status, 409)
+    self.assertLess(first.file.size + second.file.size, 6 * 1024 * 1024)
 
   def test_removing_one_of_two_layers_keeps_the_other_applied(self):
     """Positive: removing a stored layer leaves the applied layer's row and file in place."""

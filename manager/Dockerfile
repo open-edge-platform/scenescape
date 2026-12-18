@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: (C) 2021 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:94a8fee35252d06ab75856f15f12c7bae67b10e8a6da93c7fded82b2610926cd
+ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
 
 FROM intel/scenescape-common-base AS scenescape-manager-builder
 
@@ -153,9 +153,11 @@ RUN : \
 
 # Copy application code
 RUN mkdir -p $SCENESCAPE_HOME/manager
-COPY ./manager/src/manager $SCENESCAPE_HOME/manager
-COPY ./manager/src/manage.py $SCENESCAPE_HOME/manage.py
+COPY ./manager/backend/manager $SCENESCAPE_HOME/manager
+COPY ./manager/backend/manage.py $SCENESCAPE_HOME/manage.py
 COPY ./version.txt $SCENESCAPE_HOME/manager/
+ARG GIT_COMMIT=unknown
+RUN printf '%s\n' "$GIT_COMMIT" > "$SCENESCAPE_HOME/manager/git-commit.txt"
 COPY --from=scenescape-manager-builder /usr/local/lib/python3.11/site-packages/fast_geometry /usr/local/lib/python3.11/site-packages/fast_geometry
 COPY --from=scenescape-manager-builder /usr/local/lib/python3.11/site-packages/scene_common /usr/local/lib/python3.11/site-packages/scene_common
 

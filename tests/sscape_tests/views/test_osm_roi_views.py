@@ -7,17 +7,17 @@
 
 import json
 import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-import numpy as np
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth.models import User
 
 from manager.models import Scene, Region, RegionPoint
 from manager.osm_query import API_KEY_ENV_VAR
-from manager.osm_roi import STANDARD_LANE_WIDTH_M, TRS_MATRIX_NOT_READY_MSG
-from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints, convertXYZToLLA
+from manager.osm_roi import (
+  STANDARD_LANE_WIDTH_M, TRS_MATRIX_NOT_READY_MSG, bbox_from_map_corners)
+from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints
 
 
 # Map corner coordinates (LLA) reused from functional tests
@@ -329,40 +329,6 @@ class TestOsmRoiPreviews(TestCase):
     self.assertNotIn("5000", error)
     self.assertNotIn("Unable to fetch OSM data", error)
 
-  def test_preview_selection_queries_only_selected_area(self):
-    """A small selection must succeed even when the whole scene exceeds the feature cap."""
-    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
-
-    from manager.osm_query import FeatureLimitError
-
-    lats = [c[0] for c in MAP_CORNERS_LLA]
-    lngs = [c[1] for c in MAP_CORNERS_LLA]
-    whole_scene_bbox = (min(lats), min(lngs), max(lats), max(lngs))
-    trs = np.asarray(self.scene.trs_matrix, dtype=float)
-    fake_way = {
-      "type": "residential",
-      "coords": [convertXYZToLLA(trs, np.array([x, 5.0, 0.0]))[:2] for x in (2.0, 8.0)],
-      "tags": {"highway": "residential", "lanes": "2"},
-    }
-
-    def fake_query(south, west, north, east, clip=True):
-      if (south, west, north, east) == whole_scene_bbox:
-        raise FeatureLimitError("Query returned 614 ways, exceeding limit of 200.")
-      return [fake_way]
-
-    selection = {"minX": 0, "minY": 0, "maxX": 10, "maxY": 10}
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", side_effect=fake_query) as mock_query:
-      response = _post_previews(self.client, self.scene.id, {"bounds": selection})
-
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(len(json.loads(response.content)["rois"]), 1)
-    args, kwargs = mock_query.call_args
-    self.assertEqual(kwargs, {"clip": False})
-    south, west, north, east = args
-    self.assertLess(north - south, whole_scene_bbox[2] - whole_scene_bbox[0])
-    self.scene.refresh_from_db()
-    self.assertIsNone(self.scene.osm_ways_cache)  # partial selection result must not be cached
-
   def test_preview_rejects_invalid_scene_uuid(self):
     """Test that preview endpoint returns 404 for invalid/non-existent scene UUID."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
@@ -381,19 +347,23 @@ class TestOsmRoiPreviews(TestCase):
 
   def test_preview_rejects_non_object_and_malformed_json_bodies(self):
     """A JSON list or scalar must be a 400, not a 500 from calling .get on it."""
-    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+    self.client.post(
+      reverse("sign_in"),
+      data={"username": "test_user", "password": "testpassword"})
     url = reverse("osm_roi_previews", kwargs={"scene_uid": self.scene.id})
 
-    for data in [json.dumps(body) for body in ([], ["bounds"], "text", 7)] + ["{not json"]:
+    for data in ([json.dumps(body) for body in ([], ["bounds"], "text", 7)]
+                 + ["{not json"]):
       with self.subTest(data=data):
-        response = self.client.post(url, data=data, content_type="application/json")
+        response = self.client.post(
+          url, data=data, content_type="application/json")
         self.assertEqual(response.status_code, 400)
 
-  def test_preview_includes_bearing_for_canvas_rotation(self):
-    """Test that preview response includes map bearing for canvas alignment."""
+  def test_preview_omits_bearing_pivot_for_rotated_scene(self):
+    """Test that previews are scene-local meters with no rotation fields."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
-    # Set scene map_bearing to non-zero value
+    # Scene saved with a rotated map; previews must still come back unrotated
     self.scene.map_bearing = 45.0
     self.scene.save()
 
@@ -411,8 +381,9 @@ class TestOsmRoiPreviews(TestCase):
 
     self.assertEqual(response.status_code, 200)
     result = json.loads(response.content)
-    self.assertIn("bearing", result)
-    self.assertEqual(result["bearing"], 45.0)
+    self.assertIn("rois", result)
+    self.assertNotIn("bearing", result)
+    self.assertNotIn("center", result)
 
 
 class TestOsmRoiPreviewsBounds(TestCase):
@@ -476,6 +447,104 @@ class TestOsmRoiPreviewsBounds(TestCase):
     self.assertIn("error", json.loads(response.content))
 
 
+class TestOsmRoiPreviewsBbox(TestCase):
+  """Verifies the lon/lat "bbox" param: scopes the OSM query and bypasses the scene cache."""
+
+  BBOX = {"south": 37.38685, "west": -121.964139, "north": 37.38693, "east": -121.964081}
+
+  def setUp(self):
+    self.user = User.objects.create_superuser("test_user", "test_user@intel.com", "testpassword")
+    self.scene = Scene.objects.create(
+      name="test_scene_geospatial",
+      map_type="geospatial_map",
+      output_lla=True,
+      map_corners_lla=MAP_CORNERS_LLA,
+    )
+    trs_matrix = calculateTRSLocal2LLAFromSurfacePoints(MAP_XYZ_CORNERS, MAP_CORNERS_LLA)
+    self.scene.trs_matrix = trs_matrix.tolist() if hasattr(trs_matrix, "tolist") else list(trs_matrix)
+    self.scene.save()
+    self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
+    self.fake_ways = [
+      {
+        "type": "residential",
+        "coords": [[MAP_CORNERS_LLA[0][0], MAP_CORNERS_LLA[0][1]],
+                   [MAP_CORNERS_LLA[1][0], MAP_CORNERS_LLA[1][1]]],
+        "tags": {"highway": "residential"},
+      },
+    ]
+
+  def test_valid_bbox_queries_exact_area(self):
+    """A valid bbox is passed to the OSM query as south, west, north, east."""
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways) as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": self.BBOX})
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(len(json.loads(response.content)["rois"]), 1)
+    query.assert_called_once_with(
+      self.BBOX["south"], self.BBOX["west"], self.BBOX["north"], self.BBOX["east"])
+
+  def test_bbox_does_not_write_scene_ways_cache(self):
+    """An ad-hoc bbox must not overwrite the map-corners OSM cache on the scene."""
+    before = Scene.objects.get(pk=self.scene.id)
+    cache_before, cache_bbox_before = before.osm_ways_cache, before.osm_ways_cache_bbox
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways):
+      _post_previews(self.client, self.scene.id, {"bbox": self.BBOX})
+
+    after = Scene.objects.get(pk=self.scene.id)
+    self.assertEqual(after.osm_ways_cache, cache_before)
+    self.assertEqual(after.osm_ways_cache_bbox, cache_bbox_before)
+
+  def test_bbox_span_over_limit_returns_400(self):
+    """A bbox wider than 0.05 degrees is rejected before any OSM request."""
+    wide = {"south": 37.0, "west": -122.0, "north": 37.1, "east": -121.9}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": wide})
+
+    self.assertEqual(response.status_code, 400)
+    self.assertIn("error", json.loads(response.content))
+    query.assert_not_called()
+
+  def test_bbox_inverted_latitudes_returns_400(self):
+    """A bbox with south >= north is rejected."""
+    inverted = {**self.BBOX, "south": self.BBOX["north"], "north": self.BBOX["south"]}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": inverted})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_bbox_non_numeric_returns_400(self):
+    """A bbox with a non-numeric value is rejected."""
+    bad = {**self.BBOX, "west": "oops"}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": bad})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_bbox_missing_key_returns_400(self):
+    """A bbox missing a required edge is rejected."""
+    partial = {"south": self.BBOX["south"], "west": self.BBOX["west"], "north": self.BBOX["north"]}
+
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as query:
+      response = _post_previews(self.client, self.scene.id, {"bbox": partial})
+
+    self.assertEqual(response.status_code, 400)
+    query.assert_not_called()
+
+  def test_no_bbox_keeps_map_corners_query(self):
+    """Without bbox the query still derives its area from map_corners_lla."""
+    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=self.fake_ways) as query:
+      response = _post_previews(self.client, self.scene.id)
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(query.call_args.args, tuple(bbox_from_map_corners(MAP_CORNERS_LLA)))
+
+
 class TestSceneDetailOsmRoiState(TestCase):
   """Verifies sceneDetail reports whether the Suggest ROIs with OSM action is enabled."""
 
@@ -515,25 +584,6 @@ class TestSceneDetailOsmRoiState(TestCase):
     self.assertEqual(response.status_code, 200)
     self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
 
-  def test_save_roi_error_page_keeps_osm_controls_state(self):
-    """The 400 page from a rejected save must still disable the OSM buttons and list categories."""
-    scene = Scene.objects.create(name="test_scene_error_page", map_type="map_upload")
-
-    with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self.client.post(reverse("save-roi", args=[scene.id]), data={
-        "rois": json.dumps([{"title": "bad", "points": [[0, 0]], "uuid": "x"}]),
-        "tripwires": json.dumps([]),
-      })
-
-    self.assertEqual(response.status_code, 400)
-    self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
-    self.assertEqual(
-      [c["key"] for c in response.context["osm_tripwire_categories"]],
-      ["road", "pedestrian", "bike"])
-    self.assertEqual(response.context["scene"], scene)
-    self.assertIn("form", response.context)
-
-
 class TestOsmRois(TestCase):
   """Verifies osm-rois persists posted ROIs without touching other regions."""
 
@@ -569,7 +619,7 @@ class TestOsmRois(TestCase):
     self.assertEqual(
       [(p.x, p.y) for p in new_region.points.order_by("sequence")], [(1, 1), (2, 1), (2, 2)])
 
-    # Additive-only: existing region in the scene must be untouched, unlike saveROI's full replace.
+    # Additive-only: existing region in the scene must be untouched.
     self.assertTrue(Region.objects.filter(pk=self.existing_region.pk).exists())
     self.assertEqual(Region.objects.filter(scene=self.scene).count(), 2)
 

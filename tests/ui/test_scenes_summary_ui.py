@@ -6,6 +6,7 @@
 import os
 import time
 from tests.ui.browser import By, Browser
+from selenium.webdriver.support.ui import WebDriverWait
 import tests.ui.common_ui_test_utils as common
 from tests.utils.spec import FuncTestSpec
 from tests.utils.profiles import FULL_STACK
@@ -38,17 +39,24 @@ def test_scenes_summary_main(demo_scene, params, record_xml_attribute):
     scale = 1000
     map_image = os.path.join(common.TEST_MEDIA_PATH, "SampleJpegMap.jpeg")
 
-    browser.find_element(By.CSS_SELECTOR, ".navbar-nav > .nav-item:nth-child(1) > .nav-link").click()
-    scenes_before = [el.text for el in browser.find_elements(By.CLASS_NAME, "card-header")]
+    header_selector = ".ss-scene-card .card-header"
+
+    def _scene_headers(min_count):
+      browser.find_element(By.ID, "nav-scenes").click()
+      WebDriverWait(browser, 30).until(
+        lambda drv: len(drv.find_elements(By.CSS_SELECTOR, header_selector)) >= min_count
+        and all(h.text.strip() for h in drv.find_elements(By.CSS_SELECTOR, header_selector))
+      )
+      return [el.text for el in browser.find_elements(By.CSS_SELECTOR, header_selector)]
+
+    scenes_before = _scene_headers(1)
     print(f"Scenes visible before creation: {scenes_before}")
 
     print("Creating Scene " + scene_name_1)
     assert common.create_scene(browser, scene_name_1, scale, map_image)
 
     time.sleep(1)
-    browser.find_element(By.CSS_SELECTOR, ".navbar-nav > .nav-item:nth-child(1) > .nav-link").click()
-    scenes_name = browser.find_elements(By.CLASS_NAME, "card-header")
-    scene_names = [el.text for el in scenes_name]
+    scene_names = _scene_headers(len(scenes_before) + 1)
     nr_scenes = len(scene_names)
     print(f"The page shows {nr_scenes} scenes: {scene_names}")
     assert scene_name_0 in scene_names and scene_name_1 in scene_names

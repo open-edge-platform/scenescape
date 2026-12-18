@@ -7,24 +7,22 @@
 
 import json
 import os
-import re
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.contrib.auth.models import User
+from rest_framework.authtoken.models import Token
 
 import numpy as np
 
 from manager import glb_staging, glb_state
-from manager.forms import SceneUpdateForm
-from manager.models import GlbLayer, Scene, Region, RegionPoint, SingletonSensor, glb_preview_name
+from manager.models import GlbLayer, Scene, Region, RegionPoint, SingletonSensor
 from tests.utils.geo_footprint import localFootprintCornersLLA
 from scene_common.glb_top_view import getMeshSize
 from scene_common.mesh_util import extractMeshFromGLB
@@ -142,14 +140,6 @@ class TestGeospatialGlbPreview(TestCase):
       response = self._upload_glb(self.scene.id, file_data=b"x" * (2 * 1024 * 1024))
     self.assertEqual(response.status_code, 413)
     self.assertIn("1.5 MB", json.loads(response.content)["error"])
-
-  def test_update_page_passes_configured_limits_to_template(self):
-    """The scene update page carries the upload, layer, and anchor limits the server enforces."""
-    with patch.object(glb_staging, "MAX_GLB_BYTES", 5 * 1024 * 1024):
-      response = self.client.get(reverse("scene_update", kwargs={"pk": self.scene.id}))
-    self.assertContains(response, 'data-max-upload-bytes="5242880"')
-    self.assertContains(response, f'data-max-layers="{settings.GLB_MAX_LAYERS}"')
-    self.assertContains(response, f'data-max-anchor-km="{glb_state.MAX_ANCHOR_DISTANCE_KM}"')
 
   def test_stale_files_are_purged_before_new_upload(self):
     """Stale files (>24h old) are removed; fresh files kept."""
@@ -340,8 +330,8 @@ class TestGeospatialGlbCommit(CommitBaseSetup):
     self.assertTrue(self.scene.map)
     self.assertTrue(self.scene.map.name.endswith('.png'))
 
-  def test_commit_stores_thumbnail_when_save_skips_regeneration(self):
-    """Thumbnail is stored on apply even when Scene.save() skips regenerating it."""
+  def test_apply_stores_thumbnail_with_one_render(self):
+    """Applying a GLB stores the thumbnail and renders it once, in Scene.save()."""
     self._create_old_map()
     self._set_frame()
     token = self._stage_glb()
@@ -349,13 +339,14 @@ class TestGeospatialGlbCommit(CommitBaseSetup):
 
     with self.captureOnCommitCallbacks(execute=True):
       self._post_commit(**body)
-    with patch.object(Scene, "regenerateThumbnail", return_value=False):
-      with self.captureOnCommitCallbacks(execute=True):
-        resp = self._apply_glb()
+    self.render_mock.reset_mock()
+    with self.captureOnCommitCallbacks(execute=True):
+      resp = self._apply_glb()
 
     self.assertEqual(resp.status_code, 200)
     self.scene.refresh_from_db()
     self.assertTrue(self.scene.thumbnail)
+    self.assertEqual(self.render_mock.call_count, 1)
 
   def test_commit_anchor_round_trips_with_tolerance(self):
     """GET after commit returns anchor matching posted within 1e-6 deg / 0.01 deg heading."""
@@ -546,344 +537,13 @@ class TestGeospatialGlbCommit(CommitBaseSetup):
     self.mqtt_mock.assert_called_with(scene_id=self.scene.id)
 
 
-class TestSceneUpdateGlbAnchor(CommitBaseSetup):
-  """Save Scene Updates persists a shifted stored-GLB anchor posted in glb_changes."""
-
-  SHIFTED = {'lat': 37.391, 'lng': -121.969, 'heading_deg': 90.0}
-
-  def setUp(self):
-    super().setUp()
-    self._create_old_map()
-    self._set_frame()
-
-  def _commit_glb(self):
-    """Store a GLB at the default anchor; the map is left unchanged."""
-    token = self._stage_glb()
-    body = {'token': token, 'anchor': {'lat': 37.39, 'lng': -121.97, 'heading_deg': 45.0}}
-    with self.captureOnCommitCallbacks(execute=True):
-      resp = self._post_commit(**body)
-    self.assertEqual(resp.status_code, 200)
-    self.scene.refresh_from_db()
-
-  def _anchor(self):
-    """Anchor of the stored layer."""
-    return self._layer().anchor
-
-  def _move_changes(self, anchor):
-    """glb_changes payload that moves the stored layer to anchor."""
-    return json.dumps([{'layer_id': str(self._layer().id), 'anchor': anchor}])
-
-  def _scene_form_data(self, **overrides):
-    """Scene update form data from the stored scene, then overrides; the state token is the stored one."""
-    self.scene.refresh_from_db()
-    data = {
-      'name': self.scene.name,
-      'glb_state_token': glb_state.scene_state_token(self.scene),
-      'map_type': 'geospatial_map',
-      'output_lla': 'True',
-      'map_corners_lla': json.dumps(self.scene.map_corners_lla),
-      'map_center_lat': self.scene.map_center_lat,
-      'map_center_lng': self.scene.map_center_lng,
-      'camera_calibration': self.scene.camera_calibration,
-      'rotation_x': self.scene.rotation_x, 'rotation_y': self.scene.rotation_y, 'rotation_z': self.scene.rotation_z,
-      'translation_x': self.scene.translation_x, 'translation_y': self.scene.translation_y,
-      'translation_z': self.scene.translation_z,
-      'scale_x': 1.0, 'scale_y': 1.0, 'scale_z': 1.0,
-      'use_tracker': 'True',
-    }
-    data.update(overrides)
-    return data
-
-  def _post_scene_form(self, **overrides):
-    """POST the scene update form with the stored scene values, then overrides."""
-    return self.client.post(reverse('scene_update', args=[self.scene.id]), data=self._scene_form_data(**overrides))
-
-  def test_form_persists_shifted_anchor_with_other_fields(self):
-    """The shifted anchor is saved with the form's own fields, keeping the stored footprint."""
-    self._commit_glb()
-    footprint = self._anchor()['footprint_m']
-
-    resp = self._post_scene_form(name='geo_renamed', glb_changes=self._move_changes(self.SHIFTED))
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertEqual(self.scene.name, 'geo_renamed')
-    self.assertAlmostEqual(self._anchor()['lat'], 37.391, places=6)
-    self.assertAlmostEqual(self._anchor()['lng'], -121.969, places=6)
-    self.assertAlmostEqual(self._anchor()['heading_deg'], 90.0, places=6)
-    self.assertEqual(self._anchor()['footprint_m'], footprint)
-
-  def test_form_without_glb_changes_leaves_glb_untouched(self):
-    """A plain Save Scene Updates does not move the stored GLB."""
-    self._commit_glb()
-    before = self._anchor()
-
-    resp = self._post_scene_form(name='geo_renamed')
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertEqual(self._anchor(), before)
-
-  def test_shift_applied_glb_recomputes_pose_over_posted_corners(self):
-    """An applied GLB's corners follow the new anchor, not the stale corners the form posted."""
-    self._commit_glb()
-    with self.captureOnCommitCallbacks(execute=True):
-      self._apply_glb()
-    self.scene.refresh_from_db()
-    stale_corners = self.scene.map_corners_lla
-
-    resp = self._post_scene_form(
-      glb_changes=self._move_changes(self.SHIFTED), map_corners_lla=json.dumps(stale_corners)
-    )
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertTrue(self.scene.use_glb_map)
-    self.assertAlmostEqual(self._anchor()['lat'], 37.391, places=6)
-    self.assertNotEqual(self.scene.map_corners_lla, stale_corners)
-
-  def test_stale_form_after_glb_apply_is_rejected_and_state_unchanged(self):
-    """Second request posts a form loaded before the first request applied the GLB: 409, state unchanged."""
-    self._commit_glb()
-    stale_form = self._scene_form_data(name='geo_renamed', glb_changes=self._move_changes(self.SHIFTED))
-
-    # Request 1: apply the stored GLB
-    with self.captureOnCommitCallbacks(execute=True):
-      self.assertEqual(self._apply_glb().status_code, 200)
-    self.scene.refresh_from_db()
-    self.assertTrue(self.scene.use_glb_map)
-    applied = (
-      self.scene.name, self.scene.use_glb_map, self.scene.map.name, self.scene.base_map.name,
-      self.scene.rotation_x, self.scene.translation_x, self.scene.map_corners_lla, self._anchor(),
-    )
-
-    # Request 2: the stale form still carries the state token of the pre-apply scene
-    resp = self.client.post(reverse('scene_update', args=[self.scene.id]), data=stale_form)
-
-    self.assertEqual(resp.status_code, 409)
-    self.scene.refresh_from_db()
-    self.assertEqual(
-      (self.scene.name, self.scene.use_glb_map, self.scene.map.name, self.scene.base_map.name,
-       self.scene.rotation_x, self.scene.translation_x, self.scene.map_corners_lla, self._anchor()),
-      applied,
-    )
-    # The 409 page shows the stored values and a current token, so saving it again succeeds
-    self.assertTrue(resp.context['stale_form_notice'])
-    self.assertEqual(resp.context['glb_state_token'], glb_state.scene_state_token(self.scene))
-    self.assertEqual(resp.context['form'].initial['rotation_z'], self.scene.rotation_z)
-    retry = self._scene_form_data(name='geo_renamed', glb_state_token=resp.context['glb_state_token'])
-    self.assertEqual(self.client.post(reverse('scene_update', args=[self.scene.id]), data=retry).status_code, 302)
-
-  def test_form_edit_of_pose_and_corners_is_saved(self):
-    """An intended edit of the pose and corners is not taken for a stale form."""
-    Path(self.media_root, 'edit_map.glb').write_bytes(TEST_GLB_FILE.read_bytes())
-    Scene.objects.filter(pk=self.scene.pk).update(map='edit_map.glb')
-    new_corners = localFootprintCornersLLA(
-      center_lat=37.39, center_lng=-121.97, heading_deg=0.0, width_m=80.0, height_m=80.0,
-    ).tolist()
-
-    resp = self._post_scene_form(rotation_z=15.0, translation_x=2.5, map_corners_lla=json.dumps(new_corners))
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertEqual(self.scene.rotation_z, 15.0)
-    self.assertEqual(self.scene.translation_x, 2.5)
-    self.assertEqual(self.scene.map_corners_lla, new_corners)
-
-  def test_form_without_state_token_is_not_checked(self):
-    """A post without a token (not rendered by the edit page) is saved as before."""
-    self._commit_glb()
-    stale_form = self._scene_form_data(name='geo_renamed', glb_state_token='')
-    with self.captureOnCommitCallbacks(execute=True):
-      self.assertEqual(self._apply_glb().status_code, 200)
-
-    resp = self.client.post(reverse('scene_update', args=[self.scene.id]), data=stale_form)
-
-    self.assertEqual(resp.status_code, 302)
-
-  def test_edit_page_carries_the_current_state_token_and_renders_nothing(self):
-    """The form carries the stored scene's token; loading the page never renders, even with a missing preview."""
-    self._commit_glb()
-    preview = glb_preview_name(self._layer().file.path)
-    if os.path.exists(preview):
-      os.remove(preview)
-    self.render_mock.reset_mock()
-    with patch.object(glb_staging, 'generateOrthoView') as render:
-      resp = self.client.get(reverse('scene_update', args=[self.scene.id]))
-
-    self.assertEqual(resp.status_code, 200)
-    self.assertContains(resp, 'name="glb_state_token"')
-    self.assertEqual(resp.context['glb_state_token'], glb_state.scene_state_token(self.scene))
-    render.assert_not_called()
-    self.render_mock.assert_not_called()
-    self.assertFalse(os.path.exists(preview))
-
-  def test_failure_between_glb_commit_and_form_save_rolls_back_everything(self):
-    """A failure after the GLB commit and before the form save leaves the row, files and staged GLB as before."""
-    self._commit_glb()
-    self.mqtt_mock.reset_mock()
-    layer = self._layer()
-    before_row = (self.scene.name, layer.file.name, layer.anchor)
-    token = self._stage_glb()
-    glb_files_before = self._glb_files()
-    glb_changes = json.dumps([{'layer_id': str(layer.id), 'token': token, 'anchor': self.SHIFTED}])
-    form_data = self._scene_form_data(name='geo_renamed', glb_changes=glb_changes)
-
-    with patch.object(SceneUpdateForm, 'save', side_effect=RuntimeError('injected failure')):
-      with self.assertRaises(RuntimeError):
-        self.client.post(reverse('scene_update', args=[self.scene.id]), data=form_data)
-
-    self.scene.refresh_from_db()
-    self.assertEqual((self.scene.name, self._layer().file.name, self._layer().anchor), before_row)
-    # The replacement GLB written by the commit is removed; the staged file is kept for a retry
-    self.assertEqual(self._glb_files(), glb_files_before)
-    self.assertTrue(os.path.exists(os.path.join(self.staging_dir, f'{token}.glb')))
-    self.mqtt_mock.assert_not_called()
-
-  def _glb_files(self):
-    """Sorted paths of every .glb under MEDIA_ROOT, including the staging folder."""
-    return sorted(
-      os.path.join(d, f) for d, _, files in os.walk(self.media_root) for f in files if f.endswith('.glb')
-    )
-
-  def test_rejected_form_posts_show_their_error_and_save_nothing(self):
-    """Each rejected glb_changes re-renders the form with its error; the name and stored anchor stay."""
-    self._commit_glb()
-    layer_id = str(self._layer().id)
-    before = self._anchor()
-    cases = [
-      ('malformed JSON', '{not json', 'Invalid GLB changes'),
-      ('latitude out of range', self._move_changes(dict(self.SHIFTED, lat=91.0)), 'Invalid anchor'),
-      ('string enabled flag', json.dumps([{'layer_id': layer_id, 'enabled': 'yes'}]), 'enabled must be a boolean'),
-      ('layer id not a UUID', json.dumps([{'layer_id': 'not-a-uuid', 'anchor': self.SHIFTED}]), 'No such GLB layer'),
-      ('unknown layer', json.dumps([{'layer_id': str(uuid.uuid4()), 'anchor': self.SHIFTED}]), 'No such GLB layer'),
-    ]
-    for label, changes, message in cases:
-      with self.subTest(label):
-        resp = self._post_scene_form(name='geo_renamed', glb_changes=changes)
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn(message, resp.context['form'].non_field_errors())
-        self.scene.refresh_from_db()
-        self.assertEqual(self.scene.name, 'geo_scene')
-        self.assertEqual(self._anchor(), before)
-        self.assertFalse(self._layer().enabled)
-
-  def test_staged_glb_is_accepted_with_scene_update(self):
-    """Save Scene Updates with a staged GLB stores it in the same save as the other scene fields."""
-    token = self._stage_glb()
-    changes = json.dumps([{'token': token, 'anchor': self.SHIFTED}])
-
-    with self.captureOnCommitCallbacks(execute=True):
-      resp = self._post_scene_form(name='geo_renamed', glb_changes=changes)
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertEqual(self.scene.name, 'geo_renamed')
-    self.assertTrue(self._layer().file.name.endswith('.glb'))
-    self.assertFalse(self.scene.use_glb_map)
-    self.assertAlmostEqual(self._anchor()['lat'], 37.391, places=6)
-    self.assertAlmostEqual(self._anchor()['lng'], -121.969, places=6)
-    self.assertAlmostEqual(self._anchor()['heading_deg'], 90.0, places=6)
-    self.assertIn('footprint_m', self._anchor())
-    self.assertFalse(os.path.exists(os.path.join(self.staging_dir, f'{token}.glb')))
-
-  def test_new_staged_layer_posted_enabled_is_applied_on_save(self):
-    """A new layer posted as enabled is applied to the flat base map in the same save."""
-    changes = json.dumps([{'token': self._stage_glb(), 'anchor': self.SHIFTED, 'enabled': True}])
-
-    with self.captureOnCommitCallbacks(execute=True):
-      resp = self._post_scene_form(name='geo_renamed', glb_changes=changes)
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertTrue(self._layer().enabled)
-    self.assertTrue(self.scene.use_glb_map)
-
-  @override_settings(GLB_MAX_LAYERS=3)
-  def test_form_saves_two_enabled_layers_together(self):
-    """Two enabled layers moved in one form save bake onto the flat base map and the save succeeds."""
-    self._commit_glb()
-    self._commit_glb()
-    layers = list(self.scene.glb_layers.order_by('order'))
-    for layer in layers:
-      with self.captureOnCommitCallbacks(execute=True):
-        resp = self.client.put(
-          reverse('geospatial_glb_layer', kwargs={'scene_uid': self.scene.id, 'layer_id': str(layer.id)}),
-          data=json.dumps({'enabled': True}), content_type='application/json'
-        )
-      self.assertEqual(resp.status_code, 200)
-    changes = json.dumps([{'layer_id': str(layer.id), 'anchor': self.SHIFTED} for layer in layers])
-
-    with self.captureOnCommitCallbacks(execute=True):
-      resp = self._post_scene_form(name='geo_renamed', glb_changes=changes)
-
-    self.assertEqual(resp.status_code, 302)
-    self.scene.refresh_from_db()
-    self.assertTrue(self.scene.use_glb_map)
-    self.assertEqual([layer.enabled for layer in self.scene.glb_layers.order_by('order')], [True, True])
-
-  @override_settings(GLB_MAX_LAYERS=2)
-  def test_form_refuses_a_third_staged_layer_over_the_limit(self):
-    """Negative: a third staged layer in the form is refused with 409 and no row is added."""
-    self._commit_glb()
-    self._commit_glb()
-    changes = json.dumps([{'token': self._stage_glb(), 'anchor': self.SHIFTED, 'enabled': True}])
-
-    resp = self._post_scene_form(name='geo_renamed', glb_changes=changes)
-
-    self.assertEqual(resp.status_code, 409)
-    self.assertEqual(self.scene.glb_layers.count(), 2)
-
-  def test_rejected_staged_glb_is_not_stored_and_its_file_is_kept(self):
-    """A staged GLB the form refuses is not stored, and its staged file stays for a retry."""
-    cases = [
-      ('unknown token', str(uuid.uuid4()), self.SHIFTED, {}, 'Staged GLB not found or expired'),
-      ('malformed anchor', None, 'not-an-anchor', {}, 'Invalid anchor'),
-      ('map type switched', None, self.SHIFTED, {'map_type': 'map_upload'}, 'Scene map type must be geospatial_map'),
-    ]
-    for label, token, anchor, overrides, message in cases:
-      with self.subTest(label):
-        staged = self._stage_glb()
-        changes = json.dumps([{'token': token or staged, 'anchor': anchor}])
-        resp = self._post_scene_form(name='geo_renamed', glb_changes=changes, **overrides)
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn(message, resp.context['form'].non_field_errors())
-        self.scene.refresh_from_db()
-        self.assertEqual(self.scene.name, 'geo_scene')
-        self.assertFalse(self.scene.glb_layers.exists())
-        self.assertTrue(os.path.exists(os.path.join(self.staging_dir, f'{staged}.glb')))
-
-  def test_clearing_map_on_geospatial_scene_is_rejected(self):
-    """Ticking Clear on the map of an output_lla scene is refused, not saved as an empty map."""
-    resp = self._post_scene_form(**{'map-clear': 'on'})
-
-    self.assertEqual(resp.status_code, 200)
-    self.assertIn(MAP_REQUIRED_MSG, resp.context['form'].non_field_errors())
-    self.scene.refresh_from_db()
-    self.assertEqual(self.scene.map.name, 'old_map.png')
-
-  def test_clearing_map_with_applied_glb_is_rejected_and_keeps_frame(self):
-    """Clearing the map while a GLB is applied is refused, so the original frame survives."""
-    self._commit_glb()
-    with self.captureOnCommitCallbacks(execute=True):
-      self._apply_glb()
-    self.scene.refresh_from_db()
-    frame = self.scene.base_map_corners_lla
-
-    resp = self._post_scene_form(**{'map-clear': 'on'})
-
-    self.assertEqual(resp.status_code, 200)
-    self.assertIn(MAP_REQUIRED_MSG, resp.context['form'].non_field_errors())
-    self.scene.refresh_from_db()
-    self.assertTrue(self.scene.use_glb_map)
-    self.assertEqual(self.scene.base_map_corners_lla, frame)
-
-
 class TestGenerateMeshGlbOverride(CommitBaseSetup):
   """Generate Mesh asks before replacing an applied GLB map."""
 
   def _generate_mesh(self, data=None):
-    return self.client.post(reverse('generate_mesh', kwargs={'pk': self.scene.id}), data or {})
+    token, _ = Token.objects.get_or_create(user=self.user)
+    return self.client.post(reverse('api_generate_mesh', kwargs={'pk': self.scene.id}), data or {},
+                            HTTP_AUTHORIZATION=f'Token {token.key}')
 
   @patch('manager.mesh_generator.MeshGenerator.startMeshGeneration')
   def test_generate_mesh_asks_before_replacing_an_applied_glb(self, start_mock):
@@ -909,50 +569,3 @@ class TestGenerateMeshGlbOverride(CommitBaseSetup):
     resp = self._generate_mesh()
     self.assertEqual(resp.status_code, 200)
     start_mock.assert_called_once()
-
-
-class TestScenePagesMapImage(TestCase):
-  """Scene pages show a map image only when the map file is an image."""
-
-  def setUp(self):
-    self.user = User.objects.create_superuser("admin", "admin@intel.com", "pass")
-    self.client.force_login(self.user)
-
-  def _scene_with_map(self, map_name):
-    scene = Scene.objects.create(name=map_name, map_type="geospatial_map")
-    Scene.objects.filter(pk=scene.pk).update(map=map_name)
-    scene.refresh_from_db()
-    return scene
-
-  def test_map_without_thumbnail_is_rendered_only_when_it_is_an_image(self):
-    """A GLB map is not shown as an image on the scene pages; a PNG map is."""
-    for map_name, shown in (("pages_scene.glb", False), ("pages_scene.png", True)):
-      scene = self._scene_with_map(map_name)
-      for url in (reverse('sceneDetail', args=[scene.id]), reverse('index')):
-        with self.subTest(map=map_name, url=url):
-          resp = self.client.get(url)
-          self.assertEqual(resp.status_code, 200)
-          if shown:
-            self.assertContains(resp, f'src="{scene.map.url}"')
-          else:
-            self.assertNotContains(resp, f'src="{scene.map.url}"')
-
-  def _map_origin(self, scene):
-    html = self.client.get(reverse('sceneDetail', args=[scene.id])).content.decode()
-    value = re.search(r'id="map-origin"\s+value="([^"]*)"', html).group(1)
-    return [float(v) for v in value.split(',')]
-
-  def test_applied_glb_page_offsets_the_map_origin_to_the_model_corner(self):
-    """The 2D page gets the model's SW corner in the frame, so regions are stored in the frame."""
-    scene = self._scene_with_map("pages_scene.png")
-    frame = localFootprintCornersLLA(37.38689, -121.96411, 0.0, 100.0, 100.0).tolist()
-    model = localFootprintCornersLLA(37.38689, -121.96411, 0.0, 40.0, 20.0).tolist()
-    Scene.objects.filter(pk=scene.pk).update(
-      use_glb_map=True, base_map_corners_lla=frame, map_corners_lla=model)
-    x, y = self._map_origin(scene)
-    self.assertAlmostEqual(x, 30.0, places=2)
-    self.assertAlmostEqual(y, 40.0, places=2)
-
-  def test_unapplied_page_keeps_the_image_origin(self):
-    scene = self._scene_with_map("pages_scene.png")
-    self.assertEqual(self._map_origin(scene), [0.0, 0.0])

@@ -207,3 +207,27 @@ def test_missing_object_rotation_is_not_invented_from_drone_attitude(track):
   assert obj.has_detection_rotation is False
   assert obj.rotation == [0, 0, 0, 1]
   assert obj.info['source_id'] == 'drone-1'
+
+
+def test_child_scene_objects_with_translation_and_lla_are_forwarded_not_rejected():
+  """A georeferenced child publishes translation and lat_long_alt; the parent keeps translation."""
+  scene = _scene('parent-1')
+  scene.parent = None
+  message = {'objects': [{
+    'id': 'p1', 'category': 'person', 'translation': [1, 2, 0],
+    'lat_long_alt': [37.3, -121.9, 8.0],
+  }]}
+  child = SimpleNamespace(uid='child-1', name='child', retrack=True)
+  pose = CameraPose({'translation': [10, 0, 0], 'rotation': [0, 0, 0, 1], 'scale': [1, 1, 1]}, None)
+
+  assert scene.processSceneData(message, child, pose, 'person', 100)
+
+  moving, _ = scene.finishProcessing.call_args.args[2:]
+  assert list(moving[0].sceneLoc.asCartesianVector)[:2] == [11.0, 2.0]
+  assert 'lat_long_alt' in message['objects'][0]
+
+
+def test_child_scene_lla_only_observation_is_still_converted():
+  scene = _scene('parent-2')
+  message = {'objects': [{'id': 'p1', 'category': 'person', 'lat_long_alt': [37.3, -121.9, 8.0]}]}
+  assert Scene._preferChildTranslation(message) is message

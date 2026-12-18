@@ -214,7 +214,7 @@ Phase 2 is out of scope for the first landing of this ADR’s code changes.
 ## References
 
 - UI follow gate:
-  `manager/src/manager/static/js/thing/managers/cameramanager.js`
+  `manager/backend/manager/static/js/thing/managers/cameramanager.js`
   (`updatePoses` follows `pose_provenance.class === "live"`, with
   deprecated `dynamic_pose` alias)
 - Regulated serialization:

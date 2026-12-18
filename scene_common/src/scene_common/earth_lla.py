@@ -126,6 +126,47 @@ def calculateHeading(trs_mat, map_pt, velocity):
   bearing = math.atan2(x, y)
   return np.rad2deg(bearing) % 360
 
+# Tile size of the Mapbox Static Images API snapshot (Mapbox GL uses 512 px tiles).
+MAPBOX_TILE_SIZE_PX = 512
+
+def _lngLatToWorldPx(lat, lng, zoom, tile_size):
+  world_px = tile_size * (2 ** zoom)
+  x = (lng + 180.0) / 360.0 * world_px
+  lat_rad = math.radians(lat)
+  y = (1.0 - math.log(math.tan(lat_rad) + 1.0 / math.cos(lat_rad)) / math.pi) / 2.0 * world_px
+  return x, y
+
+def _worldPxToLngLat(x, y, zoom, tile_size):
+  world_px = tile_size * (2 ** zoom)
+  lng = x / world_px * 360.0 - 180.0
+  lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / world_px))))
+  return lat, lng
+
+def mapViewCornersLLA(center_lat, center_lng, zoom, bearing_deg, width_px, height_px,
+                      alt_m=0.0, tile_size=MAPBOX_TILE_SIZE_PX):
+  """Return the corners [lat, lng, alt] of a rotated Web Mercator map view.
+
+  The view is centered on (center_lat, center_lng) and rotated by bearing_deg,
+  clockwise from north, matching snapshotCornersLla() in the manager UI.
+  Corners are returned as SW, SE, NE, NW (counterclockwise on screen, from the
+  image origin corner).
+  """
+  cx, cy = _lngLatToWorldPx(center_lat, center_lng, zoom, tile_size)
+  theta = math.radians(bearing_deg or 0.0)
+  cos_t = math.cos(theta)
+  sin_t = math.sin(theta)
+  half_w = width_px / 2.0
+  half_h = height_px / 2.0
+  # Unrotated image offsets (x right, y down) of SW, SE, NE, NW from the center.
+  offsets = [(-half_w, half_h), (half_w, half_h), (half_w, -half_h), (-half_w, -half_h)]
+  corners = []
+  for dx, dy in offsets:
+    x = cx + dx * cos_t - dy * sin_t
+    y = cy + dx * sin_t + dy * cos_t
+    lat, lng = _worldPxToLngLat(x, y, zoom, tile_size)
+    corners.append([lat, lng, alt_m])
+  return corners
+
 def signedArea(xs, ys):
   """! Shoelace signed area of the polygon with vertices (xs[i], ys[i]).
   @returns    float    Positive when the vertices run counterclockwise, negative when clockwise
@@ -204,7 +245,7 @@ def calculateTRSLocal2LLAFromSurfacePoints(map_xyz_pts, lla_pts, z_shift: float 
   trs_mat = convertLLAToCartesianTRS(map_xyz_pts, lla_pts)
   return trs_mat
 
-def llaToFrameLocalXY(frame_corners_lla, lat, lng):
+def llaToFrameLocalXY(frame_corners_lla, lat, lng, frame_size=None):
   """! Local (x, y) metres of a geographic point in a map frame.
 
   The frame's origin is its south-west corner and its axes follow the frame's own edges, the same
@@ -213,9 +254,13 @@ def llaToFrameLocalXY(frame_corners_lla, lat, lng):
   @param      frame_corners_lla  Four frame corners in LLA, in either winding
   @param      lat                Latitude of the point in degrees
   @param      lng                Longitude of the point in degrees
+  @param      frame_size         (width, height) in metres of the image the corners enclose; the
+                                 extent measured from the corners when None
   @returns    numpy.ndarray      [x, y] in metres
   """
   _, _, _, width, height = footprintAnchorFromCornersLLA(frame_corners_lla)
+  if frame_size is not None:
+    width, height = frame_size
   frame_corners_local = np.array([
     [0.0, 0.0, 0.0],
     [width, 0.0, 0.0],

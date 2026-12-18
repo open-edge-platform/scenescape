@@ -30,17 +30,17 @@ Follow the steps in [Deploy the Demo](../deployment/deploy-demo.md) to bring up 
 1. Log in to Scenescape.
 2. Click on a scene.
 3. Click on the `Regions` tab below the scene map view.
-4. Click `New Region` button to create a region.
+4. Click `New` to create a region.
 5. Draw the region on the scene by clicking points on the scene map to form a polygon. Be sure to click on the starting point to close the polygon.
 6. **Optional**: Add a user-defined name and type for the ROI in the text boxes.
-7. Click `Save Regions and Tripwires` to save the newly created region.
+7. Click `Save` to save the newly created region.
 
 #### Modify a Region of Interest
 
-1. Click on `Regions` at the bottom of the page.
-2. Find your region in the Scene and click on the polygon to edit its shape. Drag the vertices to refine their positions. Click an edge to insert a new vertex, or right-click a vertex to remove it (double right-click to delete the whole region).
-3. **Optional**: To merge two regions, Ctrl+click a vertex on each region (two clicks per region, four total). Overlapping regions combine automatically; separated regions are joined along the picked vertices.
-4. Click `Save Regions and Tripwires` to persist your changes.
+1. Click on the region in the scene view or in the Outliner to select it. Its points appear as white handles.
+2. Drag a point to move it. Double-click an edge to add a point. Shift+click a point to remove it (a region needs at least three points). `Ctrl+Z` undoes each change.
+3. **Optional**: To merge two regions, select the first region and Ctrl+click two of its points, then select the second region and Ctrl+click two of its points. Picked points stay marked in pink while you select the other region, and are dropped when no region is selected (click empty space or press `Esc`). Overlapping regions combine automatically; separated regions are joined along the picked points. The merged region keeps the first region's name and settings.
+4. Click `Save all` to persist your changes.
 
 #### Auto-Generate ROIs from OpenStreetMap (Geospatial Scenes)
 
@@ -53,16 +53,14 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 
 **Steps:**
 
-1. Click on the `Regions` tab below the scene map view.
-2. **Optional**: Click `Select Area` and drag a box over part of the map to limit suggestions to that area.
-3. Click `Suggest ROIs with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
-4. Scenescape queries OpenStreetMap for roads and footways in view (or, with an area selection, in the selected area plus a 30 m margin), buffers each one into a polygon, and draws the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the area contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), select a smaller area and try again.
-5. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
-6. Click `Save Regions and Tripwires` to persist the proposed regions — they are not saved until you do.
+1. In the scene setup view, hover over the `Generate` button (magic wand icon) on the left tool rail to open its menu.
+2. Click `Suggest ROIs from OSM`. If the item is disabled, hover over it to see why (scene is not geospatial, the scene map is still loading, or no OSM API key is configured).
+3. Scenescape queries OpenStreetMap for roads and footways across the whole map, buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 500), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
+4. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
+5. Click `Save all` to persist the proposed regions. They are not saved until you do.
 
-> **Tip:** With a selection box active, `Select Area` also lets you press `Backspace` to delete all ROIs whose centers fall inside the box, or click `+ New Region` to create a single rectangular ROI matching the box. The `Tripwires` tab has its own, independent `Select Area` tool (see [Select an Area to Delete Tripwires](#select-an-area-to-delete-tripwires)).
-
-> **Known limitation:** When the scene's map bearing is not 0, the box dragged with `Select Area` is in the rotated canvas frame, but the server matches it against the un-rotated points, so suggestions limited to the box do not line up with it.
+> [!TIP]
+> To limit suggestions to part of the map, use the Select Area tool (`Q`) in the tool rail. Drag a box on the map to select it; on a geospatial scene the box is in longitude and latitude, so it stays aligned with the map. Regions and tripwires with a point inside the box are selected too. Then click `Suggest ROIs in area` in the bar at the bottom of the viewport. To delete the selected regions and tripwires, press `Backspace` or `Delete` and confirm. The box and the selection clear once the suggestion is added or the items are deleted. Press `Esc`, click `Cancel`, or pick another tool from the toolbar to discard the box and the selection. Press `Esc` with any other tool active to return to the Live tool. Each side of the box may span at most 0.05 degrees; a larger box is rejected with a message. On scenes without a geospatial position, Select Area draws a box in meters and only selects regions and tripwires (no OSM suggestions). The `Generate` menu's `Suggest ROIs from OSM` item uses the whole map.
 
 The same suggestions are available over REST: `POST /api/v1/scene/<scene_uid>/osm-roi-previews` returns the proposed ROIs without saving, and `POST /api/v1/scene/<scene_uid>/osm-rois` creates the ones you send back, without replacing other regions. See the tripwire [REST API example](#auto-generate-tripwires-from-openstreetmap-geospatial-scenes), which works the same way.
 
@@ -83,7 +81,10 @@ Expected fields include `counts`, `objects`, `entered`, `exited` (with `dwell` o
 ![Configure and Verify Region of Interest](../../_assets/create-roi.gif "configure and verify region of interest")
 Figure 1: Region of Interest creation flow
 
-> **Need help working with spatial analytics data?** See the [Working with Spatial Analytics Data](../work-with-spatial-analytics-data.md) guide for details on consuming ROI and tripwire events via MQTT, including Python and JavaScript examples and data format specifications.
+> [!NOTE]
+> **Need help working with spatial analytics data?** See the [Working with Spatial Analytics Data](../work-with-spatial-analytics-data.md)
+> guide for details on consuming ROI and tripwire events via MQTT, including Python and
+> JavaScript examples and data format specifications.
 
 #### Enable Volumetric Intersection for Region of Interest
 
@@ -93,7 +94,7 @@ By default, Regions of Interest trigger events when the center point of each obj
 1. Click on the `Regions` tab below the scene map view.
 1. Find the specific region in the list and click on "volumetric" checkbox to enable intersection detection.
 1. **Optional**: you can add a uniform buffer around the region and vary the height of the region.
-1. Click `Save Regions and Tripwires` to persist your changes.
+1. Click `Save` to persist your changes.
 
 #### Verify Volumetric Intersection
 
@@ -101,8 +102,9 @@ By default, Regions of Interest trigger events when the center point of each obj
 2. Navigate to the 3D UI view of the Scene.
 3. When an object first intersects or last intersects with the region of interest, observe a message on the event topic for that region. The payload shape matches center-point ROI events; see [Event Data Structures](../work-with-spatial-analytics-data.md#event-data-structures).
 
-> **Note:**
-> To access the broker port `1883` from outside the Docker network, you must expose the port by **uncommenting** the following lines in your `docker-compose.yml` file:
+> [!NOTE]
+> To access the broker port `1883` from outside the Docker network, you must expose the port
+> by **uncommenting** the following lines in your `docker-compose.yml` file:
 >
 > ```yaml
 > broker:
@@ -120,54 +122,18 @@ By default, Regions of Interest trigger events when the center point of each obj
 1. Log in to Scenescape.
 2. Click on a scene.
 3. Click on the `Tripwires` tab below the scene map view.
-4. Click `New Tripwire` to create a tripwire.
+4. Click `New` to create a tripwire.
 5. Click on the Scene and a green line with two moveable endpoints will appear.
 6. Click and drag each endpoint to get the right orientation and position for the tripwire (the flag line indicates the direction of positive flow).
 7. **Optional**: Add a user-defined name for the tripwire in the textbox
-8. Click `Save Regions and Tripwires` to create the tripwire.
+8. Click `Save` to create the tripwire.
 
 #### Modify a Tripwire
 
 1. Click on the `Tripwires` tab below the scene map view.
 2. Click on the tripwire to edit on the scene.
-3. Click and drag an endpoint to change the length or orientation of the tripwire.
-4. Click and drag the line between the two endpoints to move the whole tripwire.
-5. The selected tripwire is drawn above all other tripwires and regions. Selecting a region or another tripwire deselects the previous one.
-6. Click `Save Regions and Tripwires` to persist your changes.
-
-#### Delete a Tripwire
-
-There are two ways to delete a tripwire, and they differ in when the change is saved:
-
-- **Double right-click** the tripwire on the scene. The removal is staged: the tripwire disappears from the scene and from the `Tripwires` tab, but it is deleted from the database only when you click `Save Regions and Tripwires`. Regions work the same way.
-- Click the **trash button** in the tripwire's row in the `Tripwires` tab. After you confirm, Scenescape saves the scene immediately, including every other staged change. Removing an unsaved OSM suggestion with the trash button only discards that suggestion and does not save anything.
-
-#### Select an Area to Delete Tripwires
-
-The `Tripwires` tab has its own `Select Area` tool, separate from the one in the `Regions` tab.
-
-1. Click on the `Tripwires` tab below the scene map view.
-2. Click `Select Area` and drag a box on the map. The button stays highlighted while the selection is active.
-3. Press `Backspace` and confirm to delete every tripwire that touches the box. Like the double right-click, the removal is staged until you click `Save Regions and Tripwires`.
-
-A tripwire is in the selection when its line intersects the box, even if both endpoints are outside it. This is the same rule the server uses to scope OpenStreetMap suggestions. (The `Regions` tab tests ROI centers instead.) Tripwires in a hidden type group are skipped, and `Backspace` is ignored while you type in a text box.
-
-The two tabs keep independent selections: starting a selection in one tab drops the other, and `Backspace` acts on the selection of the tab you are viewing.
-
-#### Merge Tripwires
-
-To replace two tripwires that meet at an endpoint with one tripwire, use `Ctrl+click` (or `Cmd+click` on macOS) on an endpoint of the first tripwire, then `Ctrl+click` an endpoint of the second. Both picked endpoints are removed and the two remaining endpoints are joined by one straight line. That line is a chord: if the two tripwires met at a bend, the merged tripwire cuts across the corner instead of following it, so drag its endpoints afterwards if needed. The first tripwire keeps its name and type, and the second tripwire is removed. The merged tripwire starts at the first tripwire's remaining endpoint, so check its flag direction after merging. While the first endpoint is picked, you can click other tripwires (including overlapping endpoints) without losing the pick. Clicking the background or a non-tripwire element cancels the merge.
-
-Click `Save Regions and Tripwires` to persist the merge.
-
-#### Group Tripwires by Type
-
-Tripwires can have an optional `Type` (up to 150 characters) that groups related lines together, the same way Regions of Interest are grouped by type. Each group appears as its own box in the `Tripwires` tab, and its tripwires are drawn in that group's color on the map. Tripwires without a type are listed under `Uncategorized`.
-
-1. Click on the `Tripwires` tab below the scene map view.
-2. In a tripwire's `Type` field, enter a label such as `entrance`. Tripwires with the same label are grouped together.
-3. In a group header, use the checkbox to show or hide the group on the map, use the color picker to change its color, or edit the group name to rename the type for every tripwire in that group.
-4. Click `Save Regions and Tripwires` to persist your changes.
+3. Click and drag to change position and orientation.
+4. Click `Save` to persist your changes.
 
 > **Warning:** Tripwires in a hidden group are deleted when you save, saved ones included. This is deliberate and differs from regions, where hiding a group keeps the saved regions. Show the group again before saving to keep its tripwires.
 

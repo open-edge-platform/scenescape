@@ -42,6 +42,7 @@ def test_manual_camera_calibration(demo_scene, params, result_recorder):
     common.navigate_directly_to_page(browser, f"/{common.TEST_SCENE_ID}/")
     common.camera_calibrate_link(browser).click()
     time.sleep(TEST_WAIT_TIME)
+    common.enter_calibrate_workspace(browser)
     assert browser.execute_script("return Boolean(window.camera_calibration?.viewport);"), \
       "Calibration page did not initialise its 3D viewport (is WebGL available?)"
 
@@ -277,6 +278,7 @@ def test_manual_camera_calibration(demo_scene, params, result_recorder):
     common.navigate_directly_to_page(browser, f"/{common.TEST_SCENE_ID}/")
     common.camera_calibrate_link(browser).click()
     time.sleep(TEST_WAIT_TIME)
+    common.enter_calibrate_workspace(browser)
 
     log.info("Take_screenshot after saving manual calibration")
     assert common.render_calibration_preview(browser, 'initial-id_transforms'), \
@@ -299,6 +301,7 @@ def test_manual_camera_calibration(demo_scene, params, result_recorder):
     common.navigate_directly_to_page(browser, f"/{common.TEST_SCENE_ID}/")
     common.camera_calibrate_link(browser).click()
     time.sleep(TEST_WAIT_TIME)
+    common.enter_calibrate_workspace(browser)
 
     log.info("Take_screenshot after reverting to the previous calibration settings")
     assert common.render_calibration_preview(browser, 'initial-id_transforms'), \

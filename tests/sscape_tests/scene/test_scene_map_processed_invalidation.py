@@ -5,12 +5,16 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Model
 from django.utils import timezone
 
 from manager.models import Scene
 from scene_common.options import APRILTAG
+
+# Scene.save() refreshes geospatial child links (a DB read) even with Model.save patched.
+pytestmark = pytest.mark.django_db
 
 
 def _scene_with_map(map_name="scene.png"):

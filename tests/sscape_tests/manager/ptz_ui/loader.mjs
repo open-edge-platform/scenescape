@@ -18,7 +18,7 @@ const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../..",
 );
-const STATIC_ROOT = path.join(REPO_ROOT, "manager/src/manager/static");
+const STATIC_ROOT = path.join(REPO_ROOT, "manager/backend/manager/static");
 const STATIC_URL = pathToFileURL(STATIC_ROOT).href;
 const STUB_SCHEME = "ptz-ui-stub:";
 
@@ -33,7 +33,6 @@ const REAL_MODULES = new Set([
   "js/thing/controls/thingtransformcontrols.js",
   "js/thing/scene.js",
   "js/thing/scenecamera.js",
-  "js/thing/scenemapgeometry.js",
   "js/utils.js",
   "js/viewport.js",
 ]);

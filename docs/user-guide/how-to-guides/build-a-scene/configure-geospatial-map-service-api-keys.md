@@ -41,9 +41,9 @@ export OHSOME_API_KEY="your_ohsome_api_key_here"
 #### OpenStreetMap (ohsome) API Key
 
 1. Sign up for a free key at [HeiGIT's ohsome account portal](https://account.heigit.org/signup).
-2. Set it as the `OHSOME_API_KEY` environment variable. Without it, the `Suggest ROIs with OSM` and `Suggest Tripwires with OSM` buttons are disabled.
+2. Set it as the `OHSOME_API_KEY` environment variable. Without it, the `Generate` > `Suggest ROIs from OSM` item is disabled.
 
-Optionally, set `OSM_MAX_ROI_FEATURES` to change the maximum number of OpenStreetMap ways processed per query (default `200`, allowed range `1`–`1000`). Queries returning more ways fail with a request to select a smaller area. With an area selection, the limit applies to the selected area plus a 30 m margin rather than the whole scene. Invalid values fall back to the default.
+Optionally, set `OSM_MAX_ROI_FEATURES` to change the maximum number of OpenStreetMap ways processed per query (default `500`, allowed range `1`–`1000`). Queries returning more ways fail with an error. Invalid values fall back to the default.
 
 Optionally, set `OSM_MAX_TRIPWIRES` to change the maximum number of tripwires one `Suggest Tripwires with OSM` request may return (default `200`, allowed range `1`–`2000`). Each straight segment of a boundary between two categories is one tripwire, so a request can hit this limit even when it stays under `OSM_MAX_ROI_FEATURES`. Requests above the limit fail with a request to select a smaller area or fewer categories. Invalid values fall back to the default. In Helm deployments, set `web.osmMaxTripwires` in `values.yaml` to pass this variable to the web service.
 
@@ -60,8 +60,8 @@ services:
       - MAPBOX_API_KEY=your_mapbox_api_key_here
       # required only to use the OSM auto-ROI and auto-tripwire generation features
       - OHSOME_API_KEY=your_ohsome_api_key_here
-      # optional cap on OpenStreetMap ways per query (default 200, max 1000)
-      - OSM_MAX_ROI_FEATURES=200
+      # optional cap on OpenStreetMap ways per query (default 500, max 1000)
+      - OSM_MAX_ROI_FEATURES=500
       # optional cap on tripwires per OSM tripwire suggestion (default 200, max 2000)
       - OSM_MAX_TRIPWIRES=200
 ```

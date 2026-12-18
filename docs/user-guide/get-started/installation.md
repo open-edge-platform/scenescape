@@ -1,6 +1,6 @@
 # Installation
 
-For a quick preview, follow the [Quick Start guide](./quickstart.md).
+For a quick preview, follow the [Quick Start guide](./quick-start.md).
 
 ## Prerequisites
 
@@ -11,7 +11,8 @@ For a quick preview, follow the [Quick Start guide](./quickstart.md).
 <!--hide_directive::::{tab-set}hide_directive-->
 <!--hide_directive:::{tab-item}hide_directive--> **Download a release**
 
-Note that these operations must be executed when logged in as a standard (non-root) user. **Do NOT use root or sudo.**
+Note that these operations must be executed when logged in as a standard (non-root) user.
+**Do NOT use root or sudo.**
 
 1. Download the Scenescape software archive from <https://github.com/open-edge-platform/scenescape/releases>.
 
@@ -31,12 +32,14 @@ git clone https://github.com/open-edge-platform/scenescape.git -b release-2026.3
 cd scenescape/
 ```
 
-**Note**: The default branch is `main`. To work with a stable release version, list the available tags and checkout a specific version tag:
-
-```bash
-git tag
-git checkout <tag-version>
-```
+> [!TIP]
+> The default branch is `main`. To work with a stable release version, list the available
+> tags and checkout a specific version tag:
+>
+> ```bash
+> git tag
+> git checkout <tag-version>
+> ```
 
 <!--hide_directive:::hide_directive-->
 <!--hide_directive::::hide_directive-->
@@ -51,7 +54,10 @@ Scenescape can run on Docker Compose or on Kubernetes, and can be deployed clean
 | Deploy clean Scenescape on Kubernetes           | [Preparation](../how-to-guides/deployment/preparation.md) then [Deploy on Kubernetes](../how-to-guides/deployment/deploy-kubernetes.md) |
 | Explore the bundled demo (Docker or Kubernetes) | [Preparation](../how-to-guides/deployment/preparation.md) then [Deploy the Demo](../how-to-guides/deployment/deploy-demo.md)            |
 
-> **Note:** The Kubernetes guides assume a cluster already exists and `kubectl` is configured with access to it. To spin up a local, self-contained cluster for development or evaluation instead, see [Scenescape on Kubernetes](/kubernetes/README.md).
+> [!NOTE]
+> The Kubernetes guides assume a cluster already exists and `kubectl` is configured with
+> access to it. To spin up a local, self-contained cluster for development or evaluation
+> instead, see [Scenescape on Kubernetes](https://github.com/open-edge-platform/scenescape/blob/main/kubernetes/README.md).
 
 ## Next Steps
 

@@ -286,6 +286,25 @@ def test_extract_mesh_from_point_cloud():
     assert len(triangle_mesh.triangle.indices) > 0, "Triangle mesh has no faces"
     assert tensor_mesh is not None, "Tensor mesh not created"
 
+def test_extract_mesh_from_glb_does_not_rewrite_multi_submesh_input(tmp_path):
+  """Merging submeshes for extraction must leave the stored upload untouched."""
+  scene = trimesh.Scene()
+  for index in range(2):
+    box = trimesh.creation.box()
+    box.apply_translation((index * 3, 0, 0))
+    box.visual = trimesh.visual.TextureVisuals(
+        material=trimesh.visual.material.PBRMaterial(baseColorFactor=[255 * index, 0, 255, 255]))
+    scene.add_geometry(box, geom_name=f'box_{index}')
+  glb_path = tmp_path / 'multi.glb'
+  scene.export(glb_path)
+  original_bytes = glb_path.read_bytes()
+  assert len(o3d.io.read_triangle_model(str(glb_path)).meshes) == 2
+
+  mesh, _ = extractMeshFromGLB(str(glb_path))
+
+  assert glb_path.read_bytes() == original_bytes
+  assert len(mesh.vertex.positions) == 16
+
 def test_check_mesh_connectivity_single_surface_is_connected():
   """A single connected surface is not reported as disjoint."""
   mesh = trimesh.creation.box(extents=(4, 4, 0.1))
@@ -503,6 +522,34 @@ def test_mesh_generator_rejected_when_camera_patch_lands_far_away(test_scene_wit
   assert camera2.transforms == [0.0] * 16
   assert qcam.transforms == []
   assert qcam.intrinsics_fx == Cam.DEFAULT_INTRINSICS["fx"]
+
+
+@pytest.mark.django_db
+def test_mesh_generator_rejects_a_glb_applied_after_the_job_started(test_scene_with_cameras):
+  """A GLB applied while the job ran was never confirmed for replacement: nothing is mutated."""
+  scene = test_scene_with_cameras["scene"]
+  camera1 = test_scene_with_cameras["camera1"]
+  qcam = test_scene_with_cameras["qcam"]
+  Scene.objects.filter(pk=scene.pk).update(use_glb_map=True)
+  map_name = Scene.objects.get(pk=scene.pk).map.name
+
+  mesh_generator = MeshGenerator()
+  mesh_generator.mapping_client.getReconstructionStatus = MagicMock(
+    return_value=_mapping_result(_CLOSE_OFFSET, [2.02, 0.0, 0.0]))
+  mesh_generator.alignMeshToXYPlane = MagicMock(side_effect=_identity_align)
+
+  result = mesh_generator.finalizeMeshFromStatus(scene, "req-glb-after-start", replace_glb=False)
+
+  assert not result["success"]
+  assert result["glb_applied"] is True
+  camera1.refresh_from_db()
+  qcam.refresh_from_db()
+  assert camera1.transforms == [0.0] * 16
+  assert qcam.transforms == []
+  stored = Scene.objects.get(pk=scene.pk)
+  assert stored.use_glb_map is True
+  assert stored.map.name == map_name
+  mesh_generator.alignMeshToXYPlane.assert_not_called()
 
 
 @pytest.mark.django_db

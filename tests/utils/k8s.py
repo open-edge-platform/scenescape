@@ -21,6 +21,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+import yaml
 from python_on_whales import docker
 from pytest_kubernetes.providers.kind import KindManagerBase
 from pytest_kubernetes.options import ClusterOptions
@@ -46,6 +47,7 @@ _CERTMANAGER_URL = (
 _RELEASE_NAME = "scenescape"
 _NAMESPACE = "scenescape"
 _CERTMANAGER_READY_TIMEOUT = 600
+_INGRESS_READY_TIMEOUT = 600
 _WEB_RESTART_TIMEOUT = 600
 # Web rollout budget. Must cover the chart's web.progressDeadlineSeconds default
 # (2400s), which itself covers the bounded model-download wait (1800s).
@@ -130,6 +132,30 @@ def _image_exists(ref: str) -> bool:
     return True
   except Exception:
     return False
+
+
+def _chart_images(rendered_manifests):
+  """Images in rendered chart manifests, plus the camera pipeline image kubeclient launches."""
+  images = set()
+
+  def walk(node):
+    if isinstance(node, list):
+      for item in node:
+        walk(item)
+    elif isinstance(node, dict):
+      if isinstance(node.get("image"), str):
+        images.add(node["image"])
+      env = {e.get("name"): e.get("value") for e in node.get("env") or [] if isinstance(e, dict)}
+      if {"HELM_REPO", "HELM_IMAGE", "HELM_TAG"} <= env.keys():
+        images.add(f"{env['HELM_REPO']}/{env['HELM_IMAGE']}:{env['HELM_TAG']}")
+      for value in node.values():
+        walk(value)
+
+  for doc in yaml.safe_load_all(rendered_manifests):
+    walk(doc)
+  return images
+
+
 class K8sManager:
   """Manages a KinD Kubernetes cluster lifecycle for test sessions.
 
@@ -228,9 +254,20 @@ class K8sManager:
       check=True,
     )
 
-    # Generate values file and deploy Helm chart
-    logger.info("Deploying Helm chart...")
     values_file = self._generate_values_file()
+    logger.info("Loading host-cached chart images into KinD...")
+    self._load_chart_images(values_file)
+
+    # helm install fails if the chart's Ingress reaches the admission webhook before it serves.
+    logger.info("Waiting for Nginx Ingress Controller to be ready...")
+    self._cluster.kubectl([
+      "wait", "--for=condition=Available",
+      "deployment/ingress-nginx-controller",
+      "-n", "ingress-nginx",
+      f"--timeout={_INGRESS_READY_TIMEOUT}s",
+    ], as_dict=False, timeout=_INGRESS_READY_TIMEOUT + 60)
+
+    logger.info("Deploying Helm chart...")
     self._helm_install(values_file)
     # _helm_install() -> _wait_for_core_services() already extracted secrets,
     # forwarded the web port, and uploaded the baseline scenes once web and
@@ -363,6 +400,25 @@ class K8sManager:
       except Exception as exc:
         raise RuntimeError(f"Failed loading image into kind: {new_tag}: {exc}") from exc
 
+  def _load_chart_images(self, values_file):
+    """Copy the other chart images the host already has into KinD; pods pull the rest."""
+    rendered = _run([
+      "helm", "template", _RELEASE_NAME, _CHART_PATH,
+      "--namespace", _NAMESPACE, "-f", values_file,
+    ]).stdout
+    version = (Path(self._repo_root) / "version.txt").read_text().strip()
+    loaded = {f"docker.io/{name}:{version}" for name in _SCENESCAPE_IMAGES}
+    for image in sorted(_chart_images(rendered) - loaded):
+      # docker save drops the registry digest, so digest-pinned images are pulled anyway.
+      if "@" in image or not _image_exists(image):
+        logger.info("Not loading %s; pods will pull it", image)
+        continue
+      try:
+        self._cluster.load_image(image)
+        logger.info("Loaded image into kind: %s", image)
+      except Exception as exc:
+        logger.warning("Failed loading %s into kind; pods will pull it: %s", image, exc)
+
   def _generate_values_file(self):
     """Generate a Helm values.yaml for the test deployment.
 
@@ -430,6 +486,16 @@ class K8sManager:
       f"deployment/{_RELEASE_NAME}-broker",
       f"statefulset/{_RELEASE_NAME}-pgserver",
     ]
+
+    # The default 600s progress deadline would fail rollouts before the wait below ends.
+    # Web keeps the chart's own progressDeadlineSeconds, so it is not patched.
+    deadline = json.dumps({"spec": {"progressDeadlineSeconds": _ROLLOUT_TIMEOUT}})
+    for resource in _CORE_RESOURCES:
+      if resource.startswith("deployment/") and resource != f"deployment/{_RELEASE_NAME}-web-dep":
+        _run([
+          "kubectl", "patch", resource, "-n", _NAMESPACE,
+          "--kubeconfig", self.kubeconfig, "--type=merge", "-p", deadline,
+        ])
 
     logger.info("Waiting for core services...")
     for resource in _CORE_RESOURCES:

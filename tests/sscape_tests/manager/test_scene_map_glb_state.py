@@ -3,11 +3,8 @@
 
 """GL-7: writers of Scene.map must not leave a stale GLB applied.
 
-The xfail tests assert an invariant that holds for either policy the author
-has not yet chosen:
-  (A) the write auto-unapplies the GLB (use_glb_map becomes False), or
-  (B) the write is rejected and Scene.map and use_glb_map are unchanged.
-Remove the xfail marker once the policy is implemented.
+Policy: a map upload is rejected (400 via API, field error via the form) while a
+GLB is applied; activating a source map clears use_glb_map.
 """
 
 import io
@@ -20,12 +17,14 @@ from PIL import Image
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.forms.models import model_to_dict
 from django.test import Client
 from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from manager import glb_staging, glb_state, mapping_store
+from manager.forms import SceneUpdateForm
 from manager.models import Scene, SceneSourceMap
 from manager.serializers import SceneSerializer
 from tests.utils.geo_footprint import localFootprintCornersLLA
@@ -110,52 +109,38 @@ def _put_glb(api, scene):
                  {"name": scene.name, "map": upload}, format="multipart")
 
 
-def _post_form(web, scene, map_file=True, **extra):
-  scene.refresh_from_db()
-  data = {
-    "name": scene.name,
-    "map_type": "geospatial_map",
-    "output_lla": "True",
-    "map_corners_lla": json.dumps(scene.map_corners_lla),
-    "map_center_lat": scene.map_center_lat,
-    "map_center_lng": scene.map_center_lng,
-    "camera_calibration": scene.camera_calibration,
-    "rotation_x": 0.0, "rotation_y": 0.0, "rotation_z": 0.0,
-    "translation_x": 0.0, "translation_y": 0.0, "translation_z": 0.0,
-    "scale_x": 1.0, "scale_y": 1.0, "scale_z": 1.0,
-    "use_tracker": "True",
-  }
-  if map_file:
-    data["map"] = SimpleUploadedFile("new_form.glb", _glb_bytes(5.0), content_type="model/gltf-binary")
-  data.update(extra)
-  return web.post(reverse("scene_update", args=[scene.pk]), data=data)
-
-
-@pytest.mark.xfail(strict=True, reason="GL-7: activation writes Scene.map under an applied GLB (policy pending)")
 def test_activate_source_map_while_glb_applied(scene):
   source = _upload_source(scene, "orbslam3")
   _upload_source(scene, "arkit", size=2.0)
   scene.refresh_from_db()
   _apply_glb_state(scene)
-  applied_name = scene.map.name
 
-  try:
-    mapping_store.activate_source_map(scene, source)
-  except (mapping_store.MappingStoreError, glb_staging.GlbAlignmentError):
-    rejected = True
-  else:
-    rejected = False
+  mapping_store.activate_source_map(scene, source)
 
   scene.refresh_from_db()
-  if rejected:
-    assert scene.use_glb_map is True
-    assert scene.map.name == applied_name
-  else:
-    assert scene.use_glb_map is False
-    assert scene.map.name == SceneSourceMap.objects.get(pk=source.pk).file.name
+  assert scene.use_glb_map is False
+  assert scene.map.name == SceneSourceMap.objects.get(pk=source.pk).file.name
 
 
-@pytest.mark.xfail(strict=True, reason="GL-7: API .glb upload keeps a GLB applied (policy pending)")
+def test_activate_source_map_takes_applied_layers_off(scene):
+  """Activation leaves no enabled layer, base snapshot or GLB footprint corners behind."""
+  source = _upload_source(scene, "orbslam3")
+  _apply_glb_state(scene)
+  footprint = localFootprintCornersLLA(
+    center_lat=37.38689, center_lng=-121.96411, heading_deg=0.0,
+    width_m=10.0, height_m=10.0).tolist()
+  Scene.objects.filter(pk=scene.pk).update(map_corners_lla=footprint, base_scale=12.5)
+  scene.refresh_from_db()
+
+  mapping_store.activate_source_map(scene, source)
+
+  scene.refresh_from_db()
+  assert not scene.glb_layers.filter(enabled=True).exists()
+  assert not scene.base_map
+  assert scene.base_scale is None
+  assert scene.map_corners_lla == CORNERS
+
+
 def test_api_glb_upload_while_glb_applied(api_client, scene):
   _apply_glb_state(scene)
   before = scene.map.name
@@ -163,40 +148,24 @@ def test_api_glb_upload_while_glb_applied(api_client, scene):
   resp = _put_glb(api_client, scene)
 
   scene.refresh_from_db()
-  if resp.status_code == 400:
-    assert scene.use_glb_map is True
-    assert scene.map.name == before
-  else:
-    assert resp.status_code == 200, resp.content
-    assert scene.use_glb_map is False
+  assert resp.status_code == 400
+  assert scene.use_glb_map is True
+  assert scene.map.name == before
 
 
-@pytest.mark.xfail(strict=True, reason="GL-7: form .glb replacement keeps a GLB applied (policy pending)")
-def test_form_glb_upload_while_glb_applied(web_client, scene):
+def test_form_glb_upload_while_glb_applied(scene):
   _apply_glb_state(scene)
   before = scene.map.name
+  data = model_to_dict(scene)
+  data["name"] = scene.name
+  form = SceneUpdateForm(data=data, files={
+    "map": SimpleUploadedFile("form.glb", _glb_bytes(4.0))}, instance=scene)
 
-  resp = _post_form(web_client, scene)
-
+  assert not form.is_valid()
+  assert "map" in form.errors
   scene.refresh_from_db()
-  if resp.status_code == 302:
-    assert scene.use_glb_map is False
-  else:
-    assert scene.use_glb_map is True
-    assert scene.map.name == before
-
-
-@pytest.mark.parametrize('path', ['api', 'form'])
-def test_glb_upload_without_applied_glb_is_plain_map(api_client, web_client, scene, path):
-  if path == 'api':
-    resp = _put_glb(api_client, scene)
-    assert resp.status_code == 200, resp.content
-  else:
-    resp = _post_form(web_client, scene)
-    assert resp.status_code == 302
-  scene.refresh_from_db()
-  assert scene.use_glb_map is False
-  assert scene.map.name.endswith(".glb")
+  assert scene.use_glb_map is True
+  assert scene.map.name == before
 
 
 def _png_bytes():
@@ -248,20 +217,6 @@ def test_glb_applies_over_flat_map_through_enable_or_commit(scene, entry):
   assert scene.use_glb_map is True
   assert scene.base_map.name.endswith(".png")
   assert scene.glb_layers.get().enabled is True
-
-
-def test_form_glb_commit_applies_new_glb_by_default(web_client, scene):
-  _set_map(scene, "flat.png", _png_bytes())
-  token = glb_staging.stage_glb(
-    SimpleUploadedFile("stored.glb", _glb_bytes(2.0), content_type="model/gltf-binary"))
-  change = {"token": token, "anchor": {"lat": 37.39, "lng": -121.97, "heading_deg": 45.0}, "enabled": True}
-
-  resp = _post_form(web_client, scene, map_file=False, glb_changes=json.dumps([change]))
-
-  assert resp.status_code == 302, resp.content
-  scene.refresh_from_db()
-  assert scene.glb_layers.count() == 1
-  assert scene.use_glb_map is True
 
 
 def test_commit_applied_scene_rejects_missing_base_map(scene):
@@ -318,6 +273,31 @@ def test_scene_serializer_omits_empty_base_map(scene):
 
   assert "base_map" not in data
   assert "base_scale" not in data
+
+
+def test_scene_serializer_reports_applied_layers_without_a_base_map(scene):
+  """A scene migrated from a legacy GLB map has a placed layer and no base map."""
+  _apply_glb_state(scene)
+  Scene.objects.filter(pk=scene.pk).update(base_map=None)
+  scene.refresh_from_db()
+
+  data = SceneSerializer(scene).data
+
+  assert data["use_glb_map"] is True
+  assert "base_map" not in data
+
+
+def test_scene_serializer_reports_no_applied_layers_on_a_flat_scene(scene):
+  assert SceneSerializer(scene).data["use_glb_map"] is False
+
+
+def test_scene_serializer_ignores_use_glb_map_on_write(scene):
+  serializer = SceneSerializer(scene, data={"name": scene.name, "use_glb_map": True}, partial=True)
+
+  assert serializer.is_valid(), serializer.errors
+  assert "use_glb_map" not in serializer.validated_data
+  scene.refresh_from_db()
+  assert scene.use_glb_map is False
 
 
 def test_scene_serializer_ignores_base_map_on_write(scene):

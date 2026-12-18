@@ -73,9 +73,7 @@ class _OsmTripwireTestBase(TestCase):
 class TestOsmTripwirePreviews(_OsmTripwireTestBase):
   """Verifies osm-tripwire-previews: types and pairs validation, geometry, auth and error mapping."""
 
-  def test_success_returns_named_grouped_tripwires_with_bearing_and_center(self):
-    self.scene.map_bearing = 30.0
-    self.scene.save()
+  def test_success_returns_named_grouped_tripwires(self):
     cases = [
       ("types", {"types": ["road", "pedestrian"]},
        [("Road -> Pedestrian", "Main St / Sidewalk")]),
@@ -98,9 +96,6 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
           self.assertEqual(tripwire["type"], tripwire["group"])
           self.assertEqual(len(tripwire["points"]), 2)
           uuid.UUID(tripwire["uuid"])
-        self.assertEqual(result["bearing"], 30.0)
-        self.assertEqual(len(result["center"]), 2)
-        self.assertTrue(all(isinstance(c, (int, float)) for c in result["center"]))
 
   def test_invalid_types_and_pairs_are_rejected_with_400(self):
     invalid_bodies = {

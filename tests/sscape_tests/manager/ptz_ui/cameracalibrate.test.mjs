@@ -42,6 +42,18 @@ globalThis.$ = (selector) => {
 };
 globalThis.Image = class {};
 globalThis.alert = spy();
+// The embed bridge wraps alert() and registers listeners when the module loads.
+globalThis.window = Object.assign(globalThis.window ?? {}, {
+  addEventListener() {},
+  alert: globalThis.alert,
+  location: { origin: "" },
+  parent: null,
+});
+globalThis.document = Object.assign(globalThis.document ?? {}, {
+  addEventListener() {},
+  getElementById: () => null,
+  querySelectorAll: () => [],
+});
 
 const { ConvergedCameraCalibration } =
   await import("/static/js/cameracalibrate.js");
@@ -275,8 +287,11 @@ test("viewport drops a texture that loads after projection became invalid", () =
     textureLoader: {
       load: (image, onLoad) => onLoad({ image: { width: 4, height: 3 } }),
     },
-    drawObject: { createProjectionMaterial: spy(() => [{}, {}]) },
+    drawObject: {
+      createProjectionMaterial: spy(() => [{}, { position: { z: 0 } }]),
+    },
     add: spy(),
+    applyProjectionOpacity: spy(),
     setProjectionVisibility: spy(),
   };
   const intrinsics = [

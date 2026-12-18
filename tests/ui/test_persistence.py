@@ -48,17 +48,17 @@ def test_persistence_on_page_navigate(demo_scene, params, result_recorder):
 
     _cleanup_test_artifacts(browser)
 
-    sensor_count_loc = "[name='" + SCENE_NAME + "'] .sensor-count"
+    camera_count_loc = "[name='" + SCENE_NAME + "'] .camera-count"
     log.info("Creating Scene " + SCENE_NAME)
     map_image = os.path.join(common.TEST_MEDIA_PATH, "HazardZoneScene.png")
     assert common.create_scene(browser, SCENE_NAME, SCALE, map_image)
     assert SCENE_NAME in browser.page_source
 
-    camera_count = browser.find_element(By.CSS_SELECTOR, sensor_count_loc).text
+    camera_count = browser.find_element(By.CSS_SELECTOR, camera_count_loc).text
     log.info("Editing scene by adding camera " + SCENE_NAME)
     assert common.add_camera_to_scene(browser, SCENE_NAME, CAMERA_ID, CAMERA_NAME)
-    browser.find_element(By.ID, "home").click()
-    changed_camera_count = browser.find_element(By.CSS_SELECTOR, sensor_count_loc).text
+    common.click_nav_link(browser, "nav-scenes")
+    changed_camera_count = browser.find_element(By.CSS_SELECTOR, camera_count_loc).text
 
     assert int(changed_camera_count) == int(camera_count) + 1
     log.info("Edited info (camera addition to scene) persists on page navigation, camera count: " + str(changed_camera_count))
@@ -92,7 +92,7 @@ def test_persistence_on_restart(demo_scene, params, scenescape_env, result_recor
 
     _cleanup_test_artifacts(browser)
 
-    sensor_count_loc = "[name='" + SCENE_NAME + "'] .sensor-count"
+    camera_count_loc = "[name='" + SCENE_NAME + "'] .camera-count"
     map_image = os.path.join(common.TEST_MEDIA_PATH, "HazardZoneScene.png")
     log.info("Creating Scene " + SCENE_NAME)
     assert common.create_scene(browser, SCENE_NAME, SCALE, map_image)
@@ -128,7 +128,7 @@ def test_persistence_on_restart(demo_scene, params, scenescape_env, result_recor
     browser.find_element(By.ID, "nav-scenes").click()
     time.sleep(1)
     assert SCENE_NAME in browser.page_source
-    changed_camera_count = browser.find_element(By.CSS_SELECTOR, sensor_count_loc).text
+    changed_camera_count = browser.find_element(By.CSS_SELECTOR, camera_count_loc).text
     assert int(changed_camera_count) == 1
     log.info("Edited info (camera addition to scene) persists on manager restart, camera count: " + str(changed_camera_count))
     assert common.validate_scene_data(browser, SCENE_NAME, SCALE, map_image)

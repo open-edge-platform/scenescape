@@ -47,7 +47,8 @@ types, and meaning.
 | ----------------- | ----------- | -------------- |
 | `SubmitPTZSample` | `PTZSample` | `PTZSampleAck` |
 
-> **Note:** In v1, the ONVIF poller passes samples to the Positioning service
+> [!NOTE]
+> In v1, the ONVIF poller passes samples to the Positioning service
 > in-process. The `PTZPoseIngest` service is reserved for a future authenticated
 > external producer and is not exposed on the network.
 

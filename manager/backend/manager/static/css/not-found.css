@@ -1,0 +1,65 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Not Found (404) page */
+
+body.ss-not-found-body {
+  min-height: 100vh;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ss-not-found {
+  width: 100%;
+  max-width: 28rem;
+  padding: 2rem 1.5rem;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: var(--ss-font-sans);
+  color: var(--ss-text);
+}
+
+.ss-not-found-code {
+  margin: 0;
+  font-family: var(--ss-font-heading);
+  font-size: clamp(4.5rem, 22vw, 8rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--ss-brand);
+}
+
+.ss-not-found-title {
+  margin: 0.5rem 0 0.75rem;
+  font-family: var(--ss-font-heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ss-ink);
+}
+
+.ss-not-found-text {
+  margin: 0 0 1.5rem;
+  color: var(--ss-text-muted);
+}
+
+.ss-not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.ss-not-found-actions .btn-primary {
+  background-color: var(--ss-brand);
+  border-color: var(--ss-brand);
+}
+
+.ss-not-found-actions .btn-primary:hover,
+.ss-not-found-actions .btn-primary:focus {
+  background-color: var(--ss-brand-hover);
+  border-color: var(--ss-brand-hover);
+}

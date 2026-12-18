@@ -22,17 +22,16 @@ GET and POST are covered with the commit flow in tests/sscape_tests/views/test_g
 import json
 import os
 import uuid
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 from django.contrib.auth.models import User
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
-from manager import glb_staging, glb_state
+from manager import glb_staging
 from manager.models import GlbLayer, Scene, glb_preview_name
 from tests.utils.glb_scene_fixtures import CENTER_ANCHOR, GlbSceneMixin, create_geo_scene, store_layer
 
@@ -88,6 +87,28 @@ class TestGeospatialGlbApiPutEndpoint(_GlbApplyHelpers, TransactionTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {'error': 'enabled must be a boolean'})
 
+  def test_put_name_renames_the_layer_and_keeps_the_anchor(self):
+    """Positive: PUT with a name stores it and returns it without touching the anchor."""
+    anchor_before = self.layer.anchor
+
+    response = self._put({'name': 'Tower B'})
+
+    self.assertEqual(response.status_code, 200)
+    self.assertEqual(response.json()['name'], 'Tower B')
+    self.layer.refresh_from_db()
+    self.assertEqual(self.layer.name, 'Tower B')
+    self.assertEqual(self.layer.anchor, anchor_before)
+
+  def test_put_invalid_name_returns_400_and_keeps_the_name(self):
+    """Negative: a blank or non-string name is rejected."""
+    for value in ('', '  ', None, 3):
+      with self.subTest(name=value):
+        response = self._put({'name': value})
+
+        self.assertEqual(response.status_code, 400)
+    self.layer.refresh_from_db()
+    self.assertEqual(self.layer.name, '')
+
   def test_put_empty_anchor_returns_400_and_keeps_stored_anchor(self):
     """Negative: an empty anchor object is rejected instead of being ignored."""
     anchor_before = self.layer.anchor
@@ -122,23 +143,21 @@ class TestGeospatialGlbApiPutEndpoint(_GlbApplyHelpers, TransactionTestCase):
         else:
           self.assertEqual(self.layer.anchor, anchor_before)
 
-  def test_put_enabled_true_returns_applied_scene_fields(self):
-    """D4: PUT enabled=true places the layer and returns the pose and corners it wrote."""
+  def test_put_enabled_true_places_the_layer_and_sets_the_corners(self):
+    """D4: PUT enabled=true places the layer and writes the pose and corners to the scene."""
     pre_apply_corners = self.scene.map_corners_lla
     self._set_snapshot_map()
 
     response = self._put({'enabled': True})
 
     self.assertEqual(response.status_code, 200)
+    self.assertTrue(response.json()['enabled'])
     self.scene.refresh_from_db()
     self.assertTrue(self.scene.use_glb_map)
-    fields = response.json()['scene_fields']
-    self.assertEqual(fields, glb_state.scene_form_fields(self.scene))
-    self.assertEqual(fields['map_corners_lla'], self.scene.map_corners_lla)
-    self.assertNotEqual(fields['map_corners_lla'], pre_apply_corners)
+    self.assertNotEqual(self.scene.map_corners_lla, pre_apply_corners)
 
-  def test_put_enabled_false_returns_base_scene_fields(self):
-    """D4: PUT enabled=false takes the layer off and returns the snapshot frame with the pose cleared."""
+  def test_put_enabled_false_restores_the_base_scene(self):
+    """D4: PUT enabled=false takes the layer off and restores the snapshot frame with the pose cleared."""
     pre_apply_corners = self.scene.map_corners_lla
     self._set_snapshot_map()
     self.assertEqual(self._put({'enabled': True}).status_code, 200)
@@ -146,28 +165,26 @@ class TestGeospatialGlbApiPutEndpoint(_GlbApplyHelpers, TransactionTestCase):
     response = self._put({'enabled': False})
 
     self.assertEqual(response.status_code, 200)
+    self.assertFalse(response.json()['enabled'])
     self.scene.refresh_from_db()
     self.assertFalse(self.scene.use_glb_map)
-    fields = response.json()['scene_fields']
-    self.assertEqual(fields, glb_state.scene_form_fields(self.scene))
-    self.assertEqual(fields['map_corners_lla'], pre_apply_corners)
+    self.assertEqual(self.scene.map_corners_lla, pre_apply_corners)
     for name in POSE_FIELDS:
-      self.assertEqual(fields[name], 0.0, name)
+      self.assertEqual(getattr(self.scene, name), 0.0, name)
 
-  def test_put_anchor_while_applied_returns_moved_scene_fields(self):
-    """D4: moving a placed layer returns the recomputed pose and corners."""
+  def test_put_anchor_while_applied_recomputes_the_corners(self):
+    """D4: moving a placed layer recomputes the scene corners."""
     self._set_snapshot_map()
-    applied = self._put({'enabled': True}).json()['scene_fields']
+    self._put({'enabled': True})
+    self.scene.refresh_from_db()
+    applied_corners = self.scene.map_corners_lla
 
     response = self._put({'anchor': {'lat': 37.40, 'lng': -121.95, 'heading_deg': 45.0}})
 
     self.assertEqual(response.status_code, 200)
     self.scene.refresh_from_db()
     self.assertTrue(self.scene.use_glb_map)
-    fields = response.json()['scene_fields']
-    self.assertEqual(fields, glb_state.scene_form_fields(self.scene))
-    self.assertEqual(fields['map_corners_lla'], self.scene.map_corners_lla)
-    self.assertNotEqual(fields['map_corners_lla'], applied['map_corners_lla'])
+    self.assertNotEqual(self.scene.map_corners_lla, applied_corners)
 
   def test_put_anchor_and_enable_with_missing_frame_rolls_back(self):
     """A move followed by a failed placement rolls back together: the stored anchor and map are kept."""
@@ -256,29 +273,6 @@ class TestGeospatialGlbUnappliedPreview(_GlbApplyHelpers, TransactionTestCase):
       self.assertEqual(render.call_count, 2)
 
 
-class TestSceneFormFields(SimpleTestCase):
-  """Unit tests for glb_state.scene_form_fields."""
-
-  def test_returns_only_glb_form_fields_with_scene_values(self):
-    """The form payload carries the pose, scale and corners and nothing else."""
-    scene = SimpleNamespace(
-      name='ignored', use_glb_map=True, scale=2.5,
-      rotation_x=90.0, rotation_y=1.0, rotation_z=2.0,
-      translation_x=3.0, translation_y=4.0, translation_z=5.0,
-      map_corners_lla=[[37.0, -122.0, 0.0]],
-    )
-
-    fields = glb_state.scene_form_fields(scene)
-
-    self.assertEqual(set(fields), set(glb_state.SCENE_FORM_GLB_FIELDS))
-    self.assertEqual(fields, {
-      'scale': 2.5,
-      'rotation_x': 90.0, 'rotation_y': 1.0, 'rotation_z': 2.0,
-      'translation_x': 3.0, 'translation_y': 4.0, 'translation_z': 5.0,
-      'map_corners_lla': [[37.0, -122.0, 0.0]],
-    })
-
-
 class TestGeospatialGlbApiDeleteEndpoint(_GlbApplyHelpers, TransactionTestCase):
   """Tests for DELETE /scene/{id}/geospatial-glb endpoint."""
 
@@ -300,8 +294,8 @@ class TestGeospatialGlbApiDeleteEndpoint(_GlbApplyHelpers, TransactionTestCase):
     self.assertTrue(response.json()['success'])
     self.assertFalse(GlbLayer.objects.filter(pk=layer_pk).exists())
 
-  def test_delete_applied_glb_returns_unapplied_scene_fields(self):
-    """D5: DELETE of an applied GLB unapplies it and returns the restored scene fields."""
+  def test_delete_applied_glb_restores_the_base_scene(self):
+    """D5: DELETE of an applied GLB unapplies it and restores the scene frame."""
     pre_apply_corners = self.scene.map_corners_lla
     self._set_snapshot_map()
     self.assertEqual(self._put({'enabled': True}).status_code, 200)
@@ -310,31 +304,26 @@ class TestGeospatialGlbApiDeleteEndpoint(_GlbApplyHelpers, TransactionTestCase):
       response = self.client.delete(self._layer_url())
 
     self.assertEqual(response.status_code, 200)
-    data = response.json()
-    self.assertTrue(data['success'])
+    self.assertTrue(response.json()['success'])
     self.scene.refresh_from_db()
     self.assertFalse(self.scene.use_glb_map)
-    self.assertEqual(data['scene_fields'], glb_state.scene_form_fields(self.scene))
-    self.assertEqual(data['scene_fields']['map_corners_lla'], pre_apply_corners)
+    self.assertEqual(self.scene.map_corners_lla, pre_apply_corners)
     for name in POSE_FIELDS:
-      self.assertEqual(data['scene_fields'][name], 0.0, name)
+      self.assertEqual(getattr(self.scene, name), 0.0, name)
 
-  def test_delete_unapplied_glb_returns_unchanged_scene_fields(self):
-    """D5: DELETE of a stored but unapplied GLB returns the scene's pose and corners untouched."""
+  def test_delete_unapplied_glb_leaves_the_scene_pose_untouched(self):
+    """D5: DELETE of a stored but unapplied GLB does not change the scene's pose."""
     self.scene.translation_x = 3.5
     self.scene.rotation_z = 45.0
     self.scene.save()
-    expected = glb_state.scene_form_fields(self.scene)
 
     with patch('manager.models.sendUpdateCommand'):
       response = self.client.delete(self._layer_url())
 
     self.assertEqual(response.status_code, 200)
     self.scene.refresh_from_db()
-    self.assertEqual(response.json()['scene_fields'], expected)
-    self.assertEqual(response.json()['scene_fields'], glb_state.scene_form_fields(self.scene))
-    self.assertEqual(response.json()['scene_fields']['translation_x'], 3.5)
-    self.assertEqual(response.json()['scene_fields']['rotation_z'], 45.0)
+    self.assertEqual(self.scene.translation_x, 3.5)
+    self.assertEqual(self.scene.rotation_z, 45.0)
 
   def test_delete_glb_unauthenticated_returns_403(self):
     """D7: DELETE without authentication returns 403."""

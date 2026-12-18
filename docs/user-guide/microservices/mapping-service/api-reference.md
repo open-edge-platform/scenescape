@@ -2,6 +2,7 @@
 
 ## API Endpoints
 
+> [!CAUTION]
 > **Security note:** Mapping service endpoints currently do not enforce endpoint-level
 > authentication or authorization. Deploy behind trusted network boundaries and reverse
 > proxy controls, and use TLS for transport protection.

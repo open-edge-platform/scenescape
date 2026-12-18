@@ -142,17 +142,22 @@ class TestAPI(FunctionalTest):
       assert res.statusCode == expectedCode, (res.statusCode, expectedCode, uid, data)
     return
 
+  def findByName(self, getThings, thing, name):
+    """Things named `name`; calibration markers only list by scene, so match client-side."""
+    if thing == 'CalibrationMarker':
+      res = getThings({'scene': self.sceneID})
+      return [m for m in res['results'] if m[self.nameField] == name]
+    return getThings({self.nameField: name})['results']
+
   def verifyCreate(self, thing, testCases):
     getThings = self.getMethod('get{}s'.format(thing))
     for test in testCases:
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.CREATED:
-        res = getThings({self.nameField: data[self.nameField]})
-        if len(res['results']) > 0:
-          thing = res['results'][0]
-          expectedCode = HTTPStatus.OK
-          assert self.verifyData(thing, data)
+        found = self.findByName(getThings, thing, data[self.nameField])
+        if found:
+          assert self.verifyData(found[0], data)
     return
 
   def verifyGetAll(self, thing, testCases):
@@ -185,11 +190,9 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.OK:
-        res = getThings({self.nameField: data[self.nameField]})
-        if len(res['results']) > 0:
-          thing = res['results'][0]
-          expectedCode = HTTPStatus.OK
-          assert self.verifyData(thing, data)
+        found = self.findByName(getThings, thing, data[self.nameField])
+        if found:
+          assert self.verifyData(found[0], data)
     return
 
   def verifyGetDelete(self, thing, method='delete'):

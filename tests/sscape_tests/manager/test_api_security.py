@@ -30,10 +30,9 @@ def test_pairing_qr_is_rendered_only_in_3d_for_superuser(superuser, settings):
   if superuser:
     assert "<svg" in page
     assert "s2://?" in page
-  for template in ("sscape/index.html", "sscape/sceneDetail.html"):
-    page = render_to_string(template, context, request=request)
-    assert "scene-qr-button" not in page
-    assert 'id="scene-qr-modal"' not in page
+  page = render_to_string("sscape/spa_shell.html", context, request=request)
+  assert "scene-qr-button" not in page
+  assert 'id="scene-qr-modal"' not in page
 
 
 @pytest.mark.parametrize(
