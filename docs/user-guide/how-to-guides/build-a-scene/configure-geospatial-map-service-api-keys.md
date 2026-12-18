@@ -41,7 +41,7 @@ export OHSOME_API_KEY="your_ohsome_api_key_here"
 #### OpenStreetMap (ohsome) API Key
 
 1. Sign up for a free key at [HeiGIT's ohsome account portal](https://account.heigit.org/signup).
-2. Set it as the `OHSOME_API_KEY` environment variable. Without it, the `Generate` > `Suggest ROIs from OSM` item is disabled.
+2. Set it as the `OHSOME_API_KEY` environment variable. Without it, the `Auto` button on the `Region` row of the `Analytics` menu is hidden.
 
 Optionally, set `OSM_MAX_ROI_FEATURES` to change the maximum number of OpenStreetMap ways processed per query (default `500`, allowed range `1`–`1000`). Queries returning more ways fail with an error. Invalid values fall back to the default.
 

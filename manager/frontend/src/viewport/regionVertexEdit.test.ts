@@ -68,6 +68,24 @@ describe("edgeInsertion", () => {
   it("ignores clicks on an existing point", () => {
     expect(edgeInsertion(square, square, [10, 0.5], [10, 0], 3, 2)).toBeNull();
   });
+
+  it("splits the only segment of a two-point tripwire", () => {
+    const wire: Ring = [
+      [0, 0],
+      [10, 0],
+    ];
+    const hit = edgeInsertion(wire, wire, [5, 1], [5, 0.4], 3, 2, false);
+    expect(hit).toEqual({ after: 0, point: [5, 0] });
+  });
+
+  it("has no closing edge for an open tripwire", () => {
+    const wire: Ring = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ];
+    expect(edgeInsertion(wire, wire, [5, 5], [5, 5], 3, 2, false)).toBeNull();
+  });
 });
 
 describe("open polyline edgeInsertion (tripwires)", () => {

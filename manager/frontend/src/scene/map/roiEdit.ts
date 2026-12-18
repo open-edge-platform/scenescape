@@ -25,13 +25,23 @@ export type EdgeHit = {
   distance: number;
 };
 
-/** Nearest point on the ring's boundary to `click`, or null for a degenerate ring. */
-export function closestEdge(ring: Ring, click: Pt): EdgeHit | null {
+/**
+ * Nearest point on the ring's boundary to `click`, or null for a degenerate
+ * ring. `closed: false` treats the points as an open polyline (no closing edge).
+ */
+export function closestEdge(
+  ring: Ring,
+  click: Pt,
+  closed = true,
+): EdgeHit | null {
   if (ring.length < 2) {
     return null;
   }
   let best: EdgeHit | null = null;
   ring.forEach((a, i) => {
+    if (!closed && i === ring.length - 1) {
+      return;
+    }
     const b = ring[(i + 1) % ring.length];
     const point = closestPointOnSegment(click, a, b);
     const distance = Math.hypot(click[0] - point[0], click[1] - point[1]);

@@ -237,7 +237,9 @@ export function useRegionVertexEdit(world: ViewportWorld | null): void {
         if (drag && drag.moved) {
           const line = new Line(
             new BufferGeometry().setFromPoints(
-              [...ring, ring[0]].map(([x, y]) => new Vector3(x, y, z)),
+              (sel.type === "region" ? [...ring, ring[0]] : ring).map(
+                ([x, y]) => new Vector3(x, y, z),
+              ),
             ),
             lineMat,
           );

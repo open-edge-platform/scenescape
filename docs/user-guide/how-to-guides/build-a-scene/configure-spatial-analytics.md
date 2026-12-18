@@ -53,14 +53,14 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 
 **Steps:**
 
-1. In the scene setup view, hover over the `Generate` button (magic wand icon) on the left tool rail to open its menu.
-2. Click `Suggest ROIs from OSM`. If the item is disabled, hover over it to see why (scene is not geospatial, the scene map is still loading, or no OSM API key is configured).
-3. Scenescape queries OpenStreetMap for roads and footways across the whole map, buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 500), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
+1. In the scene setup view, hover over the `Analytics` button on the left tool rail to open its menu.
+2. Click the blue `Auto` button on the `Region` row. The button appears only when the scene is geospatial, its map is loaded, and an OSM API key is configured. If it is missing, check those prerequisites.
+3. Scenescape queries OpenStreetMap for roads and footways across the whole map (or only the selected area, see the tip below), buffers each one into a polygon, and adds the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the map contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 500), the request fails; raise the limit (see [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md)) and try again.
 4. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
 5. Click `Save all` to persist the proposed regions. They are not saved until you do.
 
 > [!TIP]
-> To limit suggestions to part of the map, use the Select Area tool (`Q`) in the tool rail. Drag a box on the map to select it; on a geospatial scene the box is in longitude and latitude, so it stays aligned with the map. Regions and tripwires with a point inside the box are selected too. Then click `Suggest ROIs in area` in the bar at the bottom of the viewport. To delete the selected regions and tripwires, press `Backspace` or `Delete` and confirm. The box and the selection clear once the suggestion is added or the items are deleted. Press `Esc`, click `Cancel`, or pick another tool from the toolbar to discard the box and the selection. Press `Esc` with any other tool active to return to the Live tool. Each side of the box may span at most 0.05 degrees; a larger box is rejected with a message. On scenes without a geospatial position, Select Area draws a box in meters and only selects regions and tripwires (no OSM suggestions). The `Generate` menu's `Suggest ROIs from OSM` item uses the whole map.
+> To limit suggestions to part of the map, use the Select Area tool (`Q`) in the tool rail. Drag a box on the map to select it; on a geospatial scene the box is in longitude and latitude, so it stays aligned with the map. Regions and tripwires with a point inside the box are selected too. Then hover over the `Analytics` button and click `Auto (area)` on the `Region` row; the suggestion covers only the box. Without a box, `Auto` uses the whole map. To delete the selected regions and tripwires, press `Backspace` or `Delete` and confirm. The box and the selection clear once the suggestion is added or the items are deleted. Press `Esc`, click `Cancel`, or pick another tool from the toolbar to discard the box and the selection. Press `Esc` with any other tool active to return to the Live tool. Each side of the box may span at most 0.05 degrees; a larger box is rejected with a message. On scenes without a geospatial position, Select Area draws a box in meters and only selects regions and tripwires (no OSM suggestions).
 
 The same suggestions are available over REST: `POST /api/v1/scene/<scene_uid>/osm-roi-previews` returns the proposed ROIs without saving, and `POST /api/v1/scene/<scene_uid>/osm-rois` creates the ones you send back, without replacing other regions. See the tripwire [REST API example](#auto-generate-tripwires-from-openstreetmap-geospatial-scenes), which works the same way.
 
@@ -163,10 +163,10 @@ For scenes using a geospatial map, Scenescape can propose tripwires along the bo
 
 **Steps:**
 
-1. Click on the `Tripwires` tab below the scene map view.
-2. **Optional**: Click `Select Area` and drag a box over part of the map to limit suggestions to that area. A suggestion is kept, whole and unclipped, if its line intersects the box. The box is cleared once the suggestions are drawn.
-3. In the `Suggest tripwires from OSM` panel, select at least two categories. The four categories cover every OpenStreetMap way type that is not a plain node, and each way type belongs to exactly one category.
-4. Click `Suggest Tripwires with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
+1. **Optional**: Press `Q` or pick `Select Area` in the tool rail and drag a box over part of the map to limit suggestions to that area. A suggestion is kept, whole and unclipped, if its line intersects the box.
+2. Hover over the `Analytics` button in the tool rail and click `Auto by tripwires` on the `Tripwire` row. The button appears only when the scene is geospatial, its map is loaded, and an OSM API key is configured. With a box drawn, the button reads `Auto by tripwires (area)`. The box is cleared once the suggestions are added.
+3. In the dialog, select at least two categories. The four categories cover every OpenStreetMap way type that is not a plain node, and each way type belongs to exactly one category.
+4. Click `Suggest`. The button stays disabled until at least two categories are selected.
 5. Each pair of selected categories gets tripwires along the edge where they meet. Each suggestion is grouped by its pair, for example `Road -> Pedestrian`, and drawn with a dashed line. It is named after the two ROIs it separates, for example `Main St / Sidewalk`. If several suggestions share the same name, the later ones get a number suffix, such as `Main St / Sidewalk-2`.
 6. Suggested tripwires are editable like any other tripwire (drag endpoints, rename, change type, merge, delete).
 7. Click `Save Regions and Tripwires` to persist the suggestions. They are not saved until you do. Hiding a suggested group before saving excludes it from the save, as it does for any other tripwire group.

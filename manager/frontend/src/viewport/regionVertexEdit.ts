@@ -5,7 +5,7 @@
 
 import type { Pt, Ring } from "../scene/map/polygonGeometry";
 import { closestPointOnSegment } from "../scene/map/polygonGeometry";
-import { mergeRings, type MergePick } from "../scene/map/roiEdit";
+import { closestEdge, mergeRings, type MergePick } from "../scene/map/roiEdit";
 import { bboxOf } from "./geometrySync";
 import type { RegionEntity, TripwireEntity, ViewportEntity } from "./types";
 
@@ -54,35 +54,13 @@ export function edgeInsertion(
   if (nearestPointIndex(screen, click, pointPx) !== null) {
     return null;
   }
-  const hit = nearestEdge(screen, click, closed);
+  const hit = closestEdge(screen, click, closed);
   if (!hit || hit.distance > edgePx) {
     return null;
   }
   const a = world[hit.index];
   const b = world[(hit.index + 1) % world.length];
   return { after: hit.index, point: closestPointOnSegment(clickWorld, a, b) };
-}
-
-/** Screen edge nearest `click`; open polylines skip the closing edge. */
-function nearestEdge(
-  ring: Ring,
-  click: Pt,
-  closed: boolean,
-): { index: number; distance: number } | null {
-  const count = closed ? ring.length : ring.length - 1;
-  let best: { index: number; distance: number } | null = null;
-  for (let i = 0; i < count; i++) {
-    const p = closestPointOnSegment(
-      click,
-      ring[i],
-      ring[(i + 1) % ring.length],
-    );
-    const distance = Math.hypot(click[0] - p[0], click[1] - p[1]);
-    if (!best || distance < best.distance) {
-      best = { index: i, distance };
-    }
-  }
-  return best;
 }
 
 function isLine(
