@@ -691,6 +691,10 @@ export function useViewportTools(world: ViewportWorld | null): void {
         draft.lastPointAt = now;
         draft.points.push(pt);
         refreshPreview();
+        // A tripwire is two nodes; more are added by splitting an edge afterwards.
+        if (tool === "tripwire" && draft.points.length === 2) {
+          finishDraft();
+        }
       } else if (tool === "camera") {
         placeCamera(pt);
       } else if (tool === "sensor") {

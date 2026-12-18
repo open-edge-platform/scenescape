@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  ANALYTICS_TOOLS,
   CREATION_TOOLS,
   TOOLS,
   TRANSFORM_TOOLS,
@@ -38,6 +39,10 @@ describe("TOOLS", () => {
     expect(TOOLS.map((t) => t.id)).not.toContain("box");
     expect(() => toolDef("box" as ToolId)).toThrow();
     expect(toolDef("select").shortcut).toBe("Q");
+  });
+
+  it("groups region and tripwire under the analytics flyout", () => {
+    expect(ANALYTICS_TOOLS.map((t) => t.id)).toEqual(["region", "tripwire"]);
   });
 
   it("toolDef resolves and throws on unknown ids", () => {

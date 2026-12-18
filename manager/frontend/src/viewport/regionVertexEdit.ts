@@ -36,6 +36,7 @@ export function nearestPointIndex(
  * Where a double-click adds a point: after vertex `after`, at the point on that
  * edge nearest the click's ground position. The edge is chosen on screen; null
  * when no edge is within `edgePx` or the click is on an existing point.
+ * `closed: false` is a tripwire polyline, which has no closing edge.
  */
 export function edgeInsertion(
   world: Ring,
@@ -44,11 +45,12 @@ export function edgeInsertion(
   clickWorld: Pt,
   edgePx: number,
   pointPx: number,
+  closed = true,
 ): { after: number; point: Pt } | null {
   if (nearestPointIndex(screen, click, pointPx) !== null) {
     return null;
   }
-  const hit = closestEdge(screen, click);
+  const hit = closestEdge(screen, click, closed);
   if (!hit || hit.distance > edgePx) {
     return null;
   }
