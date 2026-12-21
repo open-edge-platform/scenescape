@@ -159,6 +159,11 @@ Once cameras are configured and streaming:
 > - Ensure the service shows as `healthy` in the status
 > - Use **Check again** on the map setup helper after starting the service
 
+> [!NOTE]
+> Video files (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`) are only accepted as input to
+> **Generate Mesh**. They cannot be saved as the scene map, so a scene cannot be created
+> with a video map; create the scene first, then upload the video here.
+
 The mesh generation process will:
 
 - Capture frames from all cameras
