@@ -71,6 +71,24 @@ _Figure 1: Creating new local child scene link._
 
 _Figure 2: Local Child scene on scene detail page._
 
+## Attach Georeferenced Scenes in a Batch
+
+Use this when several child scenes already have geospatial coordinates and
+map corners ([Configure Geospatial Coordinates](./configure-geospatial-coordinates.md)).
+
+1. Log in as a superuser and open the parent scene.
+2. In the Outliner, on the **Child scenes** group, click the link icon
+   **Attach georeferenced scenes**.
+3. Select the scenes to attach. Scenes that are not georeferenced, the parent
+   itself, and scenes already linked are not listed.
+4. Click **Attach selected**.
+
+The batch is all-or-nothing. If any scene fails, no link is saved and the
+dialog lists the error for each failing scene. Fix the scene and retry.
+
+**Expected Result**: The attached scenes appear under **Child scenes** in the
+Outliner.
+
 ## Steps to Add a Remote Child Scene
 
 ### Exporting and Restoring a Hierarchy

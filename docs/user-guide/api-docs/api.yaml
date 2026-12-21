@@ -120,6 +120,197 @@ paths:
           description: Parent or child scene not found
         "403":
           description: Forbidden - only superusers can create, update or delete
+  /scene/{uid}/child-links/:
+    get:
+      tags:
+        - child
+      operationId: scene_child_links_list
+      summary: List geospatial children of a scene
+      description: >
+        Return the child scenes attached to the parent scene, with each link's
+        transform source.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Parent scene UID
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: Child scenes of the parent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        child:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        transform_source:
+                          type: string
+                          example: geospatial
+        "401":
+          description: Unauthorized
+        "404":
+          description: Scene not found
+    post:
+      tags:
+        - child
+      operationId: scene_child_links_attach
+      summary: Attach a batch of georeferenced child scenes
+      description: >
+        Attach one or more georeferenced scenes as children of the parent. The
+        batch is all-or-nothing: if any item fails, no link is saved and the
+        response lists the per-item errors. A child whose pose is unchanged is
+        reported as `unchanged`. At most 200 children per request. Superusers
+        only.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Parent scene UID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - children
+              properties:
+                children:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required:
+                      - child
+                    properties:
+                      child:
+                        type: string
+                        format: uuid
+                        description: Child scene UID
+      security:
+        - tokenAuth: []
+      responses:
+        "200":
+          description: All children attached
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        child:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum: [created, recomputed, unchanged]
+        "400":
+          description: >
+            Invalid payload, or at least one child failed. Nothing was saved.
+            Body contains `errors`, a list of `{child, error}`.
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - only superusers can create, update or delete
+        "404":
+          description: Scene not found
+  /scene/{uid}/child-links/placed/:
+    post:
+      tags:
+        - child
+      operationId: scene_child_links_placed_create
+      summary: Create a placed child scene from a parent image rectangle
+      description: >
+        Crop a rectangle of the parent map image into a new geospatial child
+        scene. The rectangle is in parent image pixels with the origin at the
+        top-left. Superusers only.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Parent scene UID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - x
+                - y
+                - width
+                - height
+              properties:
+                name:
+                  type: string
+                x:
+                  type: number
+                  description: Left edge in parent image pixels
+                y:
+                  type: number
+                  description: Top edge in parent image pixels
+                width:
+                  type: number
+                  description: Width in parent image pixels
+                height:
+                  type: number
+                  description: Height in parent image pixels
+      security:
+        - tokenAuth: []
+      responses:
+        "201":
+          description: Child scene created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  child:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  transform_source:
+                    type: string
+                    example: geospatial
+                  residual_m:
+                    type: number
+                    description: Fit residual of the placed rectangle in meters
+        "400":
+          description: Invalid rectangle, name, or parent scene
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - only superusers can create, update or delete
+        "404":
+          description: Scene not found
   /asset/{uid}:
     get:
       tags:

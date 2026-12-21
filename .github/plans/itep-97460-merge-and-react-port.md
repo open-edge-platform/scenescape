@@ -59,18 +59,18 @@ Rule applied: where the two sides implement the same thing, keep base.
 
 | Item (branch) | Decision | Reason |
 | --- | --- | --- |
-| Child-links REST API (`53e91714c`) | Dropped | Duplicates ADR 17 on base; two writers for the same pose fields |
+| Child-links REST API (`53e91714c`) | Partly ported | Batch attach and placed child only, on base's ADR 17 model. See Port status |
 | `ChildScene.placement` field and `0015_childscene_placement` migration | Dropped | `transform_source` on base is the provenance model |
-| `hierarchy.py`, `placement.py`, `child_link_views.py` | Dropped | Duplicate of base's geospatial and placement logic |
+| `hierarchy.py`, `placement.py`, `child_link_views.py` | Partly ported | Re-added as `child_link_batch.py` and `child_link_views.py`. Rest dropped |
 | `serializers.py` (ChildLink serializers, `ensure_no_cycle` use) | Base version | Duplicate code path |
 | `models.py` (`send_update_command` kwarg, `placement`) | Base version | Not needed without the placement field |
 | `urls.py` (child-links routes) | Base version | Routes served by removed views |
 | Old UI files (`sscape.js`, `sceneDetail.html`, `style.css`, `child-links.js`, `views.py` changes) | Dropped | Old UI; base is single-pane React |
-| Bulk staging indicator (`cda10189c`) | Dropped, candidate port | Old UI only |
+| Bulk staging indicator (`cda10189c`) | Deferred | Old UI only; no React equivalent yet |
 | Visual config commit (`749873bb0`) | Dropped | Old UI; base covers visual placement via ADR 18 |
-| `test_hierarchy.py`, `test_placement.py`, `test_child_link_views.py` | Dropped | Test removed code |
+| `test_hierarchy.py`, `test_placement.py`, `test_child_link_views.py` | Dropped | Test removed code. Replaced by `test_child_link_batch.py` |
 | `test_pipelines.py` | Base version | Leaf stays `0021_tripwire_type` |
-| `api.yaml`, `configure-hierarchy-of-scenes.md` | Base version | Docs describe removed API |
+| `api.yaml`, `configure-hierarchy-of-scenes.md` | Base version, then updated | New endpoints and batch attach step added |
 
 Recovery: all branch-only code is in `0dcb46c1b`. Use `git show 0dcb46c1b:<path>`
 to restore a file for porting.
@@ -80,22 +80,52 @@ to restore a file for porting.
 1. **Base merge** (this merge commit). Tree equals base; branch-only feature code
    is recoverable from `0dcb46c1b`.
 2. **Port the branch's scene-hierarchy features onto the React UI, using the base
-   ADR 17/18 model.** Candidates, to verify against base before porting:
-   - Batch attach of children with all-or-nothing errors and per-item results
-     (from `hierarchy.attach_children`). Base has no batch endpoint.
-   - Placed child creation from a rectangle in the parent frame, with
-     `residual_m` provenance (from `hierarchy.create_placed_child`, `placement.fit_planar_placement`).
-   - Bulk staging indicator (`cda10189c`), as a React Outliner/Scene-status element.
-   - Hierarchy cycle message parity (`hierarchy.ensure_no_cycle`) against base's
-     `check_circular_dependency`.
-   - Child-footprint overlay parity against `ChildOverlaysLayer`.
-3. **Old UI items still to port**: none outstanding from the branch beyond item 2.
-   Old-UI code on the branch is dropped, not ported as-is.
+   ADR 17/18 model.** Status in the Port status table below.
+3. **Old UI items**: dropped, not ported as-is. Bulk staging indicator is deferred.
 
 ## Verification status
 
 - Merge result: `git diff origin/ITEP-97460_support_alternative_spatial_analytics_types -- .`
   is empty, so the tree equals base.
 - No unmerged paths remain.
-- Backend tests and the frontend typecheck were not run on this merge. The
-  merged tree equals base, so base's own checks apply.
+- Merge tree equals base before the port. Base's own checks applied at merge time.
+
+## Port status
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Batch attach of georeferenced children (backend) | Done | `POST /api/v1/scene/<uid>/child-links/`. All-or-nothing. Per-item `{child, error}` |
+| List children of a scene (backend) | Done | `GET /api/v1/scene/<uid>/child-links/` |
+| Batch attach (React UI) | Done | Outliner "Attach georeferenced scenes" opens `ChildAttachSheet`. Page reloads on save |
+| Placed child from rectangle (backend) | Done | `POST /api/v1/scene/<uid>/child-links/placed/`. Rectangle in parent image pixels, origin top-left |
+| Placed child from rectangle (React UI) | Deferred | Needs rectangle draw on the map |
+| `residual_m` | Partial | Returned in the 201 response. Not persisted |
+| `ChildScene.placement` provenance field | Dropped | `transform_source` covers provenance |
+| Stale-link detection | Deferred | |
+| Bulk staging indicator | Deferred | Old UI only |
+| Hierarchy cycle message parity | Deferred | Not compared against base's `check_circular_dependency` |
+| Child-footprint overlay parity | Deferred | Not compared against base's `ChildOverlaysLayer` |
+| Docs: `api.yaml`, how-to | Done | |
+
+## Known gaps
+
+- Orphan PNG: the placed-child crop is saved before the atomic block. A failed
+  pose can leave an orphan file. Deferred.
+- Pre-existing complexity failure: `CamSerializer::create_update` in
+  `serializers.py` (complexity 14 > 12). Not touched. Baseline may only shrink.
+
+## Port verification
+
+- Backend: `tests/sscape_tests/manager/test_child_link_batch.py`, 10 passed.
+- `checkIndent` PASS. flake8 exit 0 and pylint 10.00/10 on the new Python files.
+- Frontend: `npm run typecheck` clean. eslint clean on touched files.
+  `npx vitest run`: 62 files, 557 tests passed.
+- Not run: functional tests (need `make rebuild-manager`).
+
+## Status log
+
+- Merge of base done and pushed (`4779fee8a`).
+- Backend batch attach and placed-child endpoints added.
+- React batch attach sheet added.
+- `api.yaml` and how-to docs updated.
+- Commits: see git log on this branch.
