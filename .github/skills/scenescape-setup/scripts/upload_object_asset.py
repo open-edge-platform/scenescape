@@ -37,15 +37,12 @@ import argparse
 from pathlib import Path
 
 import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
-def manager_session(manager_url: str, verify_tls: bool | str, username: str, password: str) -> requests.Session:
+def manager_session(manager_url: str, ca_cert: str, username: str, password: str) -> requests.Session:
   """Create a requests Session authenticated to the manager via token auth."""
   session = requests.Session()
-  session.verify = verify_tls
+  session.verify = ca_cert
 
   resp = session.post(
     f"{manager_url}/api/v1/auth",
@@ -118,18 +115,19 @@ def main() -> None:
   parser.add_argument("--mass", type=float, default=None, help="Optional mass in kg (default server-side value is 1.0; omit to leave unchanged on update)")
   parser.add_argument("--is-static", action=argparse.BooleanOptionalAction, default=None, help="Mark the object class as unable (--is-static) or able (--no-is-static) to move on its own")
   parser.add_argument("--manager-url", default="https://localhost")
-  parser.add_argument("--verify-tls", action="store_true", help="Verify TLS using <deploy-dir>/secrets/certs/scenescape-ca.pem")
   args = parser.parse_args()
 
   if args.uid and args.update:
     parser.error("--uid and --update are mutually exclusive; use --uid to target a known UID directly, or --update to look one up by --name")
 
   deploy_dir: Path = args.deploy_dir
-  ca_cert = deploy_dir / "secrets" / "certs" / "scenescape-ca.pem"
+  ca_cert_path = deploy_dir / "secrets" / "certs" / "scenescape-ca.pem"
+  if not ca_cert_path.is_file():
+    raise FileNotFoundError(f"CA cert not found: {ca_cert_path}")
+  ca_cert = str(ca_cert_path)
   supass = (deploy_dir / "secrets" / "supass").read_text().strip()
-  verify_tls: bool | str = str(ca_cert) if args.verify_tls else False
 
-  session = manager_session(args.manager_url, verify_tls, "admin", supass)
+  session = manager_session(args.manager_url, ca_cert, "admin", supass)
 
   uid = args.uid
   if args.update and uid is None:
