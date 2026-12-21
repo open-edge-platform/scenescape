@@ -21,7 +21,7 @@
 
 - **Start the service**:
 
-> **Note:**
+> [!IMPORTANT]
 > The `cluster-analytics` service **depends on** the `broker` service.
 > Before starting this container, ensure that the **broker** service at
 > `broker.scenescape.intel.com` is up and reachable.

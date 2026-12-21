@@ -74,7 +74,21 @@ def committed_baseline(root: Path, ref: str) -> dict[Key, int] | None:
   text = subprocess.check_output(
     ["git", "show", f"{commit}:{BASELINE}"], cwd=root, text=True,
   )
-  return read_baseline(text)
+  renames = renamed_paths(root, commit)
+  return {
+    (renames.get(path, path), name): score
+    for (path, name), score in read_baseline(text).items()
+  }
+
+
+def renamed_paths(root: Path, commit: str) -> dict[str, str]:
+  """Map paths git sees as moved since `commit`, so a pure move keeps its legacy allowance."""
+  output = subprocess.check_output(
+    ["git", "diff", "-M", "--name-status", "--diff-filter=R", commit, "HEAD"],
+    cwd=root, text=True,
+  )
+  moves = (line.split("\t") for line in output.splitlines())
+  return {fields[1]: fields[2] for fields in moves if len(fields) == 3}
 
 
 def excluded(path: str, patterns: list[str]) -> bool:

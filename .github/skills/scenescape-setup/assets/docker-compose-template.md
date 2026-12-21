@@ -149,6 +149,7 @@ services:
       BROKER: broker.scenescape.intel.com
       BROKERAUTH: /run/secrets/browser.auth
       BROKERROOTCERT: /run/secrets/certs/scenescape-ca.pem
+      OSM_MAX_TRIPWIRES: ${OSM_MAX_TRIPWIRES:-200}
       <<: *proxy_env
     volumes:
       - vol-media:/workspace/media
@@ -189,11 +190,11 @@ services:
       --ntp ntpserv
     configs:
       - source: tracker-config
-        target: /home/scenescape/SceneScape/tracker-config.json
+        target: /home/scenescape/Scenescape/tracker-config.json
       - source: reid-config
-        target: /home/scenescape/SceneScape/reid-config.json
+        target: /home/scenescape/Scenescape/reid-config.json
     volumes:
-      - vol-media:/home/scenescape/SceneScape/media
+      - vol-media:/home/scenescape/Scenescape/media
     secrets:
       - source: root-cert
         target: certs/scenescape-ca.pem
@@ -238,7 +239,7 @@ services:
     restart: always
 
   video-analytics:
-    image: intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc3
+    image: intel/dlstreamer-pipeline-server:2026.3.0-ubuntu24-rc4
     networks:
       scenescape:
     depends_on:

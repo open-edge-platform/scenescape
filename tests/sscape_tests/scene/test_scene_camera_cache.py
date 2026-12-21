@@ -5,9 +5,10 @@ from django.test import TestCase
 from django.contrib.auth.models import User
 from django.urls import reverse
 from unittest.mock import patch
+from rest_framework.test import APIClient
 
 from manager.models import Cam, Scene
-from manager.forms import CamCreateForm, CamCalibrateForm
+from manager.forms import CamCalibrateForm
 from manager.serializers import CamSerializer, SceneSerializer
 from manager.scene_import import ImportScene
 from scene_common.options import EULER, QUATERNION, POINT_CORRESPONDENCE
@@ -96,14 +97,18 @@ class SceneCameraCacheTestCase(TestCase):
   def test_camera_forms_expose_lock_and_defaults(self):
     self.cam.pose_locked = True
     self.cam.save()
-    for form_class in [CamCreateForm, CamCalibrateForm]:
-      with self.subTest(form=form_class.__name__):
-        self.assertIn('pose_locked', form_class(instance=self.cam).fields)
+    self.assertIn('pose_locked', CamCalibrateForm(instance=self.cam).fields)
     saved = CamCalibrateForm(instance=self.cam).save(commit=False)
     self.assertEqual(saved.pose_locked, True)
-    form = CamCreateForm(data={'sensor_id': 'new-lock', 'name': 'New lock'})
-    self.assertTrue(form.is_valid(), form.errors)
-    self.assertEqual(form.save().pose_locked, False)
+    # React create sheet posts to REST, whose default stays unlocked.
+    user = User.objects.create_superuser('pose-lock-api', 'pose-api@example.com', 'password')
+    rest = APIClient()
+    rest.force_authenticate(user=user)
+    response = rest.post('/api/v1/camera', {'sensor_id': 'new-lock', 'name': 'New lock',
+                                            'scene': str(self.scene.pk)}, format='json')
+    self.assertEqual(response.status_code, 201, response.content)
+    self.assertEqual(response.json()['pose_locked'], False)
+    self.assertEqual(Cam.objects.get(sensor_id='new-lock').pose_locked, False)
 
   def test_pose_policy_is_rejected(self):
     self.cam.pose_locked = False
@@ -115,18 +120,19 @@ class SceneCameraCacheTestCase(TestCase):
     self.cam.refresh_from_db()
     self.assertEqual(self.cam.pose_locked, False)
 
-  def test_calibration_page_renders_pose_locked_checkbox(self):
+  def test_calibration_page_posts_pose_locked_checkbox(self):
+    """The embed page keeps a hidden pose_locked checkbox; the visible label and wrapper
+    now belong to the React calibrate panel."""
     user = User.objects.create_superuser('pose-lock-user', 'pose@example.com', 'password')
     self.client.force_login(user)
 
-    response = self.client.get(reverse('cam_calibrate', args=[self.cam.pk]))
+    response = self.client.get(reverse('cam_calibrate', args=[self.cam.pk]), {'embed': '1'})
 
     self.assertEqual(response.status_code, 200)
-    self.assertContains(response, 'id="pose_locked_wrapper"')
     self.assertContains(response, 'id="id_pose_locked"')
-    self.assertContains(response, 'Pose locked')
-    self.assertContains(response, 'live MQTT extrinsics and optics')
     self.assertNotContains(response, 'Pose policy')
+    help_text = CamCalibrateForm(instance=self.cam).fields['pose_locked'].help_text
+    self.assertIn('live MQTT extrinsics and optics', help_text)
 
   def test_same_scene_api_update_preserves_pose(self):
     """A 3D UI save in the current scene must persist its Euler pose."""
@@ -301,16 +307,11 @@ class CameraOpticsRegistrationTestCase(TestCase):
     camera.refresh_from_db()
     self.assertEqual([camera.intrinsics_cx, camera.intrinsics_cy], [640.0, 360.0])
 
-  def test_create_form_default_resolution_keeps_legacy_center(self):
+  def test_ui_create_default_resolution_keeps_legacy_center(self):
+    """React create sheet posts name/id/scene only (REST), keeping the 640x480 default."""
     scene = Scene.objects.create(name="form_cxcy_scene", scale=100.0)
-    form = CamCreateForm(data={
-      'sensor_id': 'form_cxcy',
-      'name': 'Form CxCy',
-      'scene': scene.pk,
-      'pose_locked': False,
-    })
-    self.assertTrue(form.is_valid(), form.errors)
-    camera = form.save()
+    camera = self.register(sensor_id='form_cxcy', name='Form CxCy', scene=str(scene.pk),
+                           pose_locked=False)
     self.assertEqual([camera.width, camera.height], [640, 480])
     self.assertEqual([camera.intrinsics_cx, camera.intrinsics_cy], [320.0, 240.0])
 

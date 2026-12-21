@@ -2,6 +2,7 @@
 
 A hierarchy of scenes can be created using a parent-child relationship, enabling scene analytics from multiple scenes — whether on the [same system](#steps-to-add-a-local-child-scene) or [different systems in same network](#steps-to-add-a-remote-child-scene) running Scenescape — to be visualized within a single parent scene. This hierarchy is not limited to a single level of relationship; it can be scaled upwards, allowing for multi-level parent-child configurations. By subscribing to the parent scene's events, you can observe the base analytics (such as regions of interest, tripwires, and sensors) of the parent scene, along with the transformed base analytics of all its child scenes, directly within the parent scene.
 
+> [!NOTE]
 > **Single parent per child:** Hierarchy is designed so each child scene has
 > **one** parent scene. A parent may have many children, and trees may be
 > multi-level (grandparent → parent → child), but the same child must not be
@@ -10,7 +11,9 @@ A hierarchy of scenes can be created using a parent-child relationship, enabling
 > fan-out (for example the same intersection under both a city scene and a
 > neighborhood scene) is unsupported: local links are one-to-one in the data
 > model, and remote ingest / ReID write authority assume a single parent.
-
+>
+> ---
+>
 > **Same host, multiple Scene Controllers:** Local children share one controller.
 > To run several controllers on one machine and link them as remote children
 > (including sharing or splitting a ReID database), see
@@ -38,8 +41,25 @@ This task is essential for managing distributed scenes in Scenescape deployments
 4. Click **+ Link Child Scene**.
 5. Set **Child Type** to `Local`.
 6. Select the scene to be added from the dropdown list.
-7. Enter [transform type and values](#understanding-transform-type-and-values).
-8. Click **Add Child Scene**.
+7. Set the child pose relative to the parent:
+   - If **both** scenes have geospatial coordinates
+     ([Configure Geospatial Coordinates](./configure-geospatial-coordinates.md)),
+     Scenescape computes the pose from the four map corners. Optional:
+     **Override with manual values**. Linking is refused when the stored Euler
+     pose would place a child track more than ``max(2 m, 0.5% of the larger
+     map)`` from the composed geospatial transform. If it fails, re-run
+     **Generate Geospatial Bounds & Snapshot** on both scenes so each map
+     image and its corners cover the same square.
+   - If the scenes are **not** both georeferenced and both have a map image
+     or GLB, click **Place in 3D**. The parent map is the world; drag the
+     child with translate / rotate / scale, then **Use this pose**. RGB axes
+     mark each scene origin (X red, Y green, Z blue up) in scene-local
+     meters. A GLB is drawn with that scene's mesh rotation and translation
+     (same pose as the thumbnail) so lining up the models lines up the
+     track frames. Open **Advanced** only if you need to type Euler values.
+   - Otherwise enter translation (meters), Euler rotation (degrees), and
+     scale under **Advanced**.
+8. Click **Save**.
 
 **Expected Result**: The child scene appears in the parent scene view.
 
@@ -50,43 +70,6 @@ _Figure 1: Creating new local child scene link._
 ![Local Child Saved](../../_assets/ui/local_child_saved.png "local child scene saved")
 
 _Figure 2: Local Child scene on scene detail page._
-
-## Attach Many Georeferenced Children
-
-When the parent and each child are geospatial scenes, the child-links API places every child from its own corner coordinates, so no transform is typed by hand. Use it for batches, such as one city parent with many intersections.
-
-- Only two levels are supported through this API: the parent is a root scene, and every child is a leaf. The single-link form above still allows deeper levels; the API does not.
-- A child has one parent. A child linked with a manual transform is rejected; edit that link with the link form instead.
-- A batch is all-or-nothing. If any child is rejected, the response lists the errors per child and nothing is written.
-- Placement is planar: a rotation about the vertical axis plus a translation. The two frames must agree on scale to within 1 % and on corner positions to within 1 m. Otherwise the child is rejected and the response reports the measured disagreement.
-
-Attach children (administrators only):
-
-```bash
-curl -X POST https://<host>/api/v1/scene/<parent-uuid>/child-links \
-  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
-  -d '{"children": [{"child": "<child-uuid-1>"}, {"child": "<child-uuid-2>"}]}'
-```
-
-Re-posting is idempotent. Up-to-date links return `unchanged`, and links whose parent or child frame changed return `recomputed`. To find stale links, call `GET /api/v1/scene/<parent-uuid>/child-links`; it reports `stale: true` for any link whose frame changed after it was placed.
-
-Create a child from a rectangle inside the parent frame (metres from the parent's south-west corner):
-
-```bash
-curl -X POST https://<host>/api/v1/scene/<parent-uuid>/child-links/placed \
-  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
-  -d '{"name": "Intersection 12", "x": 10, "y": 20, "width": 30, "height": 40}'
-```
-
-The new child has no map, sensors or regions. Upload its content afterwards, then re-post the child to refresh its placement if its frame changed. Until its map is uploaded, the child cannot be included in a scene archive export. The full request and response schemas are in the [API specification](../../api-docs/api.yaml).
-
-In the web UI, an administrator sees the following controls on the Children tab of a root scene:
-
-- **Attach Scenes** opens a list of geospatial scenes that can be attached as children.
-- **New Placed Child** starts a map selection. Drag a rectangle on the scene map to set the child's area, enter a name, and press **Accept**. The child's boundary and name are drawn on the parent's map in blue. The child covers that rectangle in the scene's frame. The child is a geospatial scene whose map is cropped from the parent's 2D map to that rectangle, at the parent's scale. It also gets the parent's map provider, zoom, and bearing, a map center at the rectangle's middle, and output enabled, so the controller publishes its transform and features such as OSM auto-ROI work on it. OSM auto-ROI still needs an OHSOME API key. Placing a child fails if the parent has no flat 2D map, such as a GLB-only scene with no thumbnail.
-- **Recompute Stale** appears when at least one child's frame changed after it was placed. Each stale child also shows a *Placement stale* badge.
-
-Child scenes and non-administrators do not see these controls.
 
 ## Steps to Add a Remote Child Scene
 
@@ -191,11 +174,13 @@ _Figure 4: comment ntpserver for DL Streamer Pipeline Server in `docker-compose.
 
 _Figure 5: ntpserver config for DL Streamer Pipeline in `pipeline-config.json`._
 
-> **Note**: Use [sample_data/compose/compose.dl-streamer-example.yml](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/sample_data/compose/compose.dl-streamer-example.yml) if `docker-compose.yml` does not exist.
+> [!NOTE]
+> Use [sample_data/compose/compose.dl-streamer-example.yml](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/compose/compose.dl-streamer-example.yml) if `docker-compose.yml` does not exist.
 
 ### 2. Set Up Secure Communication
 
-> **Note:** For details on available Docker Compose profiles, see [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles).
+> [!NOTE]
+> For details on available Docker Compose profiles, see [Docker Compose Profiles](../deployment/deploy-docker.md#docker-compose-profiles).
 
 First, deploy Scenescape on both systems using the [Installation guide](../../get-started/installation.md).
 
@@ -209,7 +194,8 @@ make -C tools/certificates/ deploy-certificates CERTPASS=<random-string>
 
 **On Child system**:
 
-> **Note:** Ensure that there are no scenes with the same UUID present on both the parent and child systems.
+> [!IMPORTANT]
+> Ensure that there are no scenes with the same UUID present on both the parent and child systems.
 
 ```bash
 docker compose --profile controller down --remove-orphans
@@ -237,7 +223,9 @@ docker compose --profile controller up -d
    - Child Name
    - Hostname or IP
    - MQTT Username/Password
-   - [Transform type/values](#understanding-transform-type-and-values)
+   - Transform type/values (remote children are not auto-linked from
+     geospatial corners; enter the pose or configure geospatial linking
+     after the child scene exists locally)
 6. Click **Add Child Scene**.
 
 ![Remote Child Form](../../_assets/ui/remote_child_link_form.png "remote child scene form")
@@ -250,7 +238,8 @@ _Figure 6: Remote child scene on scene detail page._
 
 **Expected Result**: Remote child is listed with green/red status icon.
 
-> **Note:** Scene names must be unique across parent and child systems.
+> [!IMPORTANT]
+> Scene names must be unique across parent and child systems.
 
 ## Retrack Objects in Parent Scene
 
@@ -319,7 +308,7 @@ How a parent scene handles identity depends on the **Retrack** setting of each c
   `will_enroll` / `enrolled`. Durable rematch to enrolled IDs is reliable when
   tracks rematch **sequentially**; two live parent tracks will not both adopt
   the same database UUID
-  ([ADR 0015](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/docs/adr/0015-hierarchy-reid-provenance.md#how-should-two-live-parent-tracks-share-one-reid-database-identity)).
+  ([ADR 0015](https://github.com/open-edge-platform/scenescape/blob/main/docs/adr/0015-hierarchy-reid-provenance.md#how-should-two-live-parent-tracks-share-one-reid-database-identity)).
   Geometric tracker merge can still collapse detections that project to the same place.
 
 Embeddings a child forwards carry the id of the scene and camera that produced them, along with
@@ -329,6 +318,7 @@ crop; when it stamps `will_enroll` / `enrolled`, the parent still queries but do
 second UUID for the same embedding. Parent-only ReID (children without write intent) leaves those
 flags unset so the parent may sole-enroll on no-match.
 
+> [!NOTE]
 > Refer to [Re-identification Guide](../../other-topics/how-to-enable-reidentification.md) for more details.
 > Full matrix:
 > [ReID Across Controllers](./deploy-multi-controller-on-one-host.md#reid-across-controllers-what-is-supported).
@@ -399,7 +389,8 @@ compute the equivalent matrix.
   convention as Euler above.
 - **Scale**: same meaning as in Euler.
 
-> **Tip:** If you do not know the exact offset/rotation between the two
+> [!TIP]
+> If you do not know the exact offset/rotation between the two
 > scenes, start from the identity/default values (no translation, no
 > rotation, scale `1`), add the child scene, then adjust the values while
 > watching the child scene's analytics render in the parent scene map until

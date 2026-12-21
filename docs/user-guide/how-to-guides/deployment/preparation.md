@@ -45,7 +45,7 @@ See [Build Mapping Service from Source](../../microservices/mapping-service/buil
 ### Point Kubernetes Deployment To Prebuilt Images
 
 To build from source and make images available to an existing cluster, push them to a registry reachable from that cluster and override `repository` during Helm installation (see [Deploy on Kubernetes](./deploy-kubernetes.md)).
-For a local Kind cluster managed by this repository's tooling, see [Scenescape on Kubernetes](/kubernetes/README.md), which builds and loads images into the cluster automatically.
+For a local Kind cluster managed by this repository's tooling, see [Scenescape on Kubernetes](https://github.com/open-edge-platform/scenescape/blob/main/kubernetes/README.md), which builds and loads images into the cluster automatically.
 
 ### (Optional) List Image Dependencies
 

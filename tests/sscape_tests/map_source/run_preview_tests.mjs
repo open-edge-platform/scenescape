@@ -8,15 +8,7 @@ import test from "node:test";
 
 const source = await readFile(
   new URL(
-    "../../../manager/src/manager/static/js/thing/scene.js",
-    import.meta.url,
-  ),
-  "utf8",
-);
-
-const geometrySource = await readFile(
-  new URL(
-    "../../../manager/src/manager/static/js/thing/scenemapgeometry.js",
+    "../../../manager/backend/manager/static/js/thing/scene.js",
     import.meta.url,
   ),
   "utf8",
@@ -24,7 +16,7 @@ const geometrySource = await readFile(
 
 const validationSource = await readFile(
   new URL(
-    "../../../manager/src/manager/static/js/thing/controls/validateinputcontrols.js",
+    "../../../manager/backend/manager/static/js/thing/controls/validateinputcontrols.js",
     import.meta.url,
   ),
   "utf8",
@@ -154,11 +146,6 @@ async function harness() {
   }
   const module = new vm.SourceTextModule(source, { context });
   await module.link(async (specifier) => {
-    if (specifier.includes("scenemapgeometry")) {
-      const geometry = new vm.SourceTextModule(geometrySource, { context });
-      await geometry.link(() => {});
-      return geometry;
-    }
     const exports = specifier.includes("three.module")
       ? {
           MathUtils: {

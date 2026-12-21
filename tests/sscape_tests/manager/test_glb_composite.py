@@ -11,7 +11,9 @@ import pytest
 from PIL import Image
 
 from manager import glb_composite
-from manager.glb_composite import compositeGlbOverBaseMap, hybridThumbnail, isHybridView
+from manager.glb_composite import (
+  baseFrameSizeM, compositeGlbOverBaseMap, glbOffsetFromBaseMap, hybridThumbnail, isHybridView
+)
 from tests.utils.geo_footprint import localFootprintCornersLLA
 
 GRAY = 100
@@ -86,6 +88,46 @@ def test_glb_is_resized_to_the_base_scale():
 def test_is_hybrid_view_requires_an_applied_glb_over_a_complete_base_map(scene, expected):
   """Positive: all hybrid inputs present is hybrid. Negative: any missing input is not."""
   assert isHybridView(scene) is expected
+
+
+def _scene_with_base_image(tmp_path, base_scale, size=(40, 30)):
+  """Scene stand-in whose base map is a size[0] x size[1] px PNG kept in tmp_path."""
+  base_path = tmp_path / 'base.png'
+  Image.fromarray(_base(size[1], size[0])).save(base_path)
+  base_map = SimpleNamespace(name='base.png',
+                             storage=SimpleNamespace(open=lambda name, mode: open(base_path, mode)))
+  return SimpleNamespace(base_map=base_map, base_scale=base_scale)
+
+
+def test_base_frame_size_is_the_image_extent_in_metres(tmp_path):
+  """Positive: a 40x30 px base map at 2 px/m spans 20x15 m."""
+  assert baseFrameSizeM(_scene_with_base_image(tmp_path, base_scale=2.0)) == (20.0, 15.0)
+
+
+def test_base_frame_size_is_none_without_image_scale_or_file(tmp_path):
+  """Negative: no base map, no scale or a missing file leave the corner extent in charge."""
+  scene = _scene_with_base_image(tmp_path, base_scale=2.0)
+
+  def missing(name, mode):
+    raise FileNotFoundError(name)
+
+  assert baseFrameSizeM(SimpleNamespace(base_map=None, base_scale=2.0)) is None
+  assert baseFrameSizeM(SimpleNamespace(base_map=scene.base_map, base_scale=None)) is None
+  gone = SimpleNamespace(name='gone.png', storage=SimpleNamespace(open=missing))
+  assert baseFrameSizeM(SimpleNamespace(base_map=gone, base_scale=2.0)) is None
+
+
+def test_glb_offset_is_measured_in_the_image_frame(tmp_path):
+  """Positive: the GLB corner at the frame's east edge sits at the image width, not the corner extent."""
+  scene = _scene_with_base_image(tmp_path, base_scale=0.4, size=(40, 30))
+  corners = localFootprintCornersLLA(center_lat=52.0, center_lng=21.0, heading_deg=0.0,
+                                     width_m=120.0, height_m=90.0).tolist()
+  scene.base_map_corners_lla = corners
+  scene.map_corners_lla = [corners[1]] * 4
+
+  offset = glbOffsetFromBaseMap(scene)
+
+  assert offset == pytest.approx([100.0, 0.0], abs=1e-2)
 
 
 def test_hybrid_thumbnail_is_drawn_at_the_base_scale(tmp_path):

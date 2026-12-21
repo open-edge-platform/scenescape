@@ -142,23 +142,29 @@ class TestAPI(FunctionalTest):
       assert res.statusCode == expectedCode, (res.statusCode, expectedCode, uid, data)
     return
 
+  def findByName(self, getThings, thing, name):
+    """Things named `name`; calibration markers only list by scene, so match client-side."""
+    if thing == 'CalibrationMarker':
+      res = getThings({'scene': self.sceneID})
+      return [m for m in res['results'] if m[self.nameField] == name]
+    return getThings({self.nameField: name})['results']
+
   def verifyCreate(self, thing, testCases):
     getThings = self.getMethod('get{}s'.format(thing))
     for test in testCases:
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.CREATED:
-        res = getThings({self.nameField: data[self.nameField]})
-        if len(res['results']) > 0:
-          thing = res['results'][0]
-          expectedCode = HTTPStatus.OK
-          assert self.verifyData(thing, data)
+        found = self.findByName(getThings, thing, data[self.nameField])
+        if found:
+          assert self.verifyData(found[0], data)
     return
 
   def verifyGetAll(self, thing, testCases):
     getThings = self.getMethod('get{}s'.format(thing))
     self.thingNames = []
     self.thingUIDs = []
+    ownThings = None
 
     for test in testCases:
       expectedCode = test[1]
@@ -169,7 +175,11 @@ class TestAPI(FunctionalTest):
         res = getThings(nameFilter)
         assert res['results']
         self.allThings = res['results']
-    for thing in self.allThings:
+        if nameFilter and ownThings is None:
+          ownThings = res['results']
+    # Unfiltered lists include seeded data (e.g. the admin user) that must never be deleted.
+    assert ownThings, f"No {thing} created by this test was listed"
+    for thing in ownThings:
       self.thingNames.append(thing[self.nameField])
       self.thingUIDs.append(thing[self.uidField])
     return
@@ -180,11 +190,9 @@ class TestAPI(FunctionalTest):
       expectedCode = test[1]
       data = test[0]
       if expectedCode == HTTPStatus.OK:
-        res = getThings({self.nameField: data[self.nameField]})
-        if len(res['results']) > 0:
-          thing = res['results'][0]
-          expectedCode = HTTPStatus.OK
-          assert self.verifyData(thing, data)
+        found = self.findByName(getThings, thing, data[self.nameField])
+        if found:
+          assert self.verifyData(found[0], data)
     return
 
   def verifyGetDelete(self, thing, method='delete'):
@@ -235,20 +243,16 @@ class TestAPI(FunctionalTest):
     return
 
   def verifyThings(self):
-    try:
-      for thing in testCases:
-        self.verifyAPI(thing, testCases[thing])
-      self.exitCode = 0
-    finally:
-      self.recordTestResult()
+    for thing in testCases:
+      self.verifyAPI(thing, testCases[thing])
     return
 
 @pytest.mark.test_name("NEX-T10464")
-def test_api(scenescape_env, demo_scene, request, record_xml_attribute):
+def test_api(scenescape_env, demo_scene, request, record_xml_attribute, result_recorder):
   test = TestAPI(TEST_NAME, request, record_xml_attribute)
   test.sceneName = 'test_scene_1'
   test.verifyThings()
-  assert test.exitCode == 0
+  result_recorder.success()
   return
 
 def main():

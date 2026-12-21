@@ -21,6 +21,7 @@ def _map_file(name, path, committed=False):
 def _save_scene(scene):
   with patch.object(Scene, "autoAlignSceneMap") as auto_align, \
        patch.object(Scene, "saveThumbnail") as save_thumbnail, \
+       patch.object(Scene, "_refreshGeospatialChildLinks"), \
        patch.object(django_models.Model, "save"):
     scene.save(send_update_command=False)
   return auto_align, save_thumbnail

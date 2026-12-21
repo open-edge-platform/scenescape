@@ -12,7 +12,7 @@ from tests.utils.node_harness import run_node_source
 _TESTS_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _TESTS_DIR.parent.parent.parent
 _MAP_INTERFACE = (
-  _REPO_ROOT / "manager" / "src" / "manager" / "static" / "js" / "geospatial" / "map-interface.js"
+  _REPO_ROOT / "manager" / "backend" / "manager" / "static" / "js" / "geospatial" / "map-interface.js"
 )
 # Edge of the static snapshot requested by the map plugins (generateSnapshot).
 _SNAPSHOT_PX = 1280
@@ -24,7 +24,7 @@ const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(input.path, 'utf8') + ';this.MapInterface = MapInterface;', ctx);
 const calc = ctx.MapInterface.prototype.calculateScale;
 const out = input.cases.map(([lat, zoom, tile]) =>
-  tile === undefined ? calc.call({}, lat, zoom) : calc.call({}, lat, zoom, tile));
+  calc.call({ _tileSizePx: () => tile ?? 256 }, lat, zoom));
 console.log(JSON.stringify(out));
 """
 

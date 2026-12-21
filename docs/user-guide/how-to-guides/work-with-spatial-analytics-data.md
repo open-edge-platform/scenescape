@@ -75,14 +75,14 @@ ROIs are virtual areas defined within a scene's physical space where you want to
 
 - **UUID**: Unique identifier for the ROI
 - **Name**: Human-readable name for the ROI
-- **Type**: Free-form category label for the ROI (for example, a road type when generated from OpenStreetMap)
+- **Type**: Optional category label for the ROI (for example, a road type when generated from OpenStreetMap). Pick an existing type or type a new one. If left blank, the type is `other`. The Outliner's Regions tab groups regions by type; use the group's eye icon to show or hide all regions of a type, or click the type name to select all of them. Each type has a color, shown next to its name in the Outliner and used for the outlines of its regions in the 3D view.
 - **Points**: Array of (x, y) coordinates defining the polygon boundary in scene world coordinates
 - **Volumetric**: Controls how tracked objects are evaluated within the region:
   - **When enabled**: Objects are treated as 3D volumes; events trigger if any part of the tracked volume intersects the region
   - **When disabled**: Objects are treated as center points; events trigger only when the object's center point enters or leaves the region
 - **Height**: Physical height of the ROI in meters
 - **Buffer Size**: Additional boundary area around the defined polygon
-- **Color Range**: When "Visualize ROIs" is enabled in the 2D UI, color the ROI based on occupancy thresholds
+- **Color Range**: When **ROI colors** is enabled in the viewport's Overlays bar (or "Visualize ROIs" in the 2D UI), color the ROI fill based on live occupancy thresholds (green, yellow, red; white when the count is outside the range)
 
 ### Tripwires
 
@@ -96,6 +96,7 @@ Tripwires are virtual lines defined within a scene's physical space that detect 
 
 - **UUID**: Unique identifier for the tripwire
 - **Name**: Human-readable name for the tripwire
+- **Type**: Optional free-form label (up to 150 characters) that groups related tripwires, such as `entrance`; tripwires generated from OpenStreetMap use their category pair, for example `Road -> Pedestrian`. It is published as `type` in the retained tripwire catalog and returned as `tripwire_type` by the REST API.
 - **Points**: Array of exactly 2 (x, y) coordinates defining the line endpoints in scene world coordinates
 
 ## Authentication
@@ -368,7 +369,9 @@ Each event includes object metadata and spatial context.
 
 **Topic:** `scenescape/event/region/302cf49a.../5908cfbe.../count`
 
-> **Note**: UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values will be longer and more precise.
+> [!NOTE]
+> UUIDs, coordinates, and decimal precision have been simplified for readability. Actual values
+> will be longer and more precise.
 
 ```json
 {
@@ -902,7 +905,9 @@ export MQTT_USER="dedicated-mqtt-user"
 export MQTT_PASS="dedicated-mqtt-password"
 ```
 
-> **Note:** WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires exposing additional ports.
+> [!NOTE]
+> WebSocket MQTT works out-of-the-box with standard HTTPS port 443, while direct MQTT requires
+> exposing additional ports.
 
 ## Conclusion
 

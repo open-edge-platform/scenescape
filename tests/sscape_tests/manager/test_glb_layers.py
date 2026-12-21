@@ -19,7 +19,7 @@ from manager.glb_staging import GlbAlignmentError
 from manager.models import GlbLayer, Scene, delete_unreferenced_mapping_file
 from tests.utils.geo_footprint import localFootprintCornersLLA
 
-migration = importlib.import_module('manager.migrations.0013_geospatial_glb_layers')
+migration = importlib.import_module('manager.migrations.0019_geospatial_glb_layers')
 TEST_GLB_FILE = Path(__file__).resolve().parent.parent / 'mesh_util' / 'test_data' / 'scene.glb'
 
 CORNERS = localFootprintCornersLLA(

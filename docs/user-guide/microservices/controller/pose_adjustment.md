@@ -12,9 +12,6 @@ The `pose_adjustment` package in the Scenescape Controller microservice provides
 ## Flowchart: Pose Adjustment Pipeline
 
 ```mermaid
----
-config: {"theme": "dark"}
----
 flowchart TD
   A[Receive keypoints from detector] --> B[Standardize joint names]
   B --> C{Are keypoints normalized?}

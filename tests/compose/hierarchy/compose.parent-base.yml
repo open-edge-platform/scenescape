@@ -42,8 +42,10 @@ services:
       - "DBHOST=parent-pgserver"
       - "DBPORT=5432"
       - "DBTYPE=postgres"
+      - "WEBSERVER_URL=https://parent-web.scenescape.intel.com"
       - "SCENESCAPE_ALLOWED_HOSTS"
       - "SUPASS"
+      - "OSM_MAX_TRIPWIRES"
     volumes:
       - parent-vol-media:/workspace/media
       - parent-vol-migrations:/workspace/migrations

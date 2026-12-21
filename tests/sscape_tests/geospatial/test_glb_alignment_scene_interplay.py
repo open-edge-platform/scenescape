@@ -171,19 +171,35 @@ class TestFrameCornersLlaFallback(TestCase):
   """Tests Scene.frameCornersLLA() fallback logic."""
 
   def test_frame_corners_lla_returns_base_map_corners_when_set(self):
-    """Test: frameCornersLLA() returns base_map_corners_lla if set (geospatial + base_map)."""
+    """Test: frameCornersLLA() returns base_map_corners_lla while a GLB is applied."""
     base_corners = _corners(37.38, -121.96, 100.0, 100.0)
     map_corners = _corners(37.39, -121.97, 50.0, 50.0)
 
     scene = Scene.objects.create(
       name="geo_scene",
       map_type="geospatial_map",
+      use_glb_map=True,
       base_map_corners_lla=base_corners,
       map_corners_lla=map_corners
     )
 
     result = scene.frameCornersLLA()
     assert result == base_corners, "frameCornersLLA() should return base_map_corners_lla"
+
+  def test_frame_corners_lla_ignores_a_stale_base_when_no_glb_is_applied(self):
+    """Test: corners edited with no GLB applied are the frame, so the OSM query sees them."""
+    stale_base = _corners(37.38, -121.96, 100.0, 100.0)
+    edited = _corners(37.39, -121.97, 50.0, 50.0)
+
+    scene = Scene.objects.create(
+      name="geo_scene_stale",
+      map_type="geospatial_map",
+      use_glb_map=False,
+      base_map_corners_lla=stale_base,
+      map_corners_lla=edited
+    )
+
+    assert scene.frameCornersLLA() == edited
 
   def test_frame_corners_lla_returns_map_corners_when_no_base(self):
     """Test: frameCornersLLA() returns map_corners_lla when base_map_corners_lla is None."""

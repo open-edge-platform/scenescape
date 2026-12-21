@@ -452,20 +452,21 @@ class RetrackTest:
       time.sleep(1.0 / RetrackTest.FRAME_RATE)
 
   @staticmethod
-  def publish_timed(obj_data, client, rate, duration):
+  def publish_timed(obj_data, client, rate, duration, stop=None):
     """! Publish camera detections at *rate* Hz for *duration* seconds.
 
     @param    obj_data    The object data fixture containing camera id and objects.
     @param    client      The MQTT PubSub client.
     @param    rate        Publish rate in Hz.
     @param    duration    Duration in seconds.
+    @param    stop        Optional threading.Event that ends publishing early.
     """
     obj_data = copy.deepcopy(obj_data)
     cam_id = obj_data["id"]
     topic = PubSub.formatTopic(PubSub.DATA_CAMERA, camera_id=cam_id)
     end = time.time() + duration
     i = 0
-    while time.time() < end:
+    while time.time() < end and not (stop is not None and stop.is_set()):
       obj_data["timestamp"] = get_iso_time()
       det = obj_data["objects"]["person"][0]
       if "bounding_box_px" in det:

@@ -7,7 +7,8 @@ import time
 from selenium.webdriver import Firefox
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.firefox.options import Options
-from selenium.common.exceptions import NoSuchElementException, WebDriverException
+from selenium.common.exceptions import (NoSuchElementException, TimeoutException,
+                                        WebDriverException)
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.common.by import By
@@ -19,6 +20,9 @@ import subprocess
 
 MAX_RETRIES = 5
 RETRY_DELAY = 30
+PAGE_LOAD_TIMEOUT = 30
+LOGIN_BUTTON_TIMEOUT = 30
+LOGIN_FORM_TIMEOUT = 30
 # geckodriver startup retries: Selenium's own ~30s /status budget is not
 # configurable, so retrying is the only way to absorb a slow or unlucky start.
 DRIVER_START_ATTEMPTS = 3
@@ -177,6 +181,7 @@ class Browser(Firefox):
     ]
     options.set_preference("network.dns.localDomains", ",".join(_host_aliases))
     _start_driver(self, options, _find_geckodriver())
+    self.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
 
   def getPage(self, url, expected_title, retries=MAX_RETRIES, delay=RETRY_DELAY):
     '''
@@ -220,9 +225,11 @@ class Browser(Firefox):
         print("Fetch error")
       else:
         try:
-          field = self.find_element(By.ID, "username")
-        except NoSuchElementException:
-          pass
+          # The React sign-in form mounts after the page's bootstrap fetch.
+          field = WebDriverWait(self, LOGIN_FORM_TIMEOUT).until(
+            EC.presence_of_element_located((By.ID, "username")))
+        except TimeoutException:
+          print("Sign-in form never appeared")
         else:
           field.clear()
           field.send_keys(user)
@@ -230,19 +237,29 @@ class Browser(Firefox):
           field.clear()
           field.send_keys(password)
 
-          button = self.find_element(By.CSS_SELECTOR, "button.btn-primary")
-          button.click()
-
           try:
-            self.find_element(By.CSS_SELECTOR, "ul.navbar-nav")
-            success = True
-            break
-          except NoSuchElementException:
+            button = WebDriverWait(self, LOGIN_BUTTON_TIMEOUT).until(
+              EC.element_to_be_clickable((By.ID, "login-submit")))
+          except TimeoutException:
+            print("Sign-in button never became clickable")
+          else:
+            button.click()
+
             try:
-              self.find_element(By.CSS_SELECTOR, "ul.errorlist")
-              print("Invalid user/password")
-            except NoSuchElementException:
-              print("Couldn't find login status")
+              # Browse list pages render the legacy navbar; workspace pages
+              # (scenes home, scene detail) set body.ss-workspace-chrome and
+              # render no navbar, so accept either as the logged-in marker.
+              WebDriverWait(self, LOGIN_BUTTON_TIMEOUT).until(
+                EC.presence_of_element_located(
+                  (By.CSS_SELECTOR, "ul.navbar-nav, body.ss-workspace-chrome")))
+              success = True
+              break
+            except TimeoutException:
+              try:
+                self.find_element(By.CSS_SELECTOR, "ul.errorlist")
+                print("Invalid user/password")
+              except NoSuchElementException:
+                print("Couldn't find login status")
 
       retry += 1
       if retry >= retries:

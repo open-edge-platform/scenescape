@@ -1,0 +1,57 @@
+/*
+ * SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.ss-osm-cat {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ss-card-border);
+  border-radius: var(--ss-radius);
+  background: var(--ss-fill-secondary, transparent);
+  color: var(--ss-text);
+  cursor: pointer;
+}
+
+.ss-osm-cat:hover {
+  border-color: color-mix(in srgb, var(--ss-brand) 50%, var(--ss-card-border));
+}
+
+.ss-osm-cat.is-selected {
+  border-color: var(--ss-brand);
+  background: color-mix(in srgb, var(--ss-brand) 12%, transparent);
+}
+
+.ss-osm-cat.is-disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ss-osm-cat-input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ss-brand);
+  cursor: inherit;
+}
+
+.ss-osm-cat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ss-osm-cat-label {
+  font-weight: 600;
+}
+
+.ss-osm-cat-ways {
+  color: var(--ss-text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}

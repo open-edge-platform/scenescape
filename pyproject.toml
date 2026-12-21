@@ -19,7 +19,7 @@ exclude = [
   "scene_common/src/fast_geometry/**",
   "autocalibration/src/reloc/new-files/**",
   "autocalibration/src/reloc/tests/**",
-  "manager/src/manager/migrations/**",
+  "manager/backend/manager/migrations/**",
   "reid/proto/**",
   "reid_service/proto/**",
   "tools/**",
