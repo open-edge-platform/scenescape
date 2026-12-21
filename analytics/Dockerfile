@@ -5,7 +5,7 @@
 # C++ tracking extension.  AnalyticsScene and AnalyticsService are designed
 # to be importable without robot_vision present.
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1
+ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
 
 # -------------- Analytics Builder Stage --------------
 FROM intel/scenescape-common-base AS scenescape-analytics-builder
