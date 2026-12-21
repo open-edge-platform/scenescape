@@ -7,6 +7,7 @@
 # Glob 'rules' are used (not exact 'fingerprints') so suppression stays valid
 # across scanner versions and future edits to the deploy helper scripts.
 version: 2
+scanner_version: 2.5.1
 rules:
   - id: "AST4"
     path: "scripts/*.py"
@@ -14,4 +15,24 @@ rules:
       Reviewed: subprocess calls use argv lists (no shell); required for git
       sparse-checkout, docker compose/volume helpers, model download, service
       health checks, and MQTT calibration pub/sub; no credential-path harvesting.
+  - id: "EA2"
+    path: "benchmark/*"
+    reason: >-
+      Reviewed: benchmark and eval-run artifacts describe agent behavior under
+      test; not skill runtime autonomous agency.
+  - id: "RA2"
+    path: "benchmark/*"
+    reason: >-
+      Reviewed: benchmark and eval-run artifacts mention deployment state files
+      only as eval expectations; skill does not install persistence malware.
+  - id: "E1"
+    path: "benchmark/*"
+    reason: >-
+      Reviewed: URLs in benchmark JSON are eval harness / fixture references,
+      not skill-initiated data exfiltration.
+  - id: "PE3"
+    path: "benchmark/*"
+    reason: >-
+      Reviewed: credential-path strings appear only in eval transcripts and
+      grading fixtures, not in skill runtime code paths.
 fingerprints: []

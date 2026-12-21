@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-# Prefer deploy_dir/.env VERSION over any inherited shell VERSION.
+# Prefer Compose env-file VERSION in deploy_dir over any inherited shell VERSION.
 unset VERSION
 
 deploy_dir=${1:-.}

@@ -411,7 +411,8 @@ def main() -> None:
   parser.add_argument("--from-deploy-inputs", action="store_true", help="Read deploy-inputs.json in deploy-dir")
   parser.add_argument(
     "--version",
-    help="Image tag for deploy_dir/.env VERSION (default: stable release from write_deployment_env.py)",
+    help="Image tag written as VERSION in the Compose env file under deploy_dir "
+         "(default: stable release from write_deployment_env.py)",
   )
   parser.add_argument("--camera-ids", nargs="+", metavar="CAMERA_ID")
   parser.add_argument("--streams", nargs="+", metavar="RTSP_URL")
