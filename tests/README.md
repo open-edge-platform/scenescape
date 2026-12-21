@@ -12,7 +12,9 @@ Tests support two deployment backends controlled by the `--backend` flag:
 
 ### Host system packages
 
-Install all required packages:
+Install all required packages.
+
+Ubuntu 24.04:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y \
@@ -24,27 +26,51 @@ sudo apt-get update && sudo apt-get install -y \
   libeigen3-dev
 ```
 
+Ubuntu 26.04 ships Python 3.14, which the pinned test dependencies (`numpy`,
+`open3d`) have no wheels for. Install the system packages and a user-local
+Python 3.12:
+
+```bash
+sudo apt-get update && sudo apt-get install -y \
+  build-essential \
+  xvfb \
+  libopencv-dev \
+  libeigen3-dev
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+```
+
+`make setup-pytest` creates `tests/.venv` with `python3.12` (falling back to
+`python3`) found on `PATH`; override it with
+`make setup-pytest TESTS_PYTHON=/path/to/python3.x`. A `tests/.venv` left
+unusable by a host Python change (for example after a release upgrade) is
+recreated automatically.
+
 **Note:** Firefox must be set up separately (see [Firefox Setup](#firefox-setup) below).
 
 ### Firefox Setup
 
-Firefox **must** be installed as a real binary (not snap), as snap Firefox is incompatible with Selenium.
+The UI tests need a real Firefox binary: Snap Firefox does not work with Selenium.
+Install `firefox-esr` from the Mozilla team PPA. The test harness prefers it over the
+Snap `firefox`, so both can stay installed (an upgrade from 24.04 to 26.04 reinstalls
+the Snap).
 
 **Manual setup**
 
-For Ubuntu 24.04+:
+For Ubuntu 24.04+ (including 26.04):
 
 ```bash
 sudo add-apt-repository -y ppa:mozillateam/ppa
 sudo apt-get update && sudo apt-get install -y firefox-esr
-sudo ln -sf /usr/bin/firefox-esr /usr/bin/firefox
 ```
 
 Verify Firefox is installed correctly:
 
 ```bash
-firefox --version  # Should show Mozilla Firefox (not snap)
+firefox-esr --version  # Should show Mozilla Firefox ESR
 ```
+
+To use a different Firefox build, set `FIREFOX_BIN=/path/to/firefox`.
 
 ### Docker backend
 
