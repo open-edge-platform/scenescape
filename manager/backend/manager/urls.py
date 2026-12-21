@@ -16,6 +16,7 @@ from manager.model_directory_view import ModelDirectory
 # Imports for REST API
 from django.urls import re_path
 from manager import api
+from manager import child_link_views
 
 handler404 = 'manager.views.page_not_found'
 
@@ -168,6 +169,16 @@ urlpatterns += [
   path("api/v1/import-scene/", api.SceneImportAPIView.as_view()),
   path("api/v1/childscene/preview-geospatial-transform/",
        api.PreviewGeospatialChildTransform.as_view()),
+  path(
+    "api/v1/scene/<uuid:scene_uid>/child-links/",
+    child_link_views.ChildLinks.as_view(),
+    name="api_child_links",
+  ),
+  path(
+    "api/v1/scene/<uuid:scene_uid>/child-links/placed/",
+    child_link_views.PlacedChild.as_view(),
+    name="api_child_links_placed",
+  ),
   path(
     "api/v1/scene/<uuid:pk>/generate-mesh/",
     api.GenerateSceneMesh.as_view(),
