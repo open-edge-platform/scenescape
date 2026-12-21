@@ -73,6 +73,9 @@ const GROUPS: {
   /** Scene-agnostic sheet (gallery / link child). */
   addHref?: string;
   addLabel?: string;
+  /** Scene-agnostic sheet (attach georeferenced scenes as children). */
+  attachHref?: string;
+  attachLabel?: string;
 }[] = [
   { type: "map", label: "Scene map" },
   {
@@ -104,6 +107,8 @@ const GROUPS: {
     label: "Child scenes",
     addHref: "?ss=child-create",
     addLabel: "Link child",
+    attachHref: "?ss=child-attach",
+    attachLabel: "Attach georeferenced scenes",
   },
   { type: "mark", label: "Tracked objects" },
 ];
@@ -1031,7 +1036,7 @@ export function Outliner({
 
   return (
     <div className="ss-outliner" role="listbox" aria-label="Scene outliner">
-      {GROUPS.map(({ type, label, addTool, addHref, addLabel }) => {
+      {GROUPS.map(({ type, label, addTool, addHref, addLabel, attachHref, attachLabel }) => {
         const members = GROUP_MEMBERS[type] ?? [type];
         const items = Object.values(entities)
           .filter((e) => members.includes(e.type))
@@ -1043,6 +1048,7 @@ export function Outliner({
               ? ungroupedTripwires(items)
               : items;
         const showSheetAdd = Boolean(isSuperuser && addHref);
+        const showSheetAttach = Boolean(isSuperuser && attachHref);
         const showToolAdd = Boolean(addTool);
         const mapMenu: AddMenuItem[] = [];
         if (type === "map" && isSuperuser) {
@@ -1211,6 +1217,17 @@ export function Outliner({
                     onClick={(ev) => ev.stopPropagation()}
                   >
                     <i className="bi bi-plus" aria-hidden="true" />
+                  </a>
+                ) : null}
+                {showSheetAttach && attachHref ? (
+                  <a
+                    className="ss-outliner-add"
+                    href={attachHref}
+                    title={attachLabel}
+                    aria-label={attachLabel}
+                    onClick={(ev) => ev.stopPropagation()}
+                  >
+                    <i className="bi bi-link-45deg" aria-hidden="true" />
                   </a>
                 ) : null}
               </div>

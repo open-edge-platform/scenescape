@@ -10,6 +10,7 @@ export type SheetAction =
   | "sensor-edit"
   | "child-create"
   | "child-edit"
+  | "child-attach"
   | "scene-create"
   | "scene-edit"
   | "scene-manage"
@@ -32,6 +33,7 @@ const ACTIONS = new Set<string>([
   "sensor-edit",
   "child-create",
   "child-edit",
+  "child-attach",
   "scene-create",
   "scene-edit",
   "scene-manage",

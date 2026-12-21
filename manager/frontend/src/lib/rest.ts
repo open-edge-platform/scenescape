@@ -291,6 +291,27 @@ export const api = {
       parent,
       child,
     }),
+  getChildLinks: (token: string, sceneUid: string) =>
+    restJson<{
+      results: { child: string; name: string; transform_source: string }[];
+    }>("GET", `/scene/${encodeURIComponent(sceneUid)}/child-links/`, token),
+  attachChildren: (token: string, sceneUid: string, children: string[]) =>
+    restJson<{
+      results: { child: string; name: string; status: string }[];
+    }>("POST", `/scene/${encodeURIComponent(sceneUid)}/child-links/`, token, {
+      children: children.map((child) => ({ child })),
+    }),
+  createPlacedChild: (
+    token: string,
+    sceneUid: string,
+    rect: { name: string; x: number; y: number; width: number; height: number },
+  ) =>
+    restJson<Record<string, unknown>>(
+      "POST",
+      `/scene/${encodeURIComponent(sceneUid)}/child-links/placed/`,
+      token,
+      rect,
+    ),
   createScene: (token: string, form: FormData) =>
     restForm("POST", "/scene", token, form),
   updateScene: (token: string, uid: string, form: FormData) =>
