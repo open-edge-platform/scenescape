@@ -461,3 +461,4 @@ The `ray` field is rotated (not translated) — it remains a direction vector.
 - [Observation Processor design](../../docs/design/observation-processor-service.md) — service that consumes this library
 - Eigen3 — [https://eigen.tuxfamily.org](https://eigen.tuxfamily.org)
 - Intel oneTBB — [https://github.com/oneapi-src/oneTBB](https://github.com/oneapi-src/oneTBB)
+$$
