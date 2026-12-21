@@ -368,11 +368,11 @@ When integrating third-party services (such as for geospatial mapping) into Scen
 
 The keys are supplied to the web container as the environment variables `GOOGLE_MAPS_API_KEY`, `MAPBOX_API_KEY` and `OHSOME_API_KEY` (see `sample_data/compose/compose.dl-streamer-example.yml`). Do not commit them to source control; keep them in an untracked `.env` file or your secret store.
 
-| Provider | Variable | Reaches the browser? | Used for |
-| --- | --- | --- | --- |
-| Google Maps | `GOOGLE_MAPS_API_KEY` | Yes. Embedded in the scene create/update pages and sent in requests to `maps.googleapis.com` (Maps JavaScript API, Places library, Static Maps API). | Geospatial map selection and map snapshots |
-| Mapbox | `MAPBOX_API_KEY` | Yes. Embedded in the scene create/update pages and used as the Mapbox GL access token. | Geospatial map selection and map snapshots |
-| ohsome (HeiGIT) | `OHSOME_API_KEY` | No. Read only by the manager server, which sends it as a bearer token to `api.heigit.org`. | Road and footway geometry for ROI generation |
+| Provider        | Variable              | Reaches the browser?                                                                                                                                 | Used for                                     |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Google Maps     | `GOOGLE_MAPS_API_KEY` | Yes. Embedded in the scene create/update pages and sent in requests to `maps.googleapis.com` (Maps JavaScript API, Places library, Static Maps API). | Geospatial map selection and map snapshots   |
+| Mapbox          | `MAPBOX_API_KEY`      | Yes. Embedded in the scene create/update pages and used as the Mapbox GL access token.                                                               | Geospatial map selection and map snapshots   |
+| ohsome (HeiGIT) | `OHSOME_API_KEY`      | No. Read only by the manager server, which sends it as a bearer token to `api.heigit.org`.                                                           | Road and footway geometry for ROI generation |
 
 Because the Google Maps and Mapbox keys are visible to every user who can open a scene page, they cannot be kept secret. Treat them as identifiers that must be restricted at the provider, so that a copied key is of little use to anyone else.
 
@@ -380,8 +380,8 @@ Because the Google Maps and Mapbox keys are visible to every user who can open a
 
 In the Google Cloud console, under **APIs & Services > Credentials**, edit the key and:
 
-- **Application restrictions:** select *Websites* (HTTP referrers) and add only the origins from which Scenescape is served, for example `https://scenescape.example.com/*`. Do not use `*` or broad wildcard domains.
-- **API restrictions:** select *Restrict key* and allow only the APIs Scenescape uses: Maps JavaScript API, Places API and Maps Static API.
+- **Application restrictions:** select _Websites_ (HTTP referrers) and add only the origins from which Scenescape is served, for example `https://scenescape.example.com/*`. Do not use `*` or broad wildcard domains.
+- **API restrictions:** select _Restrict key_ and allow only the APIs Scenescape uses: Maps JavaScript API, Places API and Maps Static API.
 - **Quotas and budget:** under **APIs & Services > Quotas**, set daily per-API request caps that match the expected use. In **Billing > Budgets & alerts**, create a budget with alert thresholds (for example 50%, 90% and 100%).
 - **Separate keys:** use a different key for each deployment, so that a key can be revoked without affecting other environments.
 
