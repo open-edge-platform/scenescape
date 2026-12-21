@@ -65676,6 +65676,12 @@ See ``src/mlkem-native/LICENSE`` for the full text of the licenses.
 81. Software released under the license BSD-2-Clause-Views AND BSD-2-Clause:
     dt_apriltags @ file:///tmp/dt_apriltags-3.3.0-py3-none-any.whl#sha256=7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
 
+dt_apriltags provenance (SceneScape autocalibration image):
+  Upstream license: BSD-2-Clause (lib-dt-apriltags and the bundled AprilTag library; the wheel itself carries no license metadata).
+  Source: https://github.com/duckietown/lib-dt-apriltags (cloned with its 'apriltags' submodule by `make vendor-deps` in autocalibration/Makefile).
+  Wheel: dt_apriltags-3.3.0-py3-none-any.whl, built from that source in autocalibration/Dockerfile (builder stage).
+  SHA-256: 7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
+
 ============================================================--- BSD-2-Clause-Views ---
 
 Copyright (c) <year> <owner> All rights reserved.
@@ -76045,7 +76051,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 -------------------------------------------------------------
 107. Software released under the license collection of licenses:
     busybox
-    gcr.io/distroless/cc-debian13@sha256:809d04afa1be033c441f76bb0051878c342fb76d0ea236bc6dc94b655fa0fbd6
+    gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
     python:3.11-slim-bookworm@sha256:94a8fee35252d06ab75856f15f12c7bae67b10e8a6da93c7fded82b2610926cd
 
 This component contains a collection of different licenses. Please refer to the original source for specific license terms.

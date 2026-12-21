@@ -91,6 +91,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /workspace/model_weights $SCENESCAPE_HOME/outputs /workspace/.cache/torch /workspace/.cache/huggingface \
     && chmod -R 1777 /workspace
 
+# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
+RUN pip3 install --no-cache-dir --upgrade 'pip>=26.2.0'
+
 # Copy service files and requirements
 COPY mapping/src $SCENESCAPE_HOME/
 COPY mapping/requirements_api.txt $SCENESCAPE_HOME/

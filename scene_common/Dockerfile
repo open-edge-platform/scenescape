@@ -32,6 +32,9 @@ RUN : \
         python3-scipy \
     && rm -rf /var/lib/apt/lists/*
 
+# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
+RUN pip3 install --no-cache-dir --upgrade 'pip>=26.2.0'
+
 # Install python dependencies
 COPY ./scene_common/requirements.txt /tmp/scene_common_requirements.txt
 RUN pip3 install --no-cache-dir -r /tmp/scene_common_requirements.txt \

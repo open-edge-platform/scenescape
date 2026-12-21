@@ -128,6 +128,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 
+# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
+RUN pip3 install --no-cache-dir --upgrade 'pip>=26.2.0'
+
 # Add user with specific UID/GID (not system user)
 RUN groupadd -g $GROUP_ID $WSUSER && \
     useradd -u $USER_ID -g $GROUP_ID -m -s /bin/bash $WSUSER && \

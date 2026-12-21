@@ -100,6 +100,9 @@ RUN : \
     && eval WSHOME=~$WSUSER \
     && chmod a+rX "${WSHOME}"
 
+# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
+RUN pip3 install --break-system-packages --no-cache-dir --upgrade 'pip>=26.2.0'
+
 # install only required runtime dependencies
 COPY controller/requirements-runtime.txt /tmp
 RUN : \

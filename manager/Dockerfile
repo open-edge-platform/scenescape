@@ -31,25 +31,21 @@ RUN : \
     && rm -rf /var/lib/apt/lists/*
 
 # mod_qos library is broken on debian 12, so we build it from source.
-# Use multiple download endpoints and dynamic extraction path to avoid pin-breakage.
-ARG MOD_QOS_VERSION=11.79
-RUN : \
-        ; MOD_QOS_ARCHIVE="/tmp/mod_qos-${MOD_QOS_VERSION}.tar.gz" \
-        ; for URL in \
-                "https://downloads.sourceforge.net/project/mod-qos/mod_qos-${MOD_QOS_VERSION}.tar.gz" \
-                "https://sourceforge.net/projects/mod-qos/files/mod_qos-${MOD_QOS_VERSION}.tar.gz/download" \
-                "https://sourceforge.net/projects/mod-qos/files/latest/download" \
-            ; do \
-                wget --tries=3 --waitretry=2 "$URL" -O "$MOD_QOS_ARCHIVE" && break || true; \
-            done \
-        ; test -s "$MOD_QOS_ARCHIVE" \
-        ; tar -xzf "$MOD_QOS_ARCHIVE" -C /tmp \
-        ; rm -f "$MOD_QOS_ARCHIVE" \
-        ; MOD_QOS_SRC_DIR="$(find /tmp -maxdepth 1 -type d -name 'mod_qos-*' | head -n1)" \
-        ; test -n "$MOD_QOS_SRC_DIR" \
-        ; cd "$MOD_QOS_SRC_DIR/apache2" \
-        ; apxs2 -i -a -c -lssl -lcrypto mod_qos.c \
-        ; rm -rf "$MOD_QOS_SRC_DIR"
+# 11.79 is no longer published on SourceForge; the pinned archive is verified by sha256
+# (checksum as published by SourceForge for this file). Update both ARGs together.
+ARG MOD_QOS_VERSION=11.81
+ARG MOD_QOS_SHA256=99c52bb6fbdf5739dcedf65008b462454869beb0a4daa729ff86d1d3349d78a3
+RUN set -eux \
+    && MOD_QOS_ARCHIVE="/tmp/mod_qos-${MOD_QOS_VERSION}.tar.gz" \
+    && wget --tries=3 --waitretry=2 \
+        "https://downloads.sourceforge.net/project/mod-qos/mod_qos-${MOD_QOS_VERSION}.tar.gz" \
+        -O "$MOD_QOS_ARCHIVE" \
+    && echo "${MOD_QOS_SHA256}  ${MOD_QOS_ARCHIVE}" | sha256sum -c - \
+    && tar -xzf "$MOD_QOS_ARCHIVE" -C /tmp \
+    && rm -f "$MOD_QOS_ARCHIVE" \
+    && cd "/tmp/mod_qos-${MOD_QOS_VERSION}/apache2" \
+    && apxs2 -i -a -c -lssl -lcrypto mod_qos.c \
+    && rm -rf "/tmp/mod_qos-${MOD_QOS_VERSION}"
 
 # ---------- Manager Runtime Stage ------------------
 FROM ${RUNTIME_OS_IMAGE} AS scenescape-manager-runtime
@@ -93,6 +89,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         sudo \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
+RUN pip3 install --no-cache-dir --upgrade 'pip>=26.2.0'
 
 # Runtime dependencies
 COPY ./manager/requirements-runtime.txt /tmp
