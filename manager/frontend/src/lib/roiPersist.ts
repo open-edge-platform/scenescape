@@ -161,11 +161,14 @@ async function persistSingleRegion(
 /**
  * Atomically sync ROI / tripwire geometry via the scene geometry batch endpoint.
  * Callers harvest Snap → model when needed; this path does not scrape the form.
+ * `isTripwireHidden` reports viewport visibility by tripwire uuid; a hidden
+ * unsaved OSM suggestion is not written.
  */
 export async function persistSceneGeometry(
   authToken: string,
   sceneId: string,
   options?: PersistGeometryOptions,
+  isTripwireHidden?: (uuid: string) => boolean,
 ): Promise<PersistGeometryResult> {
   if (options?.onlyRegionId) {
     return persistSingleRegion(authToken, sceneId, options.onlyRegionId);
@@ -181,12 +184,14 @@ export async function persistSceneGeometry(
     rois = getRoiList()
       .filter((r) => !isDroppedOnSave(r))
       .map(roiDraftFromModel);
-    trips = getTripwireList().map((t) => ({
-      uuid: t.uuid,
-      title: t.title,
-      points: t.points,
-      type: t.tripwire_type,
-    }));
+    trips = getTripwireList()
+      .filter((t) => !(t.osm_derived && isTripwireHidden?.(t.uuid)))
+      .map((t) => ({
+        uuid: t.uuid,
+        title: t.title,
+        points: t.points,
+        type: t.tripwire_type,
+      }));
   }
 
   const result = await api.saveSceneGeometry(authToken, sceneId, {

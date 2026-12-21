@@ -274,6 +274,20 @@ function applyGeometryPersistResult(
   return geo;
 }
 
+let tripwireHiddenPredicate: (uuid: string) => boolean = () => false;
+
+/** Scene page registers viewport visibility here while it is mounted. */
+export function setTripwireHiddenPredicate(
+  fn: (uuid: string) => boolean,
+): void {
+  tripwireHiddenPredicate = fn;
+}
+
+/** A hidden unsaved OSM tripwire suggestion is left out of the geometry save. */
+function isSkippedOnSave(e: TripwireEntity): boolean {
+  return e.osmDerived && tripwireHiddenPredicate(e.id);
+}
+
 export async function persistRegionEntity(
   e: RegionEntity,
 ): Promise<PersistGeometryResult | undefined> {
@@ -292,7 +306,9 @@ export async function persistTripwireEntity(
   const geo = await Promise.resolve(persistGeometry());
   const result = applyGeometryPersistResult(geo || undefined);
   const newId = result?.tripIds?.[e.id] ?? e.id;
-  markEntityPersistClean(newId);
+  if (!isSkippedOnSave(e)) {
+    markEntityPersistClean(newId);
+  }
   return result;
 }
 
@@ -398,16 +414,15 @@ export async function saveAllDirtyEntities(args: {
         saved += 1;
       }
       for (const t of trips) {
+        if (isSkippedOnSave(t)) {
+          continue;
+        }
         const newId = tripIds?.[t.id] ?? t.id;
         markEntityPersistClean(newId);
         saved += 1;
       }
       // Geometry-only dirty (no entity fingerprint change) still counts.
-      if (
-        regions.length === 0 &&
-        trips.length === 0 &&
-        args.geometryDirty
-      ) {
+      if (regions.length === 0 && trips.length === 0 && args.geometryDirty) {
         saved += 1;
       }
     } catch (err) {

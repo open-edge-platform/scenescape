@@ -109,23 +109,14 @@ def _scoped_uuid(model, query_uuid, scene):
   return query_uuid
 
 
-def _dedupe_name(name, seen):
-  """Append a numeric suffix to keep a name unique within one save batch.
-
-  shortcut: silently renames rather than rejecting the save; upgrade to a form
-  error if users need to be told about the collision instead.
-  """
-  seen[name] = seen.get(name, 0) + 1
-  return name if seen[name] == 1 else f"{name}-{seen[name]}"
-
-
 def _uuid_and_name(model, scene, item_uuid, title, default_prefix, seen_names):
-  """Resolve the uuid and de-duplicated name for one region/tripwire from a form save."""
+  """Resolve the uuid and batch-unique name for one region/tripwire from a form save."""
   # when a new item is created its uuid is invalid
   query_uuid = item_uuid if isinstance(item_uuid, str) and validate_uuid(item_uuid) else uuid.uuid4()
   query_uuid = _scoped_uuid(model, query_uuid, scene)
   name = str(title) if title else f"{default_prefix}_{query_uuid}"
-  return query_uuid, _dedupe_name(name, seen_names)
+  max_length = model._meta.get_field('name').max_length
+  return query_uuid, osm_tripwire.claim_name(name, seen_names, max_length)
 
 from scene_common.options import *
 from scene_common.scene_model import SceneModel
@@ -282,10 +273,11 @@ def _save_one_region(scene, roi, seen_names):
 
   Returns the saved Region.
   """
+  roi_type = str(getattr(roi, 'type', '') or '')
+  # Check the submitted title before suffixing, so an overlong title is rejected, not truncated.
+  _check_name_and_type('Region', str(roi.title or ''), roi_type, REGION_NAME_MAX_LENGTH, REGION_TYPE_MAX_LENGTH)
   # Use the provided title or default to "roi_<query_uuid>"
   query_uuid, roi_title = _uuid_and_name(Region, scene, roi.uuid, roi.title, 'roi', seen_names)
-  roi_type = str(getattr(roi, 'type', '') or '')
-  _check_name_and_type('Region', roi_title, roi_type, REGION_NAME_MAX_LENGTH, REGION_TYPE_MAX_LENGTH)
 
   region, _ = Region.objects.update_or_create(uuid=query_uuid, defaults={
     'scene': scene,
@@ -385,10 +377,11 @@ def _save_one_tripwire(scene, trip, seen_names):
     query_uuid = uuid.uuid4()
   query_uuid = _scoped_uuid(Tripwire, query_uuid, scene)
 
-  trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
-  trip_title = _dedupe_name(trip_title, seen_names)
   trip_type = str(getattr(trip, 'type', '') or '')
-  _check_name_and_type('Tripwire', trip_title, trip_type, TRIPWIRE_NAME_MAX_LENGTH, TRIPWIRE_TYPE_MAX_LENGTH)
+  # Check the submitted title before suffixing, so an overlong title is rejected, not truncated.
+  _check_name_and_type('Tripwire', str(trip.title or ''), trip_type, TRIPWIRE_NAME_MAX_LENGTH, TRIPWIRE_TYPE_MAX_LENGTH)
+  trip_title = trip.title if trip.title else f"tripwire_{query_uuid}"
+  trip_title = osm_tripwire.claim_name(trip_title, seen_names, TRIPWIRE_NAME_MAX_LENGTH)
 
   defaults = {'scene': scene, 'name': trip_title}
   if hasattr(trip, 'height'):
@@ -406,7 +399,7 @@ def _persist_rois(scene, rois, roi_objs):
   """Create/update rois and delete orphans. Returns client-uuid → server-uuid map."""
   roi_ids = {}
   current_region_ids = set()
-  seen_names = {}
+  seen_names = set()
   for raw, roi in zip(rois, roi_objs):
     client_uuid = str(raw.get('uuid') or '')
     region = _save_one_region(scene, roi, seen_names)
@@ -426,7 +419,7 @@ def _persist_tripwires(scene, tripwires, trip_objs):
   """Create/update tripwires and delete orphans. Returns client→server uuid map."""
   trip_ids = {}
   current_trip_ids = set()
-  seen_trip_names = {}
+  seen_trip_names = set()
   for raw, trip in zip(tripwires, trip_objs):
     client_uuid = str(raw.get('uuid') or '')
     tripwire = _save_one_tripwire(scene, trip, seen_trip_names)
@@ -1346,7 +1339,8 @@ class OsmTripwirePreviews(_OsmPreviewBase):
   crossing from the first into the second reports +1 in the controller.
 
   Optional "bounds" ({minX, minY, maxX, maxY} in scene-local meters) keeps any
-  tripwire that at least partially overlaps the selection, as in OsmRoiPreviews.
+  tripwire that at least partially overlaps the selection, as in OsmRoiPreviews. Without
+  bounds, the queried area is used. Names avoid the scene's existing tripwire names.
 
   Nothing is persisted; accept previews through OsmTripwires or the scene's Trips form.
   """
@@ -1375,9 +1369,14 @@ class OsmTripwirePreviews(_OsmPreviewBase):
 
   def build_result(self, scene, params):
     pairs, (bounds, bbox) = params
-    previews = osm_roi.build_roi_previews(scene, bbox)
+    # Unclipped ways keep each tripwire's full length, so the overlap filter below sees it whole.
+    previews = osm_roi.build_roi_previews(scene, bbox, clip=False)
+    if bounds is None:
+      bounds = osm_roi.query_area_bounds(scene, bbox)
+    reserved_names = Tripwire.objects.filter(scene=scene).values_list('name', flat=True)
     try:
-      return osm_tripwire.build_pair_tripwires(previews, pairs, bounds)
+      return osm_tripwire.build_pair_tripwires(
+        previews, pairs, bounds, reserved_names=reserved_names)
     except osm_tripwire.TripwireLimitError as e:
       log.warning(f"OSM tripwire limit exceeded while previewing tripwires: {e}")
       raise _PreviewRequestError(
@@ -1756,7 +1755,7 @@ class SceneRegionSave(APIView):
       others = Region.objects.filter(scene=scene)
       if validate_uuid(roi.uuid):
         others = others.exclude(uuid=roi.uuid)
-      seen_names = {name: 1 for name in others.values_list('name', flat=True)}
+      seen_names = set(others.values_list('name', flat=True))
       with transaction.atomic():
         region = _save_one_region(scene, roi, seen_names)
       transaction.on_commit(lambda: sendUpdateCommand(scene_id=scene.id))

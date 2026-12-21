@@ -546,43 +546,43 @@ class TestOsmRoiPreviewsBbox(TestCase):
 
 
 class TestSceneDetailOsmRoiState(TestCase):
-  """Verifies sceneDetail reports whether the Suggest ROIs with OSM action is enabled."""
+  """Verifies the scene bootstrap reports whether the Suggest ROIs with OSM action is enabled."""
 
   def setUp(self):
     self.user = User.objects.create_superuser("test_user", "test_user@intel.com", "testpassword")
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
-  def _get_scene_detail(self, map_type):
+  def _get_scene_bootstrap(self, map_type):
     scene = Scene.objects.create(name="test_scene_detail", map_type=map_type)
-    return self.client.get(reverse("sceneDetail", args=[scene.id]))
+    response = self.client.get(reverse("api_ui_bootstrap"), {"page": "scene", "id": str(scene.id)})
+    self.assertEqual(response.status_code, 200)
+    return json.loads(response.content)["scene"]
 
   def test_geospatial_map_with_api_key_enables_osm_roi(self):
     """A geospatial_map scene with the OSM API key configured has no disabled reason."""
     with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("geospatial_map")
+      scene = self._get_scene_bootstrap("geospatial_map")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertIsNone(response.context["osm_roi_disabled_reason"])
-    keys = [c["key"] for c in response.context["osm_tripwire_categories"]]
+    self.assertIsNone(scene["osmRoiDisabledReason"])
+    categories = self.client.get(reverse("osm_tripwire_categories"))
+    keys = [c["key"] for c in json.loads(categories.content)["categories"]]
     self.assertEqual(keys, ["road", "pedestrian", "bike", "other"])
 
   def test_geospatial_map_without_api_key_reports_missing_key(self):
     """A geospatial_map scene without the OSM API key reports the missing key."""
     with patch.dict(os.environ):
       os.environ.pop(API_KEY_ENV_VAR, None)
-      response = self._get_scene_detail("geospatial_map")
+      scene = self._get_scene_bootstrap("geospatial_map")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"],
+    self.assertEqual(scene["osmRoiDisabledReason"],
                      f"OSM API key ({API_KEY_ENV_VAR}) is not configured")
 
   def test_map_upload_scene_reports_not_geospatial(self):
     """A map_upload scene is reported as not geospatial, even when the API key is configured."""
     with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("map_upload")
+      scene = self._get_scene_bootstrap("map_upload")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
+    self.assertEqual(scene["osmRoiDisabledReason"], "Scene map is not geospatial")
 
 class TestOsmRois(TestCase):
   """Verifies osm-rois persists posted ROIs without touching other regions."""

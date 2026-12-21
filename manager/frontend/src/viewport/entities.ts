@@ -1173,6 +1173,34 @@ async function seedSensors(
   );
 }
 
+/**
+ * Geometry carries no `visible` flag. A reseed keeps a hidden unsaved OSM
+ * tripwire suggestion hidden; every other entity seeds visible.
+ */
+export function keepHiddenOsmSuggestions<
+  T extends RegionEntity | TripwireEntity,
+>(seeded: T[], stored: Record<string, ViewportEntity>): T[] {
+  return seeded.map((e) =>
+    e.type === "tripwire" && e.osmDerived && stored[e.id]?.visible === false
+      ? { ...e, visible: false }
+      : e,
+  );
+}
+
+/**
+ * Ids to capture as clean on seed. Drafts and unsaved OSM tripwire
+ * suggestions get no baseline, so they stay dirty (Save enabled) until saved.
+ */
+export function seedBaselineIds(
+  regions: RegionEntity[],
+  tripwires: TripwireEntity[],
+): string[] {
+  return [
+    ...regions.map((e) => e.id),
+    ...tripwires.filter((e) => !e.osmDerived).map((e) => e.id),
+  ].filter((id) => !id.startsWith("draft-"));
+}
+
 /** Signature to skip no-op reseeds from geometry notifications. */
 function geometrySignature(): string {
   const { regions, tripwires } = seedEntitiesFromGeometry();
@@ -1277,7 +1305,10 @@ export function useViewportEntities(
         return;
       }
       lastSignature = signature;
-      const { regions, tripwires } = seedEntitiesFromGeometry();
+      const seeded = seedEntitiesFromGeometry();
+      const stored = getViewportState().entities;
+      const regions = keepHiddenOsmSuggestions(seeded.regions, stored);
+      const tripwires = keepHiddenOsmSuggestions(seeded.tripwires, stored);
       const keep = new Set<string>();
       for (const e of [...regions, ...tripwires]) {
         keep.add(e.id);
@@ -1293,13 +1324,9 @@ export function useViewportEntities(
         }
       }
       getViewportState().upsertEntities([...regions, ...tripwires]);
-      // Unsaved drafts keep no baseline so they stay dirty until saved.
-      getPersistState().captureBaselines(
-        [...regions, ...tripwires]
-          .map((e) => e.id)
-          .filter((id) => !id.startsWith("draft-")),
-        { onlyMissing: true },
-      );
+      getPersistState().captureBaselines(seedBaselineIds(regions, tripwires), {
+        onlyMissing: true,
+      });
     };
 
     seedFromModel();

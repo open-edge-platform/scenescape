@@ -62,4 +62,34 @@ describe("tripwire batch save", () => {
 
     expect(getTripwireList()[0].osm_derived).toBeFalsy();
   });
+
+  it.each([
+    { osm: true, hidden: true, sent: false },
+    { osm: true, hidden: false, sent: true },
+    { osm: false, hidden: true, sent: true },
+    { osm: false, hidden: false, sent: true },
+  ])(
+    "saves a tripwire unless it is an unsaved hidden OSM suggestion (osm=$osm, hidden=$hidden)",
+    async ({ osm, hidden, sent }) => {
+      upsertTripMeta(GATE, {
+        title: "Gate",
+        tripwire_type: "Door",
+        osm_derived: osm,
+        points: LINE,
+      });
+
+      await persistSceneGeometry(
+        "token",
+        "scene-1",
+        undefined,
+        () => hidden,
+      );
+
+      const payload = saveSceneGeometry.mock.calls[0][2] as {
+        tripwires: { uuid: string }[];
+      };
+      expect(payload.tripwires.map((t) => t.uuid)).toEqual(sent ? [GATE] : []);
+      expect(getTripwireList()[0].osm_derived).toBe(osm && hidden);
+    },
+  );
 });

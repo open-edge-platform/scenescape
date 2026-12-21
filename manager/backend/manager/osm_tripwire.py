@@ -14,7 +14,7 @@ import math
 import re
 import uuid
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import linemerge, unary_union
@@ -337,12 +337,14 @@ def build_pair_tripwires(
   previews: List[Dict[str, Any]],
   pairs: Sequence[Tuple[str, str]],
   bounds: Optional[Dict[str, float]] = None,
+  reserved_names: Iterable[str] = (),
 ) -> List[Dict[str, Any]]:
   """Tripwires on the boundary of each directed (first, second) category pair.
 
   A tripwire lies on the first category's edge touching the second and is oriented so that
   crossing from the first into the second reports +1. Pairs must already be validated.
-  When bounds is given, only tripwires overlapping it are kept.
+  When bounds is given, only tripwires overlapping it are kept. Names are unique within the
+  batch and avoid reserved_names, such as the names of tripwires already in the scene.
 
   Raises:
     TripwireLimitError: if more tripwires than get_max_tripwires() result.
@@ -357,7 +359,7 @@ def build_pair_tripwires(
     tripwires.extend(found)
     if len(tripwires) > limit:
       raise TripwireLimitError(f"Preview exceeds the limit of {limit} tripwires")
-  _number_repeated_names(tripwires)
+  _assign_unique_names(tripwires, reserved_names)
   return tripwires
 
 
@@ -370,27 +372,33 @@ def build_boundary_tripwires(
   return build_pair_tripwires(previews, pairs_from_categories(categories), bounds)
 
 
-def _number_repeated_names(tripwires: List[Dict[str, Any]]) -> None:
-  """Make names unique by appending -2, -3, ... to repeats, never reusing an existing name."""
-  original_names = {tripwire["name"] for tripwire in tripwires}
-  taken = set()
-  for tripwire in tripwires:
-    name = tripwire["name"]
-    if name in taken:
-      name = _unused_suffixed_name(name, taken | original_names)
+def suffixed_name(name: str, number: int, max_length: int) -> str:
+  """Return name with a -number suffix; the base is cut so the result fits max_length."""
+  suffix = f"-{number}"
+  return name[:max_length - len(suffix)] + suffix
+
+
+def claim_name(name: str, taken: set, max_length: int, avoid: frozenset = frozenset()) -> str:
+  """Return name if unused, else its first -N suffixed form that is free, and mark it taken."""
+  if name not in taken:
     taken.add(name)
-    tripwire["name"] = name
-
-
-def _unused_suffixed_name(name: str, unavailable: set) -> str:
-  """First -N suffixed form of name, within the name limit, that is not in unavailable."""
+    return name
   number = 2
-  while True:
-    suffix = f"-{number}"
-    candidate = name[:TRIPWIRE_NAME_MAX_LENGTH - len(suffix)] + suffix
-    if candidate not in unavailable:
-      return candidate
+  candidate = suffixed_name(name, number, max_length)
+  while candidate in taken or candidate in avoid:
     number += 1
+    candidate = suffixed_name(name, number, max_length)
+  taken.add(candidate)
+  return candidate
+
+
+def _assign_unique_names(tripwires: List[Dict[str, Any]], reserved_names: Iterable[str]) -> None:
+  """Make names unique across the batch and reserved_names by numbering repeats with -N."""
+  batch_names = frozenset(tripwire["name"] for tripwire in tripwires)
+  taken = set(reserved_names)
+  for tripwire in tripwires:
+    tripwire["name"] = claim_name(
+      tripwire["name"], taken, TRIPWIRE_NAME_MAX_LENGTH, avoid=batch_names)
 
 
 def tripwire_overlaps_bounds(points: List[Tuple[float, float]], bounds: Dict[str, float]) -> bool:

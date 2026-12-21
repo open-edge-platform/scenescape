@@ -373,20 +373,23 @@ def test_orient_toward(coords, second_only, first_only, expected):
 # --- names ----------------------------------------------------------------------------------
 
 
-def test_number_repeated_names_with_three_or_more():
-  tripwires = [{"name": "A / B"} for _ in range(4)] + [{"name": "C / D"}]
+@pytest.mark.parametrize(
+  ("names", "reserved", "expected"),
+  [
+    pytest.param(["A / B"] * 4 + ["C / D"], (), ["A / B", "A / B-2", "A / B-3", "A / B-4", "C / D"],
+                 id="repeats are numbered and others untouched"),
+    pytest.param(["A / B", "A / B", "A / B-2"], (), ["A / B", "A / B-3", "A / B-2"],
+                 id="suffix skips a name used later in the batch"),
+    pytest.param(["A / B"], ("A / B", "A / B-2"), ["A / B-3"],
+                 id="suffix skips reserved scene names"),
+  ],
+)
+def test_assign_unique_names_across_batch_and_reserved(names, reserved, expected):
+  tripwires = [{"name": name} for name in names]
 
-  osm_tripwire._number_repeated_names(tripwires)
+  osm_tripwire._assign_unique_names(tripwires, reserved)
 
-  assert [t["name"] for t in tripwires] == ["A / B", "A / B-2", "A / B-3", "A / B-4", "C / D"]
-
-
-def test_number_repeated_names_skips_suffixes_already_in_use():
-  tripwires = [{"name": "A / B"}, {"name": "A / B"}, {"name": "A / B-2"}]
-
-  osm_tripwire._number_repeated_names(tripwires)
-
-  assert [t["name"] for t in tripwires] == ["A / B", "A / B-3", "A / B-2"]
+  assert [t["name"] for t in tripwires] == expected
 
 
 @pytest.mark.parametrize(

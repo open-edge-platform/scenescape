@@ -34,12 +34,15 @@ def _ring(x0, y0, x1, y1):
   return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+# Previews sit at y 40..50, inside the fixture scene's default query-area bounds (about y 14..86).
+
+
 def _roi_previews():
   """A road with a sidewalk on its east side and a bike path beyond the sidewalk."""
   return [
-    {"type": "residential", "name": "Main St", "points": _ring(0, 0, 10, 10)},
-    {"type": "footway", "name": "Sidewalk", "points": _ring(10, 0, 20, 10)},
-    {"type": "cycleway", "name": "Bike Lane", "points": _ring(20, 0, 30, 10)},
+    {"type": "residential", "name": "Main St", "points": _ring(0, 40, 10, 50)},
+    {"type": "footway", "name": "Sidewalk", "points": _ring(10, 40, 20, 50)},
+    {"type": "cycleway", "name": "Bike Lane", "points": _ring(20, 40, 30, 50)},
   ]
 
 
@@ -148,8 +151,8 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
         self.assertEqual(response.status_code, 400)
 
   def test_bounds_keeps_partially_overlapping_tripwire_and_drops_disjoint_one(self):
-    # The tripwire runs along x=10 from y=0 to y=10.
-    partial = {"minX": 9, "minY": 8, "maxX": 12, "maxY": 40}
+    # The tripwire runs along x=10 from y=40 to y=50.
+    partial = {"minX": 9, "minY": 45, "maxX": 12, "maxY": 80}
     disjoint = {"minX": 100, "minY": 100, "maxX": 101, "maxY": 101}
 
     with patch(BUILD_PREVIEWS, return_value=_roi_previews()):
@@ -161,6 +164,34 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
     (tripwire,) = json.loads(kept.content)["tripwires"]
     self.assertEqual(tripwire["name"], "Main St / Sidewalk")
     self.assertEqual(json.loads(dropped.content)["tripwires"], [])
+
+  def test_overlap_filter_and_reserved_names_with_far_previews(self):
+    far = [
+      {"type": "residential", "name": "Far Road", "points": _ring(300, 300, 310, 310)},
+      {"type": "footway", "name": "Far Walk", "points": _ring(310, 300, 320, 310)},
+    ]
+    cases = [
+      ("default area keeps the crossing tripwire", None, [], "Main St / Sidewalk"),
+      ("explicit bounds keep the crossing tripwire",
+       {"minX": 9, "minY": 45, "maxX": 12, "maxY": 80}, [], "Main St / Sidewalk"),
+      ("scene tripwire names are avoided", None, ["Main St / Sidewalk"], "Main St / Sidewalk-2"),
+    ]
+    for label, bounds, existing, expected_name in cases:
+      with self.subTest(label):
+        Tripwire.objects.filter(scene=self.scene).delete()
+        for name in existing:
+          Tripwire.objects.create(scene=self.scene, name=name, tripwire_type="Road -> Pedestrian")
+        payload = {"types": ["road", "pedestrian"]}
+        if bounds is not None:
+          payload["bounds"] = bounds
+
+        with patch(BUILD_PREVIEWS, return_value=_roi_previews() + far):
+          response = _post_previews(self.client, self.scene.id, payload)
+
+        self.assertEqual(response.status_code, 200)
+        (tripwire,) = json.loads(response.content)["tripwires"]
+        self.assertEqual(tripwire["name"], expected_name)
+        self.assertEqual({tuple(p) for p in tripwire["points"]}, {(10, 40), (10, 50)})
 
   def test_scene_missing_prerequisites_returns_400(self):
     cases = [
@@ -192,9 +223,9 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
   def test_errors_are_mapped_without_leaking_internals(self):
     query = "manager.osm_roi.osm_query.query_osm_ways_geometry"
     capped_previews = [
-      {"type": "residential", "name": "Main St", "points": _ring(10, 0, 20, 10)},
-      {"type": "footway", "name": "West Walk", "points": _ring(0, 0, 10, 10)},
-      {"type": "footway", "name": "East Walk", "points": _ring(20, 0, 30, 10)},
+      {"type": "residential", "name": "Main St", "points": _ring(10, 40, 20, 50)},
+      {"type": "footway", "name": "West Walk", "points": _ring(0, 40, 10, 50)},
+      {"type": "footway", "name": "East Walk", "points": _ring(20, 40, 30, 50)},
     ]
     cases = [
       ("OsmRoiError", BUILD_PREVIEWS, {"side_effect": OsmRoiError("internal detail")}, {},
@@ -219,7 +250,7 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
         if leaked:
           self.assertNotIn(leaked, error)
 
-  def test_second_preview_reuses_the_osm_ways_cache(self):
+  def test_each_preview_queries_unclipped_ways_without_caching_them(self):
     ways = [{
       "type": "footway",
       "coords": [[MAP_CORNERS_LLA[0][0], MAP_CORNERS_LLA[0][1]],
@@ -233,7 +264,11 @@ class TestOsmTripwirePreviews(_OsmTripwireTestBase):
 
     self.assertEqual(first.status_code, 200)
     self.assertEqual(second.status_code, 200)
-    query.assert_called_once()
+    self.assertEqual(query.call_count, 2)
+    for call in query.call_args_list:
+      self.assertIs(call.kwargs["clip"], False)
+    self.scene.refresh_from_db()
+    self.assertIsNone(self.scene.osm_ways_cache)
 
 
 class TestOsmTripwireCategories(_OsmTripwireTestBase):
@@ -466,3 +501,19 @@ class TestSceneGeometryTripwires(_OsmTripwireTestBase):
                             "type": "x" * (limit + 1), "points": [[0, 0], [1, 1]]}])
     self.assertEqual(response.status_code, 400)
     self.assertFalse(Tripwire.objects.filter(scene=self.scene).exists())
+
+  def test_duplicate_titles_in_batch_are_saved_with_unique_names(self):
+    limit = Tripwire._meta.get_field("name").max_length
+    long_title = "x" * limit
+    response = self._post([
+      {"uuid": str(uuid.uuid4()), "title": "Main St", "points": [[0, 0], [1, 1]]},
+      {"uuid": str(uuid.uuid4()), "title": "Main St", "points": [[2, 2], [3, 3]]},
+      {"uuid": str(uuid.uuid4()), "title": "Main St-2", "points": [[4, 4], [5, 5]]},
+      {"uuid": str(uuid.uuid4()), "title": long_title, "points": [[6, 6], [7, 7]]},
+      {"uuid": str(uuid.uuid4()), "title": long_title, "points": [[8, 8], [9, 9]]},
+    ])
+    self.assertEqual(response.status_code, 200)
+    names = list(Tripwire.objects.filter(scene=self.scene).values_list("name", flat=True))
+    self.assertEqual(len(names), 5)
+    self.assertEqual(len(set(names)), 5)
+    self.assertTrue(all(len(name) <= limit for name in names))

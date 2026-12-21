@@ -16,6 +16,7 @@ import {
   validMergePicks,
 } from "./regionVertexEdit";
 import type { Ring } from "../scene/map/polygonGeometry";
+import type { MergePick } from "../scene/map/roiEdit";
 import type { RegionEntity, TripwireEntity, ViewportEntity } from "./types";
 
 const square: Ring = [
@@ -321,7 +322,7 @@ describe("mergeTripwirePicks", () => {
     expect(merged?.keep.b).toEqual([20, 4]);
   });
 
-  it("reverses a tripwire so its picked end sits on the wall", () => {
+  it("keeps the first tripwire's direction when its start is picked", () => {
     const apart = {
       t1: tripwire("t1", [
         [0, 0],
@@ -337,13 +338,13 @@ describe("mergeTripwirePicks", () => {
       { uuid: "t2", index: 1 },
     ]);
     expect(merged?.keep.points).toEqual([
-      [10, 0],
-      [0, 0],
-      [20, 4],
       [12, 4],
+      [20, 4],
+      [0, 0],
+      [10, 0],
     ]);
-    expect(merged?.keep.a).toEqual([10, 0]);
-    expect(merged?.keep.b).toEqual([12, 4]);
+    expect(merged?.keep.a).toEqual([12, 4]);
+    expect(merged?.keep.b).toEqual([10, 0]);
   });
 
   it("keeps the first tripwire's name and type", () => {
@@ -370,6 +371,25 @@ describe("mergeTripwirePicks", () => {
     };
     expect(
       mergeTripwirePicks(bent, [
+        { uuid: "t1", index: 1 },
+        { uuid: "t2", index: 0 },
+      ]),
+    ).toBeNull();
+  });
+
+  it("rejects a join that retraces a segment of the first tripwire", () => {
+    const retrace = {
+      t1: tripwire("t1", [
+        [0, 0],
+        [10, 0],
+      ]),
+      t2: tripwire("t2", [
+        [10, 0],
+        [5, 0],
+      ]),
+    };
+    expect(
+      mergeTripwirePicks(retrace, [
         { uuid: "t1", index: 1 },
         { uuid: "t2", index: 0 },
       ]),
@@ -416,6 +436,114 @@ describe("mergeTripwirePicks", () => {
         { uuid: "t2", index: 0 },
       ]),
     ).toBeNull();
+  });
+
+  it.each<[string, Ring, Ring, MergePick[]]>([
+    [
+      "a fold-back at the end of the first",
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [10, 0],
+        [5, 0],
+      ],
+      [
+        { uuid: "t1", index: 1 },
+        { uuid: "t2", index: 0 },
+      ],
+    ],
+    [
+      "a fold-back at the start of the first",
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [0, 0],
+        [5, 0],
+      ],
+      [
+        { uuid: "t1", index: 0 },
+        { uuid: "t2", index: 0 },
+      ],
+    ],
+  ])("rejects %s", (_name, first, second, picks) => {
+    const pair = {
+      t1: tripwire("t1", first),
+      t2: tripwire("t2", second),
+    };
+    expect(mergeTripwirePicks(pair, picks)).toBeNull();
+  });
+
+  it.each<[string, Ring, Ring, MergePick[], Ring]>([
+    [
+      "a right-angle turn",
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [10, 0],
+        [10, 10],
+      ],
+      [
+        { uuid: "t1", index: 1 },
+        { uuid: "t2", index: 0 },
+      ],
+      [
+        [0, 0],
+        [10, 0],
+        [10, 10],
+      ],
+    ],
+    [
+      "a straight continuation",
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [10, 0],
+        [20, 0],
+      ],
+      [
+        { uuid: "t1", index: 1 },
+        { uuid: "t2", index: 0 },
+      ],
+      [
+        [0, 0],
+        [10, 0],
+        [20, 0],
+      ],
+    ],
+    [
+      "a right-angle turn at the first's start",
+      [
+        [0, 0],
+        [10, 0],
+      ],
+      [
+        [0, 10],
+        [0, 0],
+      ],
+      [
+        { uuid: "t1", index: 0 },
+        { uuid: "t2", index: 1 },
+      ],
+      [
+        [0, 10],
+        [0, 0],
+        [10, 0],
+      ],
+    ],
+  ])("accepts %s", (_name, first, second, picks, expected) => {
+    const pair = {
+      t1: tripwire("t1", first),
+      t2: tripwire("t2", second),
+    };
+    expect(mergeTripwirePicks(pair, picks)?.keep.points).toEqual(expected);
   });
 
   it("needs exactly two picks on two different tripwires", () => {

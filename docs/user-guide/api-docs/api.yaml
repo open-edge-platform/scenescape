@@ -1416,7 +1416,7 @@ paths:
               properties:
                 bbox:
                   type: object
-                  description: Geographic (lon/lat) box in degrees. Preferred for the Select Area tool. Requests with a bbox bypass the per-scene cache.
+                  description: Geographic (lon/lat) box in degrees. Preferred for the Select area tool. Requests with a bbox bypass the per-scene cache.
                   required:
                     - south
                     - west
@@ -1600,7 +1600,7 @@ paths:
                 tripwires:
                   type: array
                   description: >
-                    Each tripwire is a two-point segment with ordered `points`. Point order
+                    Each tripwire is a line with at least two ordered `points`. Point order
                     sets the direction and is preserved on save.
                   items:
                     type: object
@@ -1698,7 +1698,7 @@ paths:
       description: |
         Computes candidate tripwires without persisting anything. The scene must have geospatial bounds set (map_corners_lla).
 
-        Send either `types` or `pairs`, not both. A category is a preset key (`road`, `pedestrian`, `bike`, `other`; list them with `GET /osm-tripwire-categories`) or a raw OpenStreetMap way type such as `footway` or `residential`. For each ordered pair (first, second) the tripwires lie on the edge where the first category touches the second, and crossing from the first into the second reports direction `1`. Every tripwire is one straight two-point segment; point order sets the direction.
+        Send either `types` or `pairs`, not both. A category is a preset key (`road`, `pedestrian`, `bike`, `other`; list them with `GET /osm-tripwire-categories`) or a raw OpenStreetMap way type such as `footway` or `residential`. For each ordered pair (first, second) the tripwires lie on the edge where the first category touches the second, and crossing from the first into the second reports direction `1`. Every tripwire is one straight segment with at least two ordered points; point order sets the direction.
 
         `bounds` are matched against the un-rotated scene-local points. When the scene `map_bearing` is not 0, the rectangle drawn on the rotated canvas does not line up with them (known limitation).
       parameters:

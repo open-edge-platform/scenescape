@@ -176,8 +176,22 @@ function segmentsTouch(p1: Pt, p2: Pt, p3: Pt, p4: Pt): boolean {
   );
 }
 
-/** True when no two non-adjacent segments of the open polyline touch. */
+/** True when a→b and b→c are collinear and reverse direction. */
+function isFoldBack(a: Pt, b: Pt, c: Pt): boolean {
+  const ux = b[0] - a[0];
+  const uy = b[1] - a[1];
+  const vx = c[0] - b[0];
+  const vy = c[1] - b[1];
+  return sign(ux * vy - uy * vx) === 0 && sign(ux * vx + uy * vy) < 0;
+}
+
+/** True when no adjacent segments fold back and no other segments touch. */
 function isSimplePolyline(points: Pt[]): boolean {
+  for (let i = 0; i + 2 < points.length; i++) {
+    if (isFoldBack(points[i], points[i + 1], points[i + 2])) {
+      return false;
+    }
+  }
   for (let i = 0; i < points.length - 1; i++) {
     for (let j = i + 2; j < points.length - 1; j++) {
       if (segmentsTouch(points[i], points[i + 1], points[j], points[j + 1])) {
@@ -189,10 +203,10 @@ function isSimplePolyline(points: Pt[]): boolean {
 }
 
 /**
- * Join two picked tripwires at their picked end points. The first keeps its
- * points up to its pick, a wall runs to the second's pick, and the second's
- * points follow. Coincident picks become one point. Null when a pick is not an
- * end point or the joined line would cross itself.
+ * Join two picked tripwires at a picked end point. The first keeps its points
+ * and direction; the second is attached at that end, with a wall to its pick.
+ * Coincident picks become one point. Null when a pick is not an end point or
+ * the joined line would fold back or cross itself.
  */
 export function mergeTripwirePicks(
   entities: Record<string, ViewportEntity>,
@@ -215,14 +229,15 @@ export function mergeTripwirePicks(
   const pb = b.points[picks[1].index];
   const coincide =
     Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < MERGE_COINCIDE_EPS;
-  const first =
-    picks[0].index === a.points.length - 1 ? a.points : [...a.points].reverse();
-  const second = picks[1].index === 0 ? b.points : [...b.points].reverse();
-  const joined = coincide ? second.slice(1) : second;
-  const points: [number, number][] = [...first, ...joined].map(([x, y]) => [
-    x,
-    y,
-  ]);
+  const appendToEnd = picks[0].index !== 0;
+  const pickIsStart = picks[1].index === 0;
+  // Oriented so the picked end meets the first's picked end.
+  const second =
+    pickIsStart === appendToEnd ? b.points : [...b.points].reverse();
+  const joined = appendToEnd
+    ? [...a.points, ...(coincide ? second.slice(1) : second)]
+    : [...(coincide ? second.slice(0, -1) : second), ...a.points];
+  const points: [number, number][] = joined.map(([x, y]) => [x, y]);
   if (!isSimplePolyline(points)) {
     return null;
   }

@@ -16,14 +16,119 @@ import {
   buildChild,
   buildTripwire,
   childViewportId,
+  keepHiddenOsmSuggestions,
   lookAtOriginEuler,
   restPoseToRigEuler,
+  seedBaselineIds,
   TRIPWIRE_CURTAIN_HEIGHT,
   tripwirePlusNormal,
 } from "./entities";
-import type { CameraEntity, ChildSceneEntity, TripwireEntity } from "./types";
+import type {
+  CameraEntity,
+  ChildSceneEntity,
+  RegionEntity,
+  TripwireEntity,
+  ViewportEntity,
+} from "./types";
 
 const D2R = Math.PI / 180;
+
+function tripEntity(
+  id: string,
+  patch: Partial<TripwireEntity> = {},
+): TripwireEntity {
+  return {
+    id,
+    type: "tripwire",
+    name: id,
+    visible: true,
+    points: [
+      [0, 0],
+      [1, 1],
+    ],
+    a: [0, 0],
+    b: [1, 1],
+    color: "#ff9f0a",
+    tripwireType: "",
+    osmDerived: false,
+    ...patch,
+  };
+}
+
+function regionEntity(
+  id: string,
+  patch: Partial<RegionEntity> = {},
+): RegionEntity {
+  return {
+    id,
+    type: "region",
+    name: id,
+    visible: true,
+    points: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ],
+    min: [0, 0],
+    max: [1, 1],
+    height: 1,
+    color: "#0a84ff",
+    volumetric: false,
+    bufferSize: 0,
+    roiType: "",
+    osmDerived: false,
+    occupancy: { greenMin: 0, yellowMin: 0, redMin: 0, rangeMax: 0 },
+    ...patch,
+  };
+}
+
+describe("keepHiddenOsmSuggestions", () => {
+  it("keeps an unsaved hidden OSM tripwire suggestion hidden on reseed", () => {
+    const stored: Record<string, ViewportEntity> = {
+      osm: tripEntity("osm", { osmDerived: true, visible: false }),
+    };
+    const [seeded] = keepHiddenOsmSuggestions(
+      [tripEntity("osm", { osmDerived: true })],
+      stored,
+    );
+    expect(seeded.visible).toBe(false);
+  });
+
+  it.each([
+    [
+      "a regular tripwire",
+      tripEntity("e1"),
+      tripEntity("e1", { visible: false }),
+    ],
+    [
+      "a regular region",
+      regionEntity("e1"),
+      regionEntity("e1", { visible: false }),
+    ],
+    [
+      "an OSM region suggestion",
+      regionEntity("e1", { osmDerived: true }),
+      regionEntity("e1", { osmDerived: true, visible: false }),
+    ],
+  ])("seeds %s visible on reseed", (_name, seeded, prev) => {
+    const [result] = keepHiddenOsmSuggestions([seeded], { e1: prev });
+    expect(result.visible).toBe(true);
+  });
+});
+
+describe("seedBaselineIds", () => {
+  it("gives an unsaved OSM tripwire suggestion no baseline", () => {
+    const ids = seedBaselineIds(
+      [],
+      [tripEntity("saved"), tripEntity("osm", { osmDerived: true })],
+    );
+    expect(ids).toEqual(["saved"]);
+  });
+
+  it("still gives no baseline to drafts", () => {
+    expect(seedBaselineIds([], [tripEntity("draft-1")])).toEqual([]);
+  });
+});
 
 function quatFromDeg([x, y, z]: [number, number, number]): Quaternion {
   return new Quaternion().setFromEuler(

@@ -431,22 +431,36 @@ def _cache_is_current(scene: Scene, current_bbox: List[float]) -> bool:
   )
 
 
-def _get_or_fetch_ways(
-  scene: Scene, bbox: Optional[osm_query.BoundingBox] = None
-) -> List[Dict[str, Any]]:
-  """Return OSM ways for the scene, or for an explicit bbox (uncached)."""
+def _query_area(
+  scene: Scene, bbox: Optional[osm_query.BoundingBox]
+) -> Tuple[float, float, float, float]:
+  """(south, west, north, east) of the OSM query: the explicit bbox, else the scene's map corners."""
   if bbox is not None:
-    # Ad-hoc area: skip the scene cache so it keeps the map-corners result.
-    return osm_query.query_osm_ways_geometry(bbox.south, bbox.west, bbox.north, bbox.east)
+    return bbox.south, bbox.west, bbox.north, bbox.east
   frame_corners = scene.frameCornersLLA()
   if not frame_corners:
     raise OsmRoiError(
       "Scene map corners (map_corners_lla) not set; cannot derive OSM query bounding box"
     )
+  return bbox_from_map_corners(frame_corners)
 
-  south, west, north, east = bbox_from_map_corners(frame_corners)
+
+def _get_or_fetch_ways(
+  scene: Scene, bbox: Optional[osm_query.BoundingBox] = None, clip: bool = True
+) -> List[Dict[str, Any]]:
+  """Return OSM ways for the scene, or for an explicit bbox or unclipped query.
+
+  Only the clipped map-corners result is cached on the scene. Ad-hoc bboxes and unclipped
+  queries skip the cache, so they never read or overwrite that entry.
+  """
+  south, west, north, east = _query_area(scene, bbox)
+  if not clip:
+    return osm_query.query_osm_ways_geometry(south, west, north, east, clip=False)
+  if bbox is not None:
+    # Ad-hoc area: skip the scene cache so it keeps the map-corners result.
+    return osm_query.query_osm_ways_geometry(south, west, north, east)
+
   current_bbox = [south, west, north, east]
-
   if _cache_is_current(scene, current_bbox):
     return scene.osm_ways_cache
 
@@ -455,6 +469,23 @@ def _get_or_fetch_ways(
   scene.osm_ways_cache_bbox = current_bbox
   scene.save(update_fields=["osm_ways_cache", "osm_ways_cache_bbox"])
   return ways
+
+
+def query_area_bounds(
+  scene: Scene, bbox: Optional[osm_query.BoundingBox] = None
+) -> Dict[str, float]:
+  """Scene-local (minX, minY, maxX, maxY) extent of the area build_roi_previews queries.
+
+  The four query corners are converted and their bounding box returned, so for a rotated
+  map the extent is slightly larger than the area itself.
+  """
+  if not scene.trs_matrix:
+    raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
+  south, west, north, east = _query_area(scene, bbox)
+  trs_inv = _invert_trs(scene.trs_matrix)
+  xs, ys = zip(*(_lla_to_local_xy_with_inverse(trs_inv, lat, lng)
+                 for lat in (south, north) for lng in (west, east)))
+  return {"minX": min(xs), "minY": min(ys), "maxX": max(xs), "maxY": max(ys)}
 
 
 def _way_local_coords(trs_inv, coords_lla) -> Optional[List[Tuple[float, float]]]:
@@ -489,7 +520,7 @@ def _previews_for_way(way: Dict[str, Any], trs_inv) -> List[Dict[str, Any]]:
 
 
 def build_roi_previews(
-  scene: Scene, bbox: Optional[osm_query.BoundingBox] = None
+  scene: Scene, bbox: Optional[osm_query.BoundingBox] = None, clip: bool = True
 ) -> List[Dict[str, Any]]:
   """Fetch OSM ways, convert to local coordinates, buffer to polygons, name them, assign UUID.
 
@@ -499,11 +530,13 @@ def build_roi_previews(
   invalidated if map_corners_lla changes, ensuring previews always reflect the current
   map location.
 
-  An explicit bbox queries only that area and bypasses the scene cache.
+  An explicit bbox queries only that area and bypasses the scene cache. clip=False asks
+  OSM for whole ways that are not cut at the query edge; such queries are also uncached.
 
   Args:
     scene: Scene object with trs_matrix and map_corners_lla populated.
     bbox: Optional validated lon/lat area to query instead of the map corners.
+    clip: Whether OSM clips returned ways to the query area.
 
   Returns:
     list of preview dicts: {"uuid": str, "type": str, "points": [[x,y],...],
@@ -515,7 +548,7 @@ def build_roi_previews(
   if not scene.trs_matrix:
     raise OsmRoiNotReadyError(TRS_MATRIX_NOT_READY_MSG)
 
-  ways = _get_or_fetch_ways(scene, bbox)
+  ways = _get_or_fetch_ways(scene, bbox, clip)
 
   trs_inv = _invert_trs(scene.trs_matrix)
   previews = []
