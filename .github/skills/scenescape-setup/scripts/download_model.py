@@ -28,7 +28,7 @@ MODEL_HUB = "huggingface"
 MODEL_XML = "huggingface/OpenVINO_yolox_s-int8-ov/yolox_s.xml"
 
 # Pin the same image/tag used by model_download/Makefile's MODEL_DOWNLOADER_IMAGE.
-DOWNLOADER_IMAGE = "intel/model-download:2026.3.0"
+DOWNLOADER_IMAGE = "intel/model-download:2027.0.0-20261215-weekly@sha256:db89d0f92792b230471c85cc4d161d96f5a5b84d34b35db71b963285ba3d4ad5"
 CONTAINER_PORT = 8000
 API_READY_TIMEOUT_S = 120
 JOB_POLL_INTERVAL_S = 5.0
