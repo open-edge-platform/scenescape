@@ -136,7 +136,7 @@ EOF
 
 # Suppress warning about consecutive RUN instructions here
 # hadolint ignore=DL3059
-COPY ./manager/config/000-default.conf ./manager/config/default-ssl.conf /etc/apache2/sites-available/
+COPY ./manager/config/000-default.conf ./manager/config/default-ssl.conf ./manager/config/csp-opencv.conf /etc/apache2/sites-available/
 COPY ./manager/config/apache2.conf /etc/apache2/
 RUN : \
     ; sed -i "s/scenescape.intel.com/$CERTDOMAIN/g" /etc/apache2/sites-available/default-ssl.conf \
