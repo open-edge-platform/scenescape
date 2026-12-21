@@ -23,7 +23,7 @@ cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_BENCHMARKS=ON -DBUILD_PYTHON_BINDINGS=OFF
 
 echo "Building benchmarks..."
-cmake --build . --target RobotVisionBenchmarks -- -j$(nproc)
+cmake --build . --target RobotVisionBenchmarks -- -j"$(nproc)"
 
 echo "Build completed successfully!"
 echo "Benchmark executable: ${PWD}/benchmarks/RobotVisionBenchmarks"

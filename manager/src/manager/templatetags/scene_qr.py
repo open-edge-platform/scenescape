@@ -17,4 +17,5 @@ def scene_pairing_uri(scene, user, request):
 @register.simple_tag
 def scene_qr_svg(scene, user, request):
   uri = pairing_uri(request.get_host(), user.username, scene.name, scene.id)
-  return mark_safe(qr_svg(uri))
+  # SVG is generated server-side by segno from the pairing URI; no user HTML is embedded
+  return mark_safe(qr_svg(uri))  # nosec B308 - trusted server-generated QR SVG
