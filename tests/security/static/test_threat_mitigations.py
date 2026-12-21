@@ -175,15 +175,17 @@ def test_t010_broker_limits_message_size(result_recorder):
   T-010 Broker Message Size Configuration
 
   ## Objective
-  Check that the Mosquitto configuration declares an MQTT message-size limit.
+  Check that the Mosquitto configuration enforces a bounded MQTT message size.
 
   ## Steps
   1. Read dlstreamer-pipeline-server/mosquitto/mosquitto-secure.conf.
-  2. Verify an active max_packet_size or message_size_limit directive has a numeric value.
+  2. Verify an active max_packet_size or message_size_limit directive has a positive value,
+     since Mosquitto treats 0 as unlimited.
   """
   content = _read_text("dlstreamer-pipeline-server/mosquitto/mosquitto-secure.conf")
 
-  assert re.search(r"(?m)^\s*(max_packet_size|message_size_limit)\s+\d+", content)
+  limits = re.findall(r"(?m)^\s*(?:max_packet_size|message_size_limit)\s+(\d+)\s*$", content)
+  assert any(int(limit) > 0 for limit in limits)
   result_recorder.success()
 
 
