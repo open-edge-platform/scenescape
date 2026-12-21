@@ -45,7 +45,7 @@ invokes that tooling, interprets its JSON, and enforces confirmation boundaries.
 - Setup-deploy / no-repo path: [references/fetch-release-checkout.md](references/fetch-release-checkout.md)
 - Operator guide (checkout or GitHub): `docs/user-guide/additional-resources/how-to-upgrade.md`
 - Kubernetes limitations: `kubernetes/README.md#upgrade-readiness-and-guardrails`
-- Disclosure card: [references/skill-card.md](references/skill-card.md)
+- Disclosure card: [skill-card.md](skill-card.md)
 
 Read the **target hop's** compatibility manifest before discussing release support. Do not copy
 its transition matrix into this skill or infer support from version ordering. A newer

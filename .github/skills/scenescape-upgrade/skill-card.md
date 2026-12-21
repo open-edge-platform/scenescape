@@ -28,9 +28,9 @@ Mitigation: Route all mutating work through `tools/upgrade/scenescape-upgrade` a
 
 ## Reference(s):
 
-- [Skill instructions](../SKILL.md)
-- [Fetch release checkout](./fetch-release-checkout.md)
-- [Fetch helper script](../scripts/fetch_release_checkout.py)
+- [Skill instructions](./SKILL.md)
+- [Fetch release checkout](./references/fetch-release-checkout.md)
+- [Fetch helper script](./scripts/fetch_release_checkout.py)
 - [Operator upgrade guide](https://github.com/open-edge-platform/scenescape/blob/main/docs/user-guide/additional-resources/how-to-upgrade.md)
 - [Kubernetes upgrade readiness](https://github.com/open-edge-platform/scenescape/blob/main/kubernetes/README.md)
 

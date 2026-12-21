@@ -9,7 +9,7 @@ license: Apache-2.0
 compatibility: >-
   Requires Docker, docker-compose, and Python 3.10+ with `requests` on the host. GitHub access
   for sparse checkout of dlstreamer-pipeline-server. Network access to RTSP camera streams.
-allowed-tools: Bash(python3:*), Bash(make:*), Bash(docker:*), Bash(git:*), Bash(bash:*), Bash(curl:*), Bash(chmod:*), Bash(mkdir:*), Bash(cp:*), Bash(ln:*), Bash(ls:*), Bash(test:*), Read, Write, Edit, Glob, Grep, WebFetch
+allowed-tools: Bash, Env, Bash(python3:*), Bash(make:*), Bash(docker:*), Bash(git:*), Bash(bash:*), Bash(curl:*), Bash(chmod:*), Bash(mkdir:*), Bash(cp:*), Bash(ln:*), Bash(ls:*), Bash(test:*), Read, Write, Edit, Glob, Grep, WebFetch
 metadata:
   argument-hint: "<deploy_dir> — always gather streams, camera_ids, scene_name, mapping from the user first"
 ---
@@ -134,3 +134,4 @@ restart. Load exactly one matching reference (tracker timing vs cross-camera Re-
 Automated eval cases live in [evals/evals.json](./evals/evals.json), one entry per
 `example-prompts/` file (`prompt_file` links the two together). See
 [benchmark/benchmark.md](./benchmark/benchmark.md) for the current benchmark.
+Disclosure card: [skill-card.md](./skill-card.md).
