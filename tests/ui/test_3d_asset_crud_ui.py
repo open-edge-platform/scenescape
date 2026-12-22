@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+from shutil import copyfile
+from uuid import uuid4
+
 import pytest
 from tests.ui.browser import By, Browser
 import tests.ui.common_ui_test_utils as common
@@ -14,8 +17,15 @@ SCENESCAPE_SPEC = FuncTestSpec(
   require_password=True, auth="",
 )
 
+def _media_status(browser, url):
+  return browser.execute_async_script("""
+    const [url, done] = arguments;
+    fetch(url, {method: 'HEAD', cache: 'no-store'}).then(response => done(response.status), () => done(0));
+  """, url)
+
+
 @pytest.mark.test_name("NEX-T10554")
-def test_3d_asset_crud_ui(params, repo_root, result_recorder):
+def test_3d_asset_crud_ui(params, repo_root, result_recorder, tmp_path):
   """! Verify the CRUD of object library via GUI.
   @param    params                  Dict of test parameters.
   @param    result_recorder         Pytest fixture recording the test result.
@@ -23,7 +33,8 @@ def test_3d_asset_crud_ui(params, repo_root, result_recorder):
 
   PAGE_NAME = "Object Library"
   OBJECT_NAME = 'Test Object'
-  FILE_TO_UPLOAD = f"{repo_root}/tests/ui/test_media/box.glb"
+  upload = tmp_path / f"box-{uuid4().hex}.glb"
+  copyfile(f"{repo_root}/tests/ui/test_media/box.glb", upload)
   SPECIFIC_3D_ELEMENTS = "#id_rotation_x, #id_rotation_y, #id_rotation_z, [id^=id_translation], #id_scale"
   browser = None
 
@@ -106,7 +117,7 @@ def test_3d_asset_crud_ui(params, repo_root, result_recorder):
       "mark_color did not persist after update"
     log.info("  Persistence: mark_color #ffffff saved correctly - PASS")
 
-    browser.find_element(By.ID, "id_model_3d").send_keys(FILE_TO_UPLOAD)
+    browser.find_element(By.ID, "id_model_3d").send_keys(str(upload))
 
     # With a model file selected the form must expose the 3D-specific fields and hide mark_color
     expected_fields_with_model = [
@@ -128,13 +139,32 @@ def test_3d_asset_crud_ui(params, repo_root, result_recorder):
     common.selenium_wait_for_elements(browser, (By.ID, f"obj-manage-{OBJECT_NAME}"))
     browser.find_element(By.ID, f"obj-manage-{OBJECT_NAME}").click()
     common.selenium_wait_for_elements(browser, (By.ID, "id_name"))
-    model_file_name = FILE_TO_UPLOAD.split("/")[-1]
-    stored_name = common.find_uploaded_file_link(browser, model_file_name)
-    assert stored_name, f"Link to uploaded 3D model {model_file_name!r} not found on object detail page"
-    log.info(f"3D model '{model_file_name}' uploaded as '{stored_name}' and verified in object detail - PASS")
+    media_url = browser.find_element(By.LINK_TEXT, upload.name).get_attribute("href")
+    assert _media_status(browser, media_url) == 200
+    browser.find_element(By.NAME, "model_3d-clear").click()
+    browser.find_element(By.CSS_SELECTOR, "input[value='Update Object']").click()
+    browser.find_element(By.ID, f"obj-manage-{OBJECT_NAME}").click()
+    assert not browser.find_elements(By.LINK_TEXT, upload.name)
+    assert _media_status(browser, media_url) == 404
+
+    browser.find_element(By.ID, "id_model_3d").send_keys(str(upload))
+    browser.find_element(By.CSS_SELECTOR, "input[value='Update Object']").click()
+    browser.find_element(By.ID, f"obj-manage-{OBJECT_NAME}").click()
+    assert browser.find_element(By.LINK_TEXT, upload.name).get_attribute("href") == media_url
+    assert _media_status(browser, media_url) == 200
+
+    replacement = tmp_path / f"replacement-{upload.name}"
+    copyfile(upload, replacement)
+    browser.find_element(By.ID, "id_model_3d").send_keys(str(replacement))
+    browser.find_element(By.CSS_SELECTOR, "input[value='Update Object']").click()
+    browser.find_element(By.ID, f"obj-manage-{OBJECT_NAME}").click()
+    replacement_url = browser.find_element(By.LINK_TEXT, replacement.name).get_attribute("href")
+    assert _media_status(browser, media_url) == 404
+    assert _media_status(browser, replacement_url) == 200
 
     # Cleanup
     assert common.delete_object_library(browser, OBJECT_NAME)
+    assert _media_status(browser, replacement_url) == 404
     log.info(f"Object '{OBJECT_NAME}' deleted - PASS")
 
     result_recorder.success()

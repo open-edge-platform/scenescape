@@ -21,6 +21,10 @@ The Object Library allows you to configure various properties for object categor
 2. Edit the object properties.
 3. Click on "Update Object" to save any changes.
 
+Clearing or replacing a 3D model, or deleting its Object Library entry, removes the old file after the change commits. If another entry still uses the file, the Object Library keeps it. To use a model again after its last reference is removed, upload the file again.
+
+**Known limitation:** If a replacement file is uploaded but the database update rolls back, the Object Library entry still uses the original file. The rollback does not remove the new upload, so it can remain in storage without any entry referencing it.
+
 ## Basic Object Properties
 
 ### Size Configuration
