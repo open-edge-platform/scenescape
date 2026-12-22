@@ -50,7 +50,7 @@ def geocode_mapbox(token, query):
   url = (
     "https://api.mapbox.com/geocoding/v5/mapbox.places/"
     f"{quote(query)}.json?limit=1&access_token={token}")
-  with urlopen(Request(url), timeout=30) as resp:
+  with urlopen(Request(url), timeout=30) as resp:  # nosec B310 - hardcoded https Mapbox URL
     data = json.loads(resp.read().decode("utf-8"))
   features = data.get("features") or []
   if not features:
@@ -103,7 +103,7 @@ def fetch_mapbox_snapshot(token, lat, lng, zoom, out_path):
     f"{lng},{lat},{zoom},0,0/{MAP_WIDTH_PX}x{MAP_HEIGHT_PX}"
     f"?access_token={token}")
   req = Request(url)
-  with urlopen(req, timeout=120) as resp:
+  with urlopen(req, timeout=120) as resp:  # nosec B310 - hardcoded https Mapbox URL
     data = resp.read()
     content_type = resp.headers.get("Content-Type", "")
   if "jpeg" in content_type or data[:3] == b"\xff\xd8\xff":

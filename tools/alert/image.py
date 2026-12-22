@@ -48,7 +48,7 @@ class Image:
     response = None
     try:
       log.debug("Fetch try 1", self.url)
-      response = requests.get(self.url, verify=False) # nosec B501 - bandit scan ignore
+      response = requests.get(self.url, verify=False) # nosec B501 - dev alert tool; certificate verification intentionally disabled
     except (urllib3.exceptions.MaxRetryError, requests.exceptions.SSLError):
       log.debug("Failed to fetch image try 1", self.url)
       pass
@@ -60,7 +60,7 @@ class Image:
         response = requests.get(self.url,
                                 auth=requests.auth.HTTPDigestAuth(parsed['user'],
                                                                   parsed['password']),
-                                verify=False) # nosec B501 - bandit scan ignore
+                                verify=False) # nosec B501 - dev alert tool; certificate verification intentionally disabled
       except (urllib3.exceptions.MaxRetryError, requests.exceptions.SSLError):
         log.debug("Failed to fetch image try 2", self.url)
         pass

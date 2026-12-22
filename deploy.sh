@@ -7,6 +7,11 @@
 
 set -e
 
+# Print $1 single-quoted so it is safe to embed in a POSIX shell command line
+shell_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
 if command -v apt-get > /dev/null ; then
     PKG_MANAGER="apt-get"
 elif command -v dnf > /dev/null ; then
@@ -73,7 +78,8 @@ HTTPS_PORT=${HTTPS_PORT:-443}
 if command nc -z 127.0.0.1 $BROKER_PORT ; then
     echo "Port $BROKER_PORT is already in use."
     while true ; do
-        read -p "Please enter an alternative port for MQTT broker (default was $BROKER_PORT): " new_port
+        printf '%s' "Please enter an alternative port for MQTT broker (default was $BROKER_PORT): "
+        read -r new_port
         if [ -z "$new_port" ] ; then
             echo "Port cannot be empty. Please try again."
             continue
@@ -90,7 +96,8 @@ fi
 if command nc -z 127.0.0.1 $HTTPS_PORT ; then
     echo "Port $HTTPS_PORT is already in use."
     while true ; do
-        read -p "Please enter an alternative port for HTTPS (default was $HTTPS_PORT): " new_port
+        printf '%s' "Please enter an alternative port for HTTPS (default was $HTTPS_PORT): "
+        read -r new_port
         if [ -z "$new_port" ] ; then
             echo "Port cannot be empty. Please try again."
             continue
@@ -138,7 +145,8 @@ fi
 if [ "${SKIPYML}" != "1" ] ; then
     if [ "${KUBERNETES}" != "1" ] && [ -e docker-compose.yml ] ; then
         while true ; do
-            read -p "docker-compose.yml already exists. Replace it with docker compose example file? " yn
+            printf '%s' "docker-compose.yml already exists. Replace it with docker compose example file? "
+            read -r yn
             case $yn in
                 [Yy]*)
                     break
@@ -184,7 +192,10 @@ if ! groups | grep docker > /dev/null ; then
     sudo usermod -a -G docker ${USER}
     echo
     echo Please enter the password for $USER to continue building
-    exec su - ${USER} -c "env SKIPYML=1 SUPASS=${SUPASS} DBPASS=${DBPASS} CERTPASS=${CERTPASS} ${SHELL} -c 'cd '${PWD}' && ./$0'"
+    # Single-quote every value so shell metacharacters in the generated
+    # passwords (or PWD) cannot break or alter the command run by su.
+    inner_cmd="cd $(shell_quote "${PWD}") && ./$(shell_quote "$0")"
+    exec su - "${USER}" -c "env SKIPYML=1 SUPASS=$(shell_quote "${SUPASS}") DBPASS=$(shell_quote "${DBPASS}") CERTPASS=$(shell_quote "${CERTPASS}") ${SHELL} -c $(shell_quote "${inner_cmd}")"
 fi
 
 echo '########################################'
@@ -207,7 +218,8 @@ else
     while true ; do
         echo
         echo
-        read -p "Your database needs to be upgraded. Backup and upgrade now? " yn
+        printf '%s' "Your database needs to be upgraded. Backup and upgrade now? "
+        read -r yn
         case $yn in
             [Yy]*)
                 UPGRADEDB=1
@@ -232,7 +244,7 @@ else
     UPGRADE_LOG=/tmp/upgrade.$$.log
     manager/tools/upgrade-database 2>&1 | tee ${UPGRADE_LOG}
     NEW_DB=$(grep -E 'Upgraded database .* has been created' ${UPGRADE_LOG} | awk '{print $NF}')
-    if [ ! -d "${NEW_DB}/db" -o ! -d "${NEW_DB}/migrations" ] ; then
+    if [ ! -d "${NEW_DB}/db" ] || [ ! -d "${NEW_DB}/migrations" ] ; then
         echo
         echo "ABORTING"
         echo "Automatic upgrade of database failed"
