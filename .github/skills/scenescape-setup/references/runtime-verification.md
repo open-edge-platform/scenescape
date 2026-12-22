@@ -67,7 +67,6 @@ python3 scripts/check_service_health.py \
   --service mapping \
   --require-healthy \
   --url https://localhost:8444/v1/health \
-  --insecure \
   --expect-status healthy \
   --expect-bool model_loaded=true \
   --max-attempts 30 \
