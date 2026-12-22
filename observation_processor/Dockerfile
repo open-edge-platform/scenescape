@@ -14,6 +14,11 @@ RUN apt-get update \
 # All Python dependencies are installed into a relocatable venv in this stage;
 # the runtime stage only copies the finished venv.
 RUN python3 -m venv /opt/venv
+# The venv starts with the pip bundled with Python 3.11; replace it with the hash-pinned
+# pip that fixes the CVEs in that version.
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 COPY observation_processor/requirements-runtime.txt /tmp/
 RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-runtime.txt \
     && rm -f /tmp/requirements-runtime.txt
@@ -57,6 +62,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g ${GROUP_ID} $WSUSER \
     && useradd -r -m -u ${USER_ID} -g ${GROUP_ID} -s /bin/bash $WSUSER
+
+# The service runs from /opt/venv, but the base image also ships its own system pip (24.0).
+# Absolute path: PATH already puts /opt/venv/bin first.
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN /usr/local/bin/pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 
 COPY --from=scenescape-observation-processor-builder /opt/venv /opt/venv
 COPY --chown=${USER_ID}:${GROUP_ID} observation_processor/src /app

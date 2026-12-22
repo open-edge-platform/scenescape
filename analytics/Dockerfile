@@ -51,7 +51,6 @@ RUN apt update && apt upgrade -y \
         libgomp1 \
         libpython3.11 \
         netbase \
-        python3-pip \
         sudo \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
@@ -62,6 +61,11 @@ RUN : \
     && usermod -a -G video,users $WSUSER \
     && eval WSHOME=~$WSUSER \
     && chmod a+rX "${WSHOME}"
+
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --break-system-packages --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 
 COPY analytics/requirements-runtime.txt /tmp
 RUN pip3 install --break-system-packages --upgrade --no-cache-dir -r /tmp/requirements-runtime.txt \
