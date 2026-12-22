@@ -124,12 +124,14 @@ RUN apt update && apt upgrade -y
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
      apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libegl1 libglib2.0-0 libgomp1 python3 python3-pip wget curl && \
+    libgl1 libegl1 libglib2.0-0 libgomp1 python3 wget curl && \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 
-# Upgrade pip to a version with fixes for CVE-2025-8869, CVE-2026-1703, CVE-2026-3219, CVE-2026-6357, CVE-2026-8643, CVE-2026-13346
-RUN pip3 install --no-cache-dir --upgrade 'pip>=26.2.0'
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 
 # Add user with specific UID/GID (not system user)
 RUN groupadd -g $GROUP_ID $WSUSER && \

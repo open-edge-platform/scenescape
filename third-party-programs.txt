@@ -65676,8 +65676,8 @@ See ``src/mlkem-native/LICENSE`` for the full text of the licenses.
 81. Software released under the license BSD-2-Clause-Views AND BSD-2-Clause:
     dt_apriltags @ file:///tmp/dt_apriltags-3.3.0-py3-none-any.whl#sha256=7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
 
-dt_apriltags provenance (SceneScape autocalibration image):
-  Upstream license: BSD-2-Clause (lib-dt-apriltags and the bundled AprilTag library; the wheel itself carries no license metadata).
+dt_apriltags provenance (Scenescape autocalibration image):
+  Upstream license: BSD-2-Clause-Views AND BSD-2-Clause (lib-dt-apriltags and the bundled AprilTag library; the wheel itself carries no license metadata).
   Source: https://github.com/duckietown/lib-dt-apriltags (cloned with its 'apriltags' submodule by `make vendor-deps` in autocalibration/Makefile).
   Wheel: dt_apriltags-3.3.0-py3-none-any.whl, built from that source in autocalibration/Dockerfile (builder stage).
   SHA-256: 7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
