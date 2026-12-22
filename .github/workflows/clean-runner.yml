@@ -16,39 +16,11 @@ permissions:
 jobs:
   clean-runner:
     name: "Clean self-hosted runner"
-    runs-on: [runner-04]
+    runs-on: [runner-03]
     steps:
       - name: Print system info
         if: always()
         shell: bash
         run: |
-          set -euo pipefail
-
-          echo "== OS == "
-          if [[ -r /etc/os-release ]]; then
-            cat /etc/os-release
-          else
-            uname -o
-          fi
-
-          echo "== Kernel == "
-          uname -srmo
-
-          echo "== Docker == "
-          if command -v docker >/dev/null 2>&1; then
-            docker --version
-            docker version
-            docker compose version
-          else
-            echo "Docker is not installed"
-          fi
-
-          echo "== Python == "
-          if command -v python3 >/dev/null 2>&1; then
-            python3 --version
-          elif command -v python >/dev/null 2>&1; then
-            python --version
-          else
-            echo "Python is not installed"
-          fi
-
+          sudo apt update && sudo apt upgrade -y
+          sudo reboot
