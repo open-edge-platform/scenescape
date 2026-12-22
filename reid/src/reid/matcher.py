@@ -455,11 +455,11 @@ class TrackMatcher:
     except (ValueError, OverflowError):
       self.stats["sightings_invalid_timestamp"] += 1
       return
-    state.sightings[key] = {
+    state.sightings.setdefault(key, {
       "camera_id": obs.camera_id,
       "sighting_timestamp": obs.timestamp,
       "timestamp": epoch,
-    }
+    })
 
   def _runQuery(self, obs, state, vectors, metadata):
     started = self.clock()

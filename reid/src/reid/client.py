@@ -10,7 +10,7 @@ from google.protobuf import json_format, struct_pb2
 
 SERVICE_NAME = "scenescape.reid.ReIDService"
 RPC_METHODS = ("Health", "FindMatches", "FindSchemaMetadata", "PurgeExpired", "IngestStats",
-               "CreateCollection", "EnrollPoi", "AppendPoiEmbeddings", "DeletePoi")
+               "CreateCollection", "EnrollPoi", "AppendPoiEmbeddings", "DeletePoi", "GetTrajectory")
 
 
 class ReIDClient:
@@ -47,6 +47,10 @@ class ReIDClient:
     """Read the configured or explicitly named descriptor-set metadata."""
     request = {} if set_name is None else {"set_name": set_name}
     return self.call("FindSchemaMetadata", request)
+
+  def get_trajectory(self, gid):
+    """Read chronological general-gallery sighting metadata for a GID."""
+    return self.call("GetTrajectory", {"gid": gid})
 
   def purge_expired(self):
     """Trigger TTL reclaim; this is not a general-gallery write interface."""
