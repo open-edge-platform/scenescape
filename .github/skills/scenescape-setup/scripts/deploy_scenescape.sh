@@ -332,7 +332,6 @@ step_mapping_health() {
     --service mapping \
     --require-healthy \
     --url https://localhost:8444/v1/health \
-    --insecure \
     --expect-status healthy \
     --expect-bool model_loaded=true \
     --max-attempts 30 \
