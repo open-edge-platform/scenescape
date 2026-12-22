@@ -24,10 +24,13 @@
 #include <gtest/gtest.h>
 #include <opencv2/core.hpp>
 
+#include <rv/Utils.hpp>
 #include <rv/tracking/CAModel.hpp>
 #include <rv/tracking/CPModel.hpp>
 #include <rv/tracking/CTRVModel.hpp>
 #include <rv/tracking/CVModel.hpp>
+#include <rv/tracking/OrientationAttributes.hpp>
+#include <rv/tracking/PositionGate.hpp>
 
 #include "Scenario.hpp"
 #include "TrackerRun.hpp"
@@ -101,6 +104,12 @@ public:
   {
     separate();
     mOut += "null";
+    return *this;
+  }
+  JsonWriter &flag(bool value)
+  {
+    separate();
+    mOut += value ? "true" : "false";
     return *this;
   }
 
@@ -272,6 +281,46 @@ inline std::array<double, 4> yawQuaternion(double yaw)
   return {0.0, 0.0, std::sin(0.5 * yaw), std::cos(0.5 * yaw)};
 }
 
+// One model's last Kalman update, rebuilt from the filter after it: the measurement rows it used (those of
+// observedMeasurementRows() in MultiModelKalmanEstimator.cpp, with z when the gain has a column for it), the innovation
+// z - z_pred on them and the prior, x- = x+ - K innovation and P- = P+ + K Sxy^T (the update was P+ = P- - K Sxy^T).
+struct LastUpdate
+{
+  std::vector<int> observedRows;
+  cv::Mat innovation;
+  cv::Mat priorState;
+  cv::Mat priorErrorCov;
+};
+
+inline LastUpdate lastUpdate(const cv::detail::tracking::UnscentedKalmanFilterMod &filter,
+                             const TrackedObject &measurement)
+{
+  constexpr int kRowsWithoutZ = 5; // x, y, length, width, height
+  const bool yaw = orientation::hasOrientation(measurement);
+  LastUpdate update;
+  position_gate::appendPositionMeasurementRows(update.observedRows, filter.gain.cols - (yaw ? 1 : 0) > kRowsWithoutZ);
+  update.observedRows.push_back(MeasurementIndex::LENGTH);
+  update.observedRows.push_back(MeasurementIndex::WIDTH);
+  update.observedRows.push_back(MeasurementIndex::HEIGHT);
+  if (yaw)
+  {
+    update.observedRows.push_back(MeasurementIndex::YAW);
+  }
+  const auto z = measurement.measurementVector();
+  update.innovation = cv::Mat(static_cast<int>(update.observedRows.size()), 1, CV_64F);
+  for (std::size_t i = 0; i < update.observedRows.size(); ++i)
+  {
+    const int row = update.observedRows[i];
+    const double predicted = filter.measurementEstimate.at<double>(row);
+    // Yaw up to the pi flip the update allows (prepareYawMeasurement): deltaTheta(a, b) is b - a, wrapped.
+    update.innovation.at<double>(static_cast<int>(i))
+      = row == MeasurementIndex::YAW ? rv::deltaTheta(predicted, z(row)) : z(row) - predicted;
+  }
+  update.priorState = filter.state - filter.gain * update.innovation;
+  update.priorErrorCov = filter.errorCov + filter.gain * filter.xyCov.t();
+  return update;
+}
+
 // Writes one scenario as JSONL files for tools/tracker/evaluation/visualization:
 //   groundtruth.jsonl  canonical ground truth with size, rotation, velocity and a "truth" object
 //   detections.jsonl   canonical camera-data frames with the 3D detections fed to the run, one frame per sensor id;
@@ -279,7 +328,11 @@ inline std::array<double, 4> yawQuaternion(double yaw)
 //   tracks.jsonl       canonical tracker output: the FilterRun estimate after every step, or the reliable
 //                      TrackerRun tracks after every frame
 //   estimator.jsonl    one "config" line per track, then one "step" line per step of that track; a step whose
-//                      detections carry R adds "HPHt", S without R, so their gate is HPHt + R
+//                      detections carry R adds "HPHt", S without R, so their gate is HPHt + R. Steps after the first
+//                      add "measured" and per motion model "models" (x, P, z_pred, Pyy = H P H^T, S); a measured step
+//                      adds the "measurement" the track was corrected with (fused z, R, observed rows) and per model
+//                      the gain K, the innovation and the "prior" (x, P before the update)
+// Files given to copyFile() are copied into the directory after the generated ones, e.g. a dataset's ground truth.
 // Records only when RV_SCENARIO_DIR is set. Files go to $RV_SCENARIO_DIR/<Suite>.<Test>/<caseName>/ and are written
 // on destruction. Detection ids are the ground-truth object ids. Reads private estimator and tracker members (tests
 // build with -fno-access-control).
@@ -355,6 +408,31 @@ public:
     mDirty = true;
   }
 
+  // Category of an object without truth samples, e.g. of a replayed dataset whose ground truth is copied.
+  void setCategory(int objectId, std::string_view category)
+  {
+    mCategories[objectId] = std::string(category);
+  }
+
+  // Copies `source` into the directory as `fileName` on write(), after the generated files, so it replaces a
+  // generated file of the same name (e.g. groundtruth.jsonl with a dataset's canonical ground truth).
+  void copyFile(const std::filesystem::path &source, std::string_view fileName)
+  {
+    if (!enabled())
+    {
+      return;
+    }
+    mCopiedFiles.emplace_back(source, sanitizeFileName(fileName));
+    mDirty = true;
+  }
+
+  // tracks.jsonl z as the footprint base z - height / 2, as the Tracker Service publishes the tracks of its
+  // centre-of-mass detections; by default the filter's z.
+  void setFootprintZ(bool footprintZ)
+  {
+    mFootprintZ = footprintZ;
+  }
+
   void filterStep(const FilterRun &run, const std::optional<Observation> &observation) override
   {
     if (!enabled())
@@ -375,7 +453,8 @@ public:
     }
     mTracks[{time, run.trackId()}] = estimator.currentState();
     const bool withMeasurementNoise = observation && observation->detection.measurementNoiseCov.has_value();
-    mEstimatorSteps.push_back(stepLine(estimator, run.trackId(), time, initStep, withMeasurementNoise));
+    const TrackedObject *measurement = observation ? &observation->detection : nullptr;
+    mEstimatorSteps.push_back(stepLine(estimator, run.trackId(), time, initStep, withMeasurementNoise, measurement));
     mDirty = true;
   }
 
@@ -404,7 +483,8 @@ public:
         mEstimatorConfigs[trackId] = configLine(estimator, run.config(), trackId, &run.association());
       }
       mTracks[{time, trackId}] = state;
-      mEstimatorSteps.push_back(stepLine(estimator, trackId, time, false, withMeasurementNoise));
+      mEstimatorSteps.push_back(
+        stepLine(estimator, trackId, time, false, withMeasurementNoise, run.measurementOf(trackId)));
     }
     mDirty = true;
   }
@@ -434,6 +514,15 @@ public:
     }
     estimatorLines.insert(estimatorLines.end(), mEstimatorSteps.begin(), mEstimatorSteps.end());
     writeLines("estimator.jsonl", estimatorLines);
+    for (const auto &[source, fileName] : mCopiedFiles)
+    {
+      std::filesystem::copy_file(
+        source, mDirectory / fileName, std::filesystem::copy_options::overwrite_existing, error);
+      if (error)
+      {
+        ADD_FAILURE() << "ScenarioRecorder: cannot copy " << source << ": " << error.message();
+      }
+    }
   }
 
 private:
@@ -477,6 +566,19 @@ private:
     {
       const bool allowed
         = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+      result += allowed ? c : '_';
+    }
+    return result.empty() ? "_" : result;
+  }
+
+  // A file name of letters, digits, '-', '_' and '.', without leading dots, so it stays in the output directory.
+  static std::string sanitizeFileName(std::string_view name)
+  {
+    std::string result;
+    for (const char c : name)
+    {
+      const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'
+        || c == '_' || (c == '.' && !result.empty());
       result += allowed ? c : '_';
     }
     return result.empty() ? "_" : result;
@@ -587,12 +689,49 @@ private:
     return json.str();
   }
 
+  // Per motion model after the step: x, P, z_pred, Pyy = H P H^T and S (with the R the update used). When the step
+  // measured the track, also the gain K and the lastUpdate() rows, innovation and prior.
+  static void
+  writeModels(JsonWriter &json, const MultiModelKalmanEstimator &estimator, const TrackedObject *measurement)
+  {
+    json.key("models").beginArray();
+    for (const auto &filter : estimator.mKalmanFilters)
+    {
+      json.beginObject();
+      json.key("x").value(filter->state);
+      json.key("P").value(filter->errorCov);
+      json.key("z_pred").value(filter->measurementEstimate);
+      json.key("Pyy").value(filter->getPredictedMeasurementCovWithoutNoise());
+      json.key("S").value(filter->yyCov);
+      if (measurement != nullptr && !filter->gain.empty())
+      {
+        const auto update = lastUpdate(*filter, *measurement);
+        json.key("observed_rows").beginArray();
+        for (const int row : update.observedRows)
+        {
+          json.value(row);
+        }
+        json.endArray();
+        json.key("K").value(filter->gain);
+        json.key("innovation").value(update.innovation);
+        json.key("prior").beginObject();
+        json.key("x").value(update.priorState);
+        json.key("P").value(update.priorErrorCov);
+        json.endObject();
+      }
+      json.endObject();
+    }
+    json.endArray();
+  }
+
   // `withMeasurementNoise`: the step's detections carry R, so HPHt is written to rebuild their gate HPHt + R.
+  // `measurement`: what the track was corrected with in this step, nullptr when it coasted.
   static std::string stepLine(const MultiModelKalmanEstimator &estimator,
                               int trackId,
                               std::int64_t time,
                               bool initStep,
-                              bool withMeasurementNoise)
+                              bool withMeasurementNoise,
+                              const TrackedObject *measurement)
   {
     const auto &state = estimator.currentState();
     JsonWriter json;
@@ -619,6 +758,22 @@ private:
       {
         json.key("HPHt").value(state.predictedStateMeasurementCov);
       }
+      json.key("measured").flag(measurement != nullptr);
+      if (measurement != nullptr)
+      {
+        json.key("measurement").beginObject();
+        json.key("z").value(measurement->measurementVector());
+        if (measurement->measurementNoiseCov)
+        {
+          json.key("R").value(*measurement->measurementNoiseCov);
+        }
+        else
+        {
+          json.key("R").null();
+        }
+        json.endObject();
+      }
+      writeModels(json, estimator, measurement);
     }
     json.endObject();
     return json.str();
@@ -695,7 +850,8 @@ private:
         json.beginObject();
         json.key("id").value(std::to_string(trackId));
         json.key("category").value(trackCategory(trackId));
-        json.key("translation").value(std::array{state.x, state.y, state.z});
+        const double z = mFootprintZ ? state.z - state.height / 2.0 : state.z;
+        json.key("translation").value(std::array{state.x, state.y, z});
         json.key("velocity").value(std::array{state.vx, state.vy, state.vz});
         json.key("size").value(std::array{state.length, state.width, state.height});
         json.key("rotation").value(yawQuaternion(state.yaw));
@@ -733,6 +889,8 @@ private:
   std::map<std::pair<std::int64_t, int>, TrackedObject> mTracks;
   std::map<int, std::string> mEstimatorConfigs;
   std::vector<std::string> mEstimatorSteps;
+  std::vector<std::pair<std::filesystem::path, std::string>> mCopiedFiles;
+  bool mFootprintZ = false;
 };
 
 } // namespace rv::tracking::test

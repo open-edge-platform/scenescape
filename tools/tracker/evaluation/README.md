@@ -283,6 +283,48 @@ The frame rate is **required** and is never inferred from tracker-output timesta
 scenarios recorded by the robot-vision unit tests (`RV_SCENARIO_DIR`): trajectory, position error, speed, yaw, size,
 model probabilities and covariance, plus overview and follow-camera videos.
 
+## Observation Replay
+
+[replay/](replay/) replays a black-box pipeline config through robot-vision, to debug the tracker internals
+(UKF-IMM and the fusion of frustum Gaussians) on any dataset. Design and findings:
+[plan-observation-replay.md](../../../.github/plans/plan-observation-replay.md).
+
+1. **Stage 1** runs the config's dataset frames (time window included) through the observation processor service of
+   `harness.config.observation_processor`, with the black-box harness's container, broker and mock Manager, and writes
+   [observation data](#observation-data-format) with the diagnostics.
+2. **Stage 2** replays it in `ReplayScenarioTest.ReplaysObservations` of `RobotVisionTests` with the `tracking` block
+   of the config's Tracker Service config, once per sweep variant, and records each variant as a scenario
+   recording with the fused measurements and the per-model filter internals.
+
+Build `RobotVisionTests` with RapidJSON once (`make -C tracker build-debug`), then:
+
+```bash
+python -m replay.run_replay pipeline_configs/black_box_rolling_terrain/black_box_tracker_service_mahalanobis.yaml \
+  --split first --black-box <black-box run dir of the same config> [--sweep replay/sweeps/q_r_grid.yaml]
+python -m replay.summarize_variants output/replay/<run>        # sweep: errors around single-camera intervals
+python visualization/plot_scenario.py <variant dir>            # incl. consistency, ray_uncertainty, gain, innovation
+python visualization/render_video.py <variant dir> --zoom <object id> --uncertainty --zoom-size 10
+```
+
+| Option                | Effect                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--black-box RUN_DIR` | Parity of the `baseline` variant with that run ([compare_runs.py](replay/compare_runs.py)): same tracks, accuracy within 10 %, difference RMS ≤ 0.2 m; exit code 1 otherwise |
+| `--split TIMESTAMP`   | Feeds the cameras of that timestamp (or `first`) in separate `track()` calls, as a live split chunk; temporary, see the plan's Replay tool section                           |
+| `--sweep FILE`        | Variants: partial `tracking` overrides and an R scale ([replay_config.py](replay/replay_config.py))                                                                          |
+| `--observations FILE` | Reuses an `observation-data.jsonl` instead of running Stage 1                                                                                                                |
+| `--axis-aware-sizing` | Stage 1 sets `axis_aware_sizing` on every detection (the Tracker Service leaves it unset); an experiment, no parity                                                          |
+| `--stage1-only`       | Stops after Stage 1                                                                                                                                                          |
+
+Output: `output/replay/<run>/` with `replay_input/` (observation data, ground truth, `replay_config.json`),
+`rv_tests.log` and `scenarios/ReplayScenarioTest.ReplaysObservations/<variant>/`. The replay calls `track()` once per
+distinct timestamp, while the live scheduler chunks by arrival time, so parity is approximate; the report lists the
+live run's split chunks and merged timestamps.
+
+[replay/experimental/](replay/experimental/) holds prototypes of the measurement fixes proposed in the plan (initial
+draft, in development): `python -m replay.experimental.inject_measurements --output DIR` replays prototype
+measurements of the Rolling Terrain dataset, `python -m replay.experimental.summarize_prototypes DIR` summarizes
+them.
+
 ## Directory Structure
 
 ```
@@ -293,6 +335,7 @@ evaluation/
 ├── evaluators/           # Evaluator implementations
 ├── utils/                # Shared utilities
 ├── visualization/        # Plots and videos of scenario recordings
+├── replay/               # Observation replay through robot-vision
 └── pipeline_configs/     # Pipeline configurations
 ```
 
@@ -344,6 +387,16 @@ The pipeline uses standardized data formats defined by JSON schemas to enable in
 **Schema**: `tracker/schema/scene-data.schema.json`
 
 **Purpose**: 3D tracking results from the tracker (evaluator input).
+
+### Observation Data Format
+
+**Schema**: `tracker/schema/observation-data.schema.json`
+
+**Purpose**: Observation processor output with its uncertainty (observation replay Stage 1, visualization input). One
+JSONL line per camera frame: `scene_id`, `camera_id`, `timestamp`, applied `mode` and `measurements[]`, each with its
+`detection_id` (index in the frame's `objects[category]`), `status`, `depth_source`, the 7-value `measurement` mean
+and noise covariance R in robot-vision layout, and the `frustum` (ray, depth estimate and σ) and `amodal` diagnostics.
+It mirrors `ProcessDetectionsResponse` v1.
 
 ### Ground Truth Format (Canonical JSONL)
 
@@ -398,6 +451,7 @@ The evaluation pipeline has comprehensive test coverage:
   - `harnesses/tests/test_*.py`: Harnesses unit tests (includes `CameraProjectionHarness` — 23 tests; `run_projection.py` helpers — 7 tests)
   - `evaluators/tests/test_*.py`: Evaluator unit tests (includes `CameraAccuracyEvaluator` — 37 tests)
   - `visualization/tests/test_*.py`: Scenario loading, plot and video unit tests
+  - `replay/tests/test_*.py`: Observation replay unit tests (observation data and its schema, replay config, Stage 1 with Docker mocked, parity, variant summary)
   - `tests/test_format_converters.py`: Format converter unit tests
   - `tests/test_tracks.py`: Track matching unit tests
 

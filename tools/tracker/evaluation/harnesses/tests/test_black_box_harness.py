@@ -22,13 +22,15 @@ from harnesses.black_box_harness.black_box_harness import (
     DEFAULT_STARTUP_WAIT,
     _build_tracker_service_config,
     _count_category_inputs,
-    _free_port,
     _merge_outputs_by_timestamp,
-    _observation_processor_envs,
-    _parse_observation_processor,
     _parse_ts,
     _stagger_offsets,
-    _wait_until,
+)
+from harnesses.black_box_harness.observation_processor_service import (
+    free_port,
+    observation_processor_envs,
+    parse_observation_processor,
+    wait_until,
 )
 
 REF_CAMERA_FPS = 30  # Reference camera frame rate used in tracker configuration
@@ -121,12 +123,12 @@ class TestParseTsHelper:
 
 class TestFreePort:
   def test_returns_int(self):
-    p = _free_port()
+    p = free_port()
     assert isinstance(p, int)
     assert 1024 <= p <= 65535
 
   def test_unique(self):
-    ports = {_free_port() for _ in range(5)}
+    ports = {free_port() for _ in range(5)}
     # Very unlikely all five collide
     assert len(ports) >= 1
 
@@ -1380,20 +1382,20 @@ class TestTrackerServiceAuthFile:
 
 
 # ---------------------------------------------------------------------------
-# _wait_until
+# wait_until
 # ---------------------------------------------------------------------------
 
 class TestWaitUntil:
   def test_returns_when_predicate_true(self):
-    _wait_until(lambda: True, timeout=1.0, interval=0.01, failure="x")
+    wait_until(lambda: True, timeout=1.0, interval=0.01, failure="x")
 
   def test_polls_until_true(self):
     results = iter([False, False, True])
-    _wait_until(lambda: next(results), timeout=1.0, interval=0.001, failure="x")
+    wait_until(lambda: next(results), timeout=1.0, interval=0.001, failure="x")
 
   def test_raises_with_message_on_timeout(self):
     with pytest.raises(RuntimeError, match="never ready"):
-      _wait_until(lambda: False, timeout=0.02, interval=0.005, failure="never ready")
+      wait_until(lambda: False, timeout=0.02, interval=0.005, failure="never ready")
 
 
 # ---------------------------------------------------------------------------
@@ -1426,19 +1428,19 @@ class TestObservationProcessorConfig:
     assert harness._observation_processor.enabled is False
 
   def test_absent_block_means_disabled(self):
-    assert _parse_observation_processor(None).enabled is False
+    assert parse_observation_processor(None).enabled is False
 
   def test_disabled_block_ignores_other_keys(self):
-    assert _parse_observation_processor({"enabled": False, "mode": "bogus"}).enabled is False
+    assert parse_observation_processor({"enabled": False, "mode": "bogus"}).enabled is False
 
   def test_enabled_defaults(self):
-    settings = _parse_observation_processor({"enabled": True, "image": OP_IMAGE})
+    settings = parse_observation_processor({"enabled": True, "image": OP_IMAGE})
     assert settings.enabled and settings.image == OP_IMAGE
     assert settings.mode == "auto"
     assert settings.timeout_ms == 50
 
   def test_enabled_overrides(self):
-    settings = _parse_observation_processor({
+    settings = parse_observation_processor({
         "enabled": True, "image": OP_IMAGE, "mode": "frustum_only",
         "timeout_ms": 80, "ready_timeout_s": 5,
     })
@@ -1446,20 +1448,20 @@ class TestObservationProcessorConfig:
 
   def test_enabled_requires_image(self):
     with pytest.raises(ValueError, match="image"):
-      _parse_observation_processor({"enabled": True})
+      parse_observation_processor({"enabled": True})
 
   def test_rejects_unknown_mode(self):
     with pytest.raises(ValueError, match="mode"):
-      _parse_observation_processor({"enabled": True, "image": OP_IMAGE, "mode": "bogus"})
+      parse_observation_processor({"enabled": True, "image": OP_IMAGE, "mode": "bogus"})
 
   @pytest.mark.parametrize("timeout_ms", [0, 101])
   def test_rejects_timeout_out_of_range(self, timeout_ms):
     with pytest.raises(ValueError, match="timeout_ms"):
-      _parse_observation_processor({"enabled": True, "image": OP_IMAGE, "timeout_ms": timeout_ms})
+      parse_observation_processor({"enabled": True, "image": OP_IMAGE, "timeout_ms": timeout_ms})
 
   def test_rejects_non_dict(self):
     with pytest.raises(ValueError):
-      _parse_observation_processor("yes")
+      parse_observation_processor("yes")
 
   def test_set_custom_config_stores_settings(self, harness, tracker_config_file):
     harness.set_custom_config(_op_config(tracker_config_file, "tracker", mode="full"))
@@ -1475,9 +1477,9 @@ class TestObservationProcessorConfig:
 class TestObservationProcessorEnvs:
   @pytest.mark.parametrize("prefix", ["CONTROLLER", "TRACKER"])
   def test_env_set_per_client(self, prefix):
-    settings = _parse_observation_processor(
+    settings = parse_observation_processor(
         {"enabled": True, "image": OP_IMAGE, "mode": "full", "timeout_ms": 70})
-    assert _observation_processor_envs(prefix, "op-host", settings) == {
+    assert observation_processor_envs(prefix, "op-host", settings) == {
         f"{prefix}_EXPERIMENTAL_OBSERVATION_PROCESSOR": "true",
         f"{prefix}_OBSERVATION_PROCESSOR_HOST": "op-host",
         f"{prefix}_OBSERVATION_PROCESSOR_PORT": "50052",

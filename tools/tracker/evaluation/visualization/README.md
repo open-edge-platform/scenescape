@@ -61,6 +61,10 @@ Run all commands from `tools/tracker/evaluation`.
 | `model_probability` | Motion model probabilities per track                                                                                                                              |
 | `std_dev`           | √diag P: position (x, y, z), velocity (vx, vy, vz), yaw, yaw rate and size (log scale)                                                                            |
 | `trackeval`         | [TrackEval](../evaluators/README.md#trackevalevaluator) HOTA, DetA, AssA, LocA and TP/FN/FP over d                                                                |
+| `consistency`       | Observation replay: NIS νᵀ(HPHt + R_f)⁻¹ν of the fused position measurement and position NEES against ground truth, with χ²(3) 95 % bands (log scale)             |
+| `ray_uncertainty`   | Observation replay, per camera: measurement and track error along and across its ray, ±2σ of R and P; σ along the ray of R, depth, R_f, prior and posterior P     |
+| `gain`              | Observation replay, per camera: rᵀ K_pos r per motion model (0 ignores the measurement along the ray, 1 follows it) and the prior → posterior shift               |
+| `innovation`        | Observation replay, per camera: fused innovation along and across its ray against ±2σ of HPHt + R_f                                                               |
 
 Along-track and cross-track values are projected onto the ground truth's direction of motion in the plane; cross-track
 is positive to the left. The total error is the distance over x, y and z, over the plane with `--xy-only` and the
@@ -71,6 +75,12 @@ threshold α, d = 2 m · (1 − α); the
 comparison shows HOTA and LocA over d and HOTA, MOTA, IDF1 and LocA per directory; its score axis extends below zero
 for a negative MOTA. Plots without data, e.g. the estimator plots for pipeline runs, are skipped; a TrackEval failure
 only skips the TrackEval plots, with a warning.
+
+The observation replay plots need a recording of [replay/](../replay/) (`observation-data.jsonl` and the estimator
+internals). Each camera measurement is assigned to the ground-truth object nearest its ray (within 1.5 m) and compared
+in that camera's ray frame: along the ray (depth), across it horizontally (left positive) and vertically. Positions are
+centres of mass; with `footprint_z` in the recording's `replay_config.json` the ground truth is raised by half the
+object height. The prior is the combined prediction (z_pred, HPHt). Single-camera intervals are shaded.
 
 ### Videos
 
@@ -92,6 +102,16 @@ only skips the TrackEval plots, with a warning.
   video per axis. Same box-by-height drawing as the overview side views, but true to scale (equal axes, window as in
   `--zoom-size`), centred on the object's (x or y, z), with all bodies' z trails and a line at z = 0. No gate ellipse
   or velocity arrow. An object without a z keeps the previous view.
+- With `--uncertainty` (observation replays), `zoom_<ID>` also draws, top-down, all as 95 % ellipses:
+
+  | Legend entry        | Drawn as                                                         |
+  | ------------------- | ---------------------------------------------------------------- |
+  | `<camera> ray, R`   | camera colour: the ray (thin line), measurement (×), R (dashed)  |
+  | `fused z (◆), R_f`  | black: fused measurement (◆), R_f (solid)                        |
+  | `prior P (HPHt)`    | orange, dash-dot, around the predicted position (z_pred)         |
+  | `posterior P (95%)` | track colour, filled, around the track estimate after the update |
+
+  A wider `--zoom-size` (e.g. 10) shows the single-camera R.
 
 ### Options
 
@@ -109,20 +129,26 @@ only skips the TrackEval plots, with a warning.
 | `--side-views M`    | video | x–z and y–z views under the overview: `auto` (default, only with vertical motion), `always`, `never` |
 | `--zoom-side`       | video | With `--zoom`, also write `zoom_<ID>_xz` and `zoom_<ID>_yz`, the side views following the object     |
 | `--detection-gates` | video | With `--zoom`, also draw the gate `HPHt + R` of each detection that carries its own R; default off   |
+| `--uncertainty`     | video | With `--zoom` on an observation replay, also draw camera rays, R, R_f and prior and posterior P      |
 | `--gif`             | video | GIF instead of MP4                                                                                   |
 
 ### Input files
 
-| Recorder file       | Pipeline run file            | Content                                                                                                                                         |
-| ------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `groundtruth.jsonl` | `dataset/ground_truth.jsonl` | [Ground truth](../README.md#ground-truth-format-canonical-jsonl); the recorder adds size, heading, velocity, etc.                               |
-| `detections.jsonl`  | `harness/inputs.jsonl`       | [Input detections](../README.md#input-detection-format); only 3D detections are shown, in recordings only                                       |
-| `tracks.jsonl`      | `harness/outputs.jsonl`      | [Tracker output](../README.md#tracker-output-format)                                                                                            |
-| `estimator.jsonl`   | –                            | Per track a `config` line (with `association` for tracker-level runs), then per step model probabilities, state, P, predicted measurement and S |
+| Recorder file            | Pipeline run file            | Content                                                                                                                                         |
+| ------------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `groundtruth.jsonl`      | `dataset/ground_truth.jsonl` | [Ground truth](../README.md#ground-truth-format-canonical-jsonl); the recorder adds size, heading, velocity, etc.                               |
+| `detections.jsonl`       | `harness/inputs.jsonl`       | [Input detections](../README.md#input-detection-format); only 3D detections are shown, in recordings only                                       |
+| `tracks.jsonl`           | `harness/outputs.jsonl`      | [Tracker output](../README.md#tracker-output-format)                                                                                            |
+| `estimator.jsonl`        | –                            | Per track a `config` line (with `association` for tracker-level runs), then per step model probabilities, state, P, predicted measurement and S |
+| `observation-data.jsonl` | –                            | [Observation data](../README.md#observation-data-format) of an observation replay                                                               |
+| `replay_config.json`     | –                            | Config of an observation replay; `footprint_z`: tracks and ground truth at the footprint base, estimator state at the centre of mass            |
 
 Recorded detections with a per-detection R (`Sensor::positionCovariance`) add it as `measurement_noise_covariance`
 (7×7), and the steps of their tracks add `HPHt`, S without R: the association gate of such a detection is
-`HPHt + R`, not S; `render_video.py --detection-gates` draws it.
+`HPHt + R`, not S; `render_video.py --detection-gates` draws it. Tracker-level steps of newer recordings add
+`measured`, the fused `measurement` (z, R_f) the track was corrected with, and per motion model `models[]` (x, P, z_pred,
+Pyy = HPHt, S and, for a measured step, `observed_rows`, K, the innovation and the `prior` x, P); older recordings
+load without them.
 
 Any file may be missing. Tracks are paired with ground-truth objects by position (x, y and z) with `match_tracks()` from
 [utils/tracks.py](../utils/tracks.py), so their ids may differ; frames count from the first track or ground-truth
@@ -185,3 +211,7 @@ pytest visualization -v
   [tests/test_scenario_data.py](tests/test_scenario_data.py)).
   Its `detections.jsonl` and `tracks.jsonl` are validated against `tracker/schema/camera-data.schema.json` and
   `tracker/schema/scene-data.schema.json`.
+- [tests/fixtures/observation_replay](tests/fixtures/observation_replay): 5.4–6.15 s of the Rolling Terrain observation
+  replay (`python -m replay.run_replay <black_box_tracker_service_mahalanobis.yaml with a 0-12 s window> --split first`),
+  both cameras and then `cam_back_right` losing the person; all lines of the `baseline` recording in that window, values
+  rounded to 5 significant digits.

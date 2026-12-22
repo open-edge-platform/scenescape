@@ -12,7 +12,16 @@ A scenario directory holds up to four JSONL files, written by ScenarioRecorder
   with a per-detection R ("measurement_noise_covariance")
 - tracks.jsonl: canonical tracker output
 - estimator.jsonl: one "config" line per track, then one "step" line per
-  estimator step; steps whose detections carry R add "HPHt"
+  estimator step; steps whose detections carry R add "HPHt"; newer recordings add
+  "measured", the fused "measurement" (z, R) and per motion model "models" (x, P,
+  z_pred, Pyy, S and, when measured, K, innovation and the prior x, P)
+and, from an observation replay (tools/tracker/evaluation/replay), two optional files:
+
+- observation-data.jsonl: canonical observation processor output
+  (tracker/schema/observation-data.schema.json); its times count from the same start
+- replay_config.json: the replay's config; "footprint_z" tells that
+  tracks and ground truth have z at the footprint base while the estimator state has
+  the centre of mass
 
 Any file may be missing, e.g. estimator.jsonl for real tracker output. An
 evaluation pipeline run directory (pipeline_engine.py) is read the same way,
@@ -25,6 +34,7 @@ camera-data schema meaning instead: frame-local ids and positions in the sensor
 frame. Scenario.detections_in_scene tells which of the two was loaded.
 """
 
+import json
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -44,6 +54,8 @@ GROUND_TRUTH_FILE = "groundtruth.jsonl"
 DETECTIONS_FILE = "detections.jsonl"
 TRACKS_FILE = "tracks.jsonl"
 ESTIMATOR_FILE = "estimator.jsonl"
+OBSERVATIONS_FILE = "observation-data.jsonl"
+REPLAY_CONFIG_FILE = "replay_config.json"
 SCENARIO_FILES = (GROUND_TRUTH_FILE, DETECTIONS_FILE, TRACKS_FILE, ESTIMATOR_FILE)
 # Where an evaluation pipeline run directory keeps the scenario files.
 PIPELINE_RUN_FILES = {
@@ -63,6 +75,31 @@ DETECTION_COLUMNS = [
 TRACK_COLUMNS = [
   "t", "track_id", "category", "x", "y", "z", "length", "width", "height", "yaw", "vx", "vy", "vz",
 ]
+OBSERVATION_COLUMNS = [
+  "t", "camera_id", "detection_id", "category", "status", "depth_source", "x", "y", "z", "height",
+  "noise_cov",                 # R (7x7 array), None without a measurement
+  "ray_origin", "ray",         # (3,) arrays, None without frustum diagnostics
+  "depth_est", "depth_sigma",  # [m], NaN without frustum diagnostics
+]
+
+
+@dataclass
+class ModelTrace:  # pylint: disable=too-many-instance-attributes
+  """One motion model's filter over the steps of a track; NaN where a step lacks the value.
+
+  Gain and innovation are in measurement rows (config "measurement_names"); rows the update did
+  not observe, e.g. yaw without orientation, are NaN.
+  """
+
+  state: np.ndarray                                # (N, states) after the step
+  covariance: np.ndarray                           # (N, states, states)
+  predicted_measurement: np.ndarray                # (N, 7)
+  predicted_measurement_cov_without_noise: np.ndarray  # (N, 7, 7) Pyy = H P H^T
+  predicted_measurement_cov: np.ndarray            # (N, 7, 7) S
+  gain: np.ndarray                                 # (N, states, 7) K
+  innovation: np.ndarray                           # (N, 7)
+  prior_state: np.ndarray                          # (N, states) before the update
+  prior_covariance: np.ndarray                     # (N, states, states)
 
 
 @dataclass
@@ -79,6 +116,12 @@ class EstimatorTrace:  # pylint: disable=too-many-instance-attributes
   # (N, 7, 7) H P H^T, S without R: written for steps whose detections carry their own R,
   # NaN otherwise
   predicted_state_measurement_cov: Optional[np.ndarray] = None
+  # Newer recordings only, None in older ones: whether the step had a measurement, the fused
+  # measurement z (N, 7) and its R (N, 7, 7), NaN without one, and the per-model filters.
+  measured: Optional[np.ndarray] = None
+  measurement: Optional[np.ndarray] = None
+  measurement_noise: Optional[np.ndarray] = None
+  models: List[ModelTrace] = field(default_factory=list)
 
   @property
   def motion_models(self) -> List[str]:
@@ -110,6 +153,11 @@ class Scenario:
   detections_in_scene: bool = True
   # Times of all ground-truth frames, including frames without objects, which ground_truth omits.
   ground_truth_times: np.ndarray = field(default_factory=lambda: np.empty(0))
+  # Observation processor measurements (observation-data.jsonl), one row per measurement.
+  observations: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=OBSERVATION_COLUMNS))
+  # True when tracks and ground truth have z at the footprint base but the estimator state the
+  # centre of mass (replay_config.json "footprint_z" of an observation replay).
+  footprint_z: bool = False
 
   @property
   def object_ids(self) -> List[str]:
@@ -184,6 +232,8 @@ def load_scenario(directory) -> Scenario:
     detections_in_scene=not pipeline_run,
     ground_truth_times=np.array(sorted({seconds(stamp) for stamp, _ in raw[GROUND_TRUTH_FILE]
                                         if stamp is not None})),
+    observations=_observations(_read(directory / OBSERVATIONS_FILE), seconds),
+    footprint_z=_footprint_z(directory / REPLAY_CONFIG_FILE),
   )
 
 
@@ -326,6 +376,42 @@ def _tracks(lines, seconds) -> pd.DataFrame:
   return _table(rows, TRACK_COLUMNS)
 
 
+def _footprint_z(path: Path) -> bool:
+  if not path.is_file():
+    return False
+  with open(path, encoding="utf-8") as stream:
+    return bool(json.load(stream).get("footprint_z", False))
+
+
+def _observations(lines, seconds) -> pd.DataFrame:
+  rows = []
+  for stamp, frame in lines:
+    if stamp is None:  # the schema requires a timestamp; such a frame cannot be placed in time
+      continue
+    for entry in frame.get("measurements", []):
+      rows.append({"t": seconds(stamp), "camera_id": frame.get("camera_id", ""), **_observation(entry)})
+  return _table(rows, OBSERVATION_COLUMNS)
+
+
+def _observation(entry: Dict[str, Any]) -> Dict[str, Any]:
+  """OBSERVATION_COLUMNS of one measurement entry, without t and camera_id."""
+  measurement = entry.get("measurement")
+  mean = measurement["mean"] if measurement else [math.nan] * 7
+  frustum = entry.get("frustum") or {}
+  return {
+    "detection_id": str(entry.get("detection_id", "")), "category": entry.get("category", ""),
+    "status": entry.get("status", ""), "depth_source": entry.get("depth_source", ""),
+    "x": mean[0], "y": mean[1], "z": mean[2], "height": mean[5],
+    "noise_cov": np.asarray(measurement["noise_covariance"], dtype=float) if measurement else None,
+    "ray_origin": _array(frustum.get("ray_origin")), "ray": _array(frustum.get("ray")),
+    "depth_est": frustum.get("depth_est", math.nan), "depth_sigma": frustum.get("depth_sigma", math.nan),
+  }
+
+
+def _array(values: Optional[Sequence[float]]) -> Optional[np.ndarray]:
+  return np.asarray(values, dtype=float) if values is not None else None
+
+
 def _estimator(lines, seconds) -> Dict[str, EstimatorTrace]:
   configs = {}
   steps: Dict[str, List[Tuple[datetime, Dict[str, Any]]]] = {}
@@ -341,16 +427,59 @@ def _estimator(lines, seconds) -> Dict[str, EstimatorTrace]:
   }
 
 
+def _stack(values: List[Any], shape: Tuple[int, ...]) -> np.ndarray:
+  """Values as one array, NaN for a missing (None) value."""
+  return np.array([np.asarray(value, dtype=float) if value is not None else np.full(shape, math.nan)
+                   for value in values]).reshape((len(values), *shape))
+
+
+def _in_rows(values: Optional[Sequence[Any]], rows: Optional[Sequence[int]], size: int,
+             states: int = 0) -> np.ndarray:
+  """Innovation (size,) or gain (states, size) of the observed rows, NaN in the others."""
+  shape = (states, size) if states else (size,)
+  result = np.full(shape, math.nan)
+  if values is None or rows is None:
+    return result
+  values = np.asarray(values, dtype=float)
+  if states:
+    result[:, list(rows)] = values.reshape(states, len(rows))
+  else:
+    result[list(rows)] = values
+  return result
+
+
+def _models(steps, states: int, measurements: int) -> List[ModelTrace]:
+  count = max((len(step.get("models") or []) for _, step in steps), default=0)
+  result = []
+  for index in range(count):
+    models = [(step.get("models") or [None] * count)[index] or {} for _, step in steps]
+    prior = [model.get("prior") or {} for model in models]
+    result.append(ModelTrace(
+      state=_stack([model.get("x") for model in models], (states,)),
+      covariance=_stack([model.get("P") for model in models], (states, states)),
+      predicted_measurement=_stack([model.get("z_pred") for model in models], (measurements,)),
+      predicted_measurement_cov_without_noise=_stack([model.get("Pyy") for model in models],
+                                                     (measurements, measurements)),
+      predicted_measurement_cov=_stack([model.get("S") for model in models], (measurements, measurements)),
+      gain=np.array([_in_rows(model.get("K"), model.get("observed_rows"), measurements, states)
+                     for model in models]).reshape(len(models), states, measurements),
+      innovation=np.array([_in_rows(model.get("innovation"), model.get("observed_rows"), measurements)
+                           for model in models]).reshape(len(models), measurements),
+      prior_state=_stack([item.get("x") for item in prior], (states,)),
+      prior_covariance=_stack([item.get("P") for item in prior], (states, states)),
+    ))
+  return result
+
+
 def _trace(config, steps, seconds) -> EstimatorTrace:
   def stack(key: str, shape: Tuple[int, ...]) -> np.ndarray:
-    return np.array([
-      np.asarray(step[key], dtype=float) if step.get(key) is not None else np.full(shape, math.nan)
-      for _, step in steps
-    ]).reshape((len(steps), *shape))
+    return _stack([step.get(key) for _, step in steps], shape)
 
   states = len(steps[0][1]["x"])
   measurements = len(next((step["z_pred"] for _, step in steps if step["z_pred"] is not None),
                           config.get("measurement_names", [])))
+  newer = any("measured" in step for _, step in steps)
+  fused = [step.get("measurement") or {} for _, step in steps]
   return EstimatorTrace(
     config=config,
     t=np.array([seconds(stamp) for stamp, _ in steps]),
@@ -360,4 +489,9 @@ def _trace(config, steps, seconds) -> EstimatorTrace:
     predicted_measurement=stack("z_pred", (measurements,)),
     predicted_measurement_cov=stack("S", (measurements, measurements)),
     predicted_state_measurement_cov=stack("HPHt", (measurements, measurements)),
+    measured=np.array([bool(step.get("measured", False)) for _, step in steps]) if newer else None,
+    measurement=_stack([item.get("z") for item in fused], (measurements,)) if newer else None,
+    measurement_noise=(_stack([item.get("R") for item in fused], (measurements, measurements))
+                       if newer else None),
+    models=_models(steps, states, measurements) if newer else [],
   )

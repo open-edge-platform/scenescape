@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scenescape.intel.com/tracker/schema/observation-data.schema.json",
+  "title": "Observation Data",
+  "description": "World-space measurements of one camera frame from the observation processor service, one JSON line per frame. Mirrors ProcessDetectionsResponse of observation_processor/proto/observation_processor.proto (package scenescape.observation_processor.v1) in snake_case; within v1 only additive changes are allowed, as for the proto.",
+  "type": "object",
+  "required": ["scene_id", "camera_id", "timestamp", "mode", "measurements"],
+  "examples": [
+    {
+      "scene_id": "rolling-terrain",
+      "camera_id": "cam_front_left",
+      "timestamp": "2026-11-17T15:21:09.242Z",
+      "mode": "full",
+      "measurements": [
+        {
+          "detection_id": "0",
+          "category": "person",
+          "status": "ok",
+          "depth_source": "amodal",
+          "measurement": {
+            "mean": [4.7, 6.6, 2.15, 0.55, 0.55, 1.7, 0.0],
+            "noise_covariance": [
+              [0.04, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0],
+              [0.01, 0.03, 0.0, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0],
+              [0.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0],
+              [0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.0],
+              [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2]
+            ],
+            "z_measured": true,
+            "has_orientation": false
+          },
+          "frustum": {
+            "ray_origin": [0.0, 0.0, 3.0],
+            "ray": [0.57, 0.8, -0.18],
+            "mean": [4.6, 6.5, 2.1],
+            "covariance": [
+              [0.05, 0.01, 0.0],
+              [0.01, 0.04, 0.0],
+              [0.0, 0.0, 0.01]
+            ],
+            "depth_est": 8.1,
+            "depth_sigma": 0.6,
+            "depth_lo": 7.4,
+            "depth_hi": 8.9,
+            "score": 0.9996,
+            "edge_valid_mask": 15
+          },
+          "amodal": { "depth": 8.2, "depth_variance": 0.3 }
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "scene_id": {
+      "type": "string",
+      "description": "Manager scene UID of the request"
+    },
+    "camera_id": {
+      "type": "string",
+      "description": "Camera ID of the request: the detector message id"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC frame acquisition time: the detector message timestamp, echoed by the service"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["full", "frustum_only"],
+      "description": "Conditioning mode the service applied (never auto)"
+    },
+    "measurements": {
+      "type": "array",
+      "description": "One entry per request detection, in request order",
+      "items": { "$ref": "#/$defs/detection_measurement" }
+    }
+  },
+  "$defs": {
+    "vector3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "matrix3": {
+      "type": "array",
+      "description": "3x3 matrix as rows",
+      "items": { "$ref": "#/$defs/vector3" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "detection_measurement": {
+      "type": "object",
+      "required": ["detection_id", "category", "status"],
+      "properties": {
+        "detection_id": {
+          "type": "string",
+          "description": "Client correlation key: the index of the detection in the objects[category] list of the camera frame"
+        },
+        "category": {
+          "type": "string",
+          "description": "Object-library category of the detection, e.g. person"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "depth_unobservable"],
+          "description": "ok: measurement is set; depth_unobservable: the box is too small to estimate depth"
+        },
+        "depth_source": {
+          "type": "string",
+          "enum": ["frustum", "amodal", "mesh_foot"],
+          "description": "How the depth of the measurement was obtained; set when status is ok"
+        },
+        "measurement": { "$ref": "#/$defs/measurement" },
+        "frustum": { "$ref": "#/$defs/frustum" },
+        "amodal": { "$ref": "#/$defs/amodal" }
+      },
+      "if": { "properties": { "status": { "const": "ok" } } },
+      "then": { "required": ["depth_source", "measurement"] }
+    },
+    "measurement": {
+      "type": "object",
+      "description": "World-space measurement in robot-vision layout (rv::tracking::MeasurementIndex): [x, y, z, length, width, height, yaw]; scene frame, metres, z up",
+      "required": ["mean", "noise_covariance", "z_measured", "has_orientation"],
+      "properties": {
+        "mean": {
+          "type": "array",
+          "description": "x, y, z: object centre; length, width, height: the size prior means; yaw: 0, not observed",
+          "items": { "type": "number" },
+          "minItems": 7,
+          "maxItems": 7
+        },
+        "noise_covariance": {
+          "type": "array",
+          "description": "Measurement noise R, 7x7 as rows, symmetric positive definite: the frustum covariance with the along-ray variance of depth_source for x, y, z",
+          "items": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 7,
+            "maxItems": 7
+          },
+          "minItems": 7,
+          "maxItems": 7
+        },
+        "z_measured": { "type": "boolean" },
+        "has_orientation": {
+          "type": "boolean",
+          "description": "false: yaw is not observed"
+        }
+      }
+    },
+    "frustum": {
+      "type": "object",
+      "description": "Frustum Gaussian diagnostics in the scene frame: pinhole projection through the bounding-box centre",
+      "properties": {
+        "ray_origin": {
+          "$ref": "#/$defs/vector3",
+          "description": "Camera centre, the origin of ray"
+        },
+        "ray": {
+          "$ref": "#/$defs/vector3",
+          "description": "Unit direction from the camera centre through the box centre"
+        },
+        "mean": {
+          "$ref": "#/$defs/vector3",
+          "description": "Monocular centroid: ray_origin + depth_est * ray"
+        },
+        "covariance": {
+          "$ref": "#/$defs/matrix3",
+          "description": "Ray-elongated position covariance [m^2]: depth_sigma^2 along ray and the lateral variances across it"
+        },
+        "depth_est": {
+          "type": "number",
+          "description": "Along-ray distance to the centroid [m]"
+        },
+        "depth_sigma": {
+          "type": "number",
+          "description": "Standard deviation of depth_est [m]"
+        },
+        "depth_lo": { "type": "number", "description": "Lower depth bound [m]" },
+        "depth_hi": { "type": "number", "description": "Upper depth bound [m]" },
+        "score": {
+          "type": "number",
+          "description": "Depth confidence in (0, 1]"
+        },
+        "edge_valid_mask": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bitwise OR of the box edges not clipped by the image border: left 1, right 2, top 4, bottom 8"
+        }
+      }
+    },
+    "amodal": {
+      "type": "object",
+      "description": "Amodal reasoner diagnostics: the frustum depth conditioned on the scene mesh (mode full)",
+      "properties": {
+        "depth": {
+          "type": "number",
+          "description": "Conditioned along-ray depth [m]"
+        },
+        "depth_variance": {
+          "type": "number",
+          "description": "Conditioned along-ray variance [m^2]"
+        }
+      }
+    }
+  }
+}

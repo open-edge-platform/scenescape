@@ -395,3 +395,147 @@ TEST_F(ScenarioRecorderTest, RecordsVerticalMotion)
   EXPECT_TRUE(foundTrackWithVerticalVelocity)
     << "tracks.jsonl should have late entries with velocity[2] (vz) with |third| > 0.05";
 }
+
+TEST(ScenarioRecorderUpdateTest, RebuildsThePriorOfTheLastUpdate)
+{
+  using rv::tracking::MultiModelKalmanEstimator;
+  using rv::tracking::TrackedObject;
+  // lastUpdate() must give back each model's predicted x and P from the filter after the update, with R and with the z
+  // row left out of a planar update of a track that measured z.
+  for (const bool planarUpdate : {false, true})
+  {
+    SCOPED_TRACE(planarUpdate ? "planar update" : "measured z");
+    TrackedObject object = makeDetection(0.0, 0.0, 0.85, kPerson.length, kPerson.width, kPerson.height);
+    object.z_measured = true;
+    MultiModelKalmanEstimator estimator;
+    estimator.initialize(object,
+                         std::chrono::system_clock::time_point{},
+                         rv::tracking::kProductionProcessNoise,
+                         rv::tracking::kProductionMeasurementNoise,
+                         rv::tracking::kProductionInitStateCovariance,
+                         rv::tracking::kProductionMotionModels);
+    estimator.predict(0.1);
+    std::vector<cv::Mat> priorStates;
+    std::vector<cv::Mat> priorCovariances;
+    for (const auto &filter : estimator.mKalmanFilters)
+    {
+      priorStates.push_back(filter->state.clone());
+      priorCovariances.push_back(filter->errorCov.clone());
+    }
+
+    TrackedObject measurement = object;
+    measurement.x = 0.3;
+    measurement.y = -0.1;
+    measurement.z = 0.95;
+    measurement.z_measured = !planarUpdate;
+    TrackedObject::MeasurementMatrix noise = TrackedObject::MeasurementMatrix::eye() * 0.2;
+    noise(0, 0) = 0.5;
+    noise(0, 1) = noise(1, 0) = 0.1;
+    noise(1, 1) = 0.05;
+    measurement.measurementNoiseCov = noise;
+    estimator.correct(measurement);
+
+    for (std::size_t j = 0; j < estimator.mKalmanFilters.size(); ++j)
+    {
+      const auto &filter = *estimator.mKalmanFilters[j];
+      const auto update = lastUpdate(filter, measurement);
+      const std::vector<int> expectedRows
+        = planarUpdate ? std::vector<int>{0, 1, 3, 4, 5} : std::vector<int>{0, 1, 2, 3, 4, 5};
+      EXPECT_EQ(update.observedRows, expectedRows);
+      EXPECT_EQ(update.innovation.rows, filter.gain.cols);
+      EXPECT_LT(cv::norm(update.priorState, priorStates[j], cv::NORM_INF), 1e-9) << "model " << j;
+      EXPECT_LT(cv::norm(update.priorErrorCov, priorCovariances[j], cv::NORM_INF), 1e-9) << "model " << j;
+    }
+  }
+}
+
+TEST_F(ScenarioRecorderTest, RecordsUpdateInternals)
+{
+  // Measured steps of a TrackerRun record the fused measurement and per model the gain, innovation and prior.
+  constexpr double kFps = 10.0;
+  const auto truth = Trajectory({.speed = 1.0, .box = kPerson}).straight(1.5).sample(kFps);
+  const auto model = groundPlaneCamera({0.0, -10.0, 4.0}, 0.01);
+  Sensor camera{.id = "cam0", .positionCovariance = model};
+  {
+    ScenarioRecorder recorder("tracker", mRoot);
+    recorder.truth(truth);
+    TrackerRun run(positionMahalanobisAssociation(), kFps, productionTrackerConfig(), &recorder);
+    auto observations = observe(truth, camera);
+    // No detection in the last frame: its step coasts.
+    observations.pop_back();
+    run.play(sampleTimes(truth), observations);
+  }
+
+  const auto estimator
+    = readLines(mRoot / "ScenarioRecorderTest.RecordsUpdateInternals" / "tracker" / "estimator.jsonl");
+  const size_t steps = countContaining(estimator, R"("type":"step")");
+  const size_t measured = countContaining(estimator, R"("measured":true)");
+  ASSERT_GT(measured, 0U);
+  EXPECT_EQ(countContaining(estimator, R"("measured":false)"), 1U);
+  EXPECT_EQ(measured + 1, steps);
+  EXPECT_EQ(countContaining(estimator, R"("measurement":{"z":[)"), measured);
+  EXPECT_EQ(countContaining(estimator, R"("R":[[)"), measured);
+  EXPECT_EQ(countContaining(estimator, R"("models":[{"x":[)"), steps);
+  EXPECT_EQ(countContaining(estimator, R"("observed_rows":[0,1,2,3,4,5])"), measured);
+
+  // Every measured step has a gain and a prior per motion model; a coasting step has none.
+  const auto models = rv::tracking::kProductionMotionModels.size();
+  for (const auto &line : estimator)
+  {
+    if (line.find(R"("type":"step")") == std::string::npos)
+    {
+      continue;
+    }
+    size_t priors = 0;
+    for (auto position = line.find(R"("prior":{"x":[)"); position != std::string::npos;
+         position = line.find(R"("prior":{"x":[)", position + 1))
+    {
+      ++priors;
+    }
+    EXPECT_EQ(priors, line.find(R"("measured":true)") != std::string::npos ? models : 0U);
+  }
+}
+
+TEST_F(ScenarioRecorderTest, CopiesFilesAndPublishesFootprintZ)
+{
+  constexpr double kFps = 10.0;
+  const auto truth = Trajectory({.speed = 1.0, .box = kPerson}).straight(1.5).sample(kFps);
+  const auto groundTruth = mRoot / "dataset_ground_truth.jsonl";
+  std::filesystem::create_directories(mRoot);
+  std::ofstream(groundTruth) << R"({"timestamp":"1970-01-01T00:00:00.000000Z","objects":[]})" << '\n';
+  std::vector<std::string> trackLines[2];
+  for (const bool footprintZ : {false, true})
+  {
+    const std::string caseName = footprintZ ? "footprint" : "centre";
+    {
+      ScenarioRecorder recorder(caseName, mRoot);
+      recorder.setCategory(1, "person");
+      recorder.setFootprintZ(footprintZ);
+      recorder.copyFile(groundTruth, "groundtruth.jsonl");
+      recorder.copyFile(groundTruth, "../escape.jsonl");
+      TrackerRun run(positionMahalanobisAssociation(), kFps, productionTrackerConfig(), &recorder);
+      Sensor camera;
+      run.play(sampleTimes(truth), observe(truth, camera));
+    }
+    const auto directory = mRoot / "ScenarioRecorderTest.CopiesFilesAndPublishesFootprintZ" / caseName;
+    // The copy replaces the generated ground truth; a file name cannot leave the directory.
+    EXPECT_EQ(readLines(directory / "groundtruth.jsonl"), readLines(groundTruth));
+    EXPECT_TRUE(std::filesystem::exists(directory / "_._escape.jsonl"));
+    EXPECT_FALSE(std::filesystem::exists(directory.parent_path() / "escape.jsonl"));
+    trackLines[footprintZ] = readLines(directory / "tracks.jsonl");
+    ASSERT_FALSE(trackLines[footprintZ].empty());
+    EXPECT_EQ(countContaining(trackLines[footprintZ], R"("category":"person")"), trackLines[footprintZ].size());
+  }
+  // Same run: the footprint z is the centre z minus half the height.
+  ASSERT_EQ(trackLines[0].size(), trackLines[1].size());
+  for (std::size_t i = 0; i < trackLines[0].size(); ++i)
+  {
+    const auto centre = numbersAfter(trackLines[0][i], "translation");
+    const auto footprint = numbersAfter(trackLines[1][i], "translation");
+    const auto size = numbersAfter(trackLines[0][i], "size");
+    ASSERT_EQ(centre.size(), 3U);
+    ASSERT_EQ(footprint.size(), 3U);
+    ASSERT_EQ(size.size(), 3U);
+    EXPECT_NEAR(footprint[2], centre[2] - size[2] / 2.0, 1e-9);
+  }
+}

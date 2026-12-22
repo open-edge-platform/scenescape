@@ -11,6 +11,10 @@ from pathlib import Path
 import pytest
 
 FIXTURE = Path(__file__).parent / "fixtures" / "target_born_moving"
+# Rolling Terrain observation replay, 5.4-6.15 s: both cameras, then cam_back_right loses the person
+# at 5.87 s (0.41 s here). Cut from a replay_input of tools/tracker/evaluation/replay with
+# --split first, values rounded to 5 significant digits.
+REPLAY_FIXTURE = Path(__file__).parent / "fixtures" / "observation_replay"
 TRACK_UUID = "6741d4a0-db7c-4b7a-a44f-c0af7b5d97ba"
 
 
@@ -25,6 +29,14 @@ def fixture_recording(tmp_path):
 # Per-detection R of the noisy_recording fixture: x/y correlated, z and size at the tracker default.
 DETECTION_NOISE = [[0.05 if i == j == 0 else 0.02 if i == j == 1 else 0.01 if {i, j} == {0, 1} else
                     0.2 if i == j else 0.0 for j in range(7)] for i in range(7)]
+
+
+@pytest.fixture(name="observation_replay")
+def fixture_observation_replay(tmp_path):
+  """Copy of the observation replay recording: 11 frames, track 1 of ground-truth object 0."""
+  directory = tmp_path / "observation_replay"
+  shutil.copytree(REPLAY_FIXTURE, directory)
+  return directory
 
 
 @pytest.fixture(name="detection_noise")
