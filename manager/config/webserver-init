@@ -68,6 +68,12 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     sed -i '/<\/VirtualHost>/i \
     SSLProxyEngine on \
     SSLProxyCACertificateFile /run/secrets/certs/scenescape-ca.pem \
+    SSLProxyCheckPeerName on \
+    SSLProxyVerify require \
+    ErrorDocument 500 "Internal server error" \
+    ErrorDocument 502 "Service temporarily unavailable" \
+    ErrorDocument 503 "Service temporarily unavailable" \
+    ErrorDocument 504 "Service temporarily unavailable" \
     ProxyPass /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
     ProxyPassReverse /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
     ProxyPass /mqtt wss://broker.scenescape.intel.com:1884/ \
