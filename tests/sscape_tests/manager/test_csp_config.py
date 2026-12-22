@@ -3,7 +3,9 @@
 
 """Browser security headers and proxy hardening shipped in the manager Apache configuration."""
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "manager" / "config"
@@ -67,3 +69,42 @@ def test_locally_generated_proxy_errors_are_generic_on_both_virtual_hosts():
     for status in (500, 502, 503, 504):
       assert re.search(rf'ErrorDocument {status} "[^"]+"', conf), status
     assert "ProxyErrorOverride" not in conf
+
+
+BROKER_PROXY = re.compile(r'<Proxy "wss://broker\.scenescape\.intel\.com:1884/">(.*?)</Proxy>', re.S)
+INTERNAL_CA = "/run/secrets/certs/scenescape-ca.pem"
+
+
+def test_broker_has_its_own_trust_section_on_both_virtual_hosts():
+  for conf in (SSL_CONF, _kubernetes_http_proxy_block()):
+    section = BROKER_PROXY.search(conf)
+    assert section, "no <Proxy> section for the broker"
+    assert f"SSLProxyCACertificateFile {INTERNAL_CA}" in section.group(1)
+    # the section comes before the /mqtt ProxyPass it applies to
+    assert conf.index(section.group(0)) < conf.index("ProxyPass /mqtt ")
+
+
+def _broker_ca_block():
+  return re.search(r'(if \[ -n "\$\{CERTFILE\}" \] ; then\n.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
+
+
+def _patched_confs(tmp_path, certfile):
+  for name, text in (("default-ssl.conf", SSL_CONF), ("000-default.conf", _kubernetes_http_proxy_block())):
+    (tmp_path / name).write_text(text, encoding="utf-8")
+  script = _broker_ca_block().replace("/etc/apache2/sites-available", str(tmp_path))
+  subprocess.run(["bash", "-c", script], check=True, env={**os.environ, "CERTFILE": certfile})
+  return [(tmp_path / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")]
+
+
+def test_brokerrootcert_applies_only_to_the_broker(tmp_path):
+  broker_ca = "/home/www-data/broker-ca.pem"
+  for conf in _patched_confs(tmp_path, broker_ca):
+    assert f"SSLProxyCACertificateFile {broker_ca}" in BROKER_PROXY.search(conf).group(1)
+    outside = BROKER_PROXY.sub("", conf)
+    assert broker_ca not in outside
+    assert f"SSLProxyCACertificateFile {INTERNAL_CA}" in outside  # mapping/autocalibration keep the internal CA
+
+
+def test_without_brokerrootcert_the_internal_ca_is_kept(tmp_path):
+  for conf, original in zip(_patched_confs(tmp_path, ""), (SSL_CONF, _kubernetes_http_proxy_block())):
+    assert conf == original

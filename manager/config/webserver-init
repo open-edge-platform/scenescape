@@ -76,6 +76,9 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     ErrorDocument 504 "Service temporarily unavailable" \
     ProxyPass /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
     ProxyPassReverse /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
+    <Proxy "wss://broker.scenescape.intel.com:1884/"> \
+    SSLProxyCACertificateFile /run/secrets/certs/scenescape-ca.pem \
+    </Proxy> \
     ProxyPass /mqtt wss://broker.scenescape.intel.com:1884/ \
     ProxyPassReverse /mqtt wss://broker.scenescape.intel.com:1884/ \
     ProxyPass /api/v1/autocalibration/ https://autocalibration.scenescape.intel.com:8443/v1/ \
@@ -85,6 +88,15 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     ProxyPassReverse wss://autocalibration.scenescape.intel.com:8443/v1/socket.io/ \
     </Location> \
         WSGIPassAuthorization On' /etc/apache2/sites-available/000-default.conf
+fi
+
+# Verify the broker against the CA given with --brokerrootcert (it can differ from the
+# internal CA used for mapping and autocalibration). Runs before the broker host rewrite
+# below, which would change the <Proxy> line matched here.
+if [ -n "${CERTFILE}" ] ; then
+    for CONF in default-ssl.conf 000-default.conf ; do
+        sed -i "/<Proxy \"wss:\/\/broker.scenescape.intel.com/,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${CERTFILE}#" /etc/apache2/sites-available/${CONF}
+    done
 fi
 
 # Change broker ProxyPass in default-ssl.conf to be dynamic
