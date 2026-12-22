@@ -18,6 +18,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 
@@ -53,10 +54,12 @@ def compose_state(deploy_dir: str, service: str) -> tuple[bool, str, str]:
   return running, status, health
 
 
-def read_url(url: str, insecure: bool, timeout: float = 5.0) -> tuple[int, str]:
+def read_url(url: str, ca_cert: str | None, timeout: float = 5.0) -> tuple[int, str]:
   context: ssl.SSLContext | None = None
-  if insecure:
-    context = ssl._create_unverified_context()  # noqa: SLF001
+  if url.lower().startswith("https://"):
+    if not ca_cert:
+      raise ValueError("ca_cert is required for https URLs")
+    context = ssl.create_default_context(cafile=ca_cert)
   req = urllib.request.Request(url, method="GET")
   with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:
     code = resp.getcode()
@@ -84,13 +87,13 @@ def dict_get_path(payload: dict[str, Any], key_path: str) -> Any:
 
 def check_http(
   url: str,
-  insecure: bool,
+  ca_cert: str | None,
   expect_status: str | None,
   expect_ready: bool | None,
   expect_bools: list[tuple[str, bool]],
 ) -> tuple[bool, str]:
   try:
-    code, body = read_url(url, insecure=insecure)
+    code, body = read_url(url, ca_cert=ca_cert)
   except (urllib.error.URLError, TimeoutError, ValueError) as exc:
     return False, f"http_error={exc}"
 
@@ -134,7 +137,11 @@ def parse_args() -> argparse.Namespace:
   parser.add_argument("--interval", type=float, default=5.0)
   parser.add_argument("--require-healthy", action="store_true")
   parser.add_argument("--url", help="Optional HTTP endpoint to validate")
-  parser.add_argument("--insecure", action="store_true", help="Skip TLS verify for URL checks")
+  parser.add_argument(
+    "--ca-cert",
+    default=None,
+    help="CA PEM for HTTPS URL checks (default: <deploy-dir>/secrets/certs/scenescape-ca.pem)",
+  )
   parser.add_argument("--expect-status", help="Expected JSON field: status")
   parser.add_argument(
     "--expect-ready",
@@ -156,6 +163,14 @@ def main() -> int:
   if args.max_attempts < 1:
     print("FAIL: --max-attempts must be >= 1")
     return 2
+
+  ca_cert: str | None = args.ca_cert
+  if args.url and args.url.lower().startswith("https://"):
+    if ca_cert is None:
+      ca_cert = str(Path(args.deploy_dir) / "secrets" / "certs" / "scenescape-ca.pem")
+    if not Path(ca_cert).is_file():
+      print(f"FAIL: CA cert not found: {ca_cert}")
+      return 2
 
   expect_ready: bool | None = None
   if args.expect_ready is not None:
@@ -186,7 +201,7 @@ def main() -> int:
     if args.url:
       http_ok, http_summary = check_http(
         url=args.url,
-        insecure=args.insecure,
+        ca_cert=ca_cert,
         expect_status=args.expect_status,
         expect_ready=expect_ready,
         expect_bools=expect_bools,
