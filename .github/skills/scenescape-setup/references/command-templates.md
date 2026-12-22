@@ -27,14 +27,14 @@ echo "EXIT:$?"
 ## MQTT Subscribe (TLS 1883)
 
 The broker uses `mosquitto-secure.conf` with TLS on listener 1883. Mount the Scenescape CA and
-use `--insecure` because the broker certificate is issued for `broker.scenescape.intel.com`.
+connect as `broker.scenescape.intel.com` so the hostname matches the leaf certificate SAN.
 
 ```bash
 docker container run --rm --network <project>_scenescape \
   -v <deploy_dir>/secrets/certs/scenescape-ca.pem:/ca.pem:ro \
   eclipse-mosquitto:2.1-alpine \
   mosquitto_sub -h broker.scenescape.intel.com -p 1883 \
-  --cafile /ca.pem --insecure \
+  --cafile /ca.pem \
   -t '<topic>' -C 1 -W 120
 ```
 
@@ -45,6 +45,6 @@ docker container run --rm --network <project>_scenescape \
   -v <deploy_dir>/secrets/certs/scenescape-ca.pem:/ca.pem:ro \
   eclipse-mosquitto:2.1-alpine \
   mosquitto_pub -h broker.scenescape.intel.com -p 1883 \
-  --cafile /ca.pem --insecure \
+  --cafile /ca.pem \
   -t '<topic>' -m '<payload>'
 ```

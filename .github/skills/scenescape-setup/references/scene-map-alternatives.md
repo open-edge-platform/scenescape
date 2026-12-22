@@ -59,8 +59,9 @@ REST calls below need a token from the manager's `admin` account (password in
 `<deploy_dir>/secrets/supass`):
 
 ```bash
+CA=<deploy_dir>/secrets/certs/scenescape-ca.pem
 SUPASS=$(cat <deploy_dir>/secrets/supass)
-TOKEN=$(curl -sk -X POST https://localhost/api/v1/auth \
+TOKEN=$(curl --cacert "$CA" -sS -X POST https://localhost/api/v1/auth \
   -H "Content-Type: application/json" \
   -d "{\"username\": \"admin\", \"password\": \"$SUPASS\"}" | \
   python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
@@ -95,7 +96,7 @@ causes all tracked positions to be wrong by a constant factor.
 ## Creating the scene from a blueprint image or GLB/PLY mesh
 
 ```bash
-curl -sk -X POST https://localhost/api/v1/scene \
+curl --cacert "$CA" -sS -X POST https://localhost/api/v1/scene \
   -H "Authorization: Token $TOKEN" \
   -F "name=<scene_name>" \
   -F "map=@<path-to-blueprint.png-or-mesh.glb>" \
@@ -153,7 +154,7 @@ partial update — omitted fields like `name`/`map` are left unchanged; the endp
 `PATCH`):
 
 ```bash
-curl -sk -X PUT https://localhost/api/v1/scene/<scene_uid> \
+curl --cacert "$CA" -sS -X PUT https://localhost/api/v1/scene/<scene_uid> \
   -H "Authorization: Token $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -181,7 +182,7 @@ docker container run --rm --network <project>_scenescape \
   -v <deploy_dir>/secrets/certs/scenescape-ca.pem:/ca.pem:ro \
   eclipse-mosquitto:2.1-alpine \
   mosquitto_sub -h broker.scenescape.intel.com -p 1883 \
-  --cafile /ca.pem --insecure \
+  --cafile /ca.pem \
   -t 'scenescape/regulated/scene/<scene_uid>' -C 1 -W 120
 ```
 
