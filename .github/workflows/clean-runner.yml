@@ -22,5 +22,5 @@ jobs:
         if: always()
         shell: bash
         run: |
-          sudo apt update && sudo apt upgrade -y
+          sudo apt update && sudo apt upgrade -y --allow-downgrades
           sudo reboot
