@@ -33,8 +33,14 @@ jobs:
               "^[0-9]{4}\\.[0-9]+\\.[0-9]+(-ww[0-9]+|-[0-9]{8}-weekly|-rc[0-9]+(-ww[0-9]+r[0-9]+)?)?$"
             ))) | sort_by(.last_updated) | last | .name // empty
           ')
+          DIGEST=$(echo "$TAGS" | jq -r --arg name "$LATEST" '.results[] | select(.name == $name) | .digest')
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve a valid digest for ${LATEST}" >&2
+            exit 1
+          fi
           echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
-          echo "Latest model-download version: ${LATEST}"
+          echo "latest_digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Latest model-download image: ${LATEST}@${DIGEST}"
 
       - name: "Get current version from repository"
         id: current
@@ -50,12 +56,14 @@ jobs:
         id: update
         env:
           NEW_VERSION: ${{ steps.dockerhub.outputs.latest_version }}
+          NEW_DIGEST: ${{ steps.dockerhub.outputs.latest_digest }}
         run: |
           set -euo pipefail
-          sed -i -E "/^modelDownload:/,/^ntpserv:/ s|^(    tag: )[^[:space:]]+|\1${NEW_VERSION}|" kubernetes/scenescape-chart/values.yaml
+          IMAGE_VERSION="${NEW_VERSION}@${NEW_DIGEST}"
+          sed -i -E "/^modelDownload:/,/^ntpserv:/ s|^(    tag: )[^[:space:]]+|\1${IMAGE_VERSION}|" kubernetes/scenescape-chart/values.yaml
           for file in model_download/Makefile \
             .github/skills/scenescape-setup/scripts/download_model.py; do
-            sed -i -E "s|(intel/model-download:)[A-Za-z0-9._-]+|\1${NEW_VERSION}|g" "$file"
+            sed -i -E "s|(intel/model-download:)[A-Za-z0-9._-]+(@sha256:[a-f0-9]{64})?|\1${IMAGE_VERSION}|g" "$file"
           done
 
           CHANGED_FILES=$(git diff --name-only -- \
@@ -64,7 +72,7 @@ jobs:
             .github/skills/scenescape-setup/scripts/download_model.py)
           if [[ -z "$CHANGED_FILES" ]]; then
             echo "update_needed=false" >> "$GITHUB_OUTPUT"
-            echo "All model-download references already use ${NEW_VERSION}"
+            echo "All model-download references already use ${IMAGE_VERSION}"
           else
             echo "update_needed=true" >> "$GITHUB_OUTPUT"
             {
@@ -86,7 +94,7 @@ jobs:
           body: |
             ## Model Download Update
 
-            This PR updates `intel/model-download` from `${{ steps.current.outputs.current_version }}` to `${{ steps.dockerhub.outputs.latest_version }}` (newest published release, weekly, or RC).
+            This PR updates `intel/model-download` from `${{ steps.current.outputs.current_version }}` to `${{ steps.dockerhub.outputs.latest_version }}@${{ steps.dockerhub.outputs.latest_digest }}` (newest published release, weekly, or RC).
 
             ### Files Updated
             ${{ steps.update.outputs.changed_files_list }}

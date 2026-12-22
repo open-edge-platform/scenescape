@@ -30,7 +30,9 @@ Adds functional helpers (`rest`, `scene_uid`, etc.) and related setup fixtures.
 - `invalid_id` — value not matching `NEX-T` + 5–6 digits
 - `duplicate_id` — same ID on more than one test
 
-Unit tests are out of scope for this check. Do not add markers there to “satisfy” CI.
+Unit tests are out of scope for this check — including product unit tests under
+`tests/sscape_tests/` and colocated tool/misc unit trees outside `tests/` (e.g.
+`tools/upgrade/tests/`). Do not add markers there to “satisfy” CI.
 
 ## Zephyr IDs: every category except unit tests
 
@@ -54,8 +56,9 @@ def test_bar(result_recorder):
 
 ## Unit tests: do not add Zephyr IDs
 
-Unit tests under `tests/sscape_tests/` (and similar host-only unit trees) must **not**
-use `@pytest.mark.test_name(...)` or module-level `TEST_NAME = "NEX-T…"`.
+Unit tests under `tests/sscape_tests/`, product service `*/tests/`, and colocated
+tool/misc trees such as `tools/*/tests/` must **not** use `@pytest.mark.test_name(...)`
+or module-level `TEST_NAME = "NEX-T…"`.
 
 Agents often wrongly copy a related UI/functional `NEX-T#####` onto every unit case
 in the same PR — that is incorrect and adds noise. Omit the marker.

@@ -33,7 +33,7 @@ modelDownload:
   image:
     repository: docker.io
     name: intel/model-download
-    tag: 2026.3.0@sha256:fad2e84ef74115021de7e825f01d0d0e4542da8c22b4dbbceb18bbc00f8ae193
+    tag: 2027.0.0-20261215-weekly@sha256:db89d0f92792b230471c85cc4d161d96f5a5b84d34b35db71b963285ba3d4ad5
     pullPolicy: IfNotPresent
   commandArgs: "--plugins omz,huggingface,ultralytics"
   parallelDownloads: false
@@ -142,7 +142,7 @@ kubeclient:
   vaPipeline:
     repository: docker.io
     image: intel/dlstreamer-pipeline-server
-    tag: "2026.3.0-ubuntu24-rc4@sha256:cf843a73f1b9571b9b345794ca342eec0f4f380ed9ff1d3ad1a679761079903e"
+    tag: "2027.0.0-20261215-weekly-ubuntu26-2.0@sha256:a8d3a43ea4fbc90de4f07b2247d8cb2ab9d10353415f673c9209e35618549fe1"
     pullPolicy: IfNotPresent
 
 models:

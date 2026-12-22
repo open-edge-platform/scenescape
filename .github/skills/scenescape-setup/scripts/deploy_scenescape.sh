@@ -16,11 +16,17 @@
 
 set -euo pipefail
 
+# Compose prefers a shell VERSION over deploy_dir/.env; drop it so image tags
+# come from the VERSION written by write_deployment_env.py (stable by default).
+# Feature/dev builds: pass --version explicitly; do not inherit shell VERSION.
+unset VERSION
+
 DEPLOY_DIR=""
 SKILL_DIR=""
 SCENE_NAME=""
 PHASE="all"
 RESUME_MODE="auto"
+IMAGE_VERSION=""
 declare -a STREAMS=()
 declare -a CAMERA_IDS=()
 
@@ -32,6 +38,7 @@ usage() {
   cat <<'EOF'
 Usage: deploy_scenescape.sh --deploy-dir DIR --skill-dir DIR \
   --streams URL [URL ...] --camera-ids ID [ID ...] --scene-name NAME \
+  [--version IMAGE_TAG] \
   [--phase all|bootstrap|calibrate|scene] [--resume|--fresh]
 EOF
 }
@@ -209,10 +216,15 @@ connect_rtsp_hosts_to_network() {
 
 step_bootstrap() {
   log "STEP 6: bootstrap deployment files"
+  local -a version_args=()
+  if [[ -n "$IMAGE_VERSION" ]]; then
+    version_args=(--version "$IMAGE_VERSION")
+  fi
   python3 "$SKILL_DIR/scripts/bootstrap_deploy.py" \
     --deploy-dir "$DEPLOY_DIR" \
     --skill-dir "$SKILL_DIR" \
-    --from-deploy-inputs >>"$LOG_FILE" 2>&1
+    --from-deploy-inputs \
+    "${version_args[@]}" >>"$LOG_FILE" 2>&1
   state_write 6
   log "STEP 6: PASS"
 }
@@ -320,7 +332,6 @@ step_mapping_health() {
     --service mapping \
     --require-healthy \
     --url https://localhost:8444/v1/health \
-    --insecure \
     --expect-status healthy \
     --expect-bool model_loaded=true \
     --max-attempts 30 \
@@ -421,6 +432,7 @@ while [[ $# -gt 0 ]]; do
       while [[ $# -gt 0 && "$1" != --* ]]; do CAMERA_IDS+=("$1"); shift; done
       ;;
     --phase) PHASE="$2"; shift 2 ;;
+    --version) IMAGE_VERSION="$2"; shift 2 ;;
     --resume) RESUME_MODE="auto"; shift ;;
     --fresh) RESUME_MODE="fresh"; shift ;;
     -h|--help) usage; exit 0 ;;

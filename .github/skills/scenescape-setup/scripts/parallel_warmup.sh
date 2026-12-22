@@ -8,6 +8,9 @@
 
 set -euo pipefail
 
+# Prefer deploy_dir/.env VERSION over any inherited shell VERSION.
+unset VERSION
+
 deploy_dir=${1:-.}
 cd "$deploy_dir"
 
