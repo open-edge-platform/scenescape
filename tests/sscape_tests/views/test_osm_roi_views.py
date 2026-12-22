@@ -7,6 +7,8 @@
 
 import json
 import os
+import tempfile
+import uuid
 from unittest.mock import patch, MagicMock
 
 from django.test import TestCase
@@ -14,7 +16,7 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 
 from manager.models import Scene, Region, RegionPoint
-from manager.osm_query import API_KEY_ENV_VAR
+from manager.osm_query import API_KEY_ENV_VAR, OsmConfigError, OsmCoverageError, OsmQueryError
 from manager.osm_roi import STANDARD_LANE_WIDTH_M
 from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints
 
@@ -230,18 +232,23 @@ class TestOsmRoiPreviews(TestCase):
       },
     ]
 
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=fake_ways) as mock_query:
-      response1 = _post_previews(self.client, self.scene.id)
-      response2 = _post_previews(self.client, self.scene.id)
+    # ohsome results are cached; the local source re-reads its file every time and never caches
+    for source, expected_calls in (("ohsome", 1), ("local", 2)):
+      with self.subTest(source=source), patch.dict(os.environ, {"OSM_SOURCE": source}):
+        Scene.objects.filter(pk=self.scene.pk).update(osm_ways_cache=None, osm_ways_cache_bbox=None)
+        with patch("manager.osm_roi.osm_query.query_osm_ways_geometry", return_value=fake_ways) as mock_query:
+          response1 = _post_previews(self.client, self.scene.id)
+          response2 = _post_previews(self.client, self.scene.id)
 
-    self.assertEqual(response1.status_code, 200)
-    self.assertEqual(response2.status_code, 200)
-    mock_query.assert_called_once()  # Second call must reuse the cached ways
+        self.assertEqual(response1.status_code, 200)
+        self.assertEqual(response2.status_code, 200)
+        self.assertEqual(mock_query.call_count, expected_calls)
 
-    self.scene.refresh_from_db()
-    # Verify cache was populated
-    self.assertIsNotNone(self.scene.osm_ways_cache)
-    self.assertEqual(len(self.scene.osm_ways_cache), len(fake_ways))
+        self.scene.refresh_from_db()
+        if source == "ohsome":
+          self.assertEqual(len(self.scene.osm_ways_cache), len(fake_ways))
+        else:
+          self.assertIsNone(self.scene.osm_ways_cache)
 
   def test_preview_rejects_malformed_scene_uid_in_path(self):
     """Test that a non-UUID scene path segment does not resolve to the endpoint."""
@@ -296,20 +303,27 @@ class TestOsmRoiPreviews(TestCase):
     mock_query.assert_not_called()
 
   def test_preview_handles_osm_query_error(self):
-    """Test that preview endpoint surfaces upstream OSM query errors."""
+    """Each OSM error type gets its own generic message; no upstream exception text leaks."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
-    from manager.osm_query import OsmQueryError
+    cases = [
+      (OsmQueryError, "Unable to fetch OSM data"),
+      (OsmConfigError, "OSM data source is not set up correctly"),
+      (OsmCoverageError, "outside the area covered"),
+    ]
+    messages = set()
+    for error_class, expected in cases:
+      with self.subTest(error=error_class.__name__):
+        with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as mock_query:
+          mock_query.side_effect = error_class("secret detail /workspace/osm")
+          response = _post_previews(self.client, self.scene.id)
 
-    with patch("manager.osm_roi.osm_query.query_osm_ways_geometry") as mock_query:
-      mock_query.side_effect = OsmQueryError("API key missing")
-
-      response = _post_previews(self.client, self.scene.id)
-
-    self.assertEqual(response.status_code, 400)
-    result = json.loads(response.content)
-    # Message is intentionally generic, no upstream exception text leaked
-    self.assertIn("Unable to fetch OSM data", result["error"])
+        self.assertEqual(response.status_code, 400)
+        message = json.loads(response.content)["error"]
+        self.assertIn(expected, message)
+        self.assertNotIn("secret detail", message)
+        messages.add(message)
+    self.assertEqual(len(messages), len(cases))
 
   def test_preview_reports_actionable_message_when_feature_limit_exceeded(self):
     """Test that exceeding the OSM feature cap tells the user to select a smaller area."""
@@ -439,34 +453,36 @@ class TestSceneDetailOsmRoiState(TestCase):
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
   def _get_scene_detail(self, map_type):
-    scene = Scene.objects.create(name="test_scene_detail", map_type=map_type)
+    scene = Scene.objects.create(name=f"test_scene_detail_{uuid.uuid4().hex[:8]}", map_type=map_type)
     return self.client.get(reverse("sceneDetail", args=[scene.id]))
 
-  def test_geospatial_map_with_api_key_enables_osm_roi(self):
-    """A geospatial_map scene with the OSM API key configured has no disabled reason."""
-    with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("geospatial_map")
+  def test_osm_roi_disabled_reason_by_map_type_source_and_data(self):
+    """The gate depends on map type, OSM_SOURCE, the ohsome key (ohsome) or data files (local)."""
+    key = f"OSM API key ({API_KEY_ENV_VAR}) is not configured"
+    cases = [  # map_type, OSM_SOURCE, api key set, local data present, expected reason
+      ("geospatial_map", None, True, False, None),
+      ("geospatial_map", "ohsome", False, True, key),
+      ("map_upload", None, True, False, "Scene map is not geospatial"),
+      ("geospatial_map", "local", False, True, None),
+      ("geospatial_map", "local", True, False, "make install-osm"),
+      ("geospatial_map", "bogus", True, True, "OSM_SOURCE"),
+    ]
+    for map_type, source, has_key, has_data, expected in cases:
+      with self.subTest(map_type=map_type, source=source, has_key=has_key, has_data=has_data), \
+           tempfile.TemporaryDirectory() as data_dir:
+        if has_data:
+          for name in ("meta.json", "roads.parquet"):
+            open(os.path.join(data_dir, name), "w").close()  # gate only checks the files exist
+        env = {"OSM_DATA_DIR": data_dir, "OSM_SOURCE": source or "", API_KEY_ENV_VAR: "test-key" if has_key else ""}
+        with patch.dict(os.environ, env):
+          response = self._get_scene_detail(map_type)
 
-    self.assertEqual(response.status_code, 200)
-    self.assertIsNone(response.context["osm_roi_disabled_reason"])
-
-  def test_geospatial_map_without_api_key_reports_missing_key(self):
-    """A geospatial_map scene without the OSM API key reports the missing key."""
-    with patch.dict(os.environ):
-      os.environ.pop(API_KEY_ENV_VAR, None)
-      response = self._get_scene_detail("geospatial_map")
-
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"],
-                     f"OSM API key ({API_KEY_ENV_VAR}) is not configured")
-
-  def test_map_upload_scene_reports_not_geospatial(self):
-    """A map_upload scene is reported as not geospatial, even when the API key is configured."""
-    with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("map_upload")
-
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
+        self.assertEqual(response.status_code, 200)
+        reason = response.context["osm_roi_disabled_reason"]
+        if expected is None:
+          self.assertIsNone(reason)
+        else:
+          self.assertIn(expected, reason)
 
 
 class TestOsmRois(TestCase):

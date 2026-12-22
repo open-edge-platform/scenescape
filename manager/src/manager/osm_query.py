@@ -49,6 +49,9 @@ EXTRACTION_PATH = "/extraction/features.parquet"
 ROAD_FILTER = "type:way and (highway=* or footway=*)"
 
 API_KEY_ENV_VAR = "OHSOME_API_KEY"
+OSM_SOURCE_ENV_VAR = "OSM_SOURCE"
+OSM_SOURCES = ("ohsome", "local")
+DEFAULT_OSM_SOURCE = OSM_SOURCES[0]
 USER_AGENT = "scenescape-manager-osm-query/0.1 (+https://github.com/open-edge-platform/scenescape)"
 
 REQUEST_TIMEOUT_S = 30
@@ -72,6 +75,14 @@ class OsmQueryError(Exception):
 
 class FeatureLimitError(OsmQueryError):
   """Raised when a query returns more ways than the configured cap; not retried."""
+
+
+class OsmConfigError(OsmQueryError):
+  """Raised when the OSM source is misconfigured or its local data is missing or unusable."""
+
+
+class OsmCoverageError(OsmQueryError):
+  """Raised when the requested area is outside the installed local OSM data."""
 
 
 @dataclass(frozen=True)
@@ -119,6 +130,28 @@ def get_api_key() -> str:
   if not api_key:
     raise OsmQueryError(f"Missing ohsome API key: set the {API_KEY_ENV_VAR} environment variable")
   return api_key
+
+
+def get_osm_source() -> str:
+  """Read OSM_SOURCE per call; anything but 'ohsome' (default) or 'local' is an error."""
+  source = os.environ.get(OSM_SOURCE_ENV_VAR, "").strip() or DEFAULT_OSM_SOURCE
+  if source not in OSM_SOURCES:
+    raise OsmConfigError(f"Invalid {OSM_SOURCE_ENV_VAR}={source!r}; expected one of {OSM_SOURCES}")
+  return source
+
+
+def get_osm_unavailable_reason() -> Optional[str]:
+  """Why the selected OSM source cannot be used right now, or None when it can."""
+  try:
+    source = get_osm_source()
+  except OsmConfigError as exc:
+    return str(exc)
+  if source == "local":
+    from . import osm_local  # lazy: osm_local imports this module
+    return osm_local.missing_data_reason()
+  if not os.environ.get(API_KEY_ENV_VAR):
+    return f"OSM API key ({API_KEY_ENV_VAR}) is not configured"
+  return None
 
 
 def get_max_roi_features() -> int:
@@ -307,6 +340,9 @@ def query_osm_ways_geometry(
   the upstream request fails.
   """
   bbox = validate_bbox(south, west, north, east)
+  if get_osm_source() == "local":
+    from . import osm_local  # lazy: osm_local imports this module
+    return osm_local.query_local_ways(bbox, get_max_roi_features())
   endpoint = validate_endpoint(endpoint)
   api_key = get_api_key()
   aoi = bbox.as_aoi()

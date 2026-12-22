@@ -49,16 +49,19 @@ For scenes using a geospatial map, Scenescape can propose ROIs automatically fro
 **Prerequisites:**
 
 - The scene's `Map Type` is set to `Geospatial Map`, and `Generate Geospatial Bounds & Snapshot` has been run (see [Configure Geospatial Coordinates for a Scene](./configure-geospatial-coordinates.md)).
-- An OpenStreetMap API key is configured. See [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md).
+- Either an OpenStreetMap API key is configured, or local OpenStreetMap data is installed (`OSM_SOURCE=local`). See [Configure Geospatial Map Service API Keys](./configure-geospatial-map-service-api-keys.md).
 
 **Steps:**
 
 1. Click on the `Regions` tab below the scene map view.
 2. **Optional**: Click `Select Area` and drag a box over part of the map to limit suggestions to that area.
-3. Click `Suggest ROIs with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, or no OSM API key is configured).
-4. Scenescape queries OpenStreetMap for roads and footways in view (or in the selected area), buffers each one into a polygon, and draws the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the area contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), select a smaller area and try again.
+3. Click `Suggest ROIs with OSM`. If the button is disabled, hover over it to see why (scene is not geospatial, no OSM API key is configured, or local OSM data is selected but not installed).
+4. Scenescape queries OpenStreetMap (the ohsome API, or the installed local data) for roads and footways in view (or in the selected area), buffers each one into a polygon, and draws the proposed regions with a dashed outline and an `OSM` badge. Names and widths are inferred from OpenStreetMap tags (road name, lane count, or road type). If the area contains more ways than the configured limit (`OSM_MAX_ROI_FEATURES`, default 200), select a smaller area and try again. With local data, an area outside the installed extract is reported as not covered.
 5. Proposed regions are editable like any other region (drag vertices, rename, merge, delete).
 6. Click `Save Regions and Tripwires` to persist the proposed regions — they are not saved until you do.
+
+> [!NOTE]
+> Map data © OpenStreetMap contributors, ODbL 1.0. Local data is a snapshot taken when it was installed, not the latest OpenStreetMap state.
 
 > [!TIP]
 > With a selection box active, `Select Area` also lets you press `Backspace` to delete all
