@@ -16,7 +16,7 @@ permissions:
 jobs:
   clean-runner:
     name: "Clean self-hosted runner"
-    runs-on: [runner-03]
+    runs-on: [runner-05]
     steps:
       - name: Print system info
         if: always()
