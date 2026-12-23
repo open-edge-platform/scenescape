@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Box3, Vector3 } from "three";
 import { api } from "../lib/rest";
 import { parseTrsMatrix } from "../lib/geoCoords";
+import { useGlbLayerStore } from "../lib/glbLayers";
 import {
   getMapExtent,
   loadMapImage,
@@ -13,6 +14,7 @@ import {
 import {
   isGlbUrl,
   isSameMapUrl,
+  layersPlacedOverMap,
   sceneGeometryFromRest,
   withCacheBust,
   type SceneGeometrySpec,
@@ -25,6 +27,9 @@ import { getViewportState, useViewportStore } from "./store";
 import type { MapEntity } from "./types";
 import { SCENE_MAP_ENTITY_ID } from "./types";
 import type { ViewportWorld } from "./world";
+
+/** Keeps the hybrid base map just under a GLB floor at z=0 so they do not z-fight. */
+const HYBRID_BASE_Z_M = -0.05;
 
 export type SceneMapProps = {
   sceneId: string;
@@ -44,7 +49,17 @@ export function useSceneMap(
 ): { projectionReady: boolean } {
   const poolRef = useRef<ProjectionPool | null>(null);
   const readyRef = useRef(false);
+  const bakedLayersRef = useRef(false);
   const reloadToken = useViewportStore((s) => s.mapReloadToken);
+  const layersSupported = useGlbLayerStore((s) => s.supported);
+  const mapStatus = useViewportStore((s) => s.mapStatus);
+
+  // The GLB map over a flat base map is the bake of the layers, which show as their own models.
+  useEffect(() => {
+    if (world?.sceneMesh && bakedLayersRef.current) {
+      world.sceneMesh.visible = !layersSupported;
+    }
+  }, [world, layersSupported, mapStatus]);
 
   useEffect(() => {
     if (!world || !props.sceneId) {
@@ -84,7 +99,7 @@ export function useSceneMap(
     };
 
     const seedMapEntity = (spec: SceneGeometrySpec) => {
-      if (!spec.isGlb) {
+      if (!spec.isGlb || layersPlacedOverMap(spec)) {
         if (getViewportState().entities[SCENE_MAP_ENTITY_ID]) {
           getViewportState().removeEntity(SCENE_MAP_ENTITY_ID);
         }
@@ -102,6 +117,33 @@ export function useSceneMap(
       };
       getViewportState().upsertEntities([entity]);
       getPersistState().captureBaselines([entity.id]);
+    };
+
+    // Hybrid scene: the flat map under the GLB shares the scene frame (origin at 0, 0).
+    const addHybridBaseMap = async (spec: SceneGeometrySpec) => {
+      if (!spec.isGlb || !spec.baseMapUrl) {
+        return;
+      }
+      try {
+        const base = await loadSceneObject(
+          {
+            ...spec,
+            mapUrl: withCacheBust(spec.baseMapUrl, reloadToken),
+            scale: spec.baseScale ?? spec.scale,
+            isGlb: false,
+            meshPose: { ...IDENTITY_POSE },
+          },
+          0xffffff,
+          { ...world.textureLimits },
+        );
+        if (cancelled) {
+          return;
+        }
+        base.position.z = HYBRID_BASE_Z_M;
+        world.mapRoot.add(base);
+      } catch (err) {
+        console.warn("Hybrid base map unavailable", err);
+      }
     };
 
     const frameOrbit = () => {
@@ -203,9 +245,13 @@ export function useSceneMap(
       }
       getViewportState().setGeoContext(geoTrs, true);
       if (!spec?.mapUrl) {
+        getViewportState().setFlatMapPresent(false);
         getViewportState().setMapStatus("none");
         return;
       }
+      getViewportState().setFlatMapPresent(
+        !spec.isGlb || Boolean(spec.baseMapUrl),
+      );
       getViewportState().setMapStatus("loading");
       const mapUrl = withCacheBust(spec.mapUrl, reloadToken);
       spec = { ...spec, mapUrl };
@@ -223,6 +269,9 @@ export function useSceneMap(
         }
         world.mapRoot.add(object);
         world.sceneMesh = object;
+        bakedLayersRef.current = layersPlacedOverMap(spec);
+        object.visible =
+          !bakedLayersRef.current || !useGlbLayerStore.getState().supported;
         try {
           poolRef.current = createProjectionPool(object, world.mapRoot);
           world.projectionPool = poolRef.current;
@@ -230,6 +279,10 @@ export function useSceneMap(
           console.warn("Camera projection layer unavailable", err);
         }
         seedMapEntity(spec);
+        await addHybridBaseMap(spec);
+        if (cancelled) {
+          return;
+        }
         frameOrbit();
         readyRef.current = true;
         // Only 2D planes have a defined extent; GLB maps stay unbounded.
@@ -248,6 +301,7 @@ export function useSceneMap(
       clearMap();
       getViewportState().setGeoContext(null, false);
       getViewportState().setMapExtent(null);
+      getViewportState().setFlatMapPresent(false);
       getViewportState().setMapStatus("none");
     };
   }, [

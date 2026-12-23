@@ -5,10 +5,16 @@ import { tokenAuthHeaders } from "./session";
 
 const API_BASE = "/api/v1";
 
+/** The scene has an applied GLB map that a generated mesh would replace. */
+export class GlbAppliedError extends Error {}
+
 export async function startMeshGeneration(
   authToken: string,
   sceneId: string,
+  overrideGlb = false,
 ): Promise<string> {
+  const body = new FormData();
+  if (overrideGlb) body.append("override_glb", "true");
   const resp = await fetch(
     `${API_BASE}/scene/${encodeURIComponent(sceneId)}/generate-mesh/`,
     {
@@ -18,14 +24,18 @@ export async function startMeshGeneration(
         Accept: "application/json",
         ...tokenAuthHeaders(authToken),
       },
-      body: new FormData(),
+      body,
     },
   );
   const data = (await resp.json().catch(() => ({}))) as {
     success?: boolean;
     request_id?: string;
     error?: string;
+    glb_applied?: boolean;
   };
+  if (resp.status === 409 && data.glb_applied) {
+    throw new GlbAppliedError(data.error || "A GLB map is applied to this scene.");
+  }
   if (!resp.ok || data.success === false) {
     throw new Error(data.error || `Generate mesh failed (HTTP ${resp.status})`);
   }

@@ -6,11 +6,13 @@ import os
 import socket
 import traceback
 import uuid
+import zipfile
 from functools import partial
 import requests
 
 import numpy as np
 import paho.mqtt.client as mqtt
+from PIL import Image
 
 from django.core.validators import FileExtensionValidator, MinValueValidator, MaxValueValidator
 from django.db import models, transaction
@@ -21,9 +23,13 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.contrib.auth.models import User
 from django.utils.text import get_valid_filename
+from django.core.files.base import ContentFile
+from django.core.files import File
 
 from scene_common.camera import Camera as ScenescapeCamera, CameraPose as ScenescapeCameraPose
 from scene_common.geometry import Region as ScenescapeRegion, Tripwire as ScenescapeTripwire
+from scene_common.glb_top_view import generateOrthoView, getMeshSize
+from scene_common.mesh_util import extractMeshFromGLB, extractMeshFromPointCloud
 from scene_common.mqtt import PubSub
 from scene_common.options import *
 from scene_common.scene_model import SceneModel as ScenescapeScene
@@ -32,12 +38,24 @@ from scene_common.timestamp import get_epoch_time
 from manager.validators import (
   SCENE_NAME_DB_PATTERN, validate_map_file, validate_glb, validate_map_corners_lla, validate_scene_name)
 from manager.fields import ListField
+from manager.glb_composite import glbOffsetFromBaseMap, hybridThumbnail, isHybridView
 
 from scene_common import log
 
 # FIXME - when entire app has transitioned to using APIs
 # move this definition to views.py
 def sendUpdateCommand(scene_id=None, camera_data=None, camera_config_update=None):
+  """Notify other services of a committed change.
+
+  Runs in transaction.on_commit, so the data is already saved; a failure here is
+  logged instead of raised, otherwise the request returns HTTP 500 for a saved change.
+  """
+  try:
+    _publishUpdateCommand(scene_id=scene_id, camera_data=camera_data, camera_config_update=camera_config_update)
+  except Exception as e:  # MQTT/TLS/HTTP errors vary; none may fail a committed save
+    log.error("Unable to send update command after commit: %s", e)
+
+def _publishUpdateCommand(scene_id=None, camera_data=None, camera_config_update=None):
   broker = os.environ.get("BROKER")
   auth = os.environ.get("BROKERAUTH")
   rootcert = os.environ.get("BROKERROOTCERT")
@@ -168,7 +186,8 @@ class Scene(models.Model):
                                       help_text=(
                                         "Provide the array of four map corners geospatial coordinates (lat, long, alt).\n"
                                         "Required only if 'Output geospatial coordinates' is set to `Yes`.\n"
-                                        "Expected order: starting from the bottom-left corner counterclockwise.\nExpected JSON format: "
+                                        "Expected order: starting from the bottom-left corner, either counterclockwise "
+                                        "or clockwise.\nExpected JSON format: "
                                         "'[ [lat1, lon1, alt1], [lat2, lon2, alt2], [lat3, lon3, alt3], [lat4, lon4, alt4] ]'"))
   # Geospatial map settings
   geospatial_provider = models.CharField("Geospatial Map Provider", max_length=20,
@@ -204,6 +223,23 @@ class Scene(models.Model):
     default=None, null=True, blank=True, editable=False,
     help_text="Bounding box [south, west, north, east] used to fetch osm_ways_cache; "
               "stale once it no longer matches the scene's map corners"
+  )
+  # GLB alignment fields for geospatial scenes
+  use_glb_map = models.BooleanField(
+    default=False, editable=False,
+    help_text='Whether the GLB is currently applied (True) or the snapshot is active (False)'
+  )
+  base_map = models.FileField(
+    null=True, blank=True, editable=False, upload_to='base_maps/',
+    help_text='Snapshot image saved when GLB is applied'
+  )
+  base_scale = models.FloatField(
+    null=True, blank=True, editable=False,
+    help_text='Snapshot scale (px/m) saved when GLB is applied'
+  )
+  base_map_corners_lla = models.JSONField(
+    null=True, blank=True, default=None, editable=False,
+    help_text='Snapshot map corners (invariant frame) saved when GLB is applied'
   )
   camera_calibration = models.CharField("Calibration Type", max_length=20, choices=CALIBRATION_CHOICES, default=MANUAL)
   polycam_data = models.FileField(blank=True, null=True, validators=[FileExtensionValidator(["zip"])])
@@ -269,6 +305,7 @@ class Scene(models.Model):
     self._original_min_num_of_matches = self.minimum_number_of_matches
     self._original_apriltag_size = self.apriltag_size
     self._original_inlier_threshold = self.inlier_threshold
+    self._original_use_glb_map = self.use_glb_map
     # Flag to indicate if mesh is from generateMesh flow (already aligned by mapping service)
     self._from_generate_mesh = False
     return
@@ -300,15 +337,32 @@ class Scene(models.Model):
       },
     )
 
-  def autoAlignSceneMap(self):
-    """! Rotate the glb from y-up to z-up and translate to first
+  def autoAlignSceneMap(self, rotation_x=DEFAULT_MESH_ROTATION):
+    """! Rotate the glb about X by rotation_x and translate to first
       quadrant. This is only executed for direct GLB file uploads,
       not for meshes generated by the generateMesh flow (which are
       already aligned by the mapping service).
+
+      @param  rotation_x  X rotation in degrees. The default converts y-up
+                          input; pass 0.0 for z-up input.
+      @return  (width, height, depth) of the aligned mesh in metres, or None
+               when no alignment was performed
     """
-    from manager.services.scene_map import auto_align_uploaded_map
-    auto_align_uploaded_map(self)
-    return
+    # Skip alignment if mesh is from generateMesh flow (already aligned by mapping service)
+    if getattr(self, '_from_generate_mesh', False) or getattr(self, '_explicit_mesh_transform', False):
+      return None
+
+    if self.map and os.path.splitext(self.map.path)[1].lower() == ".glb":
+      self.rotation_x = rotation_x
+      self.rotation_y = 0.0
+      self.rotation_z = 0.0
+      mesh, _ = extractMeshFromGLB(self.map.path, rotation=np.array([self.rotation_x, self.rotation_y, self.rotation_z]))
+      width, height, depth = getMeshSize(mesh)
+      self.translation_x = width/2
+      self.translation_y = height/2
+      self.translation_z = depth/2
+      return width, height, depth
+    return None
 
   def resetRotation(self):
     self.rotation_x = 0.0
@@ -322,15 +376,131 @@ class Scene(models.Model):
     self.translation_z = 0.0
     return
 
+  def frameCornersLLA(self):
+    """Return the invariant (non-GLB) map frame corners.
+
+    For geospatial scenes with a GLB applied, returns base_map_corners_lla
+    (the snapshot frame, preserved while the GLB replaces map_corners_lla).
+    Otherwise map_corners_lla is the frame: the snapshot may predate a corners edit.
+    For non-geospatial scenes, returns map_corners_lla.
+    """
+    if self.map_type == 'geospatial_map' and self.use_glb_map and self.base_map_corners_lla:
+      return self.base_map_corners_lla
+    return self.map_corners_lla
+
+  def mapOrigin(self):
+    """Local (x, y) of the bottom-left corner of the 2D map image.
+
+    The image of an applied GLB starts at the model's own corner, which is offset from the
+    frame origin because the model is placed inside the frame. Regions, cameras and sensors
+    are stored in the frame, so the 2D views add this offset to image coordinates.
+    A hybrid scene's image is the base map with the GLB drawn in its grid, so it starts at
+    the frame origin.
+    """
+    if isHybridView(self):
+      return [0.0, 0.0]
+    if not (self.use_glb_map and self.base_map_corners_lla and self.map_corners_lla):
+      return [0.0, 0.0]
+    return glbOffsetFromBaseMap(self)
+
   def resetMapOrigin(self):
     self.map_origin_x = 0.0
     self.map_origin_y = 0.0
     return
 
   def saveThumbnail(self):
-    from manager.services.scene_map import save_scene_thumbnail
-    save_scene_thumbnail(self)
+    previous_thumbnail = self.thumbnail.name if self.thumbnail else ''
+    if isHybridView(self):
+      img_data, pixels_per_meter = hybridThumbnail(self)
+      origin = (0.0, 0.0)
+    else:
+      img_data, pixels_per_meter, origin = generateOrthoView(self, self.map.path)
+    self.scale = pixels_per_meter
+    self.map_origin_x, self.map_origin_y = origin
+    img = Image.fromarray(np.uint8(img_data))
+    with ContentFile(b'') as imgfile:
+      img.save(imgfile, format='PNG')
+      self.thumbnail.save(self.name + '_2d.png', imgfile, save=False)
+    if previous_thumbnail and previous_thumbnail != self.thumbnail.name:
+      # On commit only: a rollback restores the row, which still needs the old file
+      transaction.on_commit(partial(
+        delete_unreferenced_mapping_file, self.thumbnail.storage, previous_thumbnail,
+        self._state.db or "default"))
     return
+
+  def replaceMapFromZip(self, glb_from_zip):
+    try:
+      with zipfile.ZipFile(glb_from_zip.path, 'r') as zf:
+        base_file_name = zf.namelist()[0].split("/")[0]
+        glb_content = zf.read(os.path.join(base_file_name, "raw.glb"))
+        self.map.save(f"{self.name}.glb", ContentFile(glb_content), save=False)
+    except KeyError as e:
+      log.info(f"Using old map file {self.map.path} as glb not found in zip file {glb_from_zip.name}.")
+
+  def refreshMapMedia(self):
+    if not self.map:
+      self.thumbnail = None
+      self.map_processed = None
+      self.resetMapOrigin()
+      return
+    ext = os.path.splitext(self.map.path)[1].lower()
+    if ext == ".ply":
+      glb_file = extractMeshFromPointCloud(self.map.path)
+      with open(glb_file, 'rb') as f:
+        self.map.save(os.path.basename(glb_file), File(f), save=False)
+      self.saveThumbnail()
+    elif ext == ".glb":
+      # Note: autoAlignSceneMap() only performs alignment for uploaded GLB files.
+      # For generated meshes (_from_generate_mesh == True) and explicit transforms
+      # (_explicit_mesh_transform == True) autoAlignSceneMap() returns early.
+      # Only auto-align if a new GLB file was uploaded
+      if self._original_map != self.map:
+        self.autoAlignSceneMap()
+      self.saveThumbnail()
+    else:
+      self.thumbnail = None
+      self.resetRotation()
+      self.resetTranslation()
+      self.resetMapOrigin()
+
+  def _syncGlbSnapshotOnMapChange(self):
+    """Keep GLB snapshot state consistent when a geospatial scene's map changes."""
+    if self.map_type != 'geospatial_map':
+      return
+    if self._original_use_glb_map and not self.use_glb_map:
+      # GLB unapplied: the restored snapshot frame is the corners now in effect,
+      # even when the map filename did not change.
+      self._adoptMapCornersAsBaseFrame()
+      return
+    if self._original_map == self.map:
+      return
+    if self.use_glb_map and self._mapFileExtension() != '.glb':
+      self._dropGlbForNonGlbMap()
+    elif not self.use_glb_map and self.map_corners_lla:
+      # New non-GLB snapshot saved: update base frame
+      self.base_map_corners_lla = self.map_corners_lla
+
+  def _adoptMapCornersAsBaseFrame(self):
+    if self.map_corners_lla:
+      self.base_map_corners_lla = self.map_corners_lla
+
+  def _mapFileExtension(self):
+    return os.path.splitext(self.map.name)[1].lower() if self.map else ''
+
+  def _dropGlbForNonGlbMap(self):
+    # New non-GLB map uploaded while GLB is applied: swap out the GLB
+    if self.base_map and self.base_map.name:
+      # On commit only: a rollback restores the row, which still needs the old file
+      transaction.on_commit(partial(
+        delete_unreferenced_mapping_file, self.base_map.storage, self.base_map.name,
+        self._state.db or "default"))
+    self.use_glb_map = False
+    self.base_map = None
+    self.base_scale = None
+    self.base_map_corners_lla = self.map_corners_lla
+    self.resetRotation()
+    self.resetTranslation()
+    self.glb_layers.update(enabled=False)
 
   def _invalidateMapState(self, glb_from_zip):
     # FieldFile equality is name-based; detect same-name uploads before storage saves them.
@@ -368,15 +538,15 @@ class Scene(models.Model):
         glb_from_zip = self.polycam_data
 
       self._invalidateMapState(glb_from_zip)
+      self._syncGlbSnapshotOnMapChange()
       super().save(*args, **kwargs)
       glb_from_zip = self._storeMapArchiveReference(glb_from_zip, map_zip_upload)
 
-      from manager.services.scene_map import finalize_scene_map
-      if finalize_scene_map(
-        self,
-        original_map=self._original_map,
-        glb_from_zip=glb_from_zip,
-      ):
+      if glb_from_zip:
+        self.replaceMapFromZip(glb_from_zip)
+        self.autoAlignSceneMap()
+      if self.regenerateThumbnail() or glb_from_zip:
+        self.refreshMapMedia()
         super().save(*args, **kwargs)
     except FileNotFoundError as e:
       log.error(f"Failed to save scene , {str(e)}")
@@ -585,6 +755,10 @@ class MeshGenerationRequest(models.Model):
   state = models.CharField(
     max_length=32, choices=STATE_CHOICES, default=STATE_IN_PROGRESS
   )
+  replace_glb = models.BooleanField(
+    default=False,
+    help_text="The user confirmed replacing the GLB applied when the job started"
+  )
   created_at = models.DateTimeField(auto_now_add=True)
   updated_at = models.DateTimeField(auto_now=True)
 
@@ -600,6 +774,9 @@ def source_map_thumbnail_upload_to(instance, filename):
 
 def mapping_artifact_upload_to(instance, filename):
   return f"mapping-artifacts/{instance.scene_id}/{instance.id}.zip"
+
+def glb_layer_upload_to(instance, filename):
+  return f"glb_maps/{instance.scene_id}/{instance.id}.glb"
 
 class SceneSourceMap(models.Model):
   """The current mesh from one method; a new upload from that method replaces it."""
@@ -643,9 +820,43 @@ class SceneMappingArtifact(models.Model):
         fields=["scene", "method"], name="unique_mapping_artifact_per_method"),
     ]
 
+class GlbLayer(models.Model):
+  """One GLB placed over a geospatial scene's flat base map; order is the merge order."""
 
-def _delete_unreferenced_mapping_file(storage, name, using):
-  if Scene.objects.using(using).filter(Q(map=name) | Q(thumbnail=name)).exists():
+  id = models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True)
+  scene = models.ForeignKey(Scene, on_delete=models.CASCADE, related_name="glb_layers")
+  file = models.FileField(upload_to=glb_layer_upload_to)
+  name = models.CharField(max_length=100, blank=True, default="")
+  anchor = models.JSONField(default=dict)
+  enabled = models.BooleanField(default=False)
+  order = models.PositiveSmallIntegerField()
+
+  class Meta:
+    ordering = ["order"]
+    constraints = [
+      models.UniqueConstraint(
+        fields=["scene", "order"], name="unique_glb_layer_order_per_scene"),
+    ]
+
+
+def glb_preview_name(glb_name):
+  """Storage name of the cached top-view preview that sits next to a stored GLB."""
+  return f"{os.path.splitext(glb_name)[0]}_preview.png"
+
+
+def remove_stored_file(storage, name):
+  """Best-effort delete of a file from map storage; a failure is logged and the file is left behind."""
+  try:
+    storage.delete(name)
+  except Exception as e:
+    log.warning(f"Could not delete stored file {name}: {e}")
+
+
+def delete_unreferenced_mapping_file(storage, name, using):
+  scene_files = Q(map=name) | Q(thumbnail=name) | Q(base_map=name)
+  if Scene.objects.using(using).filter(scene_files).exists():
+    return
+  if GlbLayer.objects.using(using).filter(file=name).exists():
     return
   if SceneSourceMap.objects.using(using).filter(Q(file=name) | Q(thumbnail=name)).exists():
     return
@@ -658,20 +869,26 @@ def _delete_unreferenced_mapping_file(storage, name, using):
 @receiver(post_delete, sender=Scene)
 @receiver(post_delete, sender=SceneSourceMap)
 @receiver(post_delete, sender=SceneMappingArtifact)
+@receiver(post_delete, sender=GlbLayer)
 def delete_mapping_files_after_commit(sender, instance, using, **kwargs):
   """Cascade deletions must not remove shared files or survive a rollback."""
   fields = {
-    Scene: ("map", "thumbnail"),
+    Scene: ("map", "thumbnail", "base_map"),
     SceneSourceMap: ("file", "thumbnail"),
     SceneMappingArtifact: ("bundle",),
+    GlbLayer: ("file",),
   }
   for field in fields[sender]:
     stored_file = getattr(instance, field)
     if stored_file:
-      transaction.on_commit(
-        partial(_delete_unreferenced_mapping_file, stored_file.storage, stored_file.name, using),
-        using=using,
-      )
+      names = [stored_file.name]
+      if sender is GlbLayer:
+        names.append(glb_preview_name(stored_file.name))
+      for name in names:
+        transaction.on_commit(
+          partial(delete_unreferenced_mapping_file, stored_file.storage, name, using),
+          using=using,
+        )
 
 
 class ChildScene(models.Model):

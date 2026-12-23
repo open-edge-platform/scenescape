@@ -129,6 +129,8 @@ export interface ViewportUiState {
   /** Bumped by reloadSceneMap; 0 until a reload was requested. */
   mapReloadToken: number;
   mapStatus: MapStatus;
+  /** The scene has a flat (image) map, alone or under applied GLB layers. */
+  flatMapPresent: boolean;
   /**
    * World extent of the 2D map plane once loaded; null for GLB maps and scenes
    * without a map (no bounds, so live marks are not filtered).
@@ -273,6 +275,9 @@ function isPoseOnlyPatch(
   if (prev.type === "map") {
     return keys.every((k) => MAP_POSE_KEYS.has(k));
   }
+  if (prev.type === "glb") {
+    return keys.every((k) => k === "anchor");
+  }
   return false;
 }
 
@@ -350,6 +355,7 @@ interface ViewportStore extends ViewportUiState {
   /** Record the scene geo transform once its fetch settles (null = none). */
   setGeoContext: (trs: number[][] | null, loaded: boolean) => void;
   setMapStatus: (status: MapStatus) => void;
+  setFlatMapPresent: (present: boolean) => void;
   setMapExtent: (extent: MapExtent | null) => void;
   setMarksOutsideMap: (count: number) => void;
   /**
@@ -401,6 +407,7 @@ const initialUi: ViewportUiState = {
   geoLoaded: false,
   mapReloadToken: 0,
   mapStatus: "none",
+  flatMapPresent: false,
   mapExtent: null,
   marksOutsideMap: 0,
 };
@@ -727,6 +734,8 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
     set({ geoTrs: trs, geoLoaded: loaded }),
   setMapStatus: (mapStatus) =>
     set((s) => (s.mapStatus === mapStatus ? s : { mapStatus })),
+  setFlatMapPresent: (flatMapPresent) =>
+    set((s) => (s.flatMapPresent === flatMapPresent ? s : { flatMapPresent })),
   setMapExtent: (mapExtent) => set({ mapExtent }),
   setMarksOutsideMap: (marksOutsideMap) =>
     set((s) => (s.marksOutsideMap === marksOutsideMap ? s : { marksOutsideMap })),

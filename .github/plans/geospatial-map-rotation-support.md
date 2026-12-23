@@ -84,7 +84,7 @@ width_px, height_px, tile_size=512)` to `scene_common/src/scene_common/earth_lla
   Refactor `tools/px4_sih_demo/setup_geospatial_drone_scene.py`
   `map_view_corners()` to call it (bearing 0).
 - JavaScript: mirror the function in
-  `manager/src/manager/static/js/geospatial/map-math.js` (new, ES module or
+  `manager/backend/manager/static/js/geospatial/map-math.js` (new, ES module or
   plain script matching how the plugins are loaded) and use it in
   `MapboxPlugin.generateBounds()`.
 - Before relying on the container, verify whether `map.unproject()` on the
@@ -119,7 +119,7 @@ width_px, height_px, tile_size=512)` to `scene_common/src/scene_common/earth_lla
 Scenes saved before this change with `geospatial_provider == "mapbox"` and
 `map_bearing != 0` have wrong corners but a correct rotated snapshot.
 
-- Data migration in `manager/src/manager/migrations/`: for those scenes,
+- Data migration in `manager/backend/manager/migrations/`: for those scenes,
   recompute `map_corners_lla` with `mapViewCornersLLA(map_center_lat,
 map_center_lng, map_zoom, map_bearing, 1280, 1280)` (altitude from the
   existing corners), and clear `trs_matrix`, `osm_ways_cache`, and

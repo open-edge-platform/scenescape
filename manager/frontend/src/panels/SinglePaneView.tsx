@@ -557,6 +557,7 @@ export function SinglePaneView({
                     <Outliner
                       isSuperuser={isSuperuser}
                       authToken={authToken}
+                      sceneId={sceneId}
                       cameras={cameras}
                       sensors={sensors}
                       children={children}

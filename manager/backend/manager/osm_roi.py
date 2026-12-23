@@ -433,12 +433,13 @@ def _get_or_fetch_ways(
   if bbox is not None:
     # Ad-hoc area: skip the scene cache so it keeps the map-corners result.
     return osm_query.query_osm_ways_geometry(bbox.south, bbox.west, bbox.north, bbox.east)
-  if not scene.map_corners_lla:
+  frame_corners = scene.frameCornersLLA()
+  if not frame_corners:
     raise OsmRoiError(
       "Scene map corners (map_corners_lla) not set; cannot derive OSM query bounding box"
     )
 
-  south, west, north, east = bbox_from_map_corners(scene.map_corners_lla)
+  south, west, north, east = bbox_from_map_corners(frame_corners)
   current_bbox = [south, west, north, east]
 
   if _cache_is_current(scene, current_bbox):

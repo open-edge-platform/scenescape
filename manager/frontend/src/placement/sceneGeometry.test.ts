@@ -7,6 +7,7 @@ import {
   isGlbUrl,
   isInsideMapBounds,
   isSameMapUrl,
+  layersPlacedOverMap,
   mapPlaneSizeMeters,
   sceneGeometryFromRest,
   sceneHasPlaceableGeometry,
@@ -140,6 +141,49 @@ describe("sceneGeometry", () => {
       scale: 1,
     });
     expect(spec.isGlb).toBe(true);
+  });
+
+  it("keeps the flat base map only under a GLB map", () => {
+    const hybrid = sceneGeometryFromRest({
+      map: "/media/maps/campus.glb",
+      base_map: "/media/maps/base_campus.png",
+      base_scale: 50,
+    });
+    expect(hybrid.baseMapUrl).toBe("/media/maps/base_campus.png");
+    expect(hybrid.baseScale).toBe(50);
+
+    const plain = sceneGeometryFromRest({
+      map: "/media/maps/hall.png",
+      base_map: "/media/maps/base_hall.png",
+      base_scale: 50,
+    });
+    expect(plain.baseMapUrl).toBeNull();
+    expect(plain.baseScale).toBeNull();
+  });
+
+  it("treats placed layers as the GLB map's bake, with or without a base map", () => {
+    const migrated = sceneGeometryFromRest({
+      map: "/media/maps/legacy.glb",
+      use_glb_map: true,
+    });
+    expect(migrated.baseMapUrl).toBeNull();
+    expect(layersPlacedOverMap(migrated)).toBe(true);
+
+    const hybrid = sceneGeometryFromRest({
+      map: "/media/maps/campus.glb",
+      base_map: "/media/maps/base_campus.png",
+      use_glb_map: true,
+    });
+    expect(layersPlacedOverMap(hybrid)).toBe(true);
+
+    const plainGlb = sceneGeometryFromRest({ map: "/media/maps/campus.glb" });
+    expect(layersPlacedOverMap(plainGlb)).toBe(false);
+
+    const flat = sceneGeometryFromRest({
+      map: "/media/maps/hall.png",
+      use_glb_map: true,
+    });
+    expect(layersPlacedOverMap(flat)).toBe(false);
   });
 
   it("reads mesh pose from REST (with scalar fallbacks)", () => {

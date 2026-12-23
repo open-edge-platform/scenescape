@@ -12,6 +12,7 @@ const PERSISTABLE = new Set([
   "region",
   "tripwire",
   "map",
+  "glb",
 ]);
 
 function isPersistable(e: ViewportEntity): boolean {

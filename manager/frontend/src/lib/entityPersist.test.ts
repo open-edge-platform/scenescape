@@ -6,10 +6,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: vi.fn() });
 
-import { entityPersistKey, remapGeometryEntityIds } from "./entityPersist";
+import {
+  entityPersistKey,
+  persistGlbEntity,
+  remapGeometryEntityIds,
+  saveAllDirtyEntities,
+} from "./entityPersist";
+import { glbApi, type GlbLayer } from "./glbApi";
 import { getPersistState, usePersistStore } from "../viewport/persistStore";
 import { getViewportState, useViewportStore } from "../viewport/store";
-import type { RegionEntity, TripwireEntity } from "../viewport/types";
+import {
+  glbEntityId,
+  type GlbLayerEntity,
+  type RegionEntity,
+  type TripwireEntity,
+} from "../viewport/types";
 
 function region(id: string, name = "Region"): RegionEntity {
   return {
@@ -111,5 +122,72 @@ describe("remapGeometryEntityIds", () => {
     getViewportState().upsertEntities([region(uid)]);
     remapGeometryEntityIds({ [uid]: uid });
     expect(getViewportState().entities[uid]).toBeDefined();
+  });
+});
+
+function glbEntity(): GlbLayerEntity {
+  return {
+    id: glbEntityId("L1"),
+    type: "glb",
+    name: "Hall",
+    visible: true,
+    layerId: "L1",
+    order: 0,
+    placed: false,
+    anchor: { lat: 1, lng: 2, heading_deg: 3 },
+    footprint: { width: 10, height: 10 },
+    downloadUrl: "/media/L1.glb",
+  };
+}
+
+function serverLayer(patch: Partial<GlbLayer> = {}): GlbLayer {
+  return {
+    id: "L1",
+    order: 0,
+    enabled: true,
+    name: "Hall",
+    filename: "L1.glb",
+    download_url: "/media/L1.glb",
+    anchor: { lat: 1.5, lng: 2.5, heading_deg: 4 },
+    footprint_m: { width: 12, height: 8 },
+    preview_url: null,
+    ...patch,
+  };
+}
+
+describe("persistGlbEntity", () => {
+  it("takes the placed state and footprint from the server response", async () => {
+    const entity = glbEntity();
+    getViewportState().upsertEntities([entity]);
+    vi.spyOn(glbApi, "updateLayer").mockResolvedValue(serverLayer());
+
+    await persistGlbEntity("tok", "s1", entity);
+
+    const stored = getViewportState().entities[entity.id] as GlbLayerEntity;
+    expect(stored.placed).toBe(true);
+    expect(stored.anchor).toEqual({ lat: 1.5, lng: 2.5, heading_deg: 4 });
+    expect(stored.footprint).toEqual({ width: 12, height: 8 });
+  });
+});
+
+describe("saveAllDirtyEntities", () => {
+  it("reports the server message of a refused layer save, not a generic one", async () => {
+    getViewportState().upsertEntities([glbEntity()]);
+    vi.spyOn(glbApi, "updateLayer").mockRejectedValue({
+      status: 409,
+      message: "Placed GLB layers total 600 MB, over the limit",
+    });
+
+    const result = await saveAllDirtyEntities({
+      authToken: "tok",
+      sceneId: "s1",
+      cameras: [],
+      sensors: [],
+    });
+
+    expect(result.saved).toBe(0);
+    expect(result.errors).toEqual([
+      "Hall: Placed GLB layers total 600 MB, over the limit",
+    ]);
   });
 });

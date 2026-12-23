@@ -11,6 +11,7 @@ import {
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
+  GlbLayerEntity,
   MapEntity,
   RegionEntity,
   SensorEntity,
@@ -18,8 +19,9 @@ import type {
   ViewportEntity,
 } from "../viewport/types";
 import { persistGeometry } from "./legacyBridge";
+import { glbApi } from "./glbApi";
 import type { PersistGeometryResult } from "./roiPersist";
-import { api } from "./rest";
+import { api, errorMessage } from "./rest";
 import {
   writeRegionToModel,
   writeTripwireToModel,
@@ -88,9 +90,32 @@ export function entityPersistKey(e: ViewportEntity): string {
         rotation: e.rotation,
         scale: e.scale,
       });
+    case "glb":
+      return JSON.stringify({ name: e.name, anchor: e.anchor });
     default:
       return e.id;
   }
+}
+
+/** Persist a GLB layer name and anchor (lat / lng / heading); a saved layer is placed on the map. */
+export async function persistGlbEntity(
+  authToken: string,
+  sceneId: string,
+  e: GlbLayerEntity,
+): Promise<void> {
+  const saved = await glbApi.updateLayer(authToken, sceneId, e.layerId, {
+    name: e.name,
+    anchor: e.anchor,
+    enabled: true,
+  });
+  getViewportState().updateEntity(e.id, {
+    name: saved.name,
+    placed: saved.enabled,
+    anchor: saved.anchor,
+    footprint: saved.footprint_m,
+  });
+  // The write rebuilt the stored map.
+  getViewportState().reloadSceneMap();
 }
 
 /** Persist scene map GLB TRS (same fields as Scene Manage → Pose). */
@@ -331,15 +356,17 @@ export async function saveAllDirtyEntities(args: {
         await persistMapEntity(args.authToken, args.sceneId, e);
         markEntityPersistClean(e.id);
         saved += 1;
+      } else if (e.type === "glb") {
+        await persistGlbEntity(args.authToken, args.sceneId, e);
+        markEntityPersistClean(e.id);
+        saved += 1;
       } else if (e.type === "region") {
         regions.push(e);
       } else if (e.type === "tripwire") {
         trips.push(e);
       }
     } catch (err) {
-      errors.push(
-        `${e.name}: ${err instanceof Error ? err.message : "Save failed"}`,
-      );
+      errors.push(`${e.name}: ${errorMessage(err, "Save failed")}`);
     }
   }
 
@@ -383,9 +410,7 @@ export async function saveAllDirtyEntities(args: {
         saved += 1;
       }
     } catch (err) {
-      errors.push(
-        `Geometry: ${err instanceof Error ? err.message : "Save failed"}`,
-      );
+      errors.push(`Geometry: ${errorMessage(err, "Save failed")}`);
     }
   }
 

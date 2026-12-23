@@ -51,6 +51,7 @@ import {
   parseChildPose,
 } from "./childPose";
 import { bboxOf, centroidOf, seedEntitiesFromGeometry } from "./geometrySync";
+import { buildGlbLayer } from "./glbLayerOverlay";
 import { getPersistState } from "./persistStore";
 import { isPointCloudSensor } from "./pointCloud/sensorKind";
 import { occupancyColor } from "./regionOccupancy";
@@ -939,6 +940,8 @@ function buildEntityNodes(e: ViewportEntity): EntityNodes | null {
       return buildSensor(e);
     case "child":
       return buildChild(e);
+    case "glb":
+      return buildGlbLayer(e);
     case "map":
       return null; // registered against world.sceneMesh in reconcile
     default:
@@ -1531,7 +1534,13 @@ export function useViewportEntities(
         if (e.type === "region") {
           nodes.setFillColor?.(regionFillHex(e));
         }
-        ensureLabel(e.id, e.name, nodes.labelPos);
+        if (e.type === "glb" && !e.placed) {
+          // A layer off the map is not drawn, so it gets no label either.
+          labelEls.get(e.id)?.el.remove();
+          labelEls.delete(e.id);
+        } else {
+          ensureLabel(e.id, e.name, nodes.labelPos);
+        }
       }
       for (const [id, nodes] of world.entityNodes) {
         if (!seen.has(id)) {
@@ -1577,13 +1586,13 @@ export function useViewportEntities(
     };
 
     const unsubscribe = useViewportStore.subscribe((s, prev) => {
-      if (s.structVersion !== prev.structVersion) {
+      if (s.structVersion !== prev.structVersion || s.geoTrs !== prev.geoTrs) {
         reconcile();
       }
       if (s.poseVersion !== prev.poseVersion) {
         applyPoses();
       }
-      if (s.selectedIds !== prev.selectedIds) {
+      if (s.selectedIds !== prev.selectedIds || s.activeTool !== prev.activeTool) {
         updateSelection(new Set(s.selectedIds));
       }
       if (

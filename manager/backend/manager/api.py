@@ -1031,11 +1031,17 @@ class GenerateSceneMesh(APIView):
         {"success": False, "error": "Scene not found"},
         status=status.HTTP_404_NOT_FOUND,
       )
+    # Generating a mesh replaces an applied GLB, so require explicit confirmation
+    if scene.use_glb_map and request.data.get("override_glb") != "true":
+      return Response(
+        {"success": False, "error": "A GLB map is applied to this scene. Confirm to replace it with the generated mesh.", "glb_applied": True},
+        status=status.HTTP_409_CONFLICT,
+      )
     mesh_type = request.data.get("mesh_type", "mesh")
     uploaded_map = request.FILES.get("map", None)
     from manager.mesh_http import start_mesh_generation_payload
     payload, code = start_mesh_generation_payload(
-      scene, mesh_type, uploaded_map=uploaded_map
+      scene, mesh_type, uploaded_map=uploaded_map, replace_glb=scene.use_glb_map
     )
     return Response(payload, status=code)
 

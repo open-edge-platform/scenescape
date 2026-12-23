@@ -251,6 +251,10 @@ class SceneUpdateForm(ModelForm):
     map_file_ext = os.path.splitext(self.instance.map.name)[1].lower() if self.instance.map else None
 
     if new_map_file:
+      if self.instance.use_glb_map:
+        raise forms.ValidationError({
+          'map': ['A GLB map is applied to this scene. Remove it before uploading a new map.']
+        })
       map_file_ext = os.path.splitext(new_map_file.name)[1].lower()
       if map_file_ext == ".zip":
         self.updatePolycamHash(new_map_file)
@@ -261,7 +265,8 @@ class SceneUpdateForm(ModelForm):
     else:
       self.instance.polycam_hash = ""
 
-    if cleaned_data['output_lla'] and (cleaned_data.get('map_corners_lla') is None or cleaned_data.get('map') is None):
+    has_map = cleaned_data.get('map') or self.data.get('generated_map_filename')
+    if cleaned_data['output_lla'] and (cleaned_data.get('map_corners_lla') is None or not has_map):
       raise forms.ValidationError("If 'Output geospatial coordinates' is enabled then map corners LLA and map file are required.")
     return cleaned_data
 

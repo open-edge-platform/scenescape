@@ -9,6 +9,17 @@ export type RestError = {
   body?: unknown;
 };
 
+/** Message of a thrown Error or RestError; `fallback` when there is none. */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "message" in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === "string" && msg.trim()) {
+      return msg;
+    }
+  }
+  return fallback;
+}
+
 const API_BASE = "/api/v1";
 
 /** Flatten DRF / import-summary error trees (incl. tuple-shaped resource rows). */
@@ -125,12 +136,14 @@ export async function restForm<T>(
   path: string,
   token: string,
   form: FormData,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: "same-origin",
     headers: {
       ...tokenAuthHeaders(token),
+      ...extraHeaders,
       Accept: "application/json",
     },
     body: form,

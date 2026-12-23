@@ -30,9 +30,10 @@ from django.core.files import File
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.utils import timezone as dj_timezone
 
+from manager import glb_state
 from manager.models import (
   Scene, SceneMappingArtifact, SceneSourceMap, sendUpdateCommand,
-  _delete_unreferenced_mapping_file,
+  delete_unreferenced_mapping_file,
 )
 
 DIGEST_HEADER = "X-Scenescape-Sha256"
@@ -297,7 +298,7 @@ def _save_artifact(artifact, zip_path):
       artifact.save()
   except BaseException:
     if artifact.bundle:
-      _delete_unreferenced_mapping_file(
+      delete_unreferenced_mapping_file(
         artifact.bundle.storage, artifact.bundle.name, artifact._state.db or "default")
     raise
 
@@ -409,7 +410,7 @@ def update_active_source_map(scene):
     source_map.save(update_fields=["transform", "thumbnail"])
     if previous_thumbnail and previous_thumbnail != new_thumbnail:
       transaction.on_commit(partial(
-        _delete_unreferenced_mapping_file, source_map.thumbnail.storage, previous_thumbnail,
+        delete_unreferenced_mapping_file, source_map.thumbnail.storage, previous_thumbnail,
         locked_scene._state.db or "default"))
 
 
@@ -440,11 +441,16 @@ def activate_source_map(scene, source_map):
 def _activate_locked(scene, source_map):
   previous_thumbnail = scene.thumbnail.name
   thumbnail_storage = scene.thumbnail.storage
+  if scene.use_glb_map:
+    # Same unapply as mesh generation; the restored base copy is replaced by the source map below
+    glb_state.disable_all_layers(scene)
+    glb_state.delete_replaced_file_after_commit(scene, scene.map.name)
   t = source_map.transform or {}
   tr = t.get("translation", [0.0, 0.0, 0.0])
   rot = t.get("rotation", [0.0, 0.0, 0.0])
   sc = t.get("scale", [1.0, 1.0, 1.0])
   scene.map.name = source_map.file.name
+  scene.use_glb_map = False
   scene.translation_x, scene.translation_y, scene.translation_z = tr
   scene.rotation_x, scene.rotation_y, scene.rotation_z = rot
   scene.scale_x, scene.scale_y, scene.scale_z = sc
@@ -455,19 +461,21 @@ def _activate_locked(scene, source_map):
   scene.default_source_map = source_map
   Scene.objects.filter(pk=scene.pk).update(
     map=scene.map.name, thumbnail=scene.thumbnail.name, scale=scene.scale,
-    map_origin_x=scene.map_origin_x, map_origin_y=scene.map_origin_y,
+    map_origin_x=scene.map_origin_x, map_origin_y=scene.map_origin_y, use_glb_map=False,
     translation_x=tr[0], translation_y=tr[1], translation_z=tr[2],
     rotation_x=rot[0], rotation_y=rot[1], rotation_z=rot[2],
     scale_x=sc[0], scale_y=sc[1], scale_z=sc[2],
     map_contributor=scene.map_contributor, map_processed=scene.map_processed,
     default_source_map=source_map,
+    base_map=scene.base_map.name or None, base_scale=scene.base_scale,
+    map_corners_lla=scene.map_corners_lla,
   )
   if not source_map.thumbnail and scene.thumbnail:
     source_map.thumbnail.name = scene.thumbnail.name
     SceneSourceMap.objects.filter(pk=source_map.pk).update(thumbnail=scene.thumbnail.name)
   if previous_thumbnail and previous_thumbnail != scene.thumbnail.name:
     transaction.on_commit(partial(
-      _delete_unreferenced_mapping_file, thumbnail_storage, previous_thumbnail,
+      delete_unreferenced_mapping_file, thumbnail_storage, previous_thumbnail,
       scene._state.db or "default"))
   transaction.on_commit(partial(sendUpdateCommand, scene_id=scene.pk))
 

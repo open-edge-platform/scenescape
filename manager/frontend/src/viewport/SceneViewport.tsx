@@ -26,6 +26,8 @@ import { attachMarkRenderer } from "./renderMarks";
 import { RegionMergeBar } from "./RegionMergeBar";
 import { useLiveCameraProjection } from "./useLiveCameraProjection";
 import { useRegionVertexEdit } from "./useRegionVertexEdit";
+import { useGlbLayers } from "./useGlbLayers";
+import { useMapSeeThrough } from "./useMapSeeThrough";
 import { useSceneMap } from "./useSceneMap";
 import { getViewportState, useViewportStore } from "./store";
 import { ANALYTICS_TOOLS, TOOLS, entityCanScale } from "./tools";
@@ -410,6 +412,8 @@ export function SceneViewport({
     mapScale,
     authToken,
   });
+  useGlbLayers(sceneId || "", emptyScene ? "" : authToken);
+  useMapSeeThrough(world);
   useViewportEntities(world, {
     cameras: emptyScene ? [] : cameras,
     sensors: emptyScene ? [] : sensors,

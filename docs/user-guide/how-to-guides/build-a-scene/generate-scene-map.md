@@ -176,6 +176,8 @@ The mesh generation process will:
 > [!NOTE]
 > Mesh generation typically takes 2-5 minutes depending on scene complexity and the number of cameras.
 
+> **Note**: If a 3D model (GLB) is currently applied as the scene map, clicking **Generate Mesh** asks for confirmation first. Declining leaves the scene unchanged. Confirming starts generation. The mesh replaces the applied model when a status check finds the job complete. If generation fails, the applied model stays in place. The 3D model stays saved on the scene but is no longer applied. You can apply the saved model again later from the **3D model (GLB)** section, which replaces the mesh render. See [Using a 3D Model as Scene Map](./configure-geospatial-coordinates.md#using-a-3d-model-as-scene-map).
+
 ---
 
 ## Step 6: Confirm the Map Was Applied
@@ -327,4 +329,4 @@ If the generated mesh has issues:
 
 - [Create and Configure a New Scene](./create-new-scene.md)
 - [How to Configure DL Streamer Video Pipeline](../../other-topics/how-to-configure-dlstreamer-video-pipeline.md)
-- [Scenescape README](https://github.com/open-edge-platform/scenescape/blob/main/README.md)
+- [Scenescape README](https://github.com/open-edge-platform/scenescape/blob/release-2026.3.0/README.md)

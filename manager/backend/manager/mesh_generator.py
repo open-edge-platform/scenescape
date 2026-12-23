@@ -19,6 +19,7 @@ import re
 import numpy as np
 from scipy.spatial.transform import Rotation
 from django.core.files.base import ContentFile
+from django.db import transaction
 import paho.mqtt.client as mqtt
 import trimesh
 
@@ -27,6 +28,7 @@ from scene_common.timestamp import get_iso_time
 from scene_common.mesh_util import mergeMesh, checkMeshConnectivity
 from scene_common.options import POSE_ORIGIN_MANAGER_MESH, QUATERNION
 from scene_common import log
+from manager import glb_state
 
 from manager.validators import ALLOWED_VIDEO_EXTENSIONS
 
@@ -534,16 +536,29 @@ class MeshGenerator:
 
     return None, mapping_result
 
-  def finalizeMeshFromStatus(self, scene, request_id: str):
+  def finalizeMeshFromStatus(self, scene, request_id: str, replace_glb: bool = False):
     """Install mapping-service mesh + poses for every camera in the scene.
 
     Prior DB poses/intrinsics are overwritten: Generate Mesh treats the mapping
     result as authoritative. Floor-align the mesh afterward and apply the same
     transform to all cameras so relative geometry stays consistent.
+
+    Call inside transaction.atomic(): the scene row stays locked until it ends, so a GLB
+    applied while the job ran cannot slip in before the mesh replaces the map. Such a GLB
+    was not confirmed for replacement unless replace_glb is set.
     """
     error_result, mapping_result = self._fetchCompletedMappingResult(request_id)
     if error_result is not None:
       return error_result
+
+    glb_state.lock_scene_row(scene)
+    scene.refresh_from_db()
+    if scene.use_glb_map and not replace_glb:
+      return {
+        "success": False,
+        "error": "A GLB map was applied after mesh generation started. Generate the mesh again to replace it.",
+        "glb_applied": True,
+      }
 
     cameras = scene.sensor_set.filter(type="camera").order_by("id")
 
@@ -696,12 +711,20 @@ class MeshGenerator:
       glb_exported_bytes = aligned_mesh.export(file_type='glb')
 
       log.info(f"Saving aligned mesh to scene {scene.name} as {glb_filename}")
-      scene.map.save(glb_filename, ContentFile(glb_exported_bytes), save=False)
+      # One transaction: the GLB unapply and the mesh save commit or roll back together
+      with transaction.atomic():
+        glb_state.lock_scene_row(scene)
+        scene.refresh_from_db()
+        with glb_state.discard_files_on_failure(scene):
+          # Disables every GLB layer and restores the pre-GLB base map before the mesh overwrites scene.map
+          glb_state.disable_all_layers(scene)
+          glb_state.delete_replaced_file_after_commit(scene, scene.map.name)
+          scene.map.save(glb_filename, ContentFile(glb_exported_bytes), save=False)
 
-      scene.map_processed = get_iso_time()
-      scene._original_map = None
-      scene._from_generate_mesh = True
-      scene.save()
+          scene.map_processed = get_iso_time()
+          scene._original_map = None
+          scene._from_generate_mesh = True
+          scene.save()
 
       log.info(f"Saved generated mesh to scene {scene.name}")
       return mesh_transform

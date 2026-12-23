@@ -26,6 +26,7 @@ import {
   snapshotCornersJson,
   tileSizeForProvider,
 } from "../lib/geospatialSnapshot";
+import { errorMessage } from "../lib/rest";
 import "./GeospatialMapPicker.css";
 
 const GEO_MAP_ID = "ss-geo-map";
@@ -171,19 +172,6 @@ function waitForSnapshot(timeoutMs = 60000): {
     },
   );
   return { promise, abort };
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-  if (err && typeof err === "object" && "message" in err) {
-    const msg = (err as { message?: unknown }).message;
-    if (typeof msg === "string" && msg.trim()) {
-      return msg;
-    }
-  }
-  return fallback;
 }
 
 /**

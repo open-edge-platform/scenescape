@@ -12,6 +12,7 @@ import { api, type RestError } from "../lib/rest";
 import { useAppToast } from "../components/ToastProvider";
 import {
   checkMappingServiceAvailable,
+  GlbAppliedError,
   pollMeshStatus,
   startMeshGeneration,
 } from "../lib/meshGeneration";
@@ -224,7 +225,16 @@ export function SceneManagePanel({
     setMeshBusy(true);
     setError(null);
     try {
-      const requestId = await startMeshGeneration(authToken, sceneId);
+      let requestId: string;
+      try {
+        requestId = await startMeshGeneration(authToken, sceneId);
+      } catch (err) {
+        if (!(err instanceof GlbAppliedError)) throw err;
+        if (!window.confirm(`${err.message} Replace it with the generated mesh?`)) {
+          return;
+        }
+        requestId = await startMeshGeneration(authToken, sceneId, true);
+      }
       const statusResult = await pollMeshStatus(authToken, sceneId, requestId);
       const unanchored = statusResult.unanchored_cameras?.filter(Boolean) ?? [];
       if (unanchored.length) {
@@ -645,7 +655,7 @@ export function SceneManagePanel({
           <FormSection
             id="ss-scene-manage-map"
             title="Map"
-            description="Floor plan image or geospatial basemap and scene scale."
+            description="Floor plan image or geospatial basemap and scene scale. GLB layers are added in the Outliner's Scene map group."
           >
             <SelectField
               id="ss-scene-manage-map-type"

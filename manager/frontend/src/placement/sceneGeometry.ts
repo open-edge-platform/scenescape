@@ -12,7 +12,18 @@ export type SceneGeometrySpec = {
   isGlb: boolean;
   /** Scene mesh pose (Y-up GLB → first-quadrant Z-up). Identity for 2D maps. */
   meshPose: SceneEulerPose;
+  /** Flat map under an applied GLB (hybrid scene); null when there is none. */
+  baseMapUrl?: string | null;
+  /** Pixels per meter of the hybrid base map. */
+  baseScale?: number | null;
+  /** GLB layers are placed: the GLB map is their bake, with or without a base map. */
+  useGlbMap?: boolean;
 };
+
+/** True when the GLB map is the bake of placed layers, which show as their own models. */
+export function layersPlacedOverMap(spec: SceneGeometrySpec): boolean {
+  return spec.isGlb && spec.useGlbMap === true;
+}
 
 function asUrl(value: unknown): string | null {
   if (typeof value !== "string") {
@@ -201,6 +212,8 @@ export function sceneGeometryFromRest(
 ): SceneGeometrySpec {
   const mapUrl = asUrl(payload.map) || asUrl(payload.mapUrl);
   const isGlb = isGlbUrl(mapUrl);
+  // The server keeps a base map only while a GLB is placed over it.
+  const baseMapUrl = isGlb ? asUrl(payload.base_map) : null;
   return {
     id: String(payload.uid || payload.id || ""),
     name: String(payload.name || ""),
@@ -208,6 +221,9 @@ export function sceneGeometryFromRest(
     scale: asPositiveNumber(payload.scale),
     isGlb,
     meshPose: isGlb ? meshPoseFromRest(payload) : { ...IDENTITY_POSE },
+    baseMapUrl,
+    baseScale: baseMapUrl ? asPositiveNumber(payload.base_scale) : null,
+    useGlbMap: isGlb && payload.use_glb_map === true,
   };
 }
 

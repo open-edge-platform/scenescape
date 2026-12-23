@@ -158,6 +158,10 @@ Using the above example, the form should look like this for the `video0` camera:
 
 Once both cameras are added, the scene is ready to be calibrated. Click on each camera and follow the instructions for [Calibration with the 2D UI](../calibrate-cameras/use-2D-UI-for-calibration.md) or [Calibration with the 3D UI](../calibrate-cameras/use-3D-UI-for-calibration.md) to manually calibrate each one. Test the system by walking around in the camera view and verify that the dots representing each person appear in the correct place on the floor plan. For Auto Calibration of cameras, use one of these methods: [Apriltag Calibration](../calibrate-cameras/autocalibrate-cameras-using-apriltags.md) or [Markerless Calibration](../calibrate-cameras/autocalibrate-cameras-using-visual-features.md).
 
+## Scene Home Page Controls
+
+For a geospatial scene, place 3D model layers on the map with the marker button on each layer row in the **Scene map** group of the Outliner. See [Multiple 3D Models](configure-geospatial-coordinates.md#multiple-3d-models).
+
 ## Exporting and Importing the scene
 
 Scenescape provides a way to easily transfer a scene configuration from deployment to another through export and import functionality. This greatly reduces time, effort and discrepancies between development and deployment configuration of a scene.

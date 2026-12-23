@@ -10,8 +10,12 @@ from django.db import transaction
 from scene_common import log
 
 
-def start_mesh_generation_payload(scene, mesh_type="mesh", uploaded_map=None):
-  """Run mesh generation start. Returns (payload_dict, http_status)."""
+def start_mesh_generation_payload(scene, mesh_type="mesh", uploaded_map=None, replace_glb=False):
+  """Run mesh generation start. Returns (payload_dict, http_status).
+
+  replace_glb records that the caller confirmed replacing the GLB applied now; finalization
+  refuses to replace a GLB the job was not started with.
+  """
   try:
     from manager.mesh_generator import MeshGenerator
     from manager.models import MeshGenerationRequest
@@ -27,6 +31,7 @@ def start_mesh_generation_payload(scene, mesh_type="mesh", uploaded_map=None):
         defaults={
           "scene": scene,
           "state": MeshGenerationRequest.STATE_IN_PROGRESS,
+          "replace_glb": replace_glb,
         },
       )
       return {
@@ -98,13 +103,13 @@ def mesh_generation_status_payload(scene, request_id):
         return status_data, 200
 
       finalize_result = mesh_generator.finalizeMeshFromStatus(
-        scene, request_id
+        scene, request_id, replace_glb=job.replace_glb
       )
 
       if not finalize_result.get("success"):
         job.state = MeshGenerationRequest.STATE_FAILED
         job.save(update_fields=["state", "updated_at"])
-        return finalize_result, 500
+        return finalize_result, 409 if finalize_result.get("glb_applied") else 500
 
       job.state = MeshGenerationRequest.STATE_COMPLETE
       job.save(update_fields=["state", "updated_at"])

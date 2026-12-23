@@ -32,6 +32,7 @@ import {
 } from "./geometrySync";
 import { scenePoseFromObject } from "../placement/poseThree";
 import { boxCornersLocal, invertMatrix4 } from "../lib/geoCoords";
+import { glbAnchorFromGround } from "./glbLayerOverlay";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
 import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
@@ -153,6 +154,30 @@ function pickEntity(world: ViewportWorld, ev: PointerEvent): string | null {
   return null;
 }
 
+/** Layer id whose visible Select-tool node is under the pointer, whatever lies in front of it. */
+function pickGlbNode(world: ViewportWorld, ev: PointerEvent): string | null {
+  const rect = world.host.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    return null;
+  }
+  const ndc = new Vector2(
+    ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+    -(((ev.clientY - rect.top) / rect.height) * 2 - 1),
+  );
+  const raycaster = new Raycaster();
+  raycaster.setFromCamera(ndc, world.getActiveCamera());
+  for (const hit of raycaster.intersectObject(world.entityRoot, true)) {
+    if (!hit.object.userData.glbNode || !hit.object.visible) {
+      continue;
+    }
+    const id = hit.object.parent?.userData.entityId;
+    if (typeof id === "string") {
+      return id;
+    }
+  }
+  return null;
+}
+
 /** What a pointer press hit: entity id, "gizmo", or null (empty space). */
 function pickTarget(world: ViewportWorld, ev: PointerEvent): string | null {
   const id = pickEntity(world, ev);
@@ -258,6 +283,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
   } | null>(null);
   /** What pointerdown hit: entity id, "gizmo", or null (empty space). */
   const downPickRef = useRef<string | null>(null);
+  const glbNodeDownRef = useRef<string | null>(null);
   /** Select-area drag in progress: ground start/current (local); `trs` null = meters box. */
   const areaDragRef = useRef<{
     start: [number, number];
@@ -637,6 +663,12 @@ export function useViewportTools(world: ViewportWorld | null): void {
       };
       const tool = getViewportState().activeTool;
       if (tool === "select") {
+        // A press on a selected layer's node starts a click, not a box drag.
+        glbNodeDownRef.current = pickGlbNode(world, ev);
+        if (glbNodeDownRef.current) {
+          areaDragRef.current = null;
+          return;
+        }
         // Select-area drag starts on the ground plane; the geo transform (when
         // the scene has one) makes the box lon/lat, otherwise it is in meters.
         const start = floorPoint(world, ev);
@@ -744,6 +776,22 @@ export function useViewportTools(world: ViewportWorld | null): void {
         return;
       }
       if (down.tool === "select") {
+        const nodeId = glbNodeDownRef.current;
+        glbNodeDownRef.current = null;
+        if (nodeId) {
+          const dragged =
+            Math.hypot(ev.clientX - down.x, ev.clientY - down.y) >
+            CLICK_TOLERANCE_PX;
+          if (!dragged) {
+            const st = getViewportState();
+            // Drop the box first: leaving Select with one active clears the selection.
+            st.setAreaSelection(null);
+            syncAreaOverlay(world, areaGroupRef);
+            st.select(nodeId);
+            st.setTool("move");
+          }
+          return;
+        }
         // Drag commits the box; a plain click clears the selection.
         const area = areaDragRef.current;
         areaDragRef.current = null;
@@ -881,6 +929,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
           (entity.type === "region" ||
             entity.type === "tripwire" ||
             entity.type === "camera" ||
+            entity.type === "glb" ||
             entity.type === "map")) ||
         (tool === "scale" && entityCanScale(entity)));
 
@@ -916,9 +965,13 @@ export function useViewportTools(world: ViewportWorld | null): void {
     const planarOnly =
       (tool === "rotate" || tool === "scale") &&
       (entity.type === "region" || entity.type === "tripwire");
-    gizmo.showX = !(planarOnly && tool === "rotate");
-    gizmo.showY = !(planarOnly && tool === "rotate");
-    gizmo.showZ = true;
+    // GLB layers sit on the ground: move in the floor plane, rotate about Z.
+    const groundLayer = entity.type === "glb";
+    const rotateAboutZOnly =
+      (planarOnly || groundLayer) && tool === "rotate";
+    gizmo.showX = !rotateAboutZOnly;
+    gizmo.showY = !rotateAboutZOnly;
+    gizmo.showZ = !(groundLayer && tool === "move");
     gizmo.attach(nodes.gizmoTarget);
 
     const onDraggingChanged = (ev: { value: unknown }) => {
@@ -1273,6 +1326,22 @@ function bakeTransform(world: ViewportWorld, id: string, tool: ToolId): void {
     s.updateEntity(id, {
       position: [pivot.position.x, pivot.position.y, pivot.position.z],
     });
+    return;
+  }
+
+  if (e.type === "glb") {
+    const trs = s.geoTrs;
+    if (trs && (tool === "move" || tool === "rotate")) {
+      const anchor = glbAnchorFromGround(
+        trs,
+        pivot.position.x,
+        pivot.position.y,
+        pivot.rotation.z,
+      );
+      if (anchor) {
+        s.updateEntity(id, { anchor });
+      }
+    }
     return;
   }
 

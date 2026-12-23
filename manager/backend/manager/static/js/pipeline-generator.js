@@ -1,7 +1,32 @@
-// SPDX-FileCopyrightText: (C) 2025 Intel Corporation
+// SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
 "use strict";
+
+function getCsrfToken() {
+  const input = document.querySelector("[name=csrfmiddlewaretoken]");
+  if (input && input.value) {
+    return input.value;
+  }
+  const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+async function requestJson(url, { method, csrfToken, body }) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrfToken,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw Object.assign(new Error(`HTTP ${response.status}`), { data });
+  }
+  return data;
+}
 
 // Initialize pipeline generation functionality when DOM is loaded
 document.addEventListener("DOMContentLoaded", function () {
@@ -33,9 +58,7 @@ document.addEventListener("DOMContentLoaded", function () {
       generateButton.innerHTML = "Generating...";
 
       // Get CSRF token
-      const csrfToken = document.querySelector(
-        "[name=csrfmiddlewaretoken]",
-      )?.value;
+      const csrfToken = getCsrfToken();
 
       console.log("Pipeline generator: CSRF token found:", !!csrfToken);
 
@@ -93,21 +116,11 @@ document.addEventListener("DOMContentLoaded", function () {
       );
 
       // Make request to generate pipeline
-      fetch(generatePipelineUrl, {
+      requestJson(generatePipelineUrl, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken,
-        },
-        body: JSON.stringify(formData),
+        csrfToken,
+        body: formData,
       })
-        .then((response) => {
-          console.log(
-            "Pipeline generator: Response received:",
-            response.status,
-          );
-          return response.json();
-        })
         .then((data) => {
           console.log("Pipeline generator: Response data:", data);
           if (data.pipeline) {
@@ -125,6 +138,10 @@ document.addEventListener("DOMContentLoaded", function () {
         })
         .catch((error) => {
           console.error("Pipeline generator: Error:", error);
+          if (error.data?.error) {
+            alert("Error generating pipeline: " + error.data.error);
+            return;
+          }
           alert(
             "Error generating pipeline. Please check the console for details.",
           );

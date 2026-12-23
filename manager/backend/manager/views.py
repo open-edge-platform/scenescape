@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import functools
 import json
 import math
 import os
@@ -37,12 +38,13 @@ from django.views.generic import DetailView, RedirectView, TemplateView
 from django.views.generic.edit import DeleteView
 from django.core.files.storage import default_storage
 from django.urls import reverse
+from rest_framework.exceptions import ParseError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 
 from manager.api import IsAdminOrReadOnly, IsSuperUser
-from manager import osm_query, osm_roi
+from manager import osm_query, osm_roi, glb_staging, glb_state
 from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, describe_camera_instance, \
   reconcile_camera_pipeline, reconcile_pipeline_cameras, sync_vippet_pipelines
@@ -1187,7 +1189,7 @@ def _parse_geo_bbox(raw):
 class OsmRoiPreviews(APIView):
   """Preview OSM-derived polygon ROIs before creation.
 
-  Derives the query bounding box from the scene's saved map_corners_lla.
+  Derives the query bounding box from the scene's frame_corners_lla (invariant frame).
   Fetches line geometries from OSM (cached on the scene after first fetch),
   converts to scene-local coordinates, buffers to polygons, and returns a
   preview list with temporary UUIDs without persisting to DB.
@@ -1222,7 +1224,8 @@ class OsmRoiPreviews(APIView):
       except (Scene.DoesNotExist, ValueError):
         return JsonResponse({'error': 'Scene not found or invalid UUID'}, status=404)
 
-      if not scene.map_corners_lla:
+      frame_corners = scene.frameCornersLLA()
+      if not frame_corners:
         return JsonResponse({
           'error': 'Scene map corners not set. '
                    'Click "Generate Geospatial Bounds & Snapshot" in scene editor first.'
@@ -1357,6 +1360,166 @@ class OsmRois(APIView):
       return JsonResponse({'error': 'An internal error has occurred'}, status=500)
 
     return JsonResponse({'created': created})
+
+
+def _require_bool_enabled(value):
+  """A layer's enabled flag must be a JSON boolean; a string such as "yes" is not."""
+  if not isinstance(value, bool):
+    raise glb_staging.GlbAlignmentError(400, 'enabled must be a boolean')
+
+
+def glb_api_errors(operation):
+  """Answer a GLB endpoint's GlbAlignmentError with its status, and any other failure with a logged 500."""
+  def decorate(handler):
+    @functools.wraps(handler)
+    def wrapper(*args, **kwargs):
+      try:
+        return handler(*args, **kwargs)
+      except glb_staging.GlbAlignmentError as e:
+        return JsonResponse({'error': e.message}, status=e.status)
+      except Exception as e:
+        log.error(f"Error in geospatial GLB {operation}: {e}")
+        log.error(f"Traceback: {traceback.format_exc()}")
+        return JsonResponse({'error': 'An internal error has occurred'}, status=500)
+    return wrapper
+  return decorate
+
+
+class GeospatialGlbPreview(APIView):
+  """Stage an uploaded GLB and return a top-down preview PNG, its footprint and a default anchor.
+
+  The anchor defaults to the scene's saved map centre with heading 0. Nothing on the scene
+  is modified; the staged files are removed after the TTL or when the request fails.
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  @glb_api_errors('preview')
+  def post(self, request, scene_uid):
+    scene = glb_state.get_geospatial_scene(scene_uid)
+    if scene.map_center_lat is None or scene.map_center_lng is None:
+      return JsonResponse({'error': 'Scene map centre is not set'}, status=400)
+    upload = request.FILES.get('file')
+    if upload is None or not upload.name.lower().endswith('.glb'):
+      return JsonResponse({'error': 'A .glb file is required in the "file" field'}, status=400)
+
+    token = glb_staging.stage_glb(upload)
+    try:
+      footprint, px_per_m = glb_staging.build_preview(token)
+    except Exception:
+      glb_staging.remove_staged_files(token)
+      raise
+    return JsonResponse({
+      'token': token,
+      'preview_url': f'{settings.MEDIA_URL}{glb_staging.STAGING_SUBDIR}/{token}.png',
+      'footprint_m': footprint,
+      'anchor': {'lat': scene.map_center_lat, 'lng': scene.map_center_lng, 'heading_deg': 0.0},
+      'px_per_m': px_per_m,
+    })
+
+
+def _glb_request_body(request):
+  """The JSON object of a GLB request body; GlbAlignmentError(400) otherwise."""
+  try:
+    data = request.data
+  except ParseError:
+    data = None
+  if not isinstance(data, dict):
+    raise glb_staging.GlbAlignmentError(400, 'Request body must be a JSON object')
+  return data
+
+
+class GeospatialGlbLayers(APIView):
+  """List or store the geospatial GLB layers of a scene.
+
+  GET: returns {max_layers, layers} with the layers in draw order
+  POST {token, anchor, enabled?, layer_id?}: store the staged GLB as a new layer, or replace the file of layer_id
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  @glb_api_errors('list')
+  def get(self, request, scene_uid):
+    scene = glb_state.get_geospatial_scene(scene_uid)
+    return JsonResponse({'max_layers': settings.GLB_MAX_LAYERS, 'layers': glb_state.list_layers(scene)})
+
+  @glb_api_errors('POST')
+  def post(self, request, scene_uid):
+    data = _glb_request_body(request)
+    token = data.get('token')
+    anchor = data.get('anchor')
+    enabled = data.get('enabled', False)
+    if not token or not anchor:
+      return JsonResponse({'error': 'token and anchor are required'}, status=400)
+    _require_bool_enabled(enabled)
+    with transaction.atomic():
+      scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
+      layer = glb_state.get_layer(scene, data['layer_id']) if data.get('layer_id') else None
+      layer = glb_state.commit_layer(scene, token, anchor, layer=layer, enable=enabled)
+    # The preview render is kept out of the write transaction
+    return JsonResponse(glb_state.write_response(layer))
+
+
+class GeospatialGlbLayer(APIView):
+  """Move, place or remove one geospatial GLB layer.
+
+  PUT {anchor?, enabled?, name?}: MOVE the anchor, PLACE/TAKE OFF the layer and/or RENAME it
+  DELETE: remove the layer
+  """
+  authentication_classes = [SessionAuthentication, TokenAuthentication]
+  permission_classes = [IsAdminOrReadOnly]
+
+  @glb_api_errors('PUT')
+  def put(self, request, scene_uid, layer_id):
+    data = _glb_request_body(request)
+    has_enabled = 'enabled' in data
+    if has_enabled:
+      _require_bool_enabled(data['enabled'])
+    with transaction.atomic():
+      scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
+      layer = glb_state.get_layer(scene, layer_id)
+      if 'name' in data:
+        glb_state.rename_layer(layer, data['name'])
+      # A move followed by a failed placement rolls back together, files included
+      with glb_state.discard_files_on_failure(scene):
+        if data.get('anchor') is not None:
+          glb_state.move_layer(scene, layer, data['anchor'])
+        if has_enabled and data['enabled'] != layer.enabled:
+          glb_state.set_layer_enabled(scene, layer, data['enabled'])
+    return JsonResponse(glb_state.write_response(layer))
+
+  @glb_api_errors('DELETE')
+  def delete(self, request, scene_uid, layer_id):
+    with transaction.atomic():
+      scene = glb_state.get_geospatial_scene(scene_uid, lock=True)
+      glb_state.remove_layer(scene, glb_state.get_layer(scene, layer_id))
+    return JsonResponse({'success': True})
+
+
+@login_required
+def geospatial_glb_layer_download(request, scene_uid, layer_id):
+  """Download the file of one stored GLB layer."""
+  # Not glb_api_errors: a file download answers with plain-text bodies, not the JSON error object.
+  try:
+    try:
+      scene = glb_state.get_geospatial_scene(scene_uid)
+      layer = glb_state.get_layer(scene, layer_id)
+    except glb_staging.GlbAlignmentError as e:
+      return HttpResponse(e.message, status=e.status)
+    if not layer.file:
+      return HttpResponse('Not found', status=404)
+
+    # Validate filename to prevent path traversal
+    filename = os.path.basename(layer.file.name)
+    if not filename.lower().endswith('.glb'):
+      return HttpResponse('Invalid file', status=400)
+
+    response = FileResponse(layer.file.open('rb'), content_type='model/gltf-binary')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+  except Exception as e:
+    log.error(f"Error downloading GLB: {e}")
+    return HttpResponse('An error occurred', status=500)
 
 
 class SceneGeometryBatch(APIView):

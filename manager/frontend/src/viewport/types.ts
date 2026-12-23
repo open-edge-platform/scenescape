@@ -11,6 +11,7 @@
  */
 
 import type { GeoBounds } from "../lib/geoCoords";
+import type { GlbAnchor, GlbFootprint } from "../lib/glbApi";
 
 export type ViewportEntityType =
   | "region"
@@ -19,7 +20,8 @@ export type ViewportEntityType =
   | "sensor"
   | "mark"
   | "child"
-  | "map";
+  | "map"
+  | "glb";
 
 export interface ViewportEntityBase {
   id: string;
@@ -161,6 +163,19 @@ export interface MapEntity extends ViewportEntityBase {
   scale: [number, number, number];
 }
 
+/** Geospatial GLB layer (server `geospatial-glbs`); `name` is its file name. */
+export interface GlbLayerEntity extends ViewportEntityBase {
+  type: "glb";
+  layerId: string;
+  /** Stacking position, 0 = first drawn. */
+  order: number;
+  /** Placed on the scene map (the layer is part of the stored map). */
+  placed: boolean;
+  anchor: GlbAnchor;
+  footprint: GlbFootprint;
+  downloadUrl: string;
+}
+
 export type ViewportEntity =
   | RegionEntity
   | TripwireEntity
@@ -168,10 +183,15 @@ export type ViewportEntity =
   | SensorEntity
   | MarkEntity
   | ChildSceneEntity
-  | MapEntity;
+  | MapEntity
+  | GlbLayerEntity;
 
 /** Stable viewport id for the scene map GLB singleton. */
 export const SCENE_MAP_ENTITY_ID = "scene-map";
+
+export function glbEntityId(layerId: string): string {
+  return `glb-${layerId}`;
+}
 
 export type ViewPreset = "persp" | "top" | "front" | "side";
 
