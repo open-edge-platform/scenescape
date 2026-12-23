@@ -191,6 +191,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: "Debug: runner user, umask and plugin permissions"
+        run: |
+          id; umask
+          ls -ld "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
+          ls -l "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
+          # The DLSPS2 container runs as uid 1999 and reads these files through a bind mount.
+          chmod -R a+rX "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
+
       - name: "Remove all Docker images"
         if: ${{ github.event.inputs.cleanup == 'true' }}
         uses: ./.github/actions/cleanup
