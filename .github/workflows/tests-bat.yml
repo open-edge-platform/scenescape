@@ -143,7 +143,7 @@ jobs:
 
   check-openapi-contracts:
     name: "Check OpenAPI Contracts"
-    runs-on: [bat]
+    runs-on: [dlsps_debug]
     timeout-minutes: 30
     needs: [filter, check-pr-state]
     if: ${{ github.event_name == 'workflow_dispatch' || (needs.check-pr-state.outputs.pr_state != 'true' && (needs.filter.outputs.manager_contract_changed == 'true' || needs.filter.outputs.autocalibration_contract_changed == 'true' || needs.filter.outputs.mapping_contract_changed == 'true')) }}
@@ -174,7 +174,7 @@ jobs:
 
   run-basic-acceptance-tests:
     name: "Run Basic Acceptance Tests"
-    runs-on: [bat]
+    runs-on: [dlsps_debug]
     permissions:
       packages: write # For using GHCR as cache registry
     timeout-minutes: ${{ fromJSON(inputs.timeout || '85') }}
