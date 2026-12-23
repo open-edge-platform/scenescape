@@ -692,7 +692,7 @@ export function SceneManagePanel({
                   <input
                     id="ss-scene-manage-map-file"
                     type="file"
-                    accept="image/*,.pdf,.svg,.glb,.gltf,.ply,.zip,video/*"
+                    accept="image/*,.pdf,.svg,.glb,.gltf,.ply,.zip"
                     disabled={busy}
                     onChange={(ev) => {
                       setMapFile(ev.target.files?.[0] || null);
