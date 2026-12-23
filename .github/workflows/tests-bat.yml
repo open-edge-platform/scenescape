@@ -265,6 +265,12 @@ jobs:
           pip install -q -r requirements-ppl-test.txt
           pytest . --confcutdir=. --junitxml=../../reports/pipeline_runner_results.xml --log-level=ERROR
 
+      - name: "Sanitize test log names for artifact upload"
+        if: always()
+        run: |
+          # upload-artifact rejects ':' in paths; test logs use HH:MM:SS timestamps
+          [ -d tests/.test_logs ] && find tests/.test_logs -depth -name '*:*' -exec bash -c 'for p; do mv "$p" "$(dirname "$p")/$(basename "$p" | tr : -)"; done' _ {} + || true
+
       - name: Upload Test Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
