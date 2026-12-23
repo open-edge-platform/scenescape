@@ -7,8 +7,7 @@ import numpy as np
 import open3d as o3d
 import pytest
 
-from observation_conditioning import AmodalReasoner
-from observation_conditioning.intersection_map import DepthMap
+from observation_conditioning import AmodalReasoner, DepthMap
 
 
 def _plane(z, width=20.0):
