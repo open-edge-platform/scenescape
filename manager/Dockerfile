@@ -97,6 +97,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libglib2.0-0 \
         libgomp1 \
         libusb-1.0-0 \
+        mesa-vulkan-drivers \
         mosquitto-clients \
         netcat-openbsd \
         sudo \
