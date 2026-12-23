@@ -51,7 +51,7 @@ services:
     init: true
 
   mediaserver:
-    image: bluenviron/mediamtx:1.21.4
+    image: bluenviron/mediamtx:1.22.1
     networks:
       scenescape-test:
         aliases:
