@@ -32,6 +32,7 @@ import {
 } from "./geometrySync";
 import { scenePoseFromObject } from "../placement/poseThree";
 import { boxCornersLocal, invertMatrix4 } from "../lib/geoCoords";
+import { useUiVariant } from "../lib/uiVariants";
 import { glbAnchorFromGround } from "./glbLayerOverlay";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
@@ -905,6 +906,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
   });
   // Calibrate uses double-click to add points; left-drag must still orbit.
   const calActive = useCalibrateStore((s) => s.active);
+  const headingVariant = useUiVariant("heading");
 
   // Leaving Measure dismisses the overlay (Esc / Delete also clear).
   useEffect(() => {
@@ -933,7 +935,8 @@ export function useViewportTools(world: ViewportWorld | null): void {
           (entity.type === "region" ||
             entity.type === "tripwire" ||
             entity.type === "camera" ||
-            entity.type === "glb" ||
+            // ui-variant: heading
+            (entity.type === "glb" && headingVariant !== "numeric") ||
             entity.type === "map")) ||
         (tool === "scale" && entityCanScale(entity)));
 
@@ -1002,6 +1005,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
     structVersion,
     calActive,
     selectedSensorPolyPending,
+    headingVariant,
   ]);
 
   // Drop an in-progress sensor polygon draft when selection / mode changes.

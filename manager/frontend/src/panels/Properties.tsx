@@ -34,6 +34,8 @@ import {
 import { api, type RestError } from "../lib/rest";
 import { glbApi, type GlbAnchor } from "../lib/glbApi";
 import { loadGlbLayers } from "../lib/glbLayers";
+import { normalizeHeading } from "../lib/glbAlignment";
+import { useUiVariant } from "../lib/uiVariants";
 import {
   cameraCardFromRest,
   sensorCardFromRest,
@@ -1777,6 +1779,7 @@ function GlbProps({
   const [savedFlash, setSavedFlash] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const canPersist = Boolean(authToken && sceneId);
+  const headingVariant = useUiVariant("heading");
 
   const setAnchor = (p: Partial<GlbAnchor>) =>
     getViewportState().updateEntity(e.id, { anchor: { ...e.anchor, ...p } });
@@ -1853,6 +1856,17 @@ function GlbProps({
           }
         />
       </div>
+      {/* ui-variant: heading */}
+      {headingVariant !== "gizmo" ? (
+        <div className="ss-prop-grid2">
+          <NumField
+            label="Heading (°)"
+            value={e.anchor.heading_deg}
+            digits={1}
+            onCommit={(v) => setAnchor({ heading_deg: normalizeHeading(v) })}
+          />
+        </div>
+      ) : null}
       <div className="ss-prop-actions">
         <SaveBar
           dirty={dirty}
@@ -1896,8 +1910,13 @@ function GlbProps({
         />
       </div>
       <p className="ss-prop-hint">
-        Set where the layer sits on the map; turn it with the Rotate tool. Save
-        writes the name and anchor and places the layer in the scene map.
+        {/* ui-variant: heading */}
+        {headingVariant === "gizmo"
+          ? "Set where the layer sits on the map; turn it with the Rotate tool."
+          : headingVariant === "numeric"
+            ? "Set where the layer sits on the map and its heading in degrees."
+            : "Set where the layer sits on the map; set its heading in degrees or turn it with the Rotate tool."}{" "}
+        Save writes the name and anchor and places the layer in the scene map.
       </p>
     </>
   );

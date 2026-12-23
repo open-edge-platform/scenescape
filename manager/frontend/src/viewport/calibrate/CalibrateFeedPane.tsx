@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useUiVariant } from "../../lib/uiVariants";
 import { useCalibrateStore } from "./calibrateStore";
 import { getViewportState, useViewportStore } from "../store";
 import { ProjectionOpacitySlider } from "../ProjectionOpacitySlider";
@@ -117,6 +118,8 @@ function fitScale(paneW: number, paneH: number, imgW: number, imgH: number): num
  * aspect ratio.
  */
 export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
+  // ui-variant: calibrate (classic): docked pane, no drag, resize or collapse
+  const classic = useUiVariant("calibrate") === "classic";
   const cameraId = useCalibrateStore((s) => s.cameraId);
   const camPoints = useCalibrateStore((s) => s.camPoints);
   const mapPoints = useCalibrateStore((s) => s.mapPoints);
@@ -422,6 +425,7 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   const onHeaderPointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
     if (
       ev.button !== 0 ||
+      classic ||
       (ev.target as HTMLElement).closest("button, select")
     ) {
       return;
@@ -546,7 +550,10 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   };
 
   const pairLabel = feedPairLabel(camPoints.length, mapPoints.length);
-  const toggleLabel = collapsed ? "Expand camera feed" : "Collapse camera feed";
+  const isCollapsed = collapsed && !classic;
+  const toggleLabel = isCollapsed
+    ? "Expand camera feed"
+    : "Collapse camera feed";
 
   const showHint = (ev: React.SyntheticEvent<HTMLElement>) => {
     const rect = ev.currentTarget.getBoundingClientRect();
@@ -564,15 +571,19 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   return (
     <div
       ref={cardRef}
-      className={`ss-cal-feed${collapsed ? " is-collapsed" : ""}${cardWidth != null ? " is-resized" : ""}`}
+      className={`ss-cal-feed${classic ? " is-docked" : ""}${isCollapsed ? " is-collapsed" : ""}${!classic && cardWidth != null ? " is-resized" : ""}`}
       role="region"
       aria-label="Camera calibration feed"
-      style={{
-        ...(cardPos
-          ? { left: cardPos.x, top: cardPos.y, right: "auto" }
-          : null),
-        ...(cardWidth != null ? { width: cardWidth } : null),
-      }}
+      style={
+        classic
+          ? undefined
+          : {
+              ...(cardPos
+                ? { left: cardPos.x, top: cardPos.y, right: "auto" }
+                : null),
+              ...(cardWidth != null ? { width: cardWidth } : null),
+            }
+      }
     >
       <div
         ref={barRef}
@@ -582,18 +593,21 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
         onPointerUp={endHeaderDrag}
         onPointerCancel={endHeaderDrag}
       >
-        <select
-          className="ss-cal-feed-select"
-          value={cameraId || ""}
-          onChange={(ev) => switchCalibrateCamera(ev.target.value, cameras)}
-          aria-label="Select camera to calibrate"
-        >
-          {cameras.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        {/* ui-variant: calibrate */}
+        {classic ? null : (
+          <select
+            className="ss-cal-feed-select"
+            value={cameraId || ""}
+            onChange={(ev) => switchCalibrateCamera(ev.target.value, cameras)}
+            aria-label="Select camera to calibrate"
+          >
+            {cameras.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="ss-cal-feed-count">{pairLabel}</span>
         <i
           className="bi bi-info-circle ss-cal-feed-info"
@@ -621,26 +635,28 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
           className="ss-cal-feed-opacity"
           cameraId={cameraId || undefined}
         />
-        <button
-          type="button"
-          className="ss-cal-feed-toggle"
-          aria-expanded={!collapsed}
-          aria-controls={bodyId}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => setCollapsed((c) => !c)}
-        >
-          <i
-            className={`bi ${collapsed ? "bi-chevron-down" : "bi-chevron-up"}`}
-            aria-hidden="true"
-          />
-        </button>
+        {classic ? null : (
+          <button
+            type="button"
+            className="ss-cal-feed-toggle"
+            aria-expanded={!isCollapsed}
+            aria-controls={bodyId}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={() => setCollapsed((c) => !c)}
+          >
+            <i
+              className={`bi ${isCollapsed ? "bi-chevron-down" : "bi-chevron-up"}`}
+              aria-hidden="true"
+            />
+          </button>
+        )}
       </div>
       <div
         id={bodyId}
         className="ss-cal-feed-body"
         ref={paneRef}
-        style={{ aspectRatio: aspect }}
+        style={classic ? undefined : { aspectRatio: aspect }}
       >
         {imageUrl ? (
           <div
@@ -691,7 +707,7 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
           <div className="ss-cal-feed-empty">Waiting for calibration frame…</div>
         )}
       </div>
-      {collapsed ? null : (
+      {collapsed || classic ? null : (
         <div
           className="ss-cal-feed-resize"
           role="presentation"

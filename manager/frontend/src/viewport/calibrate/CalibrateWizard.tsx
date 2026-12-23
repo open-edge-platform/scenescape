@@ -12,6 +12,7 @@ import {
   waitForCameraAutocalibration,
 } from "../../lib/autocalibration";
 import { api, type RestError } from "../../lib/rest";
+import { useUiVariant } from "../../lib/uiVariants";
 import { restPoseToRigEuler } from "../entities";
 import { getViewportState } from "../store";
 import {
@@ -23,7 +24,12 @@ import {
   TRANSFORM_TYPE_POINT,
   zipCalibratePairs,
 } from "./types";
-import { commitPriorPose, restorePriorPose } from "./calibrateCamera";
+import {
+  type CalibrateCameraOption,
+  commitPriorPose,
+  restorePriorPose,
+  switchCalibrateCamera,
+} from "./calibrateCamera";
 import { CalibrateDetailsDialog } from "./CalibrateDetailsDialog";
 import { fitChipModel } from "./fitPresentation";
 import "./CalibrateWizard.css";
@@ -34,7 +40,89 @@ const NARROW_BAR_PX = 1100;
 type Props = {
   sceneId: string;
   authToken: string;
+  /** Camera choices for the `classic` variant's selector. */
+  cameras: CalibrateCameraOption[];
 };
+
+/** ui-variant: calibrate (classic): camera, pose lock, origin and fx/fy inline. */
+function ClassicControls({
+  cameras,
+  busy,
+}: {
+  cameras: CalibrateCameraOption[];
+  busy: boolean;
+}): React.JSX.Element {
+  const cameraId = useCalibrateStore((s) => s.cameraId);
+  const poseLocked = useCalibrateStore((s) => s.poseLocked);
+  const poseOrigin = useCalibrateStore((s) => s.poseOrigin);
+  const lockFocal = useCalibrateStore((s) => s.lockFocal);
+  const setPoseLocked = useCalibrateStore((s) => s.setPoseLocked);
+  const setLockFocal = useCalibrateStore((s) => s.setLockFocal);
+  return (
+    <>
+      <label className="ss-cal-wizard-cam">
+        <span className="ss-viewport-bar-label">Camera</span>
+        <select
+          value={cameraId || ""}
+          onChange={(ev) => switchCalibrateCamera(ev.target.value, cameras)}
+          aria-label="Select camera to calibrate"
+        >
+          {cameras.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label
+        className="ss-cal-wizard-check"
+        title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
+      >
+        <input
+          type="checkbox"
+          checked={poseLocked}
+          disabled={busy}
+          onChange={(ev) => {
+            setPoseLocked(ev.target.checked);
+            useCalibrateStore.setState({ dirty: true });
+          }}
+        />
+        <span>Pose locked</span>
+      </label>
+      {poseOrigin ? (
+        <span
+          className="ss-cal-wizard-origin"
+          title={`Calibration origin: ${poseOrigin}`}
+        >
+          Origin: {poseOrigin}
+        </span>
+      ) : null}
+      {(["fx", "fy"] as const).map((axis) => (
+        <label
+          key={axis}
+          className="ss-cal-wizard-check"
+          title={
+            lockFocal[axis]
+              ? `Unlock ${axis} to estimate focal length (needs 6+ pairs)`
+              : `Lock ${axis} when the focal length is known`
+          }
+        >
+          <input
+            type="checkbox"
+            checked={lockFocal[axis]}
+            disabled={busy}
+            onChange={(ev) => {
+              const checked = ev.target.checked;
+              setLockFocal((prev) => ({ ...prev, [axis]: checked }));
+              useCalibrateStore.setState({ dirty: true });
+            }}
+          />
+          <span>Lock {axis}</span>
+        </label>
+      ))}
+    </>
+  );
+}
 
 /**
  * Tool-header wizard for Phase 2.3: camera context, pair count, undo/reset,
@@ -43,8 +131,10 @@ type Props = {
 export function CalibrateWizard({
   sceneId,
   authToken,
+  cameras,
 }: Props): React.JSX.Element {
   const toast = useAppToast();
+  const classic = useUiVariant("calibrate") === "classic";
   const cameraId = useCalibrateStore((s) => s.cameraId);
   const sensorId = useCalibrateStore((s) => s.sensorId);
   const cameraName = useCalibrateStore((s) => s.cameraName);
@@ -81,6 +171,12 @@ export function CalibrateWizard({
     setDetailsOpen(false);
     detailsBtnRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (classic) {
+      setDetailsOpen(false);
+    }
+  }, [classic]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,7 +365,7 @@ export function CalibrateWizard({
   return (
     <div
       ref={barRef}
-      className={`ss-cal-wizard ss-cal-wizard-calibrate${narrowBar ? " is-narrow" : ""}`}
+      className={`ss-cal-wizard ss-cal-wizard-calibrate${classic ? " is-classic" : narrowBar ? " is-narrow" : ""}`}
       role="toolbar"
       aria-label="Calibration wizard"
     >
@@ -280,31 +376,38 @@ export function CalibrateWizard({
         </span>
       </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <div className="ss-cal-wizard-group">
-        <button
-          type="button"
-          ref={detailsBtnRef}
-          className="ss-tool-btn"
-          aria-haspopup="dialog"
-          aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen(true)}
-          title="Open calibration details: fit, pose, and optics"
-        >
-          Details
-        </button>
-        {fitChip ? (
+      {/* ui-variant: calibrate */}
+      {classic ? (
+        <div className="ss-cal-wizard-group">
+          <ClassicControls cameras={cameras} busy={busy} />
+        </div>
+      ) : (
+        <div className="ss-cal-wizard-group">
           <button
             type="button"
-            className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+            ref={detailsBtnRef}
+            className="ss-tool-btn"
             aria-haspopup="dialog"
             aria-expanded={detailsOpen}
             onClick={() => setDetailsOpen(true)}
-            title="Fit check: open calibration details"
+            title="Open calibration details: fit, pose, and optics"
           >
-            {fitChip.text}
+            Details
           </button>
-        ) : null}
-      </div>
+          {fitChip ? (
+            <button
+              type="button"
+              className={`ss-cal-wizard-fit is-${fitChip.tone}${fitChip.dimmed ? " is-dimmed" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(true)}
+              title="Fit check: open calibration details"
+            >
+              {fitChip.text}
+            </button>
+          ) : null}
+        </div>
+      )}
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-cal-wizard-group">
         <button
@@ -367,7 +470,7 @@ export function CalibrateWizard({
         Exit
       </button>
       <CalibrateDetailsDialog
-        open={detailsOpen}
+        open={detailsOpen && !classic}
         busy={busy}
         onClose={closeDetails}
       />

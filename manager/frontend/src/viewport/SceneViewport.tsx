@@ -7,6 +7,7 @@ import { useAppToast } from "../components/ToastProvider";
 import { Button } from "../components/Button";
 import { LoadingOverlay } from "../components/LoadingOverlay";
 import { saveAllDirtyEntities } from "../lib/entityPersist";
+import { useUiVariant } from "../lib/uiVariants";
 import type {
   SceneCameraBootstrap,
   SceneChildBootstrap,
@@ -17,6 +18,7 @@ import { CalibrateWizard } from "./calibrate/CalibrateWizard";
 import { useCalibrateStore } from "./calibrate/calibrateStore";
 import { useCalibrateSession } from "./calibrate/useCalibrateSession";
 import { AreaSelectBar } from "./AreaSelectBar";
+import { GenerateMenu } from "./GenerateMenu";
 import { useViewportEntities } from "./entities";
 import { AnalyticsMenu } from "./AnalyticsMenu";
 import { useViewportMarks } from "./marks";
@@ -38,6 +40,7 @@ import {
   ViewportOptionsBar,
   type SceneChromeActions,
 } from "./ViewportOptionsBar";
+import { VariantsPanel } from "./VariantsPanel";
 import { VisualizeBar } from "./visualize/VisualizeBar";
 import { VisualizeFeedPane } from "./visualize/VisualizeFeedPane";
 import { useVisualizeStore } from "./visualize/visualizeStore";
@@ -127,6 +130,7 @@ function ToolHeader({
   osmRoiDisabledReason?: string | null;
 }) {
   const toast = useAppToast();
+  const autoVariant = useUiVariant("auto");
   const activeTool = useViewportStore((s) => s.activeTool);
   const setTool = useViewportStore((s) => s.setTool);
   const canUndo = useViewportStore((s) => s.past.length > 0);
@@ -279,6 +283,17 @@ function ToolHeader({
           );
         })}
       </div>
+      {/* ui-variant: auto */}
+      {autoVariant === "generate" ? (
+        <>
+          <span className="ss-viewport-bar-sep" aria-hidden="true" />
+          <GenerateMenu
+            sceneId={sceneId}
+            authToken={authToken}
+            osmRoiDisabledReason={osmRoiDisabledReason}
+          />
+        </>
+      ) : null}
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
       <div className="ss-tools-group" role="group" aria-label="History">
         <button
@@ -501,7 +516,11 @@ export function SceneViewport({
         </>
       ) : null}
       {!emptyScene && calibrating ? (
-        <CalibrateWizard sceneId={sceneId || ""} authToken={authToken} />
+        <CalibrateWizard
+          sceneId={sceneId || ""}
+          authToken={authToken}
+          cameras={cameras}
+        />
       ) : null}
       {!emptyScene && visualizing && !calibrating ? (
         <VisualizeBar cameras={cameras} isSuperuser={isSuperuser} />
@@ -543,6 +562,7 @@ export function SceneViewport({
               aria-hidden="true"
             />
             <ViewportPoweredBy />
+            <VariantsPanel />
             {mapStatus === "loading" ? (
               <LoadingOverlay label="Loading scene map…" />
             ) : null}
@@ -554,7 +574,13 @@ export function SceneViewport({
                 </Button>
               </div>
             ) : null}
-            {sceneId ? <AreaSelectBar /> : null}
+            {sceneId ? (
+              <AreaSelectBar
+                sceneId={sceneId}
+                authToken={authToken}
+                osmRoiDisabledReason={osmRoiDisabledReason}
+              />
+            ) : null}
             {sceneId ? <RegionMergeBar /> : null}
           </div>
           {calibrating ? <CalibrateFeedPane cameras={cameras} /> : null}

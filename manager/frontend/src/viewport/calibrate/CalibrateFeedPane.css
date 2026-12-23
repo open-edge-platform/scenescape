@@ -37,6 +37,31 @@
   max-height: none;
 }
 
+/* Classic variant: a pane docked to the right of the 3D view, fixed width. */
+.ss-cal-feed.is-docked {
+  position: relative;
+  top: auto;
+  right: auto;
+  z-index: auto;
+  flex: 0 0 42%;
+  width: auto;
+  min-width: 280px;
+  max-width: none;
+  max-height: none;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  background: var(--ss-viewport-bg, var(--ss-surface));
+  box-shadow: none;
+}
+
+.ss-cal-feed.is-docked .ss-cal-feed-bar {
+  cursor: default;
+}
+
+.ss-cal-feed.is-docked .ss-cal-feed-body {
+  flex: 1 1 auto;
+}
+
 .ss-cal-feed-bar {
   display: flex;
   align-items: center;

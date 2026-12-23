@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useAppToast } from "../components/ToastProvider";
 import { suggestOsmRois } from "../lib/osmRoi";
+import { useUiVariant } from "../lib/uiVariants";
 import { OsmTripwireDialog } from "./OsmTripwireDialog";
 import { getViewportState, useViewportStore } from "./store";
 import { ANALYTICS_TOOLS } from "./tools";
@@ -142,6 +143,7 @@ export function AnalyticsMenu({
   osmRoiDisabledReason,
 }: Props) {
   const active = ANALYTICS_TOOLS.find((t) => t.id === activeTool);
+  const autoVariant = useUiVariant("auto");
   const [lastId, setLastId] = useState<ToolId>(ANALYTICS_TOOLS[0].id);
   useEffect(() => {
     if (active) {
@@ -181,14 +183,15 @@ export function AnalyticsMenu({
               <span>{t.label}</span>
               <span className="ss-flyout-shortcut">({t.shortcut})</span>
             </button>
-            {t.id === "region" ? (
+            {/* ui-variant: auto */}
+            {autoVariant === "analytics" && t.id === "region" ? (
               <RegionAutoButton
                 sceneId={sceneId}
                 authToken={authToken}
                 osmRoiDisabledReason={osmRoiDisabledReason}
               />
             ) : null}
-            {t.id === "tripwire" ? (
+            {autoVariant === "analytics" && t.id === "tripwire" ? (
               <TripwireAutoButton
                 sceneId={sceneId}
                 authToken={authToken}
