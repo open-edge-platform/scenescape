@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "manager" / "config"
 DEFAULT_CONF = (CONFIG_DIR / "000-default.conf").read_text(encoding="utf-8")
 OPENCV_CONF = (CONFIG_DIR / "csp-opencv.conf").read_text(encoding="utf-8")
@@ -71,7 +73,8 @@ def test_locally_generated_proxy_errors_are_generic_on_both_virtual_hosts():
     assert "ProxyErrorOverride" not in conf
 
 
-BROKER_PROXY = re.compile(r'<Proxy "wss://broker\.scenescape\.intel\.com:1884/">(.*?)</Proxy>', re.S)
+BROKER_PROXY = re.compile(r'<Proxy "wss://broker\.[^"/]+:1884/">(.*?)</Proxy>', re.S)
+MANAGER_DOCKERFILE = (CONFIG_DIR.parent / "Dockerfile").read_text(encoding="utf-8")
 INTERNAL_CA = "/run/secrets/certs/scenescape-ca.pem"
 
 
@@ -88,23 +91,29 @@ def _broker_ca_block():
   return re.search(r'(if \[ -n "\$\{CERTFILE\}" \] ; then\n.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
 
 
-def _patched_confs(tmp_path, certfile):
-  for name, text in (("default-ssl.conf", SSL_CONF), ("000-default.conf", _kubernetes_http_proxy_block())):
+def _patched_confs(tmp_path, certfile, certdomain="scenescape.intel.com"):
+  # manager/Dockerfile rewrites the domain in default-ssl.conf only, before webserver-init runs
+  assert 's/scenescape.intel.com/$CERTDOMAIN/g" /etc/apache2/sites-available/default-ssl.conf' in MANAGER_DOCKERFILE
+  ssl_conf = SSL_CONF.replace("scenescape.intel.com", certdomain)
+  for name, text in (("default-ssl.conf", ssl_conf), ("000-default.conf", _kubernetes_http_proxy_block())):
     (tmp_path / name).write_text(text, encoding="utf-8")
   script = _broker_ca_block().replace("/etc/apache2/sites-available", str(tmp_path))
   subprocess.run(["bash", "-c", script], check=True, env={**os.environ, "CERTFILE": certfile})
-  return [(tmp_path / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")]
+  return [(tmp_path / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")], ssl_conf
 
 
-def test_brokerrootcert_applies_only_to_the_broker(tmp_path):
+@pytest.mark.parametrize("certdomain", ["scenescape.intel.com", "example.org", "cams.corp.example.com"])
+def test_brokerrootcert_applies_only_to_the_broker(tmp_path, certdomain):
   broker_ca = "/home/www-data/broker-ca.pem"
-  for conf in _patched_confs(tmp_path, broker_ca):
+  confs, _ = _patched_confs(tmp_path, broker_ca, certdomain)
+  for conf in confs:
     assert f"SSLProxyCACertificateFile {broker_ca}" in BROKER_PROXY.search(conf).group(1)
     outside = BROKER_PROXY.sub("", conf)
     assert broker_ca not in outside
     assert f"SSLProxyCACertificateFile {INTERNAL_CA}" in outside  # mapping/autocalibration keep the internal CA
 
 
-def test_without_brokerrootcert_the_internal_ca_is_kept(tmp_path):
-  for conf, original in zip(_patched_confs(tmp_path, ""), (SSL_CONF, _kubernetes_http_proxy_block())):
-    assert conf == original
+@pytest.mark.parametrize("certdomain", ["scenescape.intel.com", "example.org"])
+def test_without_brokerrootcert_the_internal_ca_is_kept(tmp_path, certdomain):
+  confs, ssl_conf = _patched_confs(tmp_path, "", certdomain)
+  assert confs == [ssl_conf, _kubernetes_http_proxy_block()]
