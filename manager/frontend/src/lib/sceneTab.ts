@@ -36,6 +36,7 @@ const TAB_BY_SHEET: Record<string, SceneControlTabId> = {
   "calibrate-sensor": "sensors",
   "child-create": "children",
   "child-edit": "children",
+  "child-attach": "children",
 };
 
 export function tabForSheetAction(

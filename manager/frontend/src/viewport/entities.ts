@@ -48,6 +48,7 @@ import {
   applyChildPoseToObject,
   CHILD_FOOTPRINT_COLOR,
   CHILD_FOOTPRINT_SIZE,
+  childFootprintSize,
   parseChildPose,
 } from "./childPose";
 import { bboxOf, centroidOf, seedEntitiesFromGeometry } from "./geometrySync";
@@ -795,11 +796,25 @@ function buildSensor(e: SensorEntity): EntityNodes {
 /* Dispatcher + seeding                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Box spanning [0, sx] x [0, sy] x [0, sz] in the child's local frame. The
+ * child origin is its lower-left corner, so the box must not be centred on it.
+ */
+function childFootprintGeometry(
+  sx: number,
+  sy: number,
+  sz: number,
+): BoxGeometry {
+  const geometry = new BoxGeometry(sx, sy, sz);
+  geometry.translate(sx / 2, sy / 2, sz / 2);
+  return geometry;
+}
+
 /** Dashed yellow AABB footprint for a linked child scene. */
 export function buildChild(e: ChildSceneEntity): EntityNodes {
   const group = new Group();
   const [sx, sy, sz] = e.size;
-  const edgeSrc = new BoxGeometry(sx, sy, sz);
+  const edgeSrc = childFootprintGeometry(sx, sy, sz);
   const edges = new EdgesGeometry(edgeSrc);
   edgeSrc.dispose();
   const lineMat = new LineDashedMaterial({
@@ -819,7 +834,7 @@ export function buildChild(e: ChildSceneEntity): EntityNodes {
     depthWrite: false,
     side: DoubleSide,
   });
-  const hit = new Mesh(new BoxGeometry(sx, sy, sz), hitMat);
+  const hit = new Mesh(childFootprintGeometry(sx, sy, sz), hitMat);
   group.add(hit);
 
   applyChildPoseToObject(group, {
@@ -1251,11 +1266,13 @@ async function seedChildren(
   return Promise.all(
     children.map(async (c) => {
       let pose = parseChildPose({});
+      let size = CHILD_FOOTPRINT_SIZE;
       let transformSource: string | null = null;
       if (authToken && c.restUid) {
         try {
           const row = await api.getChild(authToken, c.restUid);
           pose = parseChildPose(row);
+          size = childFootprintSize(row);
           transformSource =
             row.transform_source != null ? String(row.transform_source) : null;
         } catch {
@@ -1270,7 +1287,7 @@ async function seedChildren(
         position: pose.position,
         rotation: pose.rotation,
         scale: pose.scale,
-        size: CHILD_FOOTPRINT_SIZE,
+        size,
         color: CHILD_FOOTPRINT_COLOR,
         childType: c.childType || "local",
         restUid: c.restUid,

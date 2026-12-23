@@ -73,6 +73,8 @@ interface SceneViewportProps {
   cameras?: SceneCameraBootstrap[];
   sensors?: SceneSensorBootstrap[];
   children?: SceneChildBootstrap[];
+  /** Called with the card of a child scene just created from a selected area. */
+  onChildCreated?: (child: SceneChildBootstrap) => void;
   authToken: string;
   onOpenLibrary?: () => void;
   onOpenScene?: () => void;
@@ -335,6 +337,7 @@ export function SceneViewport({
   cameras = [],
   sensors = [],
   children = [],
+  onChildCreated,
   authToken,
   onOpenLibrary,
   onOpenScene,
@@ -554,7 +557,13 @@ export function SceneViewport({
                 </Button>
               </div>
             ) : null}
-            {sceneId ? <AreaSelectBar /> : null}
+            {sceneId ? (
+              <AreaSelectBar
+                sceneId={sceneId}
+                authToken={authToken}
+                onChildCreated={onChildCreated}
+              />
+            ) : null}
             {sceneId ? <RegionMergeBar /> : null}
           </div>
           {calibrating ? <CalibrateFeedPane cameras={cameras} /> : null}

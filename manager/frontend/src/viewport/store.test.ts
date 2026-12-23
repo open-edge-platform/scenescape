@@ -433,6 +433,8 @@ describe("useViewportStore", () => {
     const area = {
       kind: "geo" as const,
       bounds: { south: 1, west: 2, north: 3, east: 4 },
+      min: [0, 0] as [number, number],
+      max: [5, 5] as [number, number],
     };
     const s = useViewportStore.getState();
     s.setTool("select");

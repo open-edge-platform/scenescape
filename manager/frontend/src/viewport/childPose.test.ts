@@ -4,8 +4,39 @@
 import { describe, expect, it } from "vitest";
 import {
   applyChildPoseToObject,
+  CHILD_FOOTPRINT_SIZE,
+  childFootprintSize,
   parseChildPose,
 } from "./childPose";
+
+describe("childFootprintSize", () => {
+  it("uses the server child map extent in meters", () => {
+    expect(childFootprintSize({ child_size_m: [49.96, 50.13] })).toEqual([
+      49.96,
+      50.13,
+      CHILD_FOOTPRINT_SIZE[2],
+    ]);
+  });
+
+  it("falls back to the default footprint when the extent is missing", () => {
+    expect(childFootprintSize({})).toEqual(CHILD_FOOTPRINT_SIZE);
+    expect(childFootprintSize({ child_size_m: null })).toEqual(
+      CHILD_FOOTPRINT_SIZE,
+    );
+  });
+
+  it("falls back when the extent is non-positive or not finite", () => {
+    expect(childFootprintSize({ child_size_m: [0, 10] })).toEqual(
+      CHILD_FOOTPRINT_SIZE,
+    );
+    expect(childFootprintSize({ child_size_m: [10, "nope"] })).toEqual(
+      CHILD_FOOTPRINT_SIZE,
+    );
+    expect(childFootprintSize({ child_size_m: [10] })).toEqual(
+      CHILD_FOOTPRINT_SIZE,
+    );
+  });
+});
 
 describe("parseChildPose", () => {
   it("reads nested transform translation/rotation/scale", () => {

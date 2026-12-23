@@ -28,6 +28,7 @@ import type {
 import { CameraSheet } from "./CameraSheet";
 import { SensorSheet } from "./SensorSheet";
 import { ChildSheet, type SceneOption } from "./ChildSheet";
+import { ChildAttachSheet } from "./ChildAttachSheet";
 import { SceneManagePanel } from "./SceneManagePanel";
 import { SensorCalibratePanel } from "./SensorCalibratePanel";
 import { enterCameraCalibrate } from "../viewport/calibrate";
@@ -61,6 +62,7 @@ const WORKSPACE_ACTIONS = new Set([
   "sensor-edit",
   "child-create",
   "child-edit",
+  "child-attach",
   "calibrate-cam",
   "calibrate-sensor",
   "scene-manage",
@@ -347,6 +349,14 @@ export function SceneWorkspaceSheets({
         authToken={authToken}
         onClose={closeSheet}
         onSaved={onChildSaved}
+      />
+      <ChildAttachSheet
+        open={action === "child-attach"}
+        sceneId={sceneId}
+        scenes={scenes}
+        authToken={authToken}
+        onClose={closeSheet}
+        onSaved={reload}
       />
       <SceneManagePanel
         open={action === "scene-manage"}

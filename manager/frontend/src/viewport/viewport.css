@@ -248,6 +248,31 @@
   white-space: nowrap;
 }
 
+.ss-area-bar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ss-area-bar-input {
+  height: var(--ss-bar-control-h);
+  width: 160px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ss-border, var(--ss-card-border));
+  background: var(--ss-input-bg);
+  color: var(--ss-text);
+  font-size: 12px;
+}
+
+.ss-area-bar-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .ss-vlabel {
   position: absolute;
   left: 0;

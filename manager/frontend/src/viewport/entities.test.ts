@@ -332,6 +332,22 @@ describe("buildChild footprint", () => {
       nodes.dispose();
     }
   });
+
+  it("spans from the group origin (child SW corner) over the full size", () => {
+    const nodes = buildChild({ ...makeChild(), size: [49.96, 50.13, 0.15] });
+    try {
+      const hit = nodes.group.children[1] as Mesh;
+      hit.geometry.computeBoundingBox();
+      const box = hit.geometry.boundingBox!;
+      // Geometry positions are float32, so allow ~1e-5 m of rounding.
+      expect(box.min.x).toBeCloseTo(0, 5);
+      expect(box.min.y).toBeCloseTo(0, 5);
+      expect(box.max.x).toBeCloseTo(49.96, 5);
+      expect(box.max.y).toBeCloseTo(50.13, 5);
+    } finally {
+      nodes.dispose();
+    }
+  });
 });
 
 describe("tripwirePlusNormal", () => {
