@@ -95,7 +95,7 @@ fi
 # below, which would change the <Proxy> line matched here.
 if [ -n "${CERTFILE}" ] ; then
     for CONF in default-ssl.conf 000-default.conf ; do
-        sed -i "/<Proxy \"wss:\/\/broker.scenescape.intel.com/,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${CERTFILE}#" /etc/apache2/sites-available/${CONF}
+        sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${CERTFILE}#" /etc/apache2/sites-available/${CONF}
     done
 fi
 
