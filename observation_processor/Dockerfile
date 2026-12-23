@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-trixie@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 FROM intel/scenescape-common-base AS scenescape-observation-processor-builder
 
@@ -24,10 +24,10 @@ RUN make -C /tmp/frustum_gaussian build PYTHON=/opt/venv/bin/python \
     && rm -rf /tmp/frustum_gaussian
 
 # scene_common and fast_geometry come pre-installed in common-base system site-packages.
-RUN cp -r /usr/local/lib/python3.11/site-packages/scene_common \
-    /opt/venv/lib/python3.11/site-packages/scene_common \
-    && cp -r /usr/local/lib/python3.11/site-packages/fast_geometry \
-       /opt/venv/lib/python3.11/site-packages/fast_geometry
+RUN cp -r /usr/local/lib/python3.14/site-packages/scene_common \
+    /opt/venv/lib/python3.14/site-packages/scene_common \
+    && cp -r /usr/local/lib/python3.14/site-packages/fast_geometry \
+       /opt/venv/lib/python3.14/site-packages/fast_geometry
 
 FROM ${RUNTIME_OS_IMAGE} AS scenescape-observation-processor-runtime
 
@@ -51,9 +51,12 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        libegl1 \
         libgl1 \
         libgomp1 \
+        libidn2-0 \
         libtbb12 \
+        libusb-1.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g ${GROUP_ID} $WSUSER \
     && useradd -r -m -u ${USER_ID} -g ${GROUP_ID} -s /bin/bash $WSUSER

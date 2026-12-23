@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-trixie@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 FROM intel/scenescape-common-base AS scenescape-reid-builder
 
@@ -31,8 +31,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements-runtime.txt \
     && rm -f /tmp/requirements-runtime.txt
 
 COPY --from=scenescape-reid-builder \
-    /usr/local/lib/python3.11/site-packages/scene_common \
-    /usr/local/lib/python3.11/site-packages/scene_common
+    /usr/local/lib/python3.14/site-packages/scene_common \
+    /usr/local/lib/python3.14/site-packages/scene_common
 COPY --chown=${USER_ID}:${GROUP_ID} reid/src /app
 
 USER ${USER_ID}:${GROUP_ID}
