@@ -36,6 +36,7 @@ type TripDraft = {
   uuid?: string;
   points?: number[][];
   height?: number;
+  type?: string;
 };
 
 function parseHiddenJson<T>(id: string): T[] {
@@ -98,6 +99,7 @@ function tripBatchPayload(trip: TripDraft): Record<string, unknown> {
     title: (trip.title || "").trim() || `tripwire_${trip.uuid || "new"}`,
     points: trip.points || [],
     ...(typeof trip.height === "number" ? { height: trip.height } : {}),
+    ...(typeof trip.type === "string" ? { type: trip.type } : {}),
   };
 }
 
@@ -159,11 +161,14 @@ async function persistSingleRegion(
 /**
  * Atomically sync ROI / tripwire geometry via the scene geometry batch endpoint.
  * Callers harvest Snap → model when needed; this path does not scrape the form.
+ * `isTripwireHidden` reports viewport visibility by tripwire uuid; a hidden
+ * unsaved OSM suggestion is not written.
  */
 export async function persistSceneGeometry(
   authToken: string,
   sceneId: string,
   options?: PersistGeometryOptions,
+  isTripwireHidden?: (uuid: string) => boolean,
 ): Promise<PersistGeometryResult> {
   if (options?.onlyRegionId) {
     return persistSingleRegion(authToken, sceneId, options.onlyRegionId);
@@ -179,11 +184,14 @@ export async function persistSceneGeometry(
     rois = getRoiList()
       .filter((r) => !isDroppedOnSave(r))
       .map(roiDraftFromModel);
-    trips = getTripwireList().map((t) => ({
-      uuid: t.uuid,
-      title: t.title,
-      points: t.points,
-    }));
+    trips = getTripwireList()
+      .filter((t) => !(t.osm_derived && isTripwireHidden?.(t.uuid)))
+      .map((t) => ({
+        uuid: t.uuid,
+        title: t.title,
+        points: t.points,
+        type: t.tripwire_type,
+      }));
   }
 
   const result = await api.saveSceneGeometry(authToken, sceneId, {
@@ -197,7 +205,9 @@ export async function persistSceneGeometry(
   // Saved suggestions must stop being treated as unsaved, or a later batch
   // with their group unchecked would delete them on the server.
   clearOsmDerivedFlags(
-    rois.map((r) => r.uuid).filter((u): u is string => Boolean(u)),
+    [...rois, ...trips]
+      .map((r) => r.uuid)
+      .filter((u): u is string => Boolean(u)),
   );
 
   let remapped = false;

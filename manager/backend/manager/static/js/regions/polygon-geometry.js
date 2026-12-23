@@ -343,4 +343,49 @@ function closestPointOnSegment(p, a, b) {
   return [a[0] + t * abx, a[1] + t * aby];
 }
 
-export { unionPolygons, bridgeRings, closestPointOnSegment };
+/**
+ * Whether segment [a, b] touches or crosses the axis-aligned box {minX, minY, maxX, maxY}
+ * (Liang-Barsky clipping). Same rule as the server's tripwire_overlaps_bounds.
+ */
+function segmentIntersectsBox(a, b, box) {
+  var dx = b[0] - a[0];
+  var dy = b[1] - a[1];
+  var tEnter = 0;
+  var tExit = 1;
+
+  // For each box edge: p is the direction into the outside, q the distance to the edge
+  var edges = [
+    [-dx, a[0] - box.minX],
+    [dx, box.maxX - a[0]],
+    [-dy, a[1] - box.minY],
+    [dy, box.maxY - a[1]],
+  ];
+
+  for (var i = 0; i < edges.length; i++) {
+    var p = edges[i][0];
+    var q = edges[i][1];
+
+    if (p === 0) {
+      // Parallel to this edge: outside the slab means no intersection
+      if (q < 0) return false;
+      continue;
+    }
+
+    var t = q / p;
+    if (p < 0) {
+      tEnter = Math.max(tEnter, t);
+    } else {
+      tExit = Math.min(tExit, t);
+    }
+    if (tEnter > tExit) return false;
+  }
+
+  return true;
+}
+
+export {
+  unionPolygons,
+  bridgeRings,
+  closestPointOnSegment,
+  segmentIntersectsBox,
+};

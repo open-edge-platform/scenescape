@@ -14,6 +14,8 @@ export type ConfirmDialogProps = {
   cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  /** Blocks the confirm action without implying work is in progress. */
+  confirmDisabled?: boolean;
   /** Dismiss-only dialog: one action button, no cancel or header close. */
   alert?: boolean;
   onConfirm: () => void;
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   danger = true,
   busy = false,
+  confirmDisabled = false,
   alert = false,
   onConfirm,
   onCancel,
@@ -128,7 +131,7 @@ export function ConfirmDialog({
             ref={confirmRef}
             type="button"
             className={`ss-btn ${danger ? "ss-btn--danger-solid" : "ss-btn--primary"}`}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={onConfirm}
           >
             {busy ? "Working…" : confirmLabel}

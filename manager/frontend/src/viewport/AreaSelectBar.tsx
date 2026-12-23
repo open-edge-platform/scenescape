@@ -7,8 +7,8 @@ import { useViewportStore } from "./store";
 /**
  * Bar shown after a Select-area drag: the box size and how many regions and
  * tripwires it selected (Delete removes them). On a geospatial scene the
- * Analytics > Region Auto button then suggests OSM ROIs for just this box.
- * Cancel or Esc clears the box.
+ * Analytics > Region and Tripwire Auto buttons then suggest OSM ROIs and
+ * tripwires for just this box. Cancel or Esc clears the box.
  */
 export function AreaSelectBar() {
   const area = useViewportStore((s) => s.areaSelection);

@@ -3,8 +3,7 @@
 
 /** "Suggest ROIs with OSM": fetch previews and add them as editable, unsaved regions. */
 
-import { restJson } from "./rest";
-import { getCsrfToken } from "./session";
+import { postOsmPreview, osmErrorMessage, type OsmSuggestResult } from "./osmSuggest";
 import { upsertRoiMeta, type GeometryPoint } from "../scene/map/geometryModel";
 import {
   MAX_OSM_BBOX_SPAN_DEG,
@@ -33,12 +32,9 @@ export function fetchOsmRoiPreviews(
   sceneId: string,
   bbox?: GeoBounds | null,
 ): Promise<OsmRoiPreviewResponse> {
-  // The view also accepts browser sessions, which DRF checks for CSRF on POST.
-  const csrf = getCsrfToken();
-  return restJson<OsmRoiPreviewResponse>(
-    "POST",
-    `/scene/${encodeURIComponent(sceneId)}/osm-roi-previews`,
+  return postOsmPreview<OsmRoiPreviewResponse>(
     authToken,
+    `/scene/${encodeURIComponent(sceneId)}/osm-roi-previews`,
     bbox
       ? {
           bbox: {
@@ -49,13 +45,7 @@ export function fetchOsmRoiPreviews(
           },
         }
       : {},
-    csrf ? { "X-CSRFToken": csrf } : {},
   );
-}
-
-export interface OsmSuggestResult {
-  ok: boolean;
-  message: string;
 }
 
 /**
@@ -85,12 +75,9 @@ export async function suggestOsmRois(
           : "No OSM ROIs found.",
     };
   } catch (err) {
-    // restJson rejects with a RestError ({ status, message, body }), not an Error.
-    const raw = (err as { message?: unknown } | null)?.message;
     return {
       ok: false,
-      message:
-        typeof raw === "string" && raw ? raw : "OSM ROI request failed.",
+      message: osmErrorMessage(err, "OSM ROI request failed."),
     };
   }
 }

@@ -71,6 +71,30 @@ describe("insertVertex / removeVertex", () => {
   });
 });
 
+describe("removeVertex with a custom minimum", () => {
+  it("drops to two vertices when the minimum is two", () => {
+    const triangle: Ring = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ];
+    expect(removeVertex(triangle, 0, 2)).toEqual([triangle[1], triangle[2]]);
+  });
+
+  it("refuses to go below the custom minimum", () => {
+    expect(
+      removeVertex(
+        [
+          [0, 0],
+          [1, 0],
+        ],
+        0,
+        2,
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("nextMergePicks", () => {
   const pick = (uuid: string, index: number): MergePick => ({ uuid, index });
 

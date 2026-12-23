@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useAppToast } from "../components/ToastProvider";
 import { suggestOsmRois } from "../lib/osmRoi";
+import { OsmTripwireDialog } from "./OsmTripwireDialog";
 import { getViewportState, useViewportStore } from "./store";
 import { ANALYTICS_TOOLS } from "./tools";
 import type { ToolId } from "./types";
@@ -79,6 +80,56 @@ function RegionAutoButton({
 }
 
 /**
+ * Blue "Auto" pill on the Tripwire row: opens the OSM tripwire dialog,
+ * limited to the Select-area box when one is drawn. Same gating as the
+ * Region pill. The dialog is portaled, so it survives the flyout closing.
+ */
+function TripwireAutoButton({
+  sceneId,
+  authToken,
+  osmRoiDisabledReason,
+}: Pick<Props, "sceneId" | "authToken" | "osmRoiDisabledReason">) {
+  const [open, setOpen] = useState(false);
+  const geoLoaded = useViewportStore((s) => s.geoLoaded);
+  const geoTrs = useViewportStore((s) => s.geoTrs);
+  const area = useViewportStore((s) => s.areaSelection);
+  if (!sceneId || !authToken || osmRoiDisabledReason || !geoLoaded || !geoTrs) {
+    return null;
+  }
+  const bounds = area?.kind === "geo" ? area.bounds : null;
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className="ss-flyout-auto"
+        title={
+          bounds
+            ? "Auto-generate tripwires from OpenStreetMap in the selected area"
+            : "Auto-generate tripwires from OpenStreetMap for the whole map"
+        }
+        onClick={() => setOpen(true)}
+      >
+        <i className="bi bi-magic" aria-hidden="true" />
+        <span>{bounds ? "Auto (area)" : "Auto"}</span>
+      </button>
+      <OsmTripwireDialog
+        open={open}
+        sceneId={sceneId}
+        authToken={authToken}
+        bbox={bounds}
+        onClose={() => setOpen(false)}
+        onDone={() => {
+          if (bounds) {
+            getViewportState().clearAreaSelection();
+          }
+        }}
+      />
+    </>
+  );
+}
+
+/**
  * One rail button for the analytics creation tools (region, tripwire). Hover
  * or keyboard focus opens a flyout to pick one; clicking the button re-arms
  * the last picked tool. G / T shortcuts still arm the tools directly.
@@ -132,6 +183,13 @@ export function AnalyticsMenu({
             </button>
             {t.id === "region" ? (
               <RegionAutoButton
+                sceneId={sceneId}
+                authToken={authToken}
+                osmRoiDisabledReason={osmRoiDisabledReason}
+              />
+            ) : null}
+            {t.id === "tripwire" ? (
+              <TripwireAutoButton
                 sceneId={sceneId}
                 authToken={authToken}
                 osmRoiDisabledReason={osmRoiDisabledReason}

@@ -149,6 +149,7 @@ services:
       BROKER: broker.scenescape.intel.com
       BROKERAUTH: /run/secrets/browser.auth
       BROKERROOTCERT: /run/secrets/certs/scenescape-ca.pem
+      OSM_MAX_TRIPWIRES: ${OSM_MAX_TRIPWIRES:-200}
       <<: *proxy_env
     volumes:
       - vol-media:/workspace/media

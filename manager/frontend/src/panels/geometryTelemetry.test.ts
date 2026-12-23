@@ -63,6 +63,8 @@ const wire: TripwireEntity = {
   a: [1, 0],
   b: [1, 2],
   color: "#00f",
+  tripwireType: "",
+  osmDerived: false,
 };
 
 describe("pointInPolygon", () => {

@@ -121,22 +121,28 @@ def get_api_key() -> str:
   return api_key
 
 
-def get_max_roi_features() -> int:
-  """Read the way-count cap from the environment, falling back to the default if unset or invalid."""
-  raw = os.environ.get(MAX_ROI_FEATURES_ENV_VAR, "").strip()
+def read_bounded_int_env(env_var: str, default: int, limit: int) -> int:
+  """Read an integer cap in [1, limit] from the environment; unset or invalid falls back to default."""
+  raw = os.environ.get(env_var, "").strip()
   if not raw:
-    return DEFAULT_MAX_ROI_FEATURES
+    return default
   try:
     value = int(raw)
   except ValueError:
     value = 0
-  if not 1 <= value <= MAX_ROI_FEATURES_LIMIT:
+  if not 1 <= value <= limit:
     logger.warning(
-      f"Ignoring invalid {MAX_ROI_FEATURES_ENV_VAR}={raw!r}; expected an integer in "
-      f"[1, {MAX_ROI_FEATURES_LIMIT}]. Using {DEFAULT_MAX_ROI_FEATURES}."
+      f"Ignoring invalid {env_var}={raw!r}; expected an integer in "
+      f"[1, {limit}]. Using {default}."
     )
-    return DEFAULT_MAX_ROI_FEATURES
+    return default
   return value
+
+
+def get_max_roi_features() -> int:
+  """Read the way-count cap from the environment, falling back to the default if unset or invalid."""
+  return read_bounded_int_env(
+    MAX_ROI_FEATURES_ENV_VAR, DEFAULT_MAX_ROI_FEATURES, MAX_ROI_FEATURES_LIMIT)
 
 
 def _throttle() -> None:

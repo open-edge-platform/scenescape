@@ -111,8 +111,9 @@ export interface ViewportUiState {
    */
   areaSelection: AreaSelection | null;
   /**
-   * Ctrl+clicked region points waiting to be merged: two on one region, then
-   * two on another. Dropped once no region is selected.
+   * Ctrl+clicked points waiting to be merged: two on one region, then two on
+   * another; or one end point on each of two tripwires. Dropped once no entity of the
+   * same kind is selected.
    */
   mergePicks: MergePick[];
   /** Live occupancy count per region uuid (from scene MQTT region events). */

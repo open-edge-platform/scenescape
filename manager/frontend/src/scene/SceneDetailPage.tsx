@@ -14,9 +14,14 @@ import { SceneMapSetupHelper } from "./SceneMapSetupHelper";
 import { bindSceneExport } from "../lib/exportScene";
 import { deleteViaRest } from "../lib/restDelete";
 import { persistSceneGeometry } from "../lib/roiPersist";
+import { setTripwireHiddenPredicate } from "../lib/entityPersist";
+import { getViewportState } from "../viewport/store";
 import { useMqttConnected, useCameraRates } from "./useLiveChrome";
 import type { SceneDetailBootstrap } from "./types";
 import "./SceneDetailPage.css";
+
+const isTripwireHidden = (uuid: string) =>
+  getViewportState().entities[uuid]?.visible === false;
 
 type Props = {
   bootstrap: SceneDetailBootstrap;
@@ -56,6 +61,7 @@ function SceneDetailInner({ bootstrap }: Props) {
         authToken,
         sid,
         Array.isArray(options) ? undefined : options,
+        isTripwireHidden,
       );
     window.ssPersistGeometry = persist;
     return () => {
@@ -64,6 +70,11 @@ function SceneDetailInner({ bootstrap }: Props) {
       }
     };
   }, [bootstrap.authToken, scene.id]);
+
+  useEffect(() => {
+    setTripwireHiddenPredicate(isTripwireHidden);
+    return () => setTripwireHiddenPredicate(() => false);
+  }, []);
 
   useEffect(() => bindSceneExport(scene.id), [scene.id]);
 

@@ -16,11 +16,17 @@ import {
 import {
   bboxOf,
   centroidOf,
+  restoreGeometry,
   seedEntitiesFromGeometry,
   snapshotGeometry,
   writeRegionToModel,
+  writeTripwireToModel,
 } from "./geometrySync";
-import type { RegionEntity } from "./types";
+import type { RegionEntity, TripwireEntity } from "./types";
+import {
+  tripwireGroupColor,
+  UNGROUPED_TRIPWIRE_COLOR,
+} from "./tripwireTypeGroups";
 
 beforeEach(() => {
   resetGeometryModel();
@@ -125,6 +131,65 @@ describe("writeRegionToModel", () => {
   });
 });
 
+describe("tripwire type and OSM flag round trip", () => {
+  it("seeds the type and OSM flag, and restores them after undo", () => {
+    upsertTripMeta("trip-2", {
+      title: "Lane",
+      tripwire_type: "Vehicle",
+      osm_derived: true,
+      points: [
+        [0, 0],
+        [3, 0],
+      ],
+    });
+    const { tripwires } = seedEntitiesFromGeometry();
+    expect(tripwires[0]).toMatchObject({
+      id: "trip-2",
+      tripwireType: "Vehicle",
+      osmDerived: true,
+    });
+    const snap = snapshotGeometry();
+    resetGeometryModel();
+    restoreGeometry(snap);
+    expect(snapshotGeometry().trips[0]).toMatchObject({
+      uuid: "trip-2",
+      tripwire_type: "Vehicle",
+      osm_derived: true,
+    });
+  });
+
+  it("writes the entity type and OSM flag to the model", () => {
+    const entity: TripwireEntity = {
+      id: "trip-3",
+      type: "tripwire",
+      name: "Gate",
+      visible: true,
+      points: [
+        [1, 1],
+        [5, 5],
+      ],
+      a: [1, 1],
+      b: [5, 5],
+      color: "#ff9f0a",
+      tripwireType: "Door",
+      osmDerived: false,
+    };
+    writeTripwireToModel(entity);
+    expect(snapshotGeometry().trips).toEqual([
+      {
+        uuid: "trip-3",
+        title: "Gate",
+        points: [
+          [1, 1],
+          [5, 5],
+        ],
+        tripwire_type: "Door",
+        osm_derived: false,
+      },
+    ]);
+  });
+});
+
 describe("region roi_type, OSM flag, and occupancy round trip", () => {
   it("seeds the fields from the geometry model and writes them back", () => {
     upsertRoiMeta("uuid-2", {
@@ -211,5 +276,31 @@ describe("region roi_type, OSM flag, and occupancy round trip", () => {
       redMin: 5,
       rangeMax: 10,
     });
+  });
+});
+
+describe("tripwire seed color", () => {
+  it("colors a typed tripwire by its type and a blank one with the default color", () => {
+    upsertTripMeta("trip-c1", {
+      title: "Lane",
+      tripwire_type: "Vehicle",
+      points: [
+        [0, 0],
+        [3, 0],
+      ],
+    });
+    upsertTripMeta("trip-c2", {
+      title: "Plain",
+      tripwire_type: "",
+      points: [
+        [0, 0],
+        [3, 0],
+      ],
+    });
+    const { tripwires } = seedEntitiesFromGeometry();
+    const byId = Object.fromEntries(tripwires.map((t) => [t.id, t]));
+    expect(byId["trip-c1"].color).toBe(tripwireGroupColor("Vehicle"));
+    expect(byId["trip-c1"].color).not.toBe(UNGROUPED_TRIPWIRE_COLOR);
+    expect(byId["trip-c2"].color).toBe(UNGROUPED_TRIPWIRE_COLOR);
   });
 });

@@ -7,7 +7,7 @@
 
 import json
 import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -15,7 +15,8 @@ from django.contrib.auth.models import User
 
 from manager.models import Scene, Region, RegionPoint
 from manager.osm_query import API_KEY_ENV_VAR
-from manager.osm_roi import STANDARD_LANE_WIDTH_M, bbox_from_map_corners
+from manager.osm_roi import (
+  STANDARD_LANE_WIDTH_M, TRS_MATRIX_NOT_READY_MSG, bbox_from_map_corners)
 from scene_common.earth_lla import calculateTRSLocal2LLAFromSurfacePoints
 
 
@@ -290,8 +291,8 @@ class TestOsmRoiPreviews(TestCase):
     self.assertEqual(response.status_code, 400)
     result = json.loads(response.content)
     self.assertIn("error", result)
-    # Message is intentionally generic, no internal field names leaked
-    self.assertIn("Unable to preview ROIs", result["error"])
+    # The user can act on this one, so it is shown instead of the generic message
+    self.assertEqual(result["error"], TRS_MATRIX_NOT_READY_MSG)
     # Verify we didn't call the upstream query (fail fast)
     mock_query.assert_not_called()
 
@@ -344,8 +345,22 @@ class TestOsmRoiPreviews(TestCase):
 
     self.assertEqual(response.status_code, 403)
 
+  def test_preview_rejects_non_object_and_malformed_json_bodies(self):
+    """A JSON list or scalar must be a 400, not a 500 from calling .get on it."""
+    self.client.post(
+      reverse("sign_in"),
+      data={"username": "test_user", "password": "testpassword"})
+    url = reverse("osm_roi_previews", kwargs={"scene_uid": self.scene.id})
+
+    for data in ([json.dumps(body) for body in ([], ["bounds"], "text", 7)]
+                 + ["{not json"]):
+      with self.subTest(data=data):
+        response = self.client.post(
+          url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+
   def test_preview_omits_bearing_pivot_for_rotated_scene(self):
-    """Test that previews are returned in scene-local meters with no client rotation fields."""
+    """Test that previews are scene-local meters with no rotation fields."""
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
     # Scene saved with a rotated map; previews must still come back unrotated
@@ -531,42 +546,43 @@ class TestOsmRoiPreviewsBbox(TestCase):
 
 
 class TestSceneDetailOsmRoiState(TestCase):
-  """Verifies sceneDetail reports whether the Suggest ROIs with OSM action is enabled."""
+  """Verifies the scene bootstrap reports whether the Suggest ROIs with OSM action is enabled."""
 
   def setUp(self):
     self.user = User.objects.create_superuser("test_user", "test_user@intel.com", "testpassword")
     self.client.post(reverse("sign_in"), data={"username": "test_user", "password": "testpassword"})
 
-  def _get_scene_detail(self, map_type):
+  def _get_scene_bootstrap(self, map_type):
     scene = Scene.objects.create(name="test_scene_detail", map_type=map_type)
-    return self.client.get(reverse("sceneDetail", args=[scene.id]))
+    response = self.client.get(reverse("api_ui_bootstrap"), {"page": "scene", "id": str(scene.id)})
+    self.assertEqual(response.status_code, 200)
+    return json.loads(response.content)["scene"]
 
   def test_geospatial_map_with_api_key_enables_osm_roi(self):
     """A geospatial_map scene with the OSM API key configured has no disabled reason."""
     with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("geospatial_map")
+      scene = self._get_scene_bootstrap("geospatial_map")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertIsNone(response.context["osm_roi_disabled_reason"])
+    self.assertIsNone(scene["osmRoiDisabledReason"])
+    categories = self.client.get(reverse("osm_tripwire_categories"))
+    keys = [c["key"] for c in json.loads(categories.content)["categories"]]
+    self.assertEqual(keys, ["road", "pedestrian", "bike", "other"])
 
   def test_geospatial_map_without_api_key_reports_missing_key(self):
     """A geospatial_map scene without the OSM API key reports the missing key."""
     with patch.dict(os.environ):
       os.environ.pop(API_KEY_ENV_VAR, None)
-      response = self._get_scene_detail("geospatial_map")
+      scene = self._get_scene_bootstrap("geospatial_map")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"],
+    self.assertEqual(scene["osmRoiDisabledReason"],
                      f"OSM API key ({API_KEY_ENV_VAR}) is not configured")
 
   def test_map_upload_scene_reports_not_geospatial(self):
     """A map_upload scene is reported as not geospatial, even when the API key is configured."""
     with patch.dict(os.environ, {API_KEY_ENV_VAR: "test-key"}):
-      response = self._get_scene_detail("map_upload")
+      scene = self._get_scene_bootstrap("map_upload")
 
-    self.assertEqual(response.status_code, 200)
-    self.assertEqual(response.context["osm_roi_disabled_reason"], "Scene map is not geospatial")
-
+    self.assertEqual(scene["osmRoiDisabledReason"], "Scene map is not geospatial")
 
 class TestOsmRois(TestCase):
   """Verifies osm-rois persists posted ROIs without touching other regions."""
@@ -610,6 +626,14 @@ class TestOsmRois(TestCase):
   def test_accept_requires_nonempty_rois_list(self):
     response = self._post({"rois": []})
     self.assertEqual(response.status_code, 400)
+
+  def test_accept_rejects_non_object_and_malformed_json_bodies(self):
+    url = reverse("osm_rois", kwargs={"scene_uid": self.scene.id})
+
+    for data in [json.dumps(body) for body in ([], ["rois"], "text", 7)] + ["{not json"]:
+      with self.subTest(data=data):
+        response = self.client.post(url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 400)
 
   def test_accept_rejects_roi_with_too_few_points(self):
     response = self._post({"rois": [{"points": [[0, 0], [1, 0]]}]})

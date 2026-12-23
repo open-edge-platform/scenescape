@@ -96,6 +96,7 @@ Tripwires are virtual lines defined within a scene's physical space that detect 
 
 - **UUID**: Unique identifier for the tripwire
 - **Name**: Human-readable name for the tripwire
+- **Type**: Optional free-form label (up to 150 characters) that groups related tripwires, such as `entrance`; tripwires generated from OpenStreetMap use their category pair, for example `Road -> Pedestrian`. It is published as `type` in the retained tripwire catalog and returned as `tripwire_type` by the REST API.
 - **Points**: Array of exactly 2 (x, y) coordinates defining the line endpoints in scene world coordinates
 
 ## Authentication

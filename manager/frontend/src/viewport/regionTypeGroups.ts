@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
+import { typeGroupColor, UNGROUPED_COLOR } from "./typeGroupColor";
 import type { RegionEntity, ViewportEntity } from "./types";
 
 /** Type used when a region has no type selected. */
@@ -14,31 +15,7 @@ export function regionTypeOf(roiType: string | null | undefined): string {
 export type RegionTypeGroup = { key: string; regions: RegionEntity[] };
 
 /** Outline color of regions with the default type (not a group). */
-export const UNGROUPED_REGION_COLOR = "#8e8e93";
-
-const GROUP_HUE_STEPS = 24;
-
-/** Stable 32-bit hash (FNV-1a) so a type keeps its color across sessions. */
-function hashString(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-function hslToHex(h: number, s: number, l: number): string {
-  const a = s * Math.min(l, 1 - l);
-  const channel = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(v * 255)
-      .toString(16)
-      .padStart(2, "0");
-  };
-  return `#${channel(0)}${channel(8)}${channel(4)}`;
-}
+export const UNGROUPED_REGION_COLOR = UNGROUPED_COLOR;
 
 /**
  * Outline color for a region type, shared by the 3D view and the Outliner so a
@@ -49,9 +26,7 @@ export function regionGroupColor(roiType: string | null | undefined): string {
   if (key === DEFAULT_REGION_TYPE) {
     return UNGROUPED_REGION_COLOR;
   }
-  const hue =
-    (hashString(key.toLowerCase()) % GROUP_HUE_STEPS) * (360 / GROUP_HUE_STEPS);
-  return hslToHex(hue, 0.75, 0.6);
+  return typeGroupColor(key);
 }
 
 /** Regions with a named type, grouped by type and sorted alphabetically. The default type is not a group. */

@@ -102,17 +102,29 @@ width_px, height_px, tile_size=512)` to `scene_common/src/scene_common/earth_lla
 - Keep the PR #2023 ordering in `scene-form.js` (generate bounds, then save
   settings) so `map_bearing` is the bearing the corners were computed with.
 
-### 3. OSM ROI preview
+### 3. OSM ROI and tripwire previews
 
-- Remove `rotatePointAroundPivot` and its use from
+- Remove `rotatePointAroundPivot` and its uses from
   `scene-update-osm-roi.js`; draw previewed points as returned.
-- Remove `bearing` and `center` from the `osm-roi-previews` response in
-  `views.py` (`OsmRoiPreviews`), the pivot computation, and the matching
-  fields in `docs/user-guide/api-docs/api.yaml`.
+  `scene-update-osm-tripwire.js` imports `rotatePointAroundPivot` from
+  `scene-update-osm-roi.js` for the tripwire preview, so remove that import
+  and its use too (do not leave the helper behind for the tripwire script).
+- Remove `bearing` and `center` from the `osm-roi-previews` and
+  `osm-tripwire-previews` responses in `views.py` (the shared
+  `_OsmPreviewBase`, which builds the payload for `OsmRoiPreviews` and
+  `OsmTripwirePreviews`), the pivot computation (`_bearing_pivot`), and the
+  matching fields in `docs/user-guide/api-docs/api.yaml` for both endpoints.
+- Known limitation until then: area-select `bounds` (ROI and tripwire tabs)
+  are in the rotated canvas frame, while `filter_by_bounds` and
+  `filter_tripwires_by_bounds` compare them with un-rotated scene points
+  whenever `map_bearing != 0`. Removing the client-side rotation makes both
+  frames agree, so no separate fix is planned.
 - Optional: in `osm_roi.build_roi_previews()`, drop polygons that do not
   intersect the scene's local map rectangle. With rotation, the min/max
   bbox can cover up to ~2x the scene area, so this keeps previews on-map and
   makes the `OSM_MAX_ROI_FEATURES` cap less likely to be hit by off-map ways.
+  Tripwires are derived from the same previews, so this also keeps the
+  `OSM_MAX_TRIPWIRES` cap from counting off-map boundaries.
 
 ### 4. Existing rotated scenes
 
@@ -137,7 +149,8 @@ map_center_lng, map_zoom, map_bearing, 1280, 1280)` (altitude from the
 - `configure-geospatial-coordinates.md`: remove the PR #2023 "always
   north-up" and "reset to north-up" lines; state that Mapbox maps can be
   rotated and Google Maps stays north-up.
-- `api.yaml`: drop `bearing`/`center` from the preview response.
+- `api.yaml`: drop `bearing`/`center` from the ROI and tripwire preview
+  responses.
 - Manager docs/changelog: note the migration for previously rotated scenes.
 
 ## Testing

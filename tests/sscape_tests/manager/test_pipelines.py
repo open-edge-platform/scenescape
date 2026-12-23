@@ -299,12 +299,11 @@ class PipelineTests(TestCase):
   def test_migration_matches_pipeline_model(self):
     executor = MigrationExecutor(connection)
     self.assertEqual(executor.loader.detect_conflicts(), {})
-    self.assertEqual(executor.loader.detect_conflicts(), {})
     graph = executor.loader.graph
     self.assertEqual(graph.leaf_nodes('manager'),
-                     [('manager', '0020_meshgenerationrequest_replace_glb')])
+                     [('manager', '0021_tripwire_type')])
     self.assertIn(('manager', '0013_dlsps_pipeline_integration'),
-                  graph.forwards_plan(('manager', '0020_meshgenerationrequest_replace_glb')))
+                  graph.forwards_plan(('manager', '0021_tripwire_type')))
     state = executor.loader.project_state()
     historical = state.apps.get_model('manager', 'Pipeline')
     for name in ('id', 'name', 'pipeline', 'vippet_pipeline_id'):

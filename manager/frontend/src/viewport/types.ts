@@ -64,6 +64,10 @@ export interface TripwireEntity extends ViewportEntityBase {
   a: [number, number];
   b: [number, number];
   color: string;
+  /** Free-text tripwire type (server `tripwire_type`, max 150 chars). */
+  tripwireType: string;
+  /** True when the tripwire was suggested from OpenStreetMap (unsaved suggestion). */
+  osmDerived: boolean;
 }
 
 export interface CameraEntity extends ViewportEntityBase {

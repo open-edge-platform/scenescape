@@ -27,6 +27,10 @@ export type TripwireGeometry = {
   uuid: string;
   title: string;
   points: GeometryPoint[];
+  /** Empty string is untyped; matches the backend tripwire_type. */
+  tripwire_type: string;
+  /** Unsaved OSM suggestion (cleared once saved). */
+  osm_derived?: boolean;
 };
 
 type Listener = () => void;
@@ -96,12 +100,17 @@ export function upsertRoiMeta(
   notify();
 }
 
-/** Called after a successful save: the saved suggestions are now stored regions. */
+/** Called after a successful save: the saved suggestions are now stored regions and tripwires. */
 export function clearOsmDerivedFlags(uuids: string[]): void {
   const saved = new Set(uuids);
   rois.forEach((roi, uuid) => {
     if (roi.osm_derived && saved.has(uuid)) {
       rois.set(uuid, { ...roi, osm_derived: false });
+    }
+  });
+  trips.forEach((trip, uuid) => {
+    if (trip.osm_derived && saved.has(uuid)) {
+      trips.set(uuid, { ...trip, osm_derived: false });
     }
   });
   notify();
@@ -118,6 +127,8 @@ export function upsertTripMeta(
     uuid,
     title: patch.title ?? prev?.title ?? "",
     points: patch.points ?? prev?.points ?? [],
+    tripwire_type: patch.tripwire_type ?? prev?.tripwire_type ?? "",
+    osm_derived: patch.osm_derived ?? prev?.osm_derived ?? false,
   };
   trips.set(uuid, next);
   flushGeometryToHidden();
@@ -196,7 +207,13 @@ export function replaceRoiPoints(uuid: string, points: GeometryPoint[]): void {
 export function replaceTripPoints(uuid: string, points: GeometryPoint[]): void {
   const prev = trips.get(uuid);
   if (!prev) {
-    trips.set(uuid, { uuid, title: "", points });
+    trips.set(uuid, {
+      uuid,
+      title: "",
+      points,
+      tripwire_type: "",
+      osm_derived: false,
+    });
   } else {
     trips.set(uuid, { ...prev, points });
   }
@@ -269,6 +286,7 @@ export function ingestStringifyTrips(
     uuid?: string;
     title?: string;
     points?: number[][];
+    type?: string;
   }>,
 ): void {
   const keep = new Set<string>();
@@ -281,7 +299,7 @@ export function ingestStringifyTrips(
     const points = (d.points || []).map(
       (p) => [Number(p[0]), Number(p[1])] as GeometryPoint,
     );
-    upsertTripMeta(uuid, { title: d.title, points });
+    upsertTripMeta(uuid, { title: d.title, points, tripwire_type: d.type });
   }
   for (const id of Array.from(trips.keys())) {
     if (!keep.has(id)) {
@@ -311,6 +329,7 @@ export function flushGeometryToHidden(): void {
     title: t.title,
     uuid: t.uuid,
     points: t.points,
+    type: t.tripwire_type,
   }));
   writeInput("id_rois", JSON.stringify(roiPayload));
   writeInput("tripwires", JSON.stringify(tripPayload));

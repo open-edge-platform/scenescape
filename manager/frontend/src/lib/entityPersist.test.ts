@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: vi.fn() });
@@ -9,8 +9,10 @@ vi.stubGlobal("window", { dispatchEvent: vi.fn() });
 import {
   entityPersistKey,
   persistGlbEntity,
+  persistTripwireEntity,
   remapGeometryEntityIds,
   saveAllDirtyEntities,
+  setTripwireHiddenPredicate,
 } from "./entityPersist";
 import { glbApi, type GlbLayer } from "./glbApi";
 import { getPersistState, usePersistStore } from "../viewport/persistStore";
@@ -89,8 +91,31 @@ describe("entityPersistKey", () => {
       a: [0, 0],
       b: [1, 1],
       color: "#ff9f0a",
+      tripwireType: "",
+      osmDerived: false,
     };
     expect(entityPersistKey({ ...t, color: "#000000" })).toBe(
+      entityPersistKey(t),
+    );
+  });
+
+  it("changes when the tripwire type changes", () => {
+    const t: TripwireEntity = {
+      id: "t2",
+      type: "tripwire",
+      name: "Gate",
+      visible: true,
+      points: [
+        [0, 0],
+        [1, 1],
+      ],
+      a: [0, 0],
+      b: [1, 1],
+      color: "#ff9f0a",
+      tripwireType: "",
+      osmDerived: false,
+    };
+    expect(entityPersistKey({ ...t, tripwireType: "Vehicle" })).not.toBe(
       entityPersistKey(t),
     );
   });
@@ -170,6 +195,9 @@ describe("persistGlbEntity", () => {
   });
 });
 
+const isTripwireHidden = (uuid: string) =>
+  getViewportState().entities[uuid]?.visible === false;
+
 describe("saveAllDirtyEntities", () => {
   it("reports the server message of a refused layer save, not a generic one", async () => {
     getViewportState().upsertEntities([glbEntity()]);
@@ -189,5 +217,67 @@ describe("saveAllDirtyEntities", () => {
     expect(result.errors).toEqual([
       "Hall: Placed GLB layers total 600 MB, over the limit",
     ]);
+  });
+});
+
+function tripEntity(
+  id: string,
+  patch: Partial<TripwireEntity> = {},
+): TripwireEntity {
+  return {
+    id,
+    type: "tripwire",
+    name: id,
+    visible: true,
+    points: [
+      [0, 0],
+      [1, 1],
+    ],
+    a: [0, 0],
+    b: [1, 1],
+    color: "#ff9f0a",
+    tripwireType: "",
+    osmDerived: false,
+    ...patch,
+  };
+}
+
+describe("hidden unsaved OSM tripwire suggestions", () => {
+  beforeEach(() => {
+    setTripwireHiddenPredicate(isTripwireHidden);
+  });
+
+  afterEach(() => {
+    setTripwireHiddenPredicate(() => false);
+    delete window.ssPersistGeometry;
+  });
+
+  it("stays dirty after a bulk save while other suggestions are saved", async () => {
+    window.ssPersistGeometry = vi.fn(async () => ({ roiIds: {}, tripIds: {} }));
+    getViewportState().upsertEntities([
+      tripEntity("osm-hidden", { osmDerived: true, visible: false }),
+      tripEntity("osm-shown", { osmDerived: true }),
+    ]);
+
+    const result = await saveAllDirtyEntities({
+      authToken: "tok",
+      sceneId: "s1",
+      cameras: [],
+      sensors: [],
+    });
+
+    expect(result.saved).toBe(1);
+    expect(getPersistState().baselines["osm-hidden"]).toBeUndefined();
+    expect(getPersistState().baselines["osm-shown"]).toBeDefined();
+  });
+
+  it("stays dirty when saved on its own", async () => {
+    window.ssPersistGeometry = vi.fn(async () => ({ roiIds: {}, tripIds: {} }));
+    const hidden = tripEntity("osm-solo", { osmDerived: true, visible: false });
+    getViewportState().upsertEntities([hidden]);
+
+    await persistTripwireEntity(hidden);
+
+    expect(getPersistState().baselines["osm-solo"]).toBeUndefined();
   });
 });

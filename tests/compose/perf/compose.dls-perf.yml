@@ -120,6 +120,7 @@ services:
     environment:
       - SUPASS=${SUPASS}
       - SCENESCAPE_ALLOWED_HOSTS=${SCENESCAPE_ALLOWED_HOSTS}
+      - OSM_MAX_TRIPWIRES=${OSM_MAX_TRIPWIRES:-200}
     # web interface needs access to the media files
     volumes:
       - vol-media:/workspace/media

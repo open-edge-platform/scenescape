@@ -69,6 +69,11 @@ import {
   regionTypeOf,
 } from "../viewport/regionTypeGroups";
 import { getViewportState, useViewportStore } from "../viewport/store";
+import {
+  TRIPWIRE_TYPE_MAX_LENGTH,
+  tripwireGroupColor,
+  tripwireTypeOf,
+} from "../viewport/tripwireTypeGroups";
 import type {
   CameraEntity,
   ChildSceneEntity,
@@ -466,26 +471,60 @@ function useEntityDirty(entity: ViewportEntity): boolean {
   return baseline === undefined || baseline !== entityPersistKey(entity);
 }
 
-/** Optional region type; blank saves as the default type. Suggests existing types. */
-function RegionTypeRow({
-  e,
+type TypeKind = "region" | "tripwire";
+
+/** Stored type of an entity of the given kind, or "" when it has none. */
+function typeOfEntity(ent: ViewportEntity, kind: TypeKind): string {
+  if (kind === "region") {
+    return ent.type === "region" && ent.roiType ? ent.roiType : "";
+  }
+  return ent.type === "tripwire" ? tripwireTypeOf(ent.tripwireType) : "";
+}
+
+/** Source field for an entity suggested from OpenStreetMap. */
+function OsmSourceRow({ title }: { title: string }) {
+  return (
+    <div className="ss-prop-field">
+      <span className="ss-prop-label">Source</span>
+      <span className="ss-prop-badge" title={title}>
+        OSM
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Type field for a region or tripwire. Suggests existing types of the same kind.
+ * Blank input is normalized by `normalize` before it is committed.
+ */
+function TypeRow({
+  kind,
+  current,
+  placeholder,
+  maxLength,
+  normalize,
   onCommit,
 }: {
-  e: RegionEntity;
-  onCommit: (roiType: string) => void;
+  kind: TypeKind;
+  current: string;
+  placeholder: string;
+  maxLength: number;
+  normalize: (raw: string) => string;
+  onCommit: (type: string) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const entities = useViewportStore((s) => s.entities);
   const options = useMemo(() => {
     const seen = new Set<string>();
     for (const ent of Object.values(entities)) {
-      if (ent.type === "region" && ent.roiType) {
-        seen.add(ent.roiType);
+      const type = typeOfEntity(ent, kind);
+      if (type) {
+        seen.add(type);
       }
     }
     return [...seen].sort((a, b) => a.localeCompare(b));
-  }, [entities]);
-  const listId = "ss-region-type-options";
+  }, [entities, kind]);
+  const listId = `ss-${kind}-type-options`;
   return (
     <label className="ss-prop-field ss-prop-name">
       <span className="ss-prop-label">Type</span>
@@ -493,14 +532,14 @@ function RegionTypeRow({
         className="ss-prop-input"
         type="text"
         list={listId}
-        maxLength={REGION_TYPE_MAX_LENGTH}
-        placeholder={DEFAULT_REGION_TYPE}
-        value={text ?? regionTypeOf(e.roiType)}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        value={text ?? normalize(current)}
         onChange={(ev) => setText(ev.target.value)}
         onBlur={() => {
           if (text !== null) {
-            const next = regionTypeOf(text).slice(0, REGION_TYPE_MAX_LENGTH);
-            if (next !== e.roiType) {
+            const next = normalize(text).slice(0, maxLength);
+            if (next !== current) {
               onCommit(next);
             }
           }
@@ -560,20 +599,16 @@ function RegionProps({ e }: { e: RegionEntity }) {
         entity={e}
         onRenamed={(name) => writeRegionToModel({ ...e, name })}
       />
-      <RegionTypeRow
-        e={e}
+      <TypeRow
+        kind="region"
+        current={e.roiType}
+        placeholder={DEFAULT_REGION_TYPE}
+        maxLength={REGION_TYPE_MAX_LENGTH}
+        normalize={regionTypeOf}
         onCommit={(roiType) => patch({ roiType })}
       />
       {e.osmDerived ? (
-        <div className="ss-prop-field">
-          <span className="ss-prop-label">Source</span>
-          <span
-            className="ss-prop-badge"
-            title="Suggested from OpenStreetMap. Saving stores it as a normal region."
-          >
-            OSM
-          </span>
-        </div>
+        <OsmSourceRow title="Suggested from OpenStreetMap. Saving stores it as a normal region." />
       ) : null}
       <ReadField label="Area" value={`${fmt(polygonArea(e.points))} m²`} />
       <ReadField label="Corners" value={String(e.points.length)} />
@@ -629,6 +664,11 @@ function TripwireProps({ e }: { e: TripwireEntity }) {
   const [busy, setBusy] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
+  const patch = (p: Partial<TripwireEntity>) => {
+    getViewportState().updateEntity(e.id, p);
+    writeTripwireToModel({ ...e, ...p } as TripwireEntity);
+  };
+
   const onSave = async () => {
     if (!dirty || busy) {
       return;
@@ -656,6 +696,19 @@ function TripwireProps({ e }: { e: TripwireEntity }) {
         entity={e}
         onRenamed={(name) => writeTripwireToModel({ ...e, name })}
       />
+      <TypeRow
+        kind="tripwire"
+        current={e.tripwireType}
+        placeholder="None"
+        maxLength={TRIPWIRE_TYPE_MAX_LENGTH}
+        normalize={tripwireTypeOf}
+        onCommit={(tripwireType) =>
+          patch({ tripwireType, color: tripwireGroupColor(tripwireType) })
+        }
+      />
+      {e.osmDerived ? (
+        <OsmSourceRow title="Suggested from OpenStreetMap. Saving stores it as a normal tripwire." />
+      ) : null}
       <ReadField label="Length" value={`${fmt(polylineLength(e.points))} m`} />
       <ReadField label="Points" value={String(e.points.length)} />
       <ReadField
