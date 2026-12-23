@@ -364,6 +364,56 @@ When integrating third-party services (such as for geospatial mapping) into Scen
 - **Rotate Keys Regularly:** Periodically update and replace API keys to reduce exposure from leaked or compromised keys.
 - **Monitor Usage:** Use provider dashboards to track API key usage and set up alerts for suspicious activity.
 
+### How the keys are delivered
+
+The keys are supplied to the web container as the environment variables `GOOGLE_MAPS_API_KEY`, `MAPBOX_API_KEY` and `OHSOME_API_KEY` (see `sample_data/compose/compose.dl-streamer-example.yml`). Do not commit them to source control. `make deploy` regenerates the repository-root `.env` file and does not preserve these variables, so do not store them there. Export them in the environment of the shell that runs the deployment, loading them from your secret store or from an untracked file kept outside the repository (for example `set -a; . ~/scenescape-map-keys.env; set +a`).
+
+| Provider        | Variable              | Reaches the browser?                                                                                                                                | Used for                                     |
+| --------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Google Maps     | `GOOGLE_MAPS_API_KEY` | Yes. Embedded in the scene create/update pages and sent in requests to `maps.googleapis.com` (Maps JavaScript API, Geocoding API, Maps Static API). | Geospatial map selection and map snapshots   |
+| Mapbox          | `MAPBOX_API_KEY`      | Yes. Embedded in the scene create/update pages and used as the Mapbox GL access token.                                                              | Geospatial map selection and map snapshots   |
+| ohsome (HeiGIT) | `OHSOME_API_KEY`      | No. Read only by the manager server, which sends it as a bearer token to `api.heigit.org`.                                                          | Road and footway geometry for ROI generation |
+
+Because the Google Maps and Mapbox keys are visible to every user who can open a scene page, they cannot be kept secret. Treat them as identifiers that must be restricted at the provider, so that a copied key is of little use to anyone else.
+
+### Google Maps
+
+In the Google Cloud console, under **APIs & Services > Credentials**, edit the key and:
+
+- **Application restrictions:** select _Websites_ (HTTP referrers) and add only the origins from which Scenescape is served, for example `https://scenescape.example.com/*`. Do not use `*` or broad wildcard domains.
+- **API restrictions:** select _Restrict key_ and allow only the APIs Scenescape uses: Maps JavaScript API, Geocoding API (address search) and Maps Static API (map snapshots). The page requests the Places library but does not call it, so the Places API is not needed.
+- **Quotas and budget:** under **APIs & Services > Quotas**, set daily per-API request caps that match the expected use. In **Billing > Budgets & alerts**, create a budget with alert thresholds (for example 50%, 90% and 100%).
+- **Separate keys:** use a different key for each deployment, so that a key can be revoked without affecting other environments.
+
+Scenescape sends `Referrer-Policy: strict-origin-when-cross-origin` on the scene create and update pages, the only pages that load the map SDKs, so the provider receives the origin (for example `https://scenescape.example.com/`) with each request and a referrer restriction can match it. All other pages keep Django's stricter `same-origin` default. If a reverse proxy in front of Scenescape sets its own `Referrer-Policy`, make sure it does not strip the referrer on these pages (for example `no-referrer` or `same-origin`), or the provider rejects the requests.
+
+Restricting by HTTP referrer is not a strong authentication mechanism, because the `Referer` header can be forged by non-browser clients. Quotas and budget alerts are therefore the main protection against cost exposure.
+
+### Mapbox
+
+In the Mapbox account, under **Access tokens**:
+
+- Use a **public** token (`pk.…`). Never configure a secret token (`sk.…`) in `MAPBOX_API_KEY`, because it would be exposed to the browser.
+- **URL restrictions:** add only the origins of your Scenescape deployment, for example `https://scenescape.example.com/`. Mapbox matches the referrer sent by the browser, which Scenescape limits to the origin on the scene create and update pages (see the Google Maps section).
+- **Scopes:** grant only the public scopes needed to render maps and styles. Do not enable any secret or write scopes.
+- **Usage:** monitor usage on the Mapbox statistics page and set up alerts or contact Mapbox to apply account-level limits, as Mapbox bills on usage beyond the free tier.
+- Create a separate token for each deployment.
+
+### ohsome
+
+The ohsome key is used only by the manager server and is not sent to the browser, but it still needs protection:
+
+- Keep `OHSOME_API_KEY` in the server environment only. Do not log it, copy it to client-side code or share it between deployments.
+- ohsome keys are issued per account at <https://account.heigit.org/> and cannot be restricted by referrer. Request the lowest rate-limit tier that satisfies your needs, and monitor usage in the HeiGIT account dashboard.
+- Rotate the key on the HeiGIT account page if it is leaked, and restart the web container to apply the new value.
+
+### Rotation
+
+1. Create a new restricted key or token at the provider.
+2. Update the environment variable in your deployment configuration or secret store and restart the web container (`docker compose up -d web`).
+3. Verify that map pages load, then delete the old key at the provider.
+4. Rotate at least every 90 days, and immediately after a suspected leak, an administrator leaving, or unexplained usage spikes.
+
 For more information, refer to your third-party provider’s documentation on securing API keys and best practices for web applications.
 
 ## 9: Upcoming security features
