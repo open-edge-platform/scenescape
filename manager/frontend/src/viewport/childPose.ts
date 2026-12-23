@@ -18,6 +18,29 @@ export const CHILD_FOOTPRINT_SIZE: [number, number, number] = [10, 10, 0.15];
 /** Design token for linked child footprints in the 3D viewport. */
 export const CHILD_FOOTPRINT_COLOR = "#ffd60a";
 
+/**
+ * Footprint size in parent meters for a ChildScene REST row. Uses the server's
+ * `child_size_m` (child map extent) when valid, else CHILD_FOOTPRINT_SIZE.
+ */
+export function childFootprintSize(
+  row: Record<string, unknown>,
+): [number, number, number] {
+  const extent = row.child_size_m;
+  if (Array.isArray(extent) && extent.length >= 2) {
+    const width = Number(extent[0]);
+    const height = Number(extent[1]);
+    if (
+      Number.isFinite(width) &&
+      Number.isFinite(height) &&
+      width > 0 &&
+      height > 0
+    ) {
+      return [width, height, CHILD_FOOTPRINT_SIZE[2]];
+    }
+  }
+  return CHILD_FOOTPRINT_SIZE;
+}
+
 function finiteNumber(v: unknown, fallback: number): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;

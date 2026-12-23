@@ -138,7 +138,11 @@ describe("entityIdsInSelection", () => {
 
   it("dispatches on the area kind", () => {
     expect(
-      entityIdsInSelection(entities, { kind: "geo", bounds: BOX }, trs),
+      entityIdsInSelection(
+        entities,
+        { kind: "geo", bounds: BOX, min: [-1, -1], max: [1, 1] },
+        trs,
+      ),
     ).toEqual(["reg-in"]);
     expect(
       entityIdsInSelection(
@@ -151,7 +155,11 @@ describe("entityIdsInSelection", () => {
 
   it("selects nothing for a geo area without a transform", () => {
     expect(
-      entityIdsInSelection(entities, { kind: "geo", bounds: BOX }, null),
+      entityIdsInSelection(
+        entities,
+        { kind: "geo", bounds: BOX, min: [-1, -1], max: [1, 1] },
+        null,
+      ),
     ).toEqual([]);
   });
 });

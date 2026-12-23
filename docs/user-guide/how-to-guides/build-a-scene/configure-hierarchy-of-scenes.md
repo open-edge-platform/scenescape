@@ -89,6 +89,38 @@ dialog lists the error for each failing scene. Fix the scene and retry.
 **Expected Result**: The attached scenes appear under **Child scenes** in the
 Outliner.
 
+## Create a Child Scene from an Area of the Parent
+
+Use this to split part of a parent map into its own child scene. Only a
+superuser can create the child.
+
+1. Log in as a superuser and open the parent scene.
+2. Select a rectangular area on the parent map. The area bar appears.
+3. Enter a name for the child scene. Leave **Move elements** selected to move
+   the parent's elements in the area to the child, or clear it to create an
+   empty child.
+4. Click **Create child scene**.
+
+Scenescape crops the parent map to the area and creates a geospatial child
+scene that covers it. With **Move elements** selected, it then moves the
+elements in the area to the child and rebases them to the child origin:
+
+- Regions, tripwires, and singleton sensors whose points are all inside the
+  area move to the child.
+- Cameras whose position is inside the area move to the child with their
+  calibrated pose. A camera without a usable pose stays with the parent.
+- Elements that only partly overlap the area stay with the parent.
+- Calibration markers stay with the parent.
+
+The child is then an ordinary geospatial child. Its placement follows the same
+rules as any other geospatial link, and you can edit the moved elements in the
+child scene. Because the cameras moved, the parent no longer tracks that area
+directly. It shows the child's results once the child is running.
+
+The area bar works the same on a geospatial parent: the box is in the parent's
+scene meters, and the child covers the cropped part of the parent map. The
+parent needs an image map, an output LLA, and map corners.
+
 ## Steps to Add a Remote Child Scene
 
 ### Exporting and Restoring a Hierarchy

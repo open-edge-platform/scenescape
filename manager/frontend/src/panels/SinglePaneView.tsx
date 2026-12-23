@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { upsertChildCard } from "../lib/sceneEntityCards";
 import { LibraryDrawer } from "../library/LibraryDrawer";
 import { MarkEditor } from "../library/MarkEditor";
 import { useChildStatusMqtt } from "../mqtt/useChildStatusMqtt";
@@ -209,6 +210,23 @@ export function SinglePaneView({
     [children],
   );
   useChildStatusMqtt(remoteChildIds);
+  const onChildCreated = useCallback(
+    (card: SceneChildBootstrap) => {
+      onChildrenChange?.((prev) => {
+        const wasEmpty = prev.length === 0;
+        const next = upsertChildCard(prev, card);
+        // Same first-child poke as SceneWorkspaceSheets.onChildSaved: the
+        // legacy child subscriptions were built when there were no children.
+        if (wasEmpty) {
+          window.setTimeout(() => {
+            window.ssEnsureChildMqttSubscriptions?.(true);
+          }, 0);
+        }
+        return next;
+      });
+    },
+    [onChildrenChange],
+  );
   // undefined = editor closed; null = create-new form; string = edit asset.
   const [editorAsset, setEditorAsset] = useState<string | null | undefined>(
     undefined,
@@ -455,6 +473,7 @@ export function SinglePaneView({
               cameras={cameras}
               sensors={sensors}
               children={children}
+              onChildCreated={onChildCreated}
               authToken={authToken}
               showTopChrome={false}
               isSuperuser={isSuperuser}

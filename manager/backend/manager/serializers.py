@@ -41,9 +41,11 @@ from manager.geospatial_child_link import (
     compute_pose_for_scenes,
     pose_to_child_fields,
     request_has_explicit_transform,
+    scene_local_xyz_corners,
     scenes_are_georeferenced,
 )
 from scene_common import log
+from scene_common.geospatial_hierarchy import GeospatialHierarchyError
 
 
 logger = logging.getLogger(__name__)
@@ -1535,9 +1537,22 @@ class ChildSceneSerializer(NonNullSerializer):
   # Never echo remote MQTT secrets back to API clients.
   mqtt_password = serializers.CharField(
     write_only=True, required=False, allow_null=True, allow_blank=True)
+  child_size_m = serializers.SerializerMethodField()
 
   def getChildName(self, obj):
     return obj.child.name if obj.child else obj.child_name
+
+  def get_child_size_m(self, obj):
+    """Child map extent [width, height] in child-local meters, or None if unknown."""
+    if obj.child is None:
+      return None
+    try:
+      corners = scene_local_xyz_corners(obj.child)
+    except GeospatialHierarchyError:
+      return None
+    xs = corners[:, 0]
+    ys = corners[:, 1]
+    return [float(xs.max() - xs.min()), float(ys.max() - ys.min())]
 
   def _should_compute_geospatial(self, parent, child, transform_source):
     if transform_source == TRANSFORM_SOURCE_GEOSPATIAL:
@@ -1682,7 +1697,7 @@ class ChildSceneSerializer(NonNullSerializer):
   class Meta:
     model = ChildScene
     fields = ['uid', 'child_type', 'transform', 'name', 'remote_child_id', \
-          'child', 'parent', 'host_name', 'child_name', \
+          'child', 'parent', 'host_name', 'child_name', 'child_size_m', \
           'mqtt_username', 'mqtt_password', 'retrack', 'transform_type', \
           'cached_rois', 'cached_tripwires', 'cached_sensors', \
           'transform_source', \

@@ -75,12 +75,10 @@ export function areaFromDrag(
   a: readonly [number, number],
   b: readonly [number, number],
 ): AreaSelection {
+  const min: [number, number] = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
+  const max: [number, number] = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   if (trs) {
-    return { kind: "geo", bounds: boundsOfLocalPoints(trs, [a, b]) };
+    return { kind: "geo", bounds: boundsOfLocalPoints(trs, [a, b]), min, max };
   }
-  return {
-    kind: "local",
-    min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
-    max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
-  };
+  return { kind: "local", min, max };
 }

@@ -173,8 +173,8 @@ paths:
         Attach one or more georeferenced scenes as children of the parent. The
         batch is all-or-nothing: if any item fails, no link is saved and the
         response lists the per-item errors. A child whose pose is unchanged is
-        reported as `unchanged`. At most 200 children per request. Superusers
-        only.
+        reported as `unchanged`. At most 200 children per
+        request. Superusers only.
       parameters:
         - name: uid
           in: path
@@ -237,16 +237,22 @@ paths:
           description: Forbidden - only superusers can create, update or delete
         "404":
           description: Scene not found
-  /scene/{uid}/child-links/placed/:
+  /scene/{uid}/child-links/from-area/:
     post:
       tags:
         - child
-      operationId: scene_child_links_placed_create
-      summary: Create a placed child scene from a parent image rectangle
+      operationId: scene_child_links_from_area_create
+      summary: Create a child scene from a rectangle of the parent map
       description: >
-        Crop a rectangle of the parent map image into a new geospatial child
-        scene. The rectangle is in parent image pixels with the origin at the
-        top-left. Superusers only.
+        Crop a rectangle of the parent map into a new geospatial child scene.
+        The rectangle is in parent scene meters with the origin at the
+        south-west corner and Y up. With `move_elements` (the default), the
+        parent's elements in the rectangle move to the child and are rebased to
+        the child origin: regions, tripwires and singleton sensors fully inside
+        the rectangle, and cameras whose position is inside it. A camera
+        without a usable pose, or with a matrix pose, stays with the parent.
+        Elements that only partly overlap stay with the parent. Calibration
+        markers do not move. Superusers only.
       parameters:
         - name: uid
           in: path
@@ -263,25 +269,31 @@ paths:
               type: object
               required:
                 - name
-                - x
-                - y
-                - width
-                - height
+                - min
+                - max
               properties:
                 name:
                   type: string
-                x:
-                  type: number
-                  description: Left edge in parent image pixels
-                y:
-                  type: number
-                  description: Top edge in parent image pixels
-                width:
-                  type: number
-                  description: Width in parent image pixels
-                height:
-                  type: number
-                  description: Height in parent image pixels
+                min:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items:
+                    type: number
+                  description: South-west corner [x, y] in parent scene meters
+                max:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items:
+                    type: number
+                  description: North-east corner [x, y] in parent scene meters
+                move_elements:
+                  type: boolean
+                  default: true
+                  description: >
+                    When false, only the cropped child is created and nothing
+                    moves from the parent.
       security:
         - tokenAuth: []
       responses:
@@ -302,9 +314,21 @@ paths:
                     example: geospatial
                   residual_m:
                     type: number
-                    description: Fit residual of the placed rectangle in meters
+                    description: Fit residual of the child footprint in meters
+                  moved:
+                    type: object
+                    description: Number of elements moved to the child
+                    properties:
+                      regions:
+                        type: integer
+                      tripwires:
+                        type: integer
+                      sensors:
+                        type: integer
+                      cameras:
+                        type: integer
         "400":
-          description: Invalid rectangle, name, or parent scene
+          description: Invalid area, name, or parent scene
         "401":
           description: Unauthorized
         "403":

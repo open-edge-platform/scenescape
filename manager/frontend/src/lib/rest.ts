@@ -301,16 +301,30 @@ export const api = {
     }>("POST", `/scene/${encodeURIComponent(sceneUid)}/child-links/`, token, {
       children: children.map((child) => ({ child })),
     }),
-  createPlacedChild: (
+  createChildFromArea: (
     token: string,
     sceneUid: string,
-    rect: { name: string; x: number; y: number; width: number; height: number },
+    area: {
+      name: string;
+      min: [number, number];
+      max: [number, number];
+      move_elements?: boolean;
+    },
   ) =>
-    restJson<Record<string, unknown>>(
+    restJson<{
+      child: string;
+      name: string;
+      moved: {
+        regions: number;
+        tripwires: number;
+        sensors: number;
+        cameras: number;
+      };
+    }>(
       "POST",
-      `/scene/${encodeURIComponent(sceneUid)}/child-links/placed/`,
+      `/scene/${encodeURIComponent(sceneUid)}/child-links/from-area/`,
       token,
-      rect,
+      area,
     ),
   createScene: (token: string, form: FormData) =>
     restForm("POST", "/scene", token, form),

@@ -175,9 +175,9 @@ urlpatterns += [
     name="api_child_links",
   ),
   path(
-    "api/v1/scene/<uuid:scene_uid>/child-links/placed/",
-    child_link_views.PlacedChild.as_view(),
-    name="api_child_links_placed",
+    "api/v1/scene/<uuid:scene_uid>/child-links/from-area/",
+    child_link_views.AreaChild.as_view(),
+    name="api_child_links_from_area",
   ),
   path(
     "api/v1/scene/<uuid:pk>/generate-mesh/",

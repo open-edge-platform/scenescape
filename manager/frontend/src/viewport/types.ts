@@ -200,11 +200,16 @@ export function glbEntityId(layerId: string): string {
 export type ViewPreset = "persp" | "top" | "front" | "side";
 
 /**
- * Select-area box: lon/lat on scenes with a geospatial transform, otherwise an
- * axis-aligned box in scene meters.
+ * Select-area box. `min`/`max` are the axis-aligned box in scene meters on every
+ * scene; `bounds` (lon/lat) is added when the scene has a geospatial transform.
  */
 export type AreaSelection =
-  | { kind: "geo"; bounds: GeoBounds }
+  | {
+      kind: "geo";
+      bounds: GeoBounds;
+      min: [number, number];
+      max: [number, number];
+    }
   | { kind: "local"; min: [number, number]; max: [number, number] };
 
 /** Phase 1.2 tool ids. `live` is the default navigate + click-to-select tool. */
