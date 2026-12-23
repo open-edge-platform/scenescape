@@ -114,7 +114,9 @@ services:
       #      - CLASSIFICATION_DEVICE=CPU
       - GENICAM=Balluff
       # Use the GST_DEBUG, GST_TRACERS and GST_DEBUG_FILE environment variables to enable latency tracing
-      - GST_DEBUG=${GST_DEBUG:-2}
+      - GST_DEBUG=${GST_DEBUG:-3}
+      - APP_LOG_LEVEL=DEBUG
+      - WEB_SERVER_LOG_LEVEL=DEBUG
       - GST_TRACERS=${GST_TRACERS:-}
       - GST_DEBUG_FILE=${GST_DEBUG_FILE:-}
       #      - GST_DEBUG=1,gencamsrc:2

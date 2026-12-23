@@ -86,6 +86,10 @@ When used as a library, `runner.down()` or the context manager `__exit__` stops 
 
 The DLSPS configuration file generated along with the pipeline string in the `gst-launch-1.0` format can be viewed in the generated `dlsps_config.json` file.
 
+The pipeline runner defaults to `GST_DEBUG=3`, `APP_LOG_LEVEL=DEBUG`, and
+`WEB_SERVER_LOG_LEVEL=DEBUG` for DLSPS diagnostics. Set `GST_DEBUG` in the
+environment to override its default.
+
 ## Inspecting the detection metadata
 
 ### Pipeline using Scenescape metadata format
