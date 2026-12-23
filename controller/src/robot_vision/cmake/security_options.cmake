@@ -30,6 +30,10 @@ add_library(scenescape::security_options ALIAS scenescape_security_options)
 # Security hardening flags for secure coding practices.
 # Applied only for non-Debug builds so debugging stays easy.
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  # Control-flow enforcement (CET: IBT + SHSTK), only where the compiler supports it
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag("-fcf-protection=full" RV_COMPILER_SUPPORTS_CF_PROTECTION)
+
   target_compile_options(scenescape_security_options INTERFACE
     -fstack-protector-strong
     -fstack-clash-protection
@@ -39,6 +43,7 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     -Wformat-security
     -fno-strict-overflow
     -fno-delete-null-pointer-checks
+    $<$<BOOL:${RV_COMPILER_SUPPORTS_CF_PROTECTION}>:-fcf-protection=full>
   )
 
   target_link_options(scenescape_security_options INTERFACE
