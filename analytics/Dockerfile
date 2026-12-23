@@ -5,7 +5,7 @@
 # C++ tracking extension.  AnalyticsScene and AnalyticsService are designed
 # to be importable without robot_vision present.
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.11-slim-trixie@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
 
 # -------------- Analytics Builder Stage --------------
 FROM intel/scenescape-common-base AS scenescape-analytics-builder
@@ -49,7 +49,6 @@ RUN apt update && apt upgrade -y \
         gosu \
         libgl1 \
         libgomp1 \
-        libpython3.11 \
         netbase \
         python3-pip \
         sudo \

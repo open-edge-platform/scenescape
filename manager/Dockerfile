@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: (C) 2021 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.11-slim-trixie@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
 
 FROM intel/scenescape-common-base AS scenescape-manager-builder
 
@@ -51,6 +51,15 @@ RUN : \
         ; apxs2 -i -a -c -lssl -lcrypto mod_qos.c \
         ; rm -rf "$MOD_QOS_SRC_DIR"
 
+# Debian's libapache2-mod-wsgi-py3 is linked against the distribution Python, not the Python of the
+# base image that holds the application dependencies, so build mod_wsgi against the latter.
+ARG MOD_WSGI_VERSION=6.1.2
+ARG MOD_WSGI_SHA256=00cb70d35948a82553e947ea982e3fac2b7f78b6e3b0b6e911ca4e9c41d15902
+RUN echo "mod_wsgi==${MOD_WSGI_VERSION} --hash=sha256:${MOD_WSGI_SHA256}" > /tmp/mod_wsgi-requirements.txt \
+    && pip3 install --no-cache-dir --require-hashes -r /tmp/mod_wsgi-requirements.txt \
+    && cp /usr/local/lib/python3.*/site-packages/mod_wsgi/server/mod_wsgi-py*.so /usr/lib/apache2/modules/mod_wsgi.so \
+    && rm -f /tmp/mod_wsgi-requirements.txt
+
 # ---------- Manager Runtime Stage ------------------
 FROM ${RUNTIME_OS_IMAGE} AS scenescape-manager-runtime
 
@@ -85,7 +94,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ca-certificates \
         libegl1 \
         libgl1 \
-        libapache2-mod-wsgi-py3 \
         libglib2.0-0 \
         libgomp1 \
         mosquitto-clients \
@@ -104,6 +112,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY --from=scenescape-manager-builder /usr/lib/apache2/modules/mod_qos.so /usr/lib/apache2/modules/mod_qos.so
 RUN echo "LoadModule qos_module /usr/lib/apache2/modules/mod_qos.so" > /etc/apache2/mods-available/qos.load
 
+COPY --from=scenescape-manager-builder /usr/lib/apache2/modules/mod_wsgi.so /usr/lib/apache2/modules/mod_wsgi.so
+RUN echo "LoadModule wsgi_module /usr/lib/apache2/modules/mod_wsgi.so" > /etc/apache2/mods-available/wsgi.load
+
 RUN : \
     ; a2dismod -f \
           auth_basic \
@@ -120,6 +131,7 @@ RUN : \
         proxy_wstunnel \
         ssl \
         qos \
+        wsgi \
     ; a2ensite default-ssl \
     ;
 
@@ -219,7 +231,6 @@ RUN : \
         wget \
         libpci-dev \
         libnss3-tools \
-        software-properties-common \
         unzip \
         xserver-xephyr \
         xvfb \

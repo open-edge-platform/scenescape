@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2021 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.11-slim-trixie@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
 
 # -------------- Controller Builder Stage --------------
 FROM intel/scenescape-common-base AS scenescape-controller-builder
@@ -81,13 +81,12 @@ RUN : \
     && apt-get install -y --no-install-recommends \
         gosu \
         libgl1 \
-        libopencv-contrib406 \
-        libopencv-stitching406 \
-        libpython3.11 \
+        libopencv-contrib410 \
+        libopencv-stitching410 \
         netbase \
         python3-pip \
         sudo \
-    && rm -rf /usr/lib/x86_64-linux-gnu/libLLVM-15.so.1 \
+    && rm -rf /usr/lib/x86_64-linux-gnu/libLLVM* \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 RUN : \

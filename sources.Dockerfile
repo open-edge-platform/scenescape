@@ -5,200 +5,278 @@
 
 FROM debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS source-grabber
 
-RUN echo "deb-src http://deb.debian.org/debian bookworm main contrib non-free non-free-firmware" >> /etc/apt/sources.list \
-    && echo "deb-src http://security.debian.org/debian-security bookworm-security main" >> /etc/apt/sources.list \
-    && echo "deb-src http://deb.debian.org/debian bookworm-updates main" >> /etc/apt/sources.list \
-    && echo "deb-src http://deb.debian.org/debian trixie main contrib non-free non-free-firmware" >> /etc/apt/sources.list
+RUN echo "deb-src http://deb.debian.org/debian trixie main contrib non-free non-free-firmware" >> /etc/apt/sources.list \
+    && echo "deb-src http://security.debian.org/debian-security trixie-security main" >> /etc/apt/sources.list \
+    && echo "deb-src http://deb.debian.org/debian trixie-updates main" >> /etc/apt/sources.list
 RUN apt-get update && apt-get install -y --no-install-recommends dpkg-dev
 
 WORKDIR /sources/deb
 RUN apt-get source --download-only \
+    abseil \
+    alsa-lib \
+    aom \
     apache2 \
-    apache2-bin \
-    apache2-data \
-    apache2-utils \
+    apparmor \
+    apr \
+    apr-util \
     apt \
     armadillo \
+    arpack \
+    brotli \
     bzip2 \
+    c-blosc \
     ca-certificates \
+    cairo \
     cfitsio \
+    charls \
+    chromaprint \
+    cjson \
+    codec2 \
     curl \
+    cyrus-sasl2 \
+    dav1d \
+    dbus \
+    double-conversion \
+    e2fsprogs \
     elfutils \
+    expat \
     ffmpeg \
-    fonts-dejavu-core \
+    fftw3 \
+    flac \
+    flite \
+    fontconfig \
+    fonts-dejavu \
+    freetype \
+    freexl \
+    fribidi \
     fyba \
-    gcc-12 \
+    game-music-emu \
     gcc-14 \
     gdal \
     gdbm \
     gdcm \
+    gdk-pixbuf \
     geos \
+    giflib \
     git \
-    git-man \
     glib2.0 \
     glibc \
+    gnupg2 \
+    gnutls28 \
     gosu \
+    gpgme1.0 \
+    graphite2 \
+    harfbuzz \
     hdf5 \
+    highway \
+    hwloc \
     icu \
+    imath \
+    jackd2 \
+    jansson \
     jbigkit \
-    libapt-pkg6.0 \
-    libarchive13 \
-    libasound2 \
-    libasound2-data \
-    libass9 \
-    libasyncns0 \
-    libavc1394-0 \
-    libavcodec59 \
-    libavdevice59 \
-    libavfilter8 \
-    libavformat59 \
-    libavutil57 \
-    libbluray2 \
-    libbs2b0 \
-    libcaca0 \
-    libcairo-gobject2 \
-    libcairo2 \
-    libcdio-cdda2 \
-    libcdio-paranoia2 \
-    libcdio19 \
-    libchromaprint1 \
-    libcodec2-1.0 \
-    libcurl3-gnutls \
-    libcurl4 \
-    libdatrie1 \
-    libdbus-1-3 \
-    libdc1394-25 \
+    jpeg-xl \
+    json-c \
+    keyutils \
+    krb5 \
+    lame \
+    lapack \
+    lcms2 \
+    leptonlib \
+    lerc \
+    libaec \
+    libarchive \
+    libass \
+    libassuan \
+    libasyncns \
+    libavc1394 \
+    libavif \
+    libbluray \
+    libbs2b \
+    libcaca \
+    libcdio \
+    libcdio-paranoia \
+    libdatrie \
+    libdc1394 \
     libde265 \
-    libdecor-0-0 \
-    libegl-mesa0 \
-    libegl1 \
+    libdecor-0 \
+    libdeflate \
+    libdrm \
+    libdvdnav \
+    libdvdread \
+    libedit \
     liberror-perl \
-    libevdev2 \
-    libflac12 \
-    libflite1 \
-    libfreetype6 \
-    libfreexl1 \
-    libfribidi0 \
-    libgbm1 \
-    libgdk-pixbuf-2.0-0 \
-    libgdk-pixbuf2.0-common \
-    libgeotiff5 \
-    libgl1 \
-    libgl1-mesa-dri \
-    libglapi-mesa \
-    libglvnd0 \
-    libglx-mesa0 \
-    libglx0 \
-    libgme0 \
-    libgraphite2-3 \
+    libevdev \
+    libgav1 \
+    libgcrypt20 \
+    libgeotiff \
+    libglvnd \
+    libgpg-error \
+    libgsm \
     libgudev \
-    libharfbuzz0b \
     libhdf4 \
     libheif \
-    libhwloc15 \
-    libiec61883-0 \
+    libice \
+    libidn2 \
+    libiec61883 \
     libinput \
-    libjack-jackd2-0 \
+    libjpeg-turbo \
     libkml \
-    liblcms2-2 \
-    libldap-2.5-0 \
-    libltdl7 \
-    liblzma5 \
-    libmbedcrypto7 \
-    libmp3lame0 \
-    libmpg123-0 \
-    libnghttp2-14 \
-    libnspr4 \
-    libnss3 \
-    libopenal-data \
-    libopenal1 \
-    libopengl0 \
-    libopenmpt0 \
-    libpango-1.0-0 \
-    libpangocairo-1.0-0 \
-    libpangoft2-1.0-0 \
-    libpciaccess0 \
-    libpgm-5.3-0 \
-    libplacebo208 \
-    libpng16-16 \
-    libpocketsphinx3 \
-    libpostproc56 \
-    libpq5 \
-    libproj25 \
-    libpulse0 \
-    libqhull-r8.0 \
-    libraw1394-11 \
-    librsvg2-2 \
+    libksba \
+    libmysofa \
+    libogg \
+    libopenmpt \
+    libpciaccess \
+    libpgm \
+    libplacebo \
+    libpng1.6 \
+    libpsl \
+    librabbitmq \
+    libraw1394 \
+    librist \
+    librsvg \
     librttopo \
-    librubberband2 \
-    libsamplerate0 \
-    libsasl2-2 \
-    libsasl2-modules-db \
-    libsdl2-2.0-0 \
-    libshine3 \
-    libslang2 \
-    libsndfile1 \
-    libsodium23 \
-    libsoxr0 \
-    libspeex1 \
-    libsphinxbase3 \
-    libsrt1.5-gnutls \
-    libssh-gcrypt-4 \
-    libssl3 \
-    libsvtav1enc1 \
-    libswresample4 \
-    libswscale6 \
-    libtbb12 \
-    libtbbbind-2-5 \
-    libtbbmalloc2 \
-    libthai-data \
-    libthai0 \
-    libtwolame0 \
-    libudfread0 \
-    liburiparser1 \
-    libusb-1.0-0 \
-    libva-drm2 \
-    libva-x11-2 \
-    libva2 \
-    libvidstab1.1 \
-    libx264-164 \
-    libxcb-icccm4 \
-    libxcb-image0 \
-    libxcb-keysyms1 \
-    libxcb-render-util0 \
-    libxcb-util1 \
-    libxvidcore4 \
-    libzimg2 \
-    libzmq5 \
-    libzvbi-common \
-    libzvbi0 \
+    libsamplerate \
+    libsdl2 \
+    libsm \
+    libsndfile \
+    libsodium \
+    libsoxr \
+    libssh \
+    libssh2 \
+    libtasn1-6 \
+    libthai \
+    libtheora \
+    libtirpc \
+    libtool \
+    libudfread \
+    libunibreak \
+    libunistring \
+    libusb-1.0 \
+    libva \
+    libvdpau \
+    libvidstab \
+    libvorbis \
+    libvpl \
+    libvpx \
+    libwacom \
+    libwebp \
+    libx11 \
+    libxau \
+    libxcb \
+    libxcursor \
+    libxdmcp \
+    libxext \
+    libxfixes \
+    libxi \
+    libxkbcommon \
+    libxml2 \
+    libxrandr \
+    libxrender \
+    libxshmfence \
+    libxss \
+    libxv \
+    libxxf86vm \
+    libyuv \
+    lilv \
+    llvm-toolchain-19 \
     lm-sensors \
+    lua5.4 \
     mariadb \
+    mbedtls \
+    md4c \
+    media-types \
+    mesa \
     mosquitto \
+    mpg123 \
+    mtdev \
+    mysql-defaults \
+    netcat-openbsd \
     netcdf \
+    nghttp2 \
+    nghttp3 \
+    ngtcp2 \
+    norm \
+    npth \
+    nspr \
+    nss \
     numactl \
+    ocl-icd \
     ogdi-dfsg \
+    onetbb \
+    openal-soft \
     opencv \
+    openexr \
+    openjpeg2 \
+    openldap \
     openssl \
+    opus \
+    p11-kit \
+    pango1.0 \
+    pcre2 \
     perl \
+    pinentry \
+    pixman \
+    pocketsphinx \
     poppler \
+    postgresql-17 \
     procps \
-    proj-data \
+    proj \
     protobuf \
-    python3-pip \
-    python3-wheel \
-    python3.11 \
+    pulseaudio \
+    python-packaging \
+    python-pip \
+    python3-defaults \
+    python3.13 \
+    qhull \
     qtbase-opensource-src \
     rtmpdump \
+    rubberband \
+    rust-rav1e \
+    serd \
     shared-mime-info \
+    shine \
+    slang2 \
+    snappy \
+    socket++ \
+    sord \
     spatialite \
-    superlu \
+    speex \
+    sphinxbase \
+    sratom \
+    srt \
+    sudo \
+    svt-av1 \
+    tesseract \
+    tiff \
+    twolame \
     unixodbc \
+    uriparser \
+    vulkan-loader \
+    wayland \
     wget \
-    x11-common \
+    wheel \
+    x264 \
     x265 \
+    xcb-util \
+    xcb-util-image \
+    xcb-util-keysyms \
+    xcb-util-renderutil \
+    xcb-util-wm \
     xerces-c \
-    z3
+    xkeyboard-config \
+    xorg \
+    xorg-sgml-doctools \
+    xorgproto \
+    xtrans \
+    xvidcore \
+    xz-utils \
+    z3 \
+    zeromq3 \
+    zimg \
+    zix \
+    zlib \
+    zvbi
 
 WORKDIR /sources/python
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates git
