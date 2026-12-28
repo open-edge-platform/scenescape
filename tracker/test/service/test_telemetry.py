@@ -41,7 +41,8 @@ def test_telemetry_lifecycle(tracker_service_otel):
   print("\nPhase 2: Checking collector readiness...")
   collector_logs = get_container_logs(docker_compose, "otel-collector")
   assert "Starting GRPC server" in collector_logs, \
-      f"Expected GRPC server start log. Collector logs:\n{collector_logs[-1000:]}"
+      f"Expected GRPC server start log. Collector logs:\n{
+          collector_logs[-1000:]}"
   assert "Everything is ready" in collector_logs, \
       f"Expected ready log. Collector logs:\n{collector_logs[-1000:]}"
   print("  ✓ Collector OTLP endpoint active")

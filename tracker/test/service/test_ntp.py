@@ -122,7 +122,8 @@ def test_ntp_offset_matches_reference_implementation(tracker_service_ntp):
     pytest.fail("Tracker did not log an NTP sync within the expected timeout")
 
   match = re.search(r"NTP sync: offset=([+-]?\d+\.\d+)s", logs)
-  assert match, f"Could not parse offset from NTP sync log line.\nLogs:\n{logs}"
+  assert match, f"Could not parse offset from NTP sync log line.\nLogs:\n{
+      logs}"
   tracker_offset = float(match.group(1))
 
   host, port = get_ntp_server_port(docker)

@@ -52,7 +52,8 @@ def test_api_scene_loading(tracker_service_api):
   docker = tracker_service_api["docker"]
 
   # Tracker should already be ready (fixture waits for readiness)
-  assert is_tracker_ready(docker), "Tracker should be ready after API scene loading"
+  assert is_tracker_ready(
+      docker), "Tracker should be ready after API scene loading"
 
   # Verify logs confirm API loading path was used
   logs = get_container_logs(docker, "tracker")
@@ -117,7 +118,8 @@ def test_api_scene_message_flow(tracker_service_api):
     # drops stale messages via max_lag_s and needs repeated detections
     # before RobotVision produces reliable tracks)
     for i in range(5):
-      timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+      timestamp = datetime.now(timezone.utc).strftime(
+          "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
       detection = {
           "id": "atag-qcam1",
           "timestamp": timestamp,
@@ -142,8 +144,10 @@ def test_api_scene_message_flow(tracker_service_api):
         sleep_seconds=POLL_INTERVAL
     )
 
-    assert len(received_messages) > 0, "Should receive scene output from API-loaded scene"
-    print(f"\nAPI message flow verified: received {len(received_messages)} scene output(s)")
+    assert len(
+        received_messages) > 0, "Should receive scene output from API-loaded scene"
+    print(f"\nAPI message flow verified: received {
+          len(received_messages)} scene output(s)")
 
   finally:
     client.loop_stop()
