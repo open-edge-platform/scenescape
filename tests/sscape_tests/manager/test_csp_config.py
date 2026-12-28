@@ -91,29 +91,68 @@ def _broker_ca_block():
   return re.search(r'(if \[ -n "\$\{CERTFILE\}" \] ; then\n.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
 
 
-def _patched_confs(tmp_path, certfile, certdomain="scenescape.intel.com"):
+def _broker_cert_copy_block():
+  return re.search(r'(if \[ -n "\$\{BROKERROOTCERT\}" \] ; then\n    CERTFILE=.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
+
+
+def _run_broker_ca_steps(tmp_path, certdomain, cert_name):
+  """Run webserver-init's --brokerrootcert handling, from the CA file to the final Apache config."""
+  ssl_conf = SSL_CONF.replace("scenescape.intel.com", certdomain)
+  sites = tmp_path / "sites"
+  home = tmp_path / "home"
+  sites.mkdir()
+  home.mkdir()
+  for name, text in (("default-ssl.conf", ssl_conf), ("000-default.conf", _kubernetes_http_proxy_block())):
+    (sites / name).write_text(text, encoding="utf-8")
+  (tmp_path / "envvars").write_text("", encoding="utf-8")
+  env = {**os.environ, "WSHOME": str(home), "CERTFILE": ""}
+  if cert_name:
+    given = tmp_path / cert_name
+    given.write_text("PEM", encoding="utf-8")
+    env["BROKERROOTCERT"] = str(given)
   # manager/Dockerfile rewrites the domain in default-ssl.conf only, before webserver-init runs
   assert 's/scenescape.intel.com/$CERTDOMAIN/g" /etc/apache2/sites-available/default-ssl.conf' in MANAGER_DOCKERFILE
-  ssl_conf = SSL_CONF.replace("scenescape.intel.com", certdomain)
-  for name, text in (("default-ssl.conf", ssl_conf), ("000-default.conf", _kubernetes_http_proxy_block())):
-    (tmp_path / name).write_text(text, encoding="utf-8")
-  script = _broker_ca_block().replace("/etc/apache2/sites-available", str(tmp_path))
-  subprocess.run(["bash", "-c", script], check=True, env={**os.environ, "CERTFILE": certfile})
-  return [(tmp_path / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")], ssl_conf
+  script = "\n".join(("CERTFILE=", _broker_cert_copy_block(), _broker_ca_block()))
+  script = script.replace("/etc/apache2/sites-available", str(sites)).replace("/etc/apache2/envvars", str(tmp_path / "envvars"))
+  subprocess.run(["bash", "-c", script], check=True, env=env)
+  confs = [(sites / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")]
+  return confs, ssl_conf, home, tmp_path / "envvars"
 
 
 @pytest.mark.parametrize("certdomain", ["scenescape.intel.com", "example.org", "cams.corp.example.com"])
 def test_brokerrootcert_applies_only_to_the_broker(tmp_path, certdomain):
-  broker_ca = "/home/www-data/broker-ca.pem"
-  confs, _ = _patched_confs(tmp_path, broker_ca, certdomain)
+  confs, _, home, _ = _run_broker_ca_steps(tmp_path, certdomain, "broker-ca.pem")
+  broker_ca = f"SSLProxyCACertificateFile {home}/broker-root-ca.pem"
   for conf in confs:
-    assert f"SSLProxyCACertificateFile {broker_ca}" in BROKER_PROXY.search(conf).group(1)
+    assert broker_ca in BROKER_PROXY.search(conf).group(1)
     outside = BROKER_PROXY.sub("", conf)
-    assert broker_ca not in outside
+    assert "broker-root-ca.pem" not in outside
     assert f"SSLProxyCACertificateFile {INTERNAL_CA}" in outside  # mapping/autocalibration keep the internal CA
 
 
 @pytest.mark.parametrize("certdomain", ["scenescape.intel.com", "example.org"])
 def test_without_brokerrootcert_the_internal_ca_is_kept(tmp_path, certdomain):
-  confs, ssl_conf = _patched_confs(tmp_path, "", certdomain)
+  confs, ssl_conf, _, _ = _run_broker_ca_steps(tmp_path, certdomain, "")
   assert confs == [ssl_conf, _kubernetes_http_proxy_block()]
+
+
+@pytest.mark.parametrize("cert_name", ["my ca.pem", "a&b.pem", "a#b.pem", "a\\b.pem", "a$b'c.pem"])
+def test_brokerrootcert_file_name_cannot_corrupt_the_apache_config(tmp_path, cert_name):
+  confs, ssl_conf, home, envvars = _run_broker_ca_steps(tmp_path, "scenescape.intel.com", cert_name)
+  for conf, original in zip(confs, (ssl_conf, _kubernetes_http_proxy_block())):
+    # exactly one line changes: the broker's CA file, now a fixed name Apache can always parse
+    changed = [(a, b) for a, b in zip(original.splitlines(), conf.splitlines()) if a != b]
+    assert len(changed) == 1 and len(conf.splitlines()) == len(original.splitlines())
+    assert changed[0][1].strip() == f"SSLProxyCACertificateFile {home}/broker-root-ca.pem"
+  assert (home / "broker-root-ca.pem").read_text(encoding="utf-8") == "PEM"
+  # the value exported for the manager's MQTT client must survive being sourced by a shell
+  out = subprocess.run(["bash", "-c", f'. "{envvars}"; printf %s "$BROKERROOTCERT"'], check=True, capture_output=True, text=True)
+  assert out.stdout == str(home / cert_name)
+
+
+def test_broker_accepts_certificate_chains_through_an_intermediate_ca():
+  # Apache's default SSLProxyVerifyDepth is 1: only a certificate signed directly by the trusted CA
+  for conf in (SSL_CONF, _kubernetes_http_proxy_block()):
+    depth = re.search(r"SSLProxyVerifyDepth\s+(\d+)", BROKER_PROXY.search(conf).group(1))
+    assert depth and int(depth.group(1)) >= 2
+    assert "SSLProxyVerifyDepth" not in BROKER_PROXY.sub("", conf)  # other backends keep the strict default

@@ -58,9 +58,9 @@ if [ -z "${BROKERROOTCERT}" ] ; then
     fi
 fi
 if [ -n "${BROKERROOTCERT}" ] ; then
-    CERTFILE=${WSHOME}/$(basename ${BROKERROOTCERT})
-    cp ${BROKERROOTCERT} ${CERTFILE}
-    echo "export BROKERROOTCERT=${CERTFILE}" >> /etc/apache2/envvars
+    CERTFILE=${WSHOME}/$(basename "${BROKERROOTCERT}")
+    cp "${BROKERROOTCERT}" "${CERTFILE}"
+    printf 'export BROKERROOTCERT=%q\n' "${CERTFILE}" >> /etc/apache2/envvars
 fi
 
 # In Kubernetes, serve the /mqtt proxy on port 80 as well, to use behind reverse proxies
@@ -78,6 +78,7 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     ProxyPassReverse /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
     <Proxy "wss://broker.scenescape.intel.com:1884/"> \
     SSLProxyCACertificateFile /run/secrets/certs/scenescape-ca.pem \
+    SSLProxyVerifyDepth 3 \
     </Proxy> \
     ProxyPass /mqtt wss://broker.scenescape.intel.com:1884/ \
     ProxyPassReverse /mqtt wss://broker.scenescape.intel.com:1884/ \
@@ -95,8 +96,12 @@ fi
 # the image build rewrites scenescape.intel.com to CERTDOMAIN in default-ssl.conf. Runs
 # before the broker host rewrite below.
 if [ -n "${CERTFILE}" ] ; then
+    # Fixed file name for Apache: the original name may contain characters (space, &, #, \)
+    # that are special in an Apache path or in the sed replacement below.
+    APACHE_BROKER_CA=${WSHOME}/broker-root-ca.pem
+    cp "${CERTFILE}" "${APACHE_BROKER_CA}"
     for CONF in default-ssl.conf 000-default.conf ; do
-        sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${CERTFILE}#" /etc/apache2/sites-available/${CONF}
+        sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${APACHE_BROKER_CA}#" /etc/apache2/sites-available/${CONF}
     done
 fi
 
