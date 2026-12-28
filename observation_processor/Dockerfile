@@ -46,6 +46,12 @@ ARG GROUP_ID=1001
 ENV WSUSER=scenescape
 ENV SCENESCAPE_HOME=/home/$WSUSER/Scenescape
 ENV PYTHONDONTWRITEBYTECODE=1
+
+# Hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
+
 ENV PATH="/opt/venv/bin:$PATH"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -62,12 +68,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g ${GROUP_ID} $WSUSER \
     && useradd -r -m -u ${USER_ID} -g ${GROUP_ID} -s /bin/bash $WSUSER
-
-# The service runs from /opt/venv, but the base image also ships its own system pip (24.0).
-# Absolute path: PATH already puts /opt/venv/bin first.
-COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
-RUN /usr/local/bin/pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
-    && rm -f /tmp/requirements-pip.txt
 
 COPY --from=scenescape-observation-processor-builder /opt/venv /opt/venv
 COPY --chown=${USER_ID}:${GROUP_ID} observation_processor/src /app
