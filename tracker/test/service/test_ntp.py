@@ -21,10 +21,10 @@ from python_on_whales import DockerClient
 from waiting import wait, TimeoutExpired
 
 from utils.docker import (
-    wait_for_readiness,
-    get_container_logs,
-    get_ntp_server_port,
-    POLL_INTERVAL,
+  wait_for_readiness,
+  get_container_logs,
+  get_ntp_server_port,
+  POLL_INTERVAL,
 )
 
 # Tolerance for offset comparison between tracker (C++) and ntplib (Python).
@@ -49,23 +49,23 @@ def tracker_service_ntp(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_INSECURE=true\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
-      f"TRACKER_NTP_SERVER=ntp-server\n"
-      f"TRACKER_NTP_SYNC_INTERVAL_S=60\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_INSECURE=true\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
+    f"TRACKER_NTP_SERVER=ntp-server\n"
+    f"TRACKER_NTP_SYNC_INTERVAL_S=60\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_file],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
-      compose_profiles=["ntp"],
+    compose_files=[compose_file],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
+    compose_profiles=["ntp"],
   )
 
   try:
@@ -123,7 +123,7 @@ def test_ntp_offset_matches_reference_implementation(tracker_service_ntp):
 
   match = re.search(r"NTP sync: offset=([+-]?\d+\.\d+)s", logs)
   assert match, f"Could not parse offset from NTP sync log line.\nLogs:\n{
-      logs}"
+    logs}"
   tracker_offset = float(match.group(1))
 
   host, port = get_ntp_server_port(docker)
@@ -137,13 +137,13 @@ def test_ntp_offset_matches_reference_implementation(tracker_service_ntp):
 
   diff = abs(tracker_offset - ntplib_offset)
   print(
-      f"\nNTP offset comparison:"
-      f"\n  tracker : {tracker_offset:+.6f}s"
-      f"\n  ntplib  : {ntplib_offset:+.6f}s"
-      f"\n  diff    : {diff:.6f}s (tolerance {_OFFSET_TOLERANCE_S}s)"
+    f"\nNTP offset comparison:"
+    f"\n  tracker : {tracker_offset:+.6f}s"
+    f"\n  ntplib  : {ntplib_offset:+.6f}s"
+    f"\n  diff    : {diff:.6f}s (tolerance {_OFFSET_TOLERANCE_S}s)"
   )
   assert diff < _OFFSET_TOLERANCE_S, (
-      f"Tracker offset ({tracker_offset:.6f}s) and ntplib offset "
-      f"({ntplib_offset:.6f}s) differ by {diff:.6f}s, "
-      f"which exceeds tolerance of {_OFFSET_TOLERANCE_S}s"
+    f"Tracker offset ({tracker_offset:.6f}s) and ntplib offset "
+    f"({ntplib_offset:.6f}s) differ by {diff:.6f}s, "
+    f"which exceeds tolerance of {_OFFSET_TOLERANCE_S}s"
   )

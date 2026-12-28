@@ -26,12 +26,12 @@ from python_on_whales import DockerClient
 from waiting import wait, TimeoutExpired
 
 from utils.docker import (
-    wait_for_readiness,
-    is_tracker_ready,
-    get_broker_host,
-    get_container_logs,
-    DEFAULT_TIMEOUT,
-    POLL_INTERVAL,
+  wait_for_readiness,
+  is_tracker_ready,
+  get_broker_host,
+  get_container_logs,
+  DEFAULT_TIMEOUT,
+  POLL_INTERVAL,
 )
 from utils.schema import validate_camera_input, validate_scene_output
 
@@ -51,7 +51,7 @@ def create_camera_detection_message(camera_id="atag-qcam1", timestamp=None, obje
   # Use current timestamp to avoid lag detection dropping the message
   if timestamp is None:
     timestamp = datetime.now(timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+      "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
   detection = {"id": object_id}
   if translation is None:
     if bbox is None:
@@ -68,13 +68,13 @@ def create_camera_detection_message(camera_id="atag-qcam1", timestamp=None, obje
     detection["confidence"] = confidence
 
   return {
-      "id": camera_id,
-      "timestamp": timestamp,
-      "objects": {
-          "thing": [
-              detection
-          ]
-      }
+    "id": camera_id,
+    "timestamp": timestamp,
+    "objects": {
+      "thing": [
+        detection
+      ]
+    }
   }
 
 
@@ -98,7 +98,7 @@ def send_detection_sequence(client, count=5, interval_ms=67):
     detection = create_camera_detection_message(object_id=1)
     validate_camera_input(detection)
     result = client.publish(camera_input_topic(
-        detection["id"]), json.dumps(detection), qos=1)
+      detection["id"]), json.dumps(detection), qos=1)
     result.wait_for_publish()
     timestamps.append(detection["timestamp"])
     if i < count - 1:
@@ -119,24 +119,24 @@ def tls_tracker_service(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_PORT=8883\n"
-      f"TRACKER_MQTT_INSECURE=false\n"
-      f"TRACKER_MQTT_TLS_CA_CERT=/run/secrets/ca_cert\n"
-      f"TRACKER_MQTT_TLS_CLIENT_CERT=/run/secrets/client_cert\n"
-      f"TRACKER_MQTT_TLS_CLIENT_KEY=/run/secrets/client_key\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_PORT=8883\n"
+    f"TRACKER_MQTT_INSECURE=false\n"
+    f"TRACKER_MQTT_TLS_CA_CERT=/run/secrets/ca_cert\n"
+    f"TRACKER_MQTT_TLS_CLIENT_CERT=/run/secrets/client_cert\n"
+    f"TRACKER_MQTT_TLS_CLIENT_KEY=/run/secrets/client_key\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_path],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
+    compose_files=[compose_path],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
   )
 
   try:
@@ -222,13 +222,13 @@ def test_mqtt_message_flow(tls_tracker_service):
     received_messages.append(json.loads(msg.payload.decode()))
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-tls-{uuid.uuid4().hex[:8]}"
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-tls-{uuid.uuid4().hex[:8]}"
   )
   client.tls_set(
-      ca_certs=str(certs.ca.cert_path),
-      certfile=str(certs.client.cert_path),
-      keyfile=str(certs.client.key_path),
+    ca_certs=str(certs.ca.cert_path),
+    certfile=str(certs.client.cert_path),
+    keyfile=str(certs.client.key_path),
   )
   client.on_message = on_message
   client.connect(host, port, keepalive=60)
@@ -241,9 +241,9 @@ def test_mqtt_message_flow(tls_tracker_service):
     send_detection_sequence(client, count=5, interval_ms=67)
 
     wait(
-        lambda: len(received_messages) > 0,
-        timeout_seconds=DEFAULT_TIMEOUT,
-        sleep_seconds=POLL_INTERVAL
+      lambda: len(received_messages) > 0,
+      timeout_seconds=DEFAULT_TIMEOUT,
+      sleep_seconds=POLL_INTERVAL
     )
 
     # Validate output against schema
@@ -282,13 +282,13 @@ def test_tracking_produces_reliable_tracks(tls_tracker_service):
     received_messages.append(json.loads(msg.payload.decode()))
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-tracking-{uuid.uuid4().hex[:8]}"
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-tracking-{uuid.uuid4().hex[:8]}"
   )
   client.tls_set(
-      ca_certs=str(certs.ca.cert_path),
-      certfile=str(certs.client.cert_path),
-      keyfile=str(certs.client.key_path),
+    ca_certs=str(certs.ca.cert_path),
+    certfile=str(certs.client.cert_path),
+    keyfile=str(certs.client.key_path),
   )
   client.on_message = on_message
   client.connect(host, port, keepalive=60)
@@ -311,9 +311,9 @@ def test_tracking_produces_reliable_tracks(tls_tracker_service):
       return False
 
     wait(
-        has_tracks,
-        timeout_seconds=10,
-        sleep_seconds=POLL_INTERVAL
+      has_tracks,
+      timeout_seconds=10,
+      sleep_seconds=POLL_INTERVAL
     )
 
     # Find a message with tracks
@@ -333,12 +333,12 @@ def test_tracking_produces_reliable_tracks(tls_tracker_service):
     # Additional type assertions
     track = track_message["objects"][0]
     assert isinstance(track["id"], str), f"Track id should be str, got {
-        type(track['id'])}"
+      type(track['id'])}"
     parsed_uuid = uuid.UUID(track["id"])  # Raises ValueError if not valid UUID
     assert parsed_uuid.version == 4, f"Track id should be UUID v4, got version {
-        parsed_uuid.version}"
+      parsed_uuid.version}"
     assert track["category"] == "thing", f"Category should be 'thing', got {
-        track['category']}"
+      track['category']}"
     assert len(track["translation"]) == 3, "Translation should have 3 elements"
     assert len(track["velocity"]) == 3, "Velocity should have 3 elements"
     assert len(track["angular_velocity"]
@@ -386,13 +386,13 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
     subscribed.set()
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-fusion-{uuid.uuid4().hex[:8]}"
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-fusion-{uuid.uuid4().hex[:8]}"
   )
   client.tls_set(
-      ca_certs=str(certs.ca.cert_path),
-      certfile=str(certs.client.cert_path),
-      keyfile=str(certs.client.key_path),
+    ca_certs=str(certs.ca.cert_path),
+    certfile=str(certs.client.cert_path),
+    keyfile=str(certs.client.key_path),
   )
   client.on_message = on_message
   client.on_subscribe = on_subscribe
@@ -402,36 +402,36 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
   try:
     client.subscribe(topic_scene_output, qos=1)
     assert subscribed.wait(
-        timeout=5), "MQTT scene-output subscription was not acknowledged"
+      timeout=5), "MQTT scene-output subscription was not acknowledged"
 
     # Send detections to real dual-camera scene
     metadata_qcam1 = {
-        "plate": {"label": "XYZ-789", "model_name": "lpr"},
-        "gender": {"label": "female", "confidence": 0.9, "model_name": "m1"},
-        "age": {"label": "adult", "model_name": "m1"}
+      "plate": {"label": "XYZ-789", "model_name": "lpr"},
+      "gender": {"label": "female", "confidence": 0.9, "model_name": "m1"},
+      "age": {"label": "adult", "model_name": "m1"}
     }
     metadata_qcam2 = {
-        "gender": {"label": "male", "confidence": 0.7, "model_name": "m1"},
-        "age": {"label": "senior", "model_name": "m1"}
+      "gender": {"label": "male", "confidence": 0.7, "model_name": "m1"},
+      "age": {"label": "senior", "model_name": "m1"}
     }
 
     # The scheduler dispatches every 66 ms. Publish both cameras back-to-back
     # and repeat faster than the dispatch period so each chunk sees both feeds.
     for i in range(40):
       timestamp = datetime.now(timezone.utc).strftime(
-          "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
       det_qcam1 = create_camera_detection_message(
-          camera_id="fusion-cam-1",
-          timestamp=timestamp,
-          object_id=1,
-          metadata=metadata_qcam1,
+        camera_id="fusion-cam-1",
+        timestamp=timestamp,
+        object_id=1,
+        metadata=metadata_qcam1,
       )
       det_qcam2 = create_camera_detection_message(
-          camera_id="fusion-cam-2",
-          timestamp=timestamp,
-          object_id=1,
-          metadata=metadata_qcam2,
+        camera_id="fusion-cam-2",
+        timestamp=timestamp,
+        object_id=1,
+        metadata=metadata_qcam2,
       )
 
       validate_camera_input(det_qcam1)
@@ -451,25 +451,25 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
           metadata = obj.get("metadata", {})
           if (metadata.get("plate", {}).get("label") == "XYZ-789" and
               metadata.get("gender", {}).get("label") == "female" and
-                  metadata.get("age", {}).get("label") == "senior"):
+              metadata.get("age", {}).get("label") == "senior"):
             return True
       return False
 
     try:
       wait(
-          has_fused_metadata,
-          timeout_seconds=DEFAULT_TIMEOUT,
-          sleep_seconds=POLL_INTERVAL
+        has_fused_metadata,
+        timeout_seconds=DEFAULT_TIMEOUT,
+        sleep_seconds=POLL_INTERVAL
       )
     except TimeoutExpired:
       observed_metadata = [
-          obj.get("metadata", {})
-          for msg in received_messages
-          for obj in msg.get("objects", [])
+        obj.get("metadata", {})
+        for msg in received_messages
+        for obj in msg.get("objects", [])
       ]
       pytest.fail(
-          f"No fused metadata received; last observed metadata: {
-              observed_metadata[-10:]}"
+        f"No fused metadata received; last observed metadata: {
+          observed_metadata[-10:]}"
       )
 
     candidate_message = None
@@ -481,7 +481,7 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
           continue
         if (metadata.get("plate", {}).get("label") == "XYZ-789" and
             metadata.get("gender", {}).get("label") == "female" and
-                metadata.get("age", {}).get("label") == "senior"):
+            metadata.get("age", {}).get("label") == "senior"):
           candidate_message = msg
           candidate_track = obj
           break
@@ -521,13 +521,13 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
     subscribed.set()
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-3d-rotation-{uuid.uuid4().hex[:8]}",
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-3d-rotation-{uuid.uuid4().hex[:8]}",
   )
   client.tls_set(
-      ca_certs=str(certs.ca.cert_path),
-      certfile=str(certs.client.cert_path),
-      keyfile=str(certs.client.key_path),
+    ca_certs=str(certs.ca.cert_path),
+    certfile=str(certs.client.cert_path),
+    keyfile=str(certs.client.key_path),
   )
   client.on_message = on_message
   client.on_subscribe = on_subscribe
@@ -538,19 +538,19 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
   try:
     client.subscribe(topic_scene_output, qos=1)
     assert subscribed.wait(
-        timeout=5), "MQTT scene-output subscription was not acknowledged"
+      timeout=5), "MQTT scene-output subscription was not acknowledged"
 
     for frame in range(40):
       message = create_camera_detection_message(
-          camera_id="fusion-cam-1",
-          object_id=1,
-          translation=[1.25, -2.5, 0.75],
-          size=[4.0, 1.8, 1.6],
-          rotation=sensor_rotation,
+        camera_id="fusion-cam-1",
+        object_id=1,
+        translation=[1.25, -2.5, 0.75],
+        size=[4.0, 1.8, 1.6],
+        rotation=sensor_rotation,
       )
       validate_camera_input(message)
       result = client.publish(camera_input_topic(
-          "fusion-cam-1"), json.dumps(message), qos=1)
+        "fusion-cam-1"), json.dumps(message), qos=1)
       result.wait_for_publish()
       if frame < 39:
         time.sleep(0.04)
@@ -569,9 +569,9 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
       return None
 
     wait(
-        lambda: find_expected_track() is not None,
-        timeout_seconds=DEFAULT_TIMEOUT,
-        sleep_seconds=POLL_INTERVAL,
+      lambda: find_expected_track() is not None,
+      timeout_seconds=DEFAULT_TIMEOUT,
+      sleep_seconds=POLL_INTERVAL,
     )
     track = find_expected_track()
     assert track is not None, "Published track rotation did not match the 3D detector yaw"

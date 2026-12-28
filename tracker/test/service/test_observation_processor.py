@@ -62,39 +62,39 @@ def tracker_environment(tls_certs, name, remote=True, timeout_ms=50, mock_status
   project_name = f"tracker-{name}-{uuid.uuid4().hex[:8]}"
   env_file = tls_certs.temp_dir / f".env-{project_name}"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_LOG_LEVEL=info\n"
-      f"TRACKER_MQTT_INSECURE=true\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
-      f"TRACKER_METRICS_ENABLED=true\n"
-      f"TRACKER_METRICS_EXPORT_INTERVAL_S=1\n"
-      f"TRACKER_EXPERIMENTAL_OBSERVATION_PROCESSOR={
-          'true' if remote else 'false'}\n"
-      f"TRACKER_OBSERVATION_PROCESSOR_HOST=mock-observation-processor\n"
-      f"TRACKER_OBSERVATION_PROCESSOR_PORT=50052\n"
-      f"TRACKER_OBSERVATION_PROCESSOR_INSECURE=true\n"
-      f"TRACKER_OBSERVATION_PROCESSOR_TIMEOUT_MS={timeout_ms}\n"
-      f"MOCK_OBSERVATION_PROCESSOR_STATUS={mock_status}\n"
-      f"MOCK_OBSERVATION_PROCESSOR_DELAY_MS={mock_delay_ms}\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_LOG_LEVEL=info\n"
+    f"TRACKER_MQTT_INSECURE=true\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
+    f"TRACKER_METRICS_ENABLED=true\n"
+    f"TRACKER_METRICS_EXPORT_INTERVAL_S=1\n"
+    f"TRACKER_EXPERIMENTAL_OBSERVATION_PROCESSOR={
+      'true' if remote else 'false'}\n"
+    f"TRACKER_OBSERVATION_PROCESSOR_HOST=mock-observation-processor\n"
+    f"TRACKER_OBSERVATION_PROCESSOR_PORT=50052\n"
+    f"TRACKER_OBSERVATION_PROCESSOR_INSECURE=true\n"
+    f"TRACKER_OBSERVATION_PROCESSOR_TIMEOUT_MS={timeout_ms}\n"
+    f"MOCK_OBSERVATION_PROCESSOR_STATUS={mock_status}\n"
+    f"MOCK_OBSERVATION_PROCESSOR_DELAY_MS={mock_delay_ms}\n"
   )
   docker = DockerClient(
-      compose_files=[service_dir / "compose.yml"],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
-      compose_profiles=["observation-processor"] if remote else [],
+    compose_files=[service_dir / "compose.yml"],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
+    compose_profiles=["observation-processor"] if remote else [],
   )
   try:
     print(f"\nStarting observation processor environment: {project_name}")
     if remote:
       docker.compose.up(
-          services=["mock-observation-processor"], build=True, detach=True, wait=True)
+        services=["mock-observation-processor"], build=True, detach=True, wait=True)
     docker.compose.up(
-        services=["broker", "otel-collector", "tracker"], detach=True, wait=False)
+      services=["broker", "otel-collector", "tracker"], detach=True, wait=False)
     try:
       wait_for_readiness(docker, timeout=30)
     except Exception:
@@ -129,7 +129,7 @@ def scene_output_client(docker, categories=(CATEGORY,)):
     client.subscribe([(f"scenescape/data/scene/{SCENE_ID}/{category}", 1)
                       for category in categories])
     assert subscribed.wait(
-        timeout=5), "Scene output subscription was not acknowledged"
+      timeout=5), "Scene output subscription was not acknowledged"
     yield client, received
   finally:
     client.loop_stop()
@@ -148,7 +148,7 @@ def send_detections(client, count, interval_s, cameras=(CAMERA_ID,), boxes=(BBOX
   sent = {}
   for _ in range(count):
     timestamp = datetime.now(timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+      "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
     sent[timestamp] = time.monotonic()
     for camera_id in cameras:
       message = {"id": camera_id, "timestamp": timestamp, "objects": objects}
@@ -161,7 +161,7 @@ def send_detections(client, count, interval_s, cameras=(CAMERA_ID,), boxes=(BBOX
 def last_objects(received, category=CATEGORY):
   for _, message in reversed(received):
     objects = [obj for obj in message.get(
-        "objects", []) if obj["category"] == category]
+      "objects", []) if obj["category"] == category]
     if objects:
       return objects
   return []
@@ -251,20 +251,20 @@ def test_observation_processor_measurements_drive_tracks(tls_certs):
                    "translation"] for category in TRANSLATION_HEIGHTS)
     assert distance(tall, short) < 0.01, (tall, short)
     assert tall[2] - short[2] == pytest.approx(
-        -(TRANSLATION_HEIGHTS["tall"] - TRANSLATION_HEIGHTS["short"]) / 2, abs=0.01), (tall, short)
+      -(TRANSLATION_HEIGHTS["tall"] - TRANSLATION_HEIGHTS["short"]) / 2, abs=0.01), (tall, short)
 
     mock_logs = get_container_logs(docker, "mock-observation-processor")
     assert (f"scene={SCENE_ID} camera={CAMERA_ID} mode=CONDITIONING_MODE_AUTO detections=1 "
             f"categories={CATEGORY}") in mock_logs
     tracker_logs = get_container_logs(docker, "tracker")
     assert "Experimental observation processor enabled: mock-observation-processor:50052" \
-        in tracker_logs
+      in tracker_logs
     assert "Observation processor call failed" not in tracker_logs
 
 
 @pytest.mark.parametrize("failure", [
-    {"mock_status": "UNAVAILABLE", "reason": "UNAVAILABLE"},
-    {"mock_delay_ms": 300, "timeout_ms": 30, "reason": "DEADLINE_EXCEEDED"},
+  {"mock_status": "UNAVAILABLE", "reason": "UNAVAILABLE"},
+  {"mock_delay_ms": 300, "timeout_ms": 30, "reason": "DEADLINE_EXCEEDED"},
 ], ids=["unavailable", "deadline"])
 def test_observation_processor_failure_keeps_local_processing(tls_certs, failure):
   """Failed calls keep the local processing, are counted and logged; the tracker keeps running.
@@ -282,8 +282,8 @@ def test_observation_processor_failure_keeps_local_processing(tls_certs, failure
 
     track = last_track(received)
     assert distance(track["translation"], REMOTE_POSITION) > 0.5, \
-        f"Expected the local processing, got the remote position {
-        track['translation']}"
+      f"Expected the local processing, got the remote position {
+      track['translation']}"
     assert abs(track["translation"][2]) < 0.01, track["translation"]
     assert_uncertainty(track, z_measured=False)
     validate_scene_output(last_message(received))
@@ -295,13 +295,13 @@ def test_observation_processor_failure_keeps_local_processing(tls_certs, failure
     wait(failure_exported, timeout_seconds=15, sleep_seconds=0.5)
     tracker_logs = get_container_logs(docker, "tracker")
     assert f"Observation processor call failed for scope {SCENE_ID}/{CATEGORY}, camera '{CAMERA_ID}' " \
-        f"({reason})" in tracker_logs
+      f"({reason})" in tracker_logs
     assert docker.compose.ps(services=["tracker"])[0].state.running
 
 
 WORKLOADS = {
-    "1x1": (CAMERA_IDS[:1], (BBOX,)),
-    "2x50": (CAMERA_IDS, GRID_BOXES),
+  "1x1": (CAMERA_IDS[:1], (BBOX,)),
+  "2x50": (CAMERA_IDS, GRID_BOXES),
 }
 
 
@@ -321,10 +321,10 @@ def test_observation_processor_latency_impact(tls_certs, workload):
   """
   cameras, boxes = WORKLOADS[workload]
   configurations = [
-      ("local processing", {"remote": False}),
-      ("remote, mock 0 ms", {"remote": True, "timeout_ms": 100}),
-      ("remote, mock 20 ms", {"remote": True,
-       "timeout_ms": 100, "mock_delay_ms": 20}),
+    ("local processing", {"remote": False}),
+    ("remote, mock 0 ms", {"remote": True, "timeout_ms": 100}),
+    ("remote, mock 20 ms", {"remote": True,
+                            "timeout_ms": 100, "mock_delay_ms": 20}),
   ]
   frames = 100
   # 77 ms is not a multiple of the 66.7 ms chunk interval, so frames arrive at all chunk phases.
@@ -343,15 +343,15 @@ def test_observation_processor_latency_impact(tls_certs, workload):
       count, transform_mean = histogram_mean_ms(get_container_logs(docker, "otel-collector"),
                                                 TRANSFORM_METRIC)
       results[label] = {
-          "objects": last_objects(received),
-          "frames_out": len(latencies),
-          "transform_count": count,
-          "transform_mean_ms": transform_mean,
-          "e2e_median_ms": statistics.median(latencies) if latencies else math.nan,
-          "e2e_p95_ms": (statistics.quantiles(latencies, n=20)[-1]
-                         if len(latencies) >= 20 else math.nan),
-          "remote_failed": "Observation processor call failed" in
-                           get_container_logs(docker, "tracker"),
+        "objects": last_objects(received),
+        "frames_out": len(latencies),
+        "transform_count": count,
+        "transform_mean_ms": transform_mean,
+        "e2e_median_ms": statistics.median(latencies) if latencies else math.nan,
+        "e2e_p95_ms": (statistics.quantiles(latencies, n=20)[-1]
+                       if len(latencies) >= 20 else math.nan),
+        "remote_failed": "Observation processor call failed" in
+        get_container_logs(docker, "tracker"),
       }
 
   print(f"\nObservation processor impact ({len(cameras)} camera(s) x {len(boxes)} detection(s) per "
@@ -361,25 +361,25 @@ def test_observation_processor_latency_impact(tls_certs, workload):
   for label, result in results.items():
     print(f"{label:<22}{result['frames_out']:>11}{len(result['objects']):>8}"
           f"{result['transform_mean_ms']:>19.2f}{
-        result['e2e_median_ms']:>15.1f}"
-        f"{result['e2e_p95_ms']:>12.1f}")
+      result['e2e_median_ms']:>15.1f}"
+      f"{result['e2e_p95_ms']:>12.1f}")
 
   for label, result in results.items():
     assert result["objects"], f"{label}: no tracks"
     assert result["frames_out"] >= frames * 0.8, f"{label}: too few frames out"
     assert result["transform_count"] > 0, f"{
-        label}: no transform stage samples"
+      label}: no transform stage samples"
   local = results["local processing"]
   remote = results["remote, mock 0 ms"]
   delayed = results["remote, mock 20 ms"]
   assert remote_fraction(
-      local["objects"], boxes) < 0.5, "local tracks are not at mock positions"
+    local["objects"], boxes) < 0.5, "local tracks are not at mock positions"
   for result in (remote, delayed):
     assert remote_fraction(
-        result["objects"], boxes) == 1.0, "tracks follow the mock measurements"
+      result["objects"], boxes) == 1.0, "tracks follow the mock measurements"
     assert len(result["objects"]) >= 0.9 * \
-        len(boxes), "the cameras' detections fuse into tracks"
+      len(boxes), "the cameras' detections fuse into tracks"
     assert not result["remote_failed"], "no call failed or timed out"
   assert remote["transform_mean_ms"] < 100.0, "the call deadline bounds the transform stage"
   assert 20.0 <= delayed["transform_mean_ms"] < 100.0, \
-      "the observation processor call is on the transform stage path"
+    "the observation processor call is on the transform stage path"

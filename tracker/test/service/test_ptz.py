@@ -58,17 +58,17 @@ ADMISSION_TIMEOUT_S = 20
 DETECTION_BOX = {"x": 300, "y": 160, "width": 40, "height": 80}
 
 PTZ_ENV = (
-    "TRACKER_MQTT_INSECURE=true\n"
-    "TRACKER_SCENES_SOURCE=file\n"
-    "TRACKER_SCENES_FILE_PATH=/test-fixtures/ptz-test-scene.json\n"
-    "TRACKER_NTP_SERVER=ntp-server\n"
-    "TRACKER_NTP_SYNC_INTERVAL_S=60\n"
-    "TRACKER_PTZ_MAX_POSE_AGE_S=0.5\n"
-    "TRACKER_PTZ_MAX_CLOCK_OFFSET_S=0.25\n"
-    "TRACKER_PTZ_MAX_DETECTION_PIPELINE_LATENCY_S=0.5\n"
-    "TRACKER_PTZ_MAX_DETECTION_TIMESTAMP_UNCERTAINTY_S=0.05\n"
-    "TRACKER_PTZ_ASSIGNMENTS_PATH=/test-fixtures/ptz-assignments.json\n"
-    "TRACKER_PTZ_SHADOW_SAMPLE_EVERY_N=1\n"
+  "TRACKER_MQTT_INSECURE=true\n"
+  "TRACKER_SCENES_SOURCE=file\n"
+  "TRACKER_SCENES_FILE_PATH=/test-fixtures/ptz-test-scene.json\n"
+  "TRACKER_NTP_SERVER=ntp-server\n"
+  "TRACKER_NTP_SYNC_INTERVAL_S=60\n"
+  "TRACKER_PTZ_MAX_POSE_AGE_S=0.5\n"
+  "TRACKER_PTZ_MAX_CLOCK_OFFSET_S=0.25\n"
+  "TRACKER_PTZ_MAX_DETECTION_PIPELINE_LATENCY_S=0.5\n"
+  "TRACKER_PTZ_MAX_DETECTION_TIMESTAMP_UNCERTAINTY_S=0.05\n"
+  "TRACKER_PTZ_ASSIGNMENTS_PATH=/test-fixtures/ptz-assignments.json\n"
+  "TRACKER_PTZ_SHADOW_SAMPLE_EVERY_N=1\n"
 )
 
 
@@ -101,23 +101,23 @@ class PositioningDriver:
   def _pose(self, now):
     self.sequence += 1
     payload = {
-        "schema_version": 1, "source_id": SOURCE_ID, "timestamp": iso(now),
-        "valid_until": iso(now + timedelta(seconds=1)), "sequence": self.sequence,
-        "motion_state": self.motion_state, "sample_age_s": 0.0,
-        "timestamp_uncertainty_s": 0.01, "calibration_version": CALIBRATION_VERSION,
+      "schema_version": 1, "source_id": SOURCE_ID, "timestamp": iso(now),
+      "valid_until": iso(now + timedelta(seconds=1)), "sequence": self.sequence,
+      "motion_state": self.motion_state, "sample_age_s": 0.0,
+      "timestamp_uncertainty_s": 0.01, "calibration_version": CALIBRATION_VERSION,
     }
     if self.motion_state == "stationary":
       payload.update({
-          "valid": True,
-          "pose": {"frame_id": f"scene:{SCENE_ID}", "transform_direction": "scene_from_camera",
-                   "matrix_layout": "row_major", "matrix_4x4": pose_matrix(),
-                   "translation_unit": "m"},
-          "quality": {"score": 0.9, "temporal_score": 0.9, "calibration_score": 0.9,
-                      "reprojection_rms_px": 1.0},
+        "valid": True,
+        "pose": {"frame_id": f"scene:{SCENE_ID}", "transform_direction": "scene_from_camera",
+                 "matrix_layout": "row_major", "matrix_4x4": pose_matrix(),
+                 "translation_unit": "m"},
+        "quality": {"score": 0.9, "temporal_score": 0.9, "calibration_score": 0.9,
+                    "reprojection_rms_px": 1.0},
       })
     else:
       payload.update(
-          {"valid": False, "invalid_reason": "invalid_pose", "reason_detail": "moving"})
+        {"valid": False, "invalid_reason": "invalid_pose", "reason_detail": "moving"})
     return payload
 
   def _poses(self):
@@ -129,12 +129,12 @@ class PositioningDriver:
   def _detections(self):
     while not self._stop.is_set():
       acquired = datetime.now(timezone.utc) - \
-          timedelta(seconds=ACQUISITION_DELAY_S)
+        timedelta(seconds=ACQUISITION_DELAY_S)
       for camera_id in (SOURCE_ID, UNASSIGNED_ID):
         message = {"id": camera_id, "timestamp": iso(acquired),
                    "objects": {"thing": [{"id": 1, "bounding_box_px": DETECTION_BOX}]}}
         self.client.publish(
-            f"scenescape/data/camera/{camera_id}", json.dumps(message), qos=0)
+          f"scenescape/data/camera/{camera_id}", json.dumps(message), qos=0)
       self._stop.wait(DETECTION_PERIOD_S)
 
   def start(self):
@@ -154,19 +154,19 @@ def ptz_service(tls_certs, mode_env):
   project_name = f"tracker-ptz-{uuid.uuid4().hex[:8]}"
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      + PTZ_ENV + mode_env)
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    + PTZ_ENV + mode_env)
   docker = DockerClient(
-      compose_files=[service_dir / "compose.yml",
-                     service_dir / "compose.override.yml"],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
-      compose_profiles=["ntp"],
+    compose_files=[service_dir / "compose.yml",
+                   service_dir / "compose.override.yml"],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
+    compose_profiles=["ntp"],
   )
   docker.compose.up(services=["ntp-server"], detach=True, wait=True)
   docker.compose.up(detach=True, wait=False)
@@ -257,7 +257,7 @@ def test_enforce_gates_until_dwell_then_projects_with_pose(ptz_enforce):
          timeout_seconds=ADMISSION_TIMEOUT_S, sleep_seconds=0.2,
          waiting_for="tracks projected with the PoseContext")
     assert not any(near(t, 0.0, 0.0) for t in output.tracks()), \
-        "a PTZ detection was projected with the static home pose"
+      "a PTZ detection was projected with the static home pose"
   finally:
     driver.stop()
     output.close()
@@ -290,13 +290,13 @@ def test_shadow_keeps_static_tracking_and_records_decisions(ptz_shadow):
     output.clear()
     time.sleep(1.0)
     assert output.tracks() and all(not near(t, POSE_X, POSE_Y) for t in output.tracks()), \
-        "shadow mode changed the projection of live tracks"
+      "shadow mode changed the projection of live tracks"
   finally:
     driver.stop()
     output.close()
 
   records = [r for r in shadow_records(
-      ptz_shadow) if r["source_id"] == SOURCE_ID]
+    ptz_shadow) if r["source_id"] == SOURCE_ID]
   assert all(r["run_id"] == "service-shadow" and r["profile"] == "tracker"
              and r["mode"] == "shadow" for r in records)
   assert any(r["reason_detail"] == "moving" for r in records)
@@ -308,4 +308,4 @@ def test_shadow_keeps_static_tracking_and_records_decisions(ptz_shadow):
   first_admitted = records.index(admitted[0])
   later = records[first_admitted:]
   assert any(r["reason_detail"] == "dwell_incomplete" for r in later), \
-      "a resolver session change must reset the dwell"
+    "a resolver session change must reset the dwell"

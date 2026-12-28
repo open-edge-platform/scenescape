@@ -32,19 +32,19 @@ def test_telemetry_lifecycle(tracker_service_otel):
   print("\nPhase 1: Checking OTel initialization...")
   tracker_logs = get_container_logs(docker_compose, "tracker")
   assert "OpenTelemetry metrics initialized" in tracker_logs, \
-      f"Expected metrics init log. Tracker logs:\n{tracker_logs[-1000:]}"
+    f"Expected metrics init log. Tracker logs:\n{tracker_logs[-1000:]}"
   assert "OpenTelemetry tracing initialized" in tracker_logs, \
-      f"Expected tracing init log. Tracker logs:\n{tracker_logs[-1000:]}"
+    f"Expected tracing init log. Tracker logs:\n{tracker_logs[-1000:]}"
   print("  ✓ Metrics and tracing initialized")
 
   # Phase 2: Verify collector is running and OTLP endpoint is active
   print("\nPhase 2: Checking collector readiness...")
   collector_logs = get_container_logs(docker_compose, "otel-collector")
   assert "Starting GRPC server" in collector_logs, \
-      f"Expected GRPC server start log. Collector logs:\n{
-          collector_logs[-1000:]}"
+    f"Expected GRPC server start log. Collector logs:\n{
+      collector_logs[-1000:]}"
   assert "Everything is ready" in collector_logs, \
-      f"Expected ready log. Collector logs:\n{collector_logs[-1000:]}"
+    f"Expected ready log. Collector logs:\n{collector_logs[-1000:]}"
   print("  ✓ Collector OTLP endpoint active")
 
   # Phase 3: Graceful shutdown with telemetry flush
@@ -63,11 +63,11 @@ def test_telemetry_lifecycle(tracker_service_otel):
 
   exit_code = container_info.state.exit_code
   assert exit_code == 0, \
-      f"Expected exit code 0, got {exit_code}"
+    f"Expected exit code 0, got {exit_code}"
 
   logs = docker.container.logs(tracker_container.id)
   assert "OpenTelemetry metrics shut down" in logs, \
-      f"Expected metrics shutdown log. Logs:\n{logs[-1000:]}"
+    f"Expected metrics shutdown log. Logs:\n{logs[-1000:]}"
   assert "OpenTelemetry tracing shut down" in logs, \
-      f"Expected tracing shutdown log. Logs:\n{logs[-1000:]}"
+    f"Expected tracing shutdown log. Logs:\n{logs[-1000:]}"
   print(f"  ✓ Telemetry shut down cleanly (exit code: {exit_code})")

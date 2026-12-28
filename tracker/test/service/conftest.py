@@ -49,20 +49,20 @@ def tracker_service(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_INSECURE=true\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_INSECURE=true\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_file],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
+    compose_files=[compose_file],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
   )
 
   try:
@@ -95,20 +95,20 @@ def tracker_service_delayed_broker(tls_certs):
   # Write .env file in temp directory
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_INSECURE=true\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_INSECURE=true\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_file],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
+    compose_files=[compose_file],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
   )
 
   try:
@@ -154,25 +154,25 @@ def tracker_service_otel(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_INSECURE=true\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
-      f"TRACKER_METRICS_ENABLED=true\n"
-      f"TRACKER_TRACING_ENABLED=true\n"
-      f"TRACKER_OTLP_ENDPOINT=otel-collector:4317\n"
-      f"TRACKER_METRICS_EXPORT_INTERVAL_S=5\n"
-      f"TRACKER_TRACING_EXPORT_INTERVAL_S=2\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_INSECURE=true\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
+    f"TRACKER_METRICS_ENABLED=true\n"
+    f"TRACKER_TRACING_ENABLED=true\n"
+    f"TRACKER_OTLP_ENDPOINT=otel-collector:4317\n"
+    f"TRACKER_METRICS_EXPORT_INTERVAL_S=5\n"
+    f"TRACKER_TRACING_EXPORT_INTERVAL_S=2\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_file],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
+    compose_files=[compose_file],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
   )
 
   try:
@@ -202,25 +202,25 @@ def tls_tracker_service_with_fusion_scene(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_MQTT_PORT=8883\n"
-      f"TRACKER_MQTT_INSECURE=false\n"
-      f"TRACKER_MQTT_TLS_CA_CERT=/run/secrets/ca_cert\n"
-      f"TRACKER_MQTT_TLS_CLIENT_CERT=/run/secrets/client_cert\n"
-      f"TRACKER_MQTT_TLS_CLIENT_KEY=/run/secrets/client_key\n"
-      f"TRACKER_SCENES_SOURCE=file\n"
-      f"TRACKER_SCENES_FILE_PATH=/test-fixtures/fusion-test-scene.json\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_MQTT_PORT=8883\n"
+    f"TRACKER_MQTT_INSECURE=false\n"
+    f"TRACKER_MQTT_TLS_CA_CERT=/run/secrets/ca_cert\n"
+    f"TRACKER_MQTT_TLS_CLIENT_CERT=/run/secrets/client_cert\n"
+    f"TRACKER_MQTT_TLS_CLIENT_KEY=/run/secrets/client_key\n"
+    f"TRACKER_SCENES_SOURCE=file\n"
+    f"TRACKER_SCENES_FILE_PATH=/test-fixtures/fusion-test-scene.json\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_path, str(service_dir / "compose.override.yml")],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
+    compose_files=[compose_path, str(service_dir / "compose.override.yml")],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
   )
 
   try:
@@ -264,22 +264,22 @@ def tracker_service_api(tls_certs):
 
   env_file = tls_certs.temp_dir / ".env"
   env_file.write_text(
-      f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
-      f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
-      f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
-      f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
-      f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
-      f"TRACKER_SCENES_SOURCE=api\n"
-      f"TRACKER_MANAGER_URL=http://mock-manager:8000\n"
-      f"TRACKER_MANAGER_AUTH_PATH=/run/secrets/mock-auth\n"
+    f"TLS_CA_CERT_FILE={tls_certs.ca.cert_path}\n"
+    f"TLS_SERVER_CERT_FILE={tls_certs.server.cert_path}\n"
+    f"TLS_SERVER_KEY_FILE={tls_certs.server.key_path}\n"
+    f"TLS_CLIENT_CERT_FILE={tls_certs.client.cert_path}\n"
+    f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
+    f"TRACKER_SCENES_SOURCE=api\n"
+    f"TRACKER_MANAGER_URL=http://mock-manager:8000\n"
+    f"TRACKER_MANAGER_AUTH_PATH=/run/secrets/mock-auth\n"
   )
 
   docker = DockerClient(
-      compose_files=[compose_file],
-      compose_project_name=project_name,
-      compose_project_directory=str(service_dir),
-      compose_env_files=[str(env_file)],
-      compose_profiles=["api"],
+    compose_files=[compose_file],
+    compose_project_name=project_name,
+    compose_project_directory=str(service_dir),
+    compose_env_files=[str(env_file)],
+    compose_profiles=["api"],
   )
 
   try:

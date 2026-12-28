@@ -23,10 +23,10 @@ import paho.mqtt.client as mqtt
 from waiting import wait
 
 from utils.docker import (
-    get_container_logs,
-    is_tracker_ready,
-    DEFAULT_TIMEOUT,
-    POLL_INTERVAL,
+  get_container_logs,
+  is_tracker_ready,
+  DEFAULT_TIMEOUT,
+  POLL_INTERVAL,
 )
 
 # Expected camera/scene from test-scenes-api.json (same UIDs as config/scenes.json)
@@ -53,24 +53,24 @@ def test_api_scene_loading(tracker_service_api):
 
   # Tracker should already be ready (fixture waits for readiness)
   assert is_tracker_ready(
-      docker), "Tracker should be ready after API scene loading"
+    docker), "Tracker should be ready after API scene loading"
 
   # Verify logs confirm API loading path was used
   logs = get_container_logs(docker, "tracker")
   assert "Authenticated with Manager API" in logs, \
-      f"Expected auth log. Got:\n{logs[-500:]}"
+    f"Expected auth log. Got:\n{logs[-500:]}"
   assert "Fetched scenes from Manager API" in logs, \
-      f"Expected fetch log. Got:\n{logs[-500:]}"
+    f"Expected fetch log. Got:\n{logs[-500:]}"
   assert "Loaded 2 scenes from Manager API" in logs, \
-      f"Expected '2 scenes' log. Got:\n{logs[-500:]}"
+    f"Expected '2 scenes' log. Got:\n{logs[-500:]}"
   assert "Loaded 2 scenes with 4 cameras" in logs, \
-      f"Expected '4 cameras' log. Got:\n{logs[-500:]}"
+    f"Expected '4 cameras' log. Got:\n{logs[-500:]}"
 
   # Verify subscriptions for all cameras from API-loaded scenes
   for camera_uid in EXPECTED_CAMERA_UIDS:
     expected_topic = f"scenescape/data/camera/{camera_uid}"
     assert expected_topic in logs, \
-        f"Expected subscription to {expected_topic}. Got:\n{logs[-500:]}"
+      f"Expected subscription to {expected_topic}. Got:\n{logs[-500:]}"
 
   print("\nAPI scene loading verified: auth -> fetch -> transform -> subscribe")
 
@@ -103,8 +103,8 @@ def test_api_scene_message_flow(tracker_service_api):
     received_messages.append(json.loads(msg.payload.decode()))
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-api-{uuid.uuid4().hex[:8]}"
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-api-{uuid.uuid4().hex[:8]}"
   )
   client.on_message = on_message
   client.connect("localhost", broker_port, keepalive=60)
@@ -119,18 +119,18 @@ def test_api_scene_message_flow(tracker_service_api):
     # before RobotVision produces reliable tracks)
     for i in range(5):
       timestamp = datetime.now(timezone.utc).strftime(
-          "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
       detection = {
-          "id": "atag-qcam1",
-          "timestamp": timestamp,
-          "objects": {
-              "thing": [
+        "id": "atag-qcam1",
+        "timestamp": timestamp,
+        "objects": {
+          "thing": [
                   {
-                      "id": 1,
-                      "bounding_box_px": {"x": 100, "y": 50, "width": 80, "height": 200}
+                    "id": 1,
+                    "bounding_box_px": {"x": 100, "y": 50, "width": 80, "height": 200}
                   }
-              ]
-          }
+          ]
+        }
       }
       result = client.publish(TOPIC_CAMERA_INPUT, json.dumps(detection), qos=1)
       result.wait_for_publish()
@@ -139,13 +139,13 @@ def test_api_scene_message_flow(tracker_service_api):
 
     # Wait for scene output
     wait(
-        lambda: len(received_messages) > 0,
-        timeout_seconds=DEFAULT_TIMEOUT,
-        sleep_seconds=POLL_INTERVAL
+      lambda: len(received_messages) > 0,
+      timeout_seconds=DEFAULT_TIMEOUT,
+      sleep_seconds=POLL_INTERVAL
     )
 
     assert len(
-        received_messages) > 0, "Should receive scene output from API-loaded scene"
+      received_messages) > 0, "Should receive scene output from API-loaded scene"
     print(f"\nAPI message flow verified: received {
           len(received_messages)} scene output(s)")
 
