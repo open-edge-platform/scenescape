@@ -410,7 +410,7 @@ The ohsome key is used only by the manager server and is not sent to the browser
 ### Rotation
 
 1. Create a new restricted key or token at the provider.
-2. Update the environment variable in your deployment configuration or secret store and restart the web container (`docker compose up -d web`).
+2. Update the keys in your deployment configuration or secret store, then reload the updated variables into the shell running Compose (for the external file example above: `set -a; . ~/scenescape-map-keys.env; set +a`). Apply them with `docker compose up -d web`.
 3. Verify that map pages load, then delete the old key at the provider.
 4. Rotate at least every 90 days, and immediately after a suspected leak, an administrator leaving, or unexplained usage spikes.
 
