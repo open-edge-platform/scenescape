@@ -9,6 +9,7 @@ import {
   PTZ_MAX_PAYLOAD_CHARS,
   classifyPTZPose,
   invalidateFrameGate,
+  isPTZAway,
   parsePTZMatrixRows,
   parsePTZPose,
   ptzDisplayRows,
@@ -34,6 +35,7 @@ import type { SceneCameraBootstrap } from "../scene/types";
  * `CameraEntity` fields, so a live pose can neither dirty nor be saved.
  */
 export interface PTZLiveCamera {
+  sensorId: string;
   state: PTZPoseState;
   home: PTZHome;
   gate: PTZFrameGate;
@@ -43,7 +45,7 @@ interface PTZStore {
   /** Only cameras with a `ptz_calibration` block have an entry. */
   cameras: Record<string, PTZLiveCamera>;
   /** Keep exactly these cameras tracked; new ones start with the home loading. */
-  track: (cameraIds: string[]) => void;
+  track: (cameras: { id: string; sensorId: string }[]) => void;
   applyPose: (
     cameraId: string,
     msg: PTZPoseMsg,
@@ -100,7 +102,7 @@ function settle(
   if (before !== after && !ptzRowsClose(before, after)) {
     gate = invalidateFrameGate(gate);
   }
-  return { state, home, gate };
+  return { ...prev, state, home, gate };
 }
 
 function unchanged(prev: PTZLiveCamera, next: PTZLiveCamera): boolean {
@@ -130,12 +132,13 @@ export const usePTZStore = create<PTZStore>()((set, get) => {
   };
   return {
     cameras: {},
-    track: (cameraIds) =>
+    track: (targets) =>
       set((s) => {
-        const keep = new Set(cameraIds);
+        const keep = new Set(targets.map((t) => t.id));
         const cameras: Record<string, PTZLiveCamera> = {};
-        for (const id of cameraIds) {
+        for (const { id, sensorId } of targets) {
           cameras[id] = s.cameras[id] ?? {
+            sensorId,
             state: { kind: "none" },
             home: { status: "loading" },
             gate: INITIAL_FRAME_GATE,
@@ -164,6 +167,22 @@ export const usePTZStore = create<PTZStore>()((set, get) => {
 });
 
 export const getPTZState = usePTZStore.getState;
+
+/** True while a PTZ camera is moving, unknown, or rotated away from home. */
+export function ptzBlocksSave(cameraId: string): boolean {
+  const cam = getPTZState().cameras[cameraId];
+  return cam !== undefined && isPTZAway(cam.state, cam.home);
+}
+
+/** Gate generation of the PTZ camera with this sensor id, or null if none. */
+export function ptzGenerationForSensor(sensorId: string): number | null {
+  for (const cam of Object.values(getPTZState().cameras)) {
+    if (cam.sensorId === sensorId) {
+      return cam.gate.generation;
+    }
+  }
+  return null;
+}
 
 /** Load the stored home pose (REST `pose_matrix`) for one PTZ camera. */
 export async function loadPTZHome(
@@ -205,7 +224,9 @@ export function usePTZPose(
     const targets = sceneId
       ? (JSON.parse(targetsKey) as [string, string, string][])
       : [];
-    usePTZStore.getState().track(targets.map(([id]) => id));
+    usePTZStore
+      .getState()
+      .track(targets.map(([id, sensorId]) => ({ id, sensorId })));
     if (targets.length === 0) {
       return;
     }

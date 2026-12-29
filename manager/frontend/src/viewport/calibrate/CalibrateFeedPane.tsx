@@ -1,9 +1,18 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { ptzFeedPoints } from "../../lib/ptzPose";
 import { useCalibrateStore } from "./calibrateStore";
+import { usePTZStore } from "../ptzStore";
 import { getViewportState, useViewportStore } from "../store";
 import { ProjectionOpacitySlider } from "../ProjectionOpacitySlider";
 import { calibrationPointColor } from "./colors";
@@ -127,7 +136,21 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   const optics = useCalibrateStore((s) => s.optics);
 
   const setFeedImageUrl = useCalibrateStore((s) => s.setFeedImageUrl);
-  const { imageUrl, naturalSize } = useCalibrationImage(sensorId, true);
+  const { imageUrl, naturalSize, frameTimestamp, frameGeneration } =
+    useCalibrationImage(sensorId, true);
+  const ptz = usePTZStore((s) => (cameraId ? s.cameras[cameraId] : undefined));
+  // Points are stored for the home pose: mapped or hidden away from home, read-only then.
+  const feedPoints = useMemo(
+    () =>
+      ptzFeedPoints(ptz, optics, {
+        timestamp: frameTimestamp,
+        generation: frameGeneration,
+      }),
+    [ptz, optics, frameTimestamp, frameGeneration],
+  );
+  const pointsLocked = !feedPoints.visible || feedPoints.map !== null;
+  const pointsLockedRef = useRef(pointsLocked);
+  pointsLockedRef.current = pointsLocked;
   const imgW = naturalSize?.w || optics?.width || 1000;
   const imgH = naturalSize?.h || optics?.height || 1000;
   const markR = Math.max(imgW, imgH) * 0.008;
@@ -184,9 +207,12 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   }, [selectedId, cameras]);
 
   useEffect(() => {
-    setFeedImageUrl(imageUrl);
+    setFeedImageUrl(imageUrl, {
+      timestamp: frameTimestamp,
+      generation: frameGeneration,
+    });
     return () => setFeedImageUrl(null);
-  }, [imageUrl, setFeedImageUrl]);
+  }, [imageUrl, frameTimestamp, frameGeneration, setFeedImageUrl]);
 
   useLayoutEffect(() => {
     const pane = paneRef.current;
@@ -337,6 +363,9 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
 
   const onDblClick = (ev: React.MouseEvent<HTMLDivElement>) => {
     ev.preventDefault();
+    if (pointsLockedRef.current) {
+      return;
+    }
     const [x, y] = clientToImage(ev.clientX, ev.clientY);
     if (x < 0 || y < 0 || x > imgW || y > imgH) {
       return;
@@ -350,12 +379,9 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
     }
     const el = ev.currentTarget;
     const [x, y] = clientToImage(ev.clientX, ev.clientY);
-    const idx = nearestCamIndex(
-      useCalibrateStore.getState().camPoints,
-      x,
-      y,
-      hitR,
-    );
+    const idx = pointsLockedRef.current
+      ? -1
+      : nearestCamIndex(useCalibrateStore.getState().camPoints, x, y, hitR);
     if (idx >= 0) {
       dragRef.current = { kind: "point", index: idx };
     } else {
@@ -397,6 +423,9 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
       );
       viewRef.current = next;
       setView(next);
+      return;
+    }
+    if (pointsLockedRef.current) {
       return;
     }
     const [x, y] = clientToImage(ev.clientX, ev.clientY);
@@ -533,6 +562,9 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
   const onContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
     ev.preventDefault();
     ev.stopPropagation();
+    if (pointsLockedRef.current) {
+      return;
+    }
     const [x, y] = clientToImage(ev.clientX, ev.clientY);
     const idx = nearestCamIndex(
       useCalibrateStore.getState().camPoints,
@@ -666,25 +698,35 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
               viewBox={`0 0 ${imgW} ${imgH}`}
               preserveAspectRatio="none"
             >
-              {camPoints.map((pt, i) => (
-                <g key={`c-${i}`}>
-                  <circle
-                    cx={pt[0]}
-                    cy={pt[1]}
-                    r={markR}
-                    fill={calibrationPointColor(i)}
-                  />
-                  <text
-                    x={pt[0] + markR * 1.2}
-                    y={pt[1] - markR}
-                    fill="#e9eaee"
-                    fontSize={markR * 3.2}
-                    fontWeight="700"
-                  >
-                    {i + 1}
-                  </text>
-                </g>
-              ))}
+              {camPoints.map((stored, i) => {
+                const pt = !feedPoints.visible
+                  ? null
+                  : feedPoints.map
+                    ? feedPoints.map(stored[0], stored[1])
+                    : stored;
+                if (!pt) {
+                  return null;
+                }
+                return (
+                  <g key={`c-${i}`}>
+                    <circle
+                      cx={pt[0]}
+                      cy={pt[1]}
+                      r={markR}
+                      fill={calibrationPointColor(i)}
+                    />
+                    <text
+                      x={pt[0] + markR * 1.2}
+                      y={pt[1] - markR}
+                      fill="#e9eaee"
+                      fontSize={markR * 3.2}
+                      fontWeight="700"
+                    >
+                      {i + 1}
+                    </text>
+                  </g>
+                );
+              })}
             </svg>
           </div>
         ) : (

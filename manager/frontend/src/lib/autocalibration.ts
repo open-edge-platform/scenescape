@@ -15,9 +15,16 @@ export type AutocalibAvailability = {
   /** True only when this scene supports in-viewport auto calibrate (AprilTag). */
   ready: boolean;
   title: string;
+  /** Registration failed in a way that clicking Auto Calibrate can retry. */
+  retry?: boolean;
   /** Scene `camera_calibration` value, or null if unknown. */
   strategy: string | null;
 };
+
+/** Missing maps and too few tags cannot be fixed by registering again. */
+export function isPermanentRegistrationFailure(message: string): boolean {
+  return /cannot auto calibrate|no map available for scene/i.test(message);
+}
 
 /** Prefer a human message; never surface a bare scene UUID as the toast/title. */
 export function humanAutocalibMessage(
@@ -28,7 +35,9 @@ export function humanAutocalibMessage(
   if (!msg) {
     return fallback;
   }
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msg)) {
+  if (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msg)
+  ) {
     return fallback;
   }
   return msg;
@@ -91,8 +100,7 @@ export async function resolveAutocalibAvailability(
     try {
       const scene = (await api.getScene(authToken, sceneId)) ?? {};
       const raw = scene.camera_calibration;
-      strategy =
-        typeof raw === "string" && raw.trim() ? raw.trim() : "Manual";
+      strategy = typeof raw === "string" && raw.trim() ? raw.trim() : "Manual";
     } catch {
       strategy = null;
     }
@@ -140,9 +148,26 @@ export async function resolveAutocalibAvailability(
   if (reg.status === "registering" || reg.status === "busy") {
     return {
       ready: false,
-      title: humanAutocalibMessage(reg, "Registering the scene for Auto Calibrate…"),
+      title: humanAutocalibMessage(
+        reg,
+        "Registering the scene for Auto Calibrate…",
+      ),
       strategy,
     };
+  }
+  if (reg.status === "error") {
+    const message = humanAutocalibMessage(
+      reg,
+      "Auto camera calibration failed",
+    );
+    if (!isPermanentRegistrationFailure(message)) {
+      return {
+        ready: false,
+        retry: true,
+        title: `${message}. Click to retry registration`,
+        strategy,
+      };
+    }
   }
   return {
     ready: false,
@@ -172,9 +197,7 @@ type IoSocket = {
   disconnect?: () => void;
 };
 
-type IoFactory = (
-  opts: { path: string; transports: string[] },
-) => IoSocket;
+type IoFactory = (opts: { path: string; transports: string[] }) => IoSocket;
 
 declare global {
   interface Window {
@@ -229,7 +252,10 @@ export async function startCameraAutocalibration(
     `${AUTOCALIB_PROXY_BASE}/cameras/${encodeURIComponent(cameraUid)}/calibration`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
       credentials: "same-origin",
       body: JSON.stringify({
         image: imageBase64,
@@ -310,10 +336,7 @@ export async function waitForCameraAutocalibration(
           camera_id?: string;
           result?: AutocalibPoseResult;
         };
-        if (
-          note?.result &&
-          (!note.camera_id || note.camera_id === cameraUid)
-        ) {
+        if (note?.result && (!note.camera_id || note.camera_id === cameraUid)) {
           pushed.result = note.result;
         }
       };
@@ -389,9 +412,7 @@ export function pointsFromAutocalibResult(result: AutocalibPoseResult): {
     const mx = Number(m[0]);
     const my = Number(m[1]);
     const mz = m.length >= 3 ? Number(m[2]) : 0;
-    if (
-      ![cx, cy, mx, my, mz].every((v) => Number.isFinite(v))
-    ) {
+    if (![cx, cy, mx, my, mz].every((v) => Number.isFinite(v))) {
       continue;
     }
     camPoints.push([cx, cy]);

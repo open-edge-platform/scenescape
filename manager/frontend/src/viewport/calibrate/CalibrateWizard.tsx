@@ -12,7 +12,9 @@ import {
   waitForCameraAutocalibration,
 } from "../../lib/autocalibration";
 import { api, type RestError } from "../../lib/rest";
+import { PTZ_AWAY_MESSAGE } from "../../lib/ptzPose";
 import { restPoseToRigEuler } from "../entities";
+import { getPTZState, loadPTZHome, ptzBlocksSave } from "../ptzStore";
 import { getViewportState } from "../store";
 import {
   getCalibrateState,
@@ -65,6 +67,8 @@ export function CalibrateWizard({
   const [savedFlash, setSavedFlash] = useState(false);
   const [autoBusy, setAutoBusy] = useState(false);
   const [autoReady, setAutoReady] = useState(false);
+  const [autoRetry, setAutoRetry] = useState(false);
+  const [autoRegistering, setAutoRegistering] = useState(false);
   const [autoTitle, setAutoTitle] = useState(
     "Checking auto-calibration service…",
   );
@@ -90,12 +94,28 @@ export function CalibrateWizard({
         return;
       }
       setAutoReady(avail.ready);
+      setAutoRetry(avail.retry === true);
       setAutoTitle(avail.title);
     })();
     return () => {
       cancelled = true;
     };
   }, [sceneId, sensorId, authToken]);
+
+  const retryRegistration = async () => {
+    setAutoRegistering(true);
+    setAutoRetry(false);
+    setAutoReady(false);
+    setAutoTitle("Registering the scene");
+    try {
+      const avail = await resolveAutocalibAvailability(sceneId, authToken);
+      setAutoReady(avail.ready);
+      setAutoRetry(avail.retry === true);
+      setAutoTitle(avail.title);
+    } finally {
+      setAutoRegistering(false);
+    }
+  };
 
   const onExit = () => {
     if (dirty && !window.confirm("Discard unsaved calibration changes?")) {
@@ -106,7 +126,15 @@ export function CalibrateWizard({
   };
 
   const onAutoCalibrate = async () => {
+    if (autoRetry) {
+      await retryRegistration();
+      return;
+    }
     if (!sensorId || !optics || autoBusy) {
+      return;
+    }
+    if (cameraId && ptzBlocksSave(cameraId)) {
+      toast.show(PTZ_AWAY_MESSAGE, "bad");
       return;
     }
     if (!feedImageUrl) {
@@ -159,6 +187,10 @@ export function CalibrateWizard({
 
   const onSave = async () => {
     if (!canSave || !sensorId || !optics) {
+      return;
+    }
+    if (cameraId && ptzBlocksSave(cameraId)) {
+      toast.show(PTZ_AWAY_MESSAGE, "bad");
       return;
     }
     setBusy(true);
@@ -220,6 +252,9 @@ export function CalibrateWizard({
       // Saved pose is the new baseline; Exit / camera switch must not revert it.
       if (cameraId) {
         commitPriorPose(cameraId);
+        if (getPTZState().cameras[cameraId]) {
+          void loadPTZHome(authToken, cameraId, sensorId);
+        }
       }
     } catch (err) {
       toast.show((err as RestError).message || "Save failed", "bad");
@@ -329,7 +364,12 @@ export function CalibrateWizard({
           type="button"
           className="ss-tool-btn"
           id="auto-autocalibration"
-          disabled={!autoReady || autoBusy || !feedImageUrl || busy}
+          disabled={
+            autoBusy ||
+            busy ||
+            autoRegistering ||
+            (!autoRetry && (!autoReady || !feedImageUrl))
+          }
           title={autoBusy ? "Waiting for AprilTag calibration…" : autoTitle}
           onClick={() => void onAutoCalibrate()}
         >

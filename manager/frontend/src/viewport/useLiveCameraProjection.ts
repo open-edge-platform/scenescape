@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useMemo, useRef } from "react";
+import { frameGateAccepts } from "../lib/ptzPose";
 import { refreshCameraStrip } from "../mqtt";
 import type { SceneCameraBootstrap } from "../scene/types";
 import { useCalibrateStore } from "./calibrate/calibrateStore";
+import { cameraLivePose } from "./entities";
+import { getPTZState, usePTZStore } from "./ptzStore";
 import {
   effectiveProjectOpacity,
   getViewportState,
@@ -13,7 +16,14 @@ import {
 import type { CameraEntity } from "./types";
 import type { ViewportWorld } from "./world";
 
-function frameSrcForSensor(sensorId: string): string | null {
+type StripFrame = {
+  src: string;
+  /** Acquisition timestamp and PTZ gate generation, set when the frame arrived. */
+  timestamp?: string;
+  generation?: number;
+};
+
+function frameForSensor(sensorId: string): StripFrame | null {
   const imgs = document.querySelectorAll<HTMLImageElement>(
     `img[data-ss-card-sensor="${CSS.escape(sensorId)}"]`,
   );
@@ -24,7 +34,15 @@ function frameSrcForSensor(sensorId: string): string | null {
     }
     // Accept a decoded frame even if still classed display-none (first paint).
     if (img.naturalWidth > 0 || src.startsWith("data:image")) {
-      return src;
+      const generation = Number(img.dataset.ssFrameGen);
+      return {
+        src,
+        timestamp: img.dataset.ssFrameTs,
+        generation:
+          img.dataset.ssFrameGen === undefined || !Number.isInteger(generation)
+            ? undefined
+            : generation,
+      };
     }
   }
   return null;
@@ -77,16 +95,40 @@ export function useLiveCameraProjection(
       });
     }
     return out;
-  }, [
-    projectCameraIds,
-    entities,
-    cameras,
-    calibrating,
-    calibrateCameraId,
-  ]);
+  }, [projectCameraIds, entities, cameras, calibrating, calibrateCameraId]);
 
   const liveKey = liveCams.map((c) => `${c.id}:${c.poseKey}`).join(";");
   const waitToken = useRef(0);
+  const tickRef = useRef<(() => void) | null>(null);
+
+  // A PTZ pose change hides the projected frame until one for the new pose arrives.
+  useEffect(() => {
+    if (!world) {
+      return;
+    }
+    return usePTZStore.subscribe((s, prev) => {
+      const pool = world.projectionPool;
+      let changed = false;
+      for (const id of getViewportState().projectCameraIds) {
+        const cur = s.cameras[id];
+        const before = prev.cameras[id];
+        if (!cur || cur === before) {
+          continue;
+        }
+        changed = true;
+        if (
+          cur.gate.generation !== before?.gate.generation ||
+          cur.gate.notBefore === Infinity
+        ) {
+          pool?.get(id)?.setVisible(false);
+        }
+      }
+      if (changed) {
+        refreshCameraStrip();
+        tickRef.current?.();
+      }
+    });
+  }, [world]);
 
   // Drop unposed cameras from the project set (not while seed is loading).
   useEffect(() => {
@@ -129,30 +171,51 @@ export function useLiveCameraProjection(
     const lastSrc = new Map<string, string>();
     const lastPose = new Map<string, string>();
 
-    const apply = (cam: LiveCam, src: string) => {
-      if (cancelled || !src) {
+    const apply = (cam: LiveCam, frame: StripFrame) => {
+      if (cancelled || !frame.src) {
         return;
       }
+      const ptz = getPTZState().cameras[cam.id];
+      // Frames from a move, or captured for an earlier pose, are not projected.
+      if (
+        ptz &&
+        !frameGateAccepts(ptz.gate, frame.timestamp, frame.generation)
+      ) {
+        return;
+      }
+      const live = cameraLivePose(ptz);
+      if (live === "hold") {
+        return;
+      }
+      const shown = live ?? cam.entity;
+      const poseKey = live
+        ? `${shown.position.join(",")}|${shown.rotation.join(",")}|${cam.entity.fov}`
+        : cam.poseKey;
       const handle = pool.acquire(cam.id);
-      const poseChanged = lastPose.get(cam.id) !== cam.poseKey;
-      if (!poseChanged && lastSrc.get(cam.id) === src) {
+      const poseChanged = lastPose.get(cam.id) !== poseKey;
+      if (!poseChanged && lastSrc.get(cam.id) === frame.src) {
         return;
       }
       const firstFrame = !lastSrc.has(cam.id);
-      lastSrc.set(cam.id, src);
-      lastPose.set(cam.id, cam.poseKey);
+      lastSrc.set(cam.id, frame.src);
+      lastPose.set(cam.id, poseKey);
+      const generation = ptz?.gate.generation;
       handle
-        .updateFrame(src, {
+        .updateFrame(frame.src, {
           fov: cam.entity.fov,
-          position: cam.entity.position,
-          rotationDeg: cam.entity.rotation,
+          position: shown.position,
+          rotationDeg: shown.rotation,
           reproject: poseChanged || firstFrame,
         })
         .then(() => {
-          if (!cancelled && world.projectionPool) {
-            handle.setOpacity(
-              effectiveProjectOpacity(getViewportState(), cam.id),
-            );
+          if (cancelled || !world.projectionPool) {
+            return;
+          }
+          handle.setOpacity(
+            effectiveProjectOpacity(getViewportState(), cam.id),
+          );
+          const now = getPTZState().cameras[cam.id];
+          if (!now || frameGateAccepts(now.gate, frame.timestamp, generation)) {
             handle.setVisible(true);
           }
         })
@@ -164,12 +227,13 @@ export function useLiveCameraProjection(
         return;
       }
       for (const cam of liveCams) {
-        const src = frameSrcForSensor(cam.sensorId);
-        if (src) {
-          apply(cam, src);
+        const frame = frameForSensor(cam.sensorId);
+        if (frame) {
+          apply(cam, frame);
         }
       }
     };
+    tickRef.current = tick;
 
     const arm = () => {
       if (cancelled || myWait !== waitToken.current) {
@@ -191,8 +255,7 @@ export function useLiveCameraProjection(
       refreshCameraStrip();
       tick();
 
-      const root =
-        document.querySelector(".ss-camera-panel") ?? document.body;
+      const root = document.querySelector(".ss-camera-panel") ?? document.body;
       observer = new MutationObserver(tick);
       observer.observe(root, {
         subtree: true,
@@ -206,6 +269,7 @@ export function useLiveCameraProjection(
 
     return () => {
       cancelled = true;
+      tickRef.current = null;
       observer?.disconnect();
       if (poll) {
         window.clearInterval(poll);

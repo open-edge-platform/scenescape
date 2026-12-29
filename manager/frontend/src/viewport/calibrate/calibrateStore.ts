@@ -44,6 +44,8 @@ export type CalibrateState = {
   poseOrigin: string;
   /** Latest calibration JPEG object URL (for map coverage projection). */
   feedImageUrl: string | null;
+  /** Acquisition timestamp and PTZ gate generation of {@link feedImageUrl}. */
+  feedFrame: { timestamp?: string; generation?: number };
   /** Last live-solved REST-style pose (for projection camera). */
   previewPose: {
     position: [number, number, number];
@@ -67,7 +69,10 @@ export type CalibrateState = {
   setLockFocal: (lock: FocalLock | ((prev: FocalLock) => FocalLock)) => void;
   setPoseLocked: (locked: boolean) => void;
   setPoseOrigin: (origin: string) => void;
-  setFeedImageUrl: (url: string | null) => void;
+  setFeedImageUrl: (
+    url: string | null,
+    frame?: { timestamp?: string; generation?: number },
+  ) => void;
   setPreviewPose: (
     pose: {
       position: [number, number, number];
@@ -142,6 +147,7 @@ const idle = {
   poseLocked: true,
   poseOrigin: "",
   feedImageUrl: null as string | null,
+  feedFrame: {} as { timestamp?: string; generation?: number },
   previewPose: null as CalibrateState["previewPose"],
   priorPose: null as CalibrateState["priorPose"],
   updatingPose: false,
@@ -176,7 +182,8 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
     })),
   setPoseLocked: (poseLocked) => set({ poseLocked }),
   setPoseOrigin: (poseOrigin) => set({ poseOrigin }),
-  setFeedImageUrl: (feedImageUrl) => set({ feedImageUrl }),
+  setFeedImageUrl: (feedImageUrl, feedFrame = {}) =>
+    set({ feedImageUrl, feedFrame }),
   setPreviewPose: (previewPose) => set({ previewPose }),
   setPriorPose: (priorPose) => set({ priorPose }),
   setUpdatingPose: (updatingPose) => set({ updatingPose }),

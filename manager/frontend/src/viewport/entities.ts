@@ -37,6 +37,7 @@ import {
   Vector3,
 } from "three";
 import { api } from "../lib/rest";
+import { isPTZAwayFromHomePose, ptzRowsToRestPose } from "../lib/ptzPose";
 import { applyScenePoseToObject } from "../placement/poseThree";
 import { subscribeGeometry } from "../scene/map/geometryModel";
 import type {
@@ -53,6 +54,7 @@ import {
 import { bboxOf, centroidOf, seedEntitiesFromGeometry } from "./geometrySync";
 import { getPersistState } from "./persistStore";
 import { isPointCloudSensor } from "./pointCloud/sensorKind";
+import { getPTZState, usePTZStore, type PTZLiveCamera } from "./ptzStore";
 import { occupancyColor } from "./regionOccupancy";
 import { regionGroupColor } from "./regionTypeGroups";
 import { getViewportState, useViewportStore } from "./store";
@@ -561,6 +563,41 @@ export function restPoseToRigEuler(
   return [r2d(e.x), r2d(e.y), r2d(e.z)];
 }
 
+type RigPose = {
+  position: [number, number, number];
+  rotation: [number, number, number];
+};
+
+/**
+ * Pose a PTZ camera is drawn at instead of its entity pose, display only:
+ * `"hold"` while it moves (keep the last pose), `null` when the entity pose
+ * applies (no live pose, or live equals home).
+ */
+export function cameraLivePose(
+  live: PTZLiveCamera | undefined,
+): "hold" | RigPose | null {
+  if (!live || live.state.kind === "none") {
+    return null;
+  }
+  if (live.state.kind === "moving") {
+    return "hold";
+  }
+  if (live.state.kind !== "stationary") {
+    return null;
+  }
+  if (
+    live.home.status === "ready" &&
+    !isPTZAwayFromHomePose(live.home.rows, live.state.rows)
+  ) {
+    return null;
+  }
+  const rest = ptzRowsToRestPose(live.state.rows);
+  return {
+    position: rest.position,
+    rotation: restPoseToRigEuler(rest.restRotation),
+  };
+}
+
 /** Default rig euler that points the camera (-Z) at the scene origin. */
 export function lookAtOriginEuler(
   position: [number, number, number],
@@ -634,6 +671,25 @@ export function buildCamera(e: CameraEntity): EntityNodes {
     e.position[2] + 0.7,
   );
 
+  const poseRig = (ent: CameraEntity) => {
+    const live = cameraLivePose(getPTZState().cameras[ent.id]);
+    if (live === "hold") {
+      return;
+    }
+    const shown = live ?? ent;
+    rig.position.set(shown.position[0], shown.position[1], shown.position[2]);
+    rig.quaternion.setFromEuler(
+      new Euler(
+        d2r(shown.rotation[0]),
+        d2r(shown.rotation[1]),
+        d2r(shown.rotation[2]),
+        "XYZ",
+      ),
+    );
+    labelPos.set(shown.position[0], shown.position[1], shown.position[2] + 0.7);
+  };
+  poseRig(e);
+
   return {
     group,
     gizmoTarget: rig,
@@ -648,21 +704,12 @@ export function buildCamera(e: CameraEntity): EntityNodes {
       if (ent.type !== "camera") {
         return;
       }
-      rig.position.set(ent.position[0], ent.position[1], ent.position[2]);
-      rig.quaternion.setFromEuler(
-        new Euler(
-          d2r(ent.rotation[0]),
-          d2r(ent.rotation[1]),
-          d2r(ent.rotation[2]),
-          "XYZ",
-        ),
-      );
+      poseRig(ent);
       if (persp.fov !== ent.fov) {
         persp.fov = ent.fov;
         persp.updateProjectionMatrix();
         helper.update();
       }
-      labelPos.set(ent.position[0], ent.position[1], ent.position[2] + 0.7);
     },
     dispose: () => {
       helper.dispose();
@@ -1605,6 +1652,8 @@ export function useViewportEntities(
     });
     reconcile();
 
+    const unsubscribePTZ = usePTZStore.subscribe(applyPoses);
+
     const projV = new Vector3();
     const updateLabels = () => {
       if (!getViewportState().showLabels) {
@@ -1637,6 +1686,7 @@ export function useViewportEntities(
     return () => {
       window.removeEventListener("ss-roi-occupancy", onOccupancy);
       unsubscribe();
+      unsubscribePTZ();
       world.onFrame.delete(updateLabels);
       clearNodes();
     };

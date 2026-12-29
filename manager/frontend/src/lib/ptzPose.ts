@@ -7,7 +7,7 @@
  * are unchanged. The live pose is never persisted.
  */
 
-import { Matrix4, Object3D } from "three";
+import { Euler, Matrix4, Object3D, Vector3 } from "three";
 
 /** Browser clock is not NTP-disciplined like Positioning; allowed skew on expiry. */
 export const PTZ_CLOCK_SKEW_TOLERANCE_MS = 2000;
@@ -333,6 +333,102 @@ export function ptzRowsClose(
   );
 }
 
+/**
+ * Calibration pose carried along with the camera's move away from home:
+ * P * H^-1 * L (scene_from_camera), so a newly fitted home calibration stays
+ * visible while the camera is panned or tilted.
+ */
+export function ptzOffsetPose(
+  calibration: {
+    position: readonly number[];
+    restRotation: readonly number[];
+  },
+  home: PTZMatrixRows,
+  live: PTZMatrixRows,
+): {
+  position: [number, number, number];
+  restRotation: [number, number, number];
+} {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const rowsMatrix = (rows: PTZMatrixRows) =>
+    new Matrix4().fromArray(rows.flat()).transpose();
+  const pose = new Matrix4()
+    .makeRotationFromEuler(
+      new Euler(
+        rad(calibration.restRotation[0]),
+        rad(calibration.restRotation[1]),
+        rad(calibration.restRotation[2]),
+        "XYZ",
+      ),
+    )
+    .setPosition(
+      calibration.position[0],
+      calibration.position[1],
+      calibration.position[2],
+    );
+  const moved = pose
+    .multiply(rowsMatrix(home).invert())
+    .multiply(rowsMatrix(live));
+  const euler = new Euler().setFromRotationMatrix(moved, "XYZ");
+  const at = new Vector3().setFromMatrixPosition(moved);
+  const deg = (r: number) => (r * 180) / Math.PI;
+  return {
+    position: [at.x, at.y, at.z],
+    restRotation: [deg(euler.x), deg(euler.y), deg(euler.z)],
+  };
+}
+
+/**
+ * Calibration points are stored in the home-pose image. Hidden while the
+ * camera moves, the home pose loads, or the shown frame predates the pose;
+ * mapped into the live image while the camera is away from home.
+ */
+export function ptzFeedPoints(
+  live:
+    | {
+        state: PTZPoseState;
+        home: PTZHome;
+        gate: PTZFrameGate;
+      }
+    | undefined,
+  optics: {
+    fx: number;
+    fy: number;
+    cx: number;
+    cy: number;
+    k1: number;
+    k2: number;
+    p1: number;
+    p2: number;
+    k3: number;
+  } | null,
+  frame: { timestamp?: string; generation?: number },
+): { visible: boolean; map: PTZPointMapper | null } {
+  if (!live) {
+    return { visible: true, map: null };
+  }
+  const { state, home, gate } = live;
+  if (
+    state.kind === "moving" ||
+    home.status === "loading" ||
+    !frameGateAccepts(gate, frame.timestamp, frame.generation)
+  ) {
+    return { visible: false, map: null };
+  }
+  if (state.kind !== "stationary" || home.status !== "ready" || !optics) {
+    return { visible: true, map: null };
+  }
+  return {
+    visible: true,
+    map: createPTZPointMapper(
+      home.rows,
+      state.rows,
+      [optics.fx, optics.fy, optics.cx, optics.cy],
+      [optics.k1, optics.k2, optics.p1, optics.p2, optics.k3],
+    ),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Frame gate                                                          */
 /* ------------------------------------------------------------------ */
@@ -439,6 +535,49 @@ export function isPTZAwayFromHomePose(
   const r = relativeRotation(home, live);
   const cosAngle = (r[0][0] + r[1][1] + r[2][2] - 1) / 2;
   return cosAngle < Math.cos(PTZ_HOME_ANGLE_TOLERANCE_RAD);
+}
+
+/**
+ * Calibration and pose are stored for the home pose: moving, unknown, and
+ * rotated-away cameras block Auto Calibrate and Save.
+ */
+export function isPTZAway(state: PTZPoseState, home: PTZHome): boolean {
+  if (state.kind === "moving" || state.kind === "unknown") {
+    return true;
+  }
+  if (state.kind !== "stationary" || home.status !== "ready") {
+    return false;
+  }
+  return isPTZAwayFromHomePose(home.rows, state.rows);
+}
+
+export function ptzStatusLabel(state: PTZPoseState, home: PTZHome): string {
+  switch (state.kind) {
+    case "moving":
+      return "Moving";
+    case "unknown":
+      return "Position unknown";
+    case "stationary":
+      return isPTZAway(state, home) ? "Away from home" : "At home";
+    default:
+      return "No live pose";
+  }
+}
+
+/** Position and REST XYZ euler degrees (the camera row's `rotation`) of a pose. */
+export function ptzRowsToRestPose(rows: PTZMatrixRows): {
+  position: [number, number, number];
+  restRotation: [number, number, number];
+} {
+  const euler = new Euler().setFromRotationMatrix(
+    new Matrix4().fromArray(rows.flat()).transpose(),
+    "XYZ",
+  );
+  const deg = (r: number) => (r * 180) / Math.PI;
+  return {
+    position: [rows[0][3], rows[1][3], rows[2][3]],
+    restRotation: [deg(euler.x), deg(euler.y), deg(euler.z)],
+  };
 }
 
 type Distortion = readonly number[];
