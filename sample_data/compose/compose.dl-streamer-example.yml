@@ -202,7 +202,6 @@ services:
     environment:
       - SUPASS=${SUPASS}
       - SCENESCAPE_ALLOWED_HOSTS=${SCENESCAPE_ALLOWED_HOSTS}
-      - BROKER_CA_VERIFY_DEPTH
       - DBHOST=pgserver
       - DBPORT=5432
       - no_proxy=${no_proxy},.scenescape.intel.com

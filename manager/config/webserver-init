@@ -107,18 +107,6 @@ if [ -n "${CERTFILE}" ] ; then
     done
 fi
 
-# Allow the broker certificate chain to contain intermediate CAs. Kept at Apache's default of 1
-# (certificate signed directly by the trusted CA) unless BROKER_CA_VERIFY_DEPTH asks for more.
-if [ -n "${BROKER_CA_VERIFY_DEPTH}" ] ; then
-    if [[ "${BROKER_CA_VERIFY_DEPTH}" =~ ^([1-9]|10)$ ]] ; then
-        for CONF in default-ssl.conf 000-default.conf ; do
-            sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyVerifyDepth .*#SSLProxyVerifyDepth ${BROKER_CA_VERIFY_DEPTH}#" /etc/apache2/sites-available/${CONF}
-        done
-    else
-        echo "WARNING: BROKER_CA_VERIFY_DEPTH must be a number from 1 to 10, using 1"
-    fi
-fi
-
 # Change broker ProxyPass in default-ssl.conf to be dynamic
 HOST=$(echo ${BROKER} | awk '{printf "%s\n", $2}')
 HOST=${HOST:-broker.scenescape.intel.com}

@@ -95,11 +95,7 @@ def _broker_cert_copy_block():
   return re.search(r'(if \[ -n "\$\{BROKERROOTCERT\}" \] ; then\n    CERTFILE=.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
 
 
-def _broker_depth_block():
-  return re.search(r'(if \[ -n "\$\{BROKER_CA_VERIFY_DEPTH\}" \] ; then\n.*?\nfi)\n', WEBSERVER_INIT, re.S).group(1)
-
-
-def _run_broker_ca_steps(tmp_path, certdomain, cert_name, depth=None):
+def _run_broker_ca_steps(tmp_path, certdomain, cert_name):
   """Run webserver-init's --brokerrootcert handling, from the CA file to the final Apache config."""
   ssl_conf = SSL_CONF.replace("scenescape.intel.com", certdomain)
   sites = tmp_path / "sites"
@@ -110,15 +106,13 @@ def _run_broker_ca_steps(tmp_path, certdomain, cert_name, depth=None):
     (sites / name).write_text(text, encoding="utf-8")
   (tmp_path / "envvars").write_text("", encoding="utf-8")
   env = {**os.environ, "WSHOME": str(home), "CERTFILE": ""}
-  if depth is not None:
-    env["BROKER_CA_VERIFY_DEPTH"] = depth
   if cert_name:
     given = tmp_path / cert_name
     given.write_text("PEM", encoding="utf-8")
     env["BROKERROOTCERT"] = str(given)
   # manager/Dockerfile rewrites the domain in default-ssl.conf only, before webserver-init runs
   assert 's/scenescape.intel.com/$CERTDOMAIN/g" /etc/apache2/sites-available/default-ssl.conf' in MANAGER_DOCKERFILE
-  script = "\n".join(("CERTFILE=", _broker_cert_copy_block(), _broker_ca_block(), _broker_depth_block()))
+  script = "\n".join(("CERTFILE=", _broker_cert_copy_block(), _broker_ca_block()))
   script = script.replace("/etc/apache2/sites-available", str(sites)).replace("/etc/apache2/envvars", str(tmp_path / "envvars"))
   subprocess.run(["bash", "-e", "-c", script], check=True, env=env)  # scenescape-init sources this under set -e
   confs = [(sites / name).read_text(encoding="utf-8") for name in ("default-ssl.conf", "000-default.conf")]
@@ -156,28 +150,9 @@ def test_brokerrootcert_file_name_cannot_corrupt_the_apache_config(tmp_path, cer
   assert out.stdout == str(home / cert_name)
 
 
-def _depth(conf):
-  return int(re.search(r"SSLProxyVerifyDepth\s+(\d+)", BROKER_PROXY.search(conf).group(1)).group(1))
-
-
-def test_broker_chain_depth_defaults_to_the_lowest_value(tmp_path):
-  # Apache's default of 1: the certificate must be signed directly by the trusted CA
+def test_broker_chain_depth_stays_at_the_apache_default():
+  # 1 = broker certificate signed directly by the trusted CA; other backends are not touched
   for conf in (SSL_CONF, _kubernetes_http_proxy_block()):
-    assert _depth(conf) == 1
-    assert "SSLProxyVerifyDepth" not in BROKER_PROXY.sub("", conf)  # other backends keep the default
-  confs, ssl_conf, _, _ = _run_broker_ca_steps(tmp_path, "scenescape.intel.com", "")
-  assert confs == [ssl_conf, _kubernetes_http_proxy_block()]
-
-
-@pytest.mark.parametrize("depth", ["2", "3", "10"])
-def test_broker_chain_depth_can_be_raised_for_the_broker_only(tmp_path, depth):
-  confs, _, _, _ = _run_broker_ca_steps(tmp_path, "example.org", "ca.pem", depth)
-  for conf in confs:
-    assert _depth(conf) == int(depth)
+    depth = re.search(r"SSLProxyVerifyDepth\s+(\d+)", BROKER_PROXY.search(conf).group(1))
+    assert depth and depth.group(1) == "1"
     assert "SSLProxyVerifyDepth" not in BROKER_PROXY.sub("", conf)
-
-
-@pytest.mark.parametrize("depth", ["0", "11", "3; Foo", "-1", "x", "2 "])
-def test_invalid_broker_chain_depth_keeps_the_default(tmp_path, depth):
-  confs, ssl_conf, _, _ = _run_broker_ca_steps(tmp_path, "scenescape.intel.com", "", depth)
-  assert confs == [ssl_conf, _kubernetes_http_proxy_block()]
