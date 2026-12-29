@@ -23,7 +23,7 @@
 namespace py = pybind11;
 
 // Helper function to convert numpy array to cv::Mat
-cv::Mat numpy_to_mat(py::array_t<double> input) {
+cv::Mat numpy_to_mat(py::array_t<double, py::array::c_style | py::array::forcecast> input) {
     py::buffer_info buf_info = input.request();
 
     if (buf_info.ndim == 1) {
@@ -486,8 +486,8 @@ py::class_<rv::tracking::Classification>(tracking, "Classification", "Classifica
         float y,
         float width,
         float height,
-        py::array_t<double> camera_intrinsics_matrix,
-        py::array_t<double> distortion_matrix
+        py::array_t<double, py::array::c_style | py::array::forcecast> camera_intrinsics_matrix,
+        py::array_t<double, py::array::c_style | py::array::forcecast> distortion_matrix
     ) {
         // Convert numpy arrays to cv::Mat
         cv::Mat intrinsics = numpy_to_mat(camera_intrinsics_matrix);
@@ -504,8 +504,8 @@ py::class_<rv::tracking::Classification>(tracking, "Classification", "Classifica
 
      tracking.def("compute_pixels_to_meter_plane_batch", [](
         py::list bboxes_list,
-        py::array_t<double> camera_intrinsics_matrix,
-        py::array_t<double> distortion_matrix
+        py::array_t<double, py::array::c_style | py::array::forcecast> camera_intrinsics_matrix,
+        py::array_t<double, py::array::c_style | py::array::forcecast> distortion_matrix
     ) {
         // Convert numpy arrays to cv::Mat
         cv::Mat intrinsics = numpy_to_mat(camera_intrinsics_matrix);
