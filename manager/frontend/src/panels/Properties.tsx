@@ -31,6 +31,7 @@ import {
   remapGeometryEntityIds,
 } from "../lib/entityPersist";
 import { api, type RestError } from "../lib/rest";
+import { PTZ_AWAY_MESSAGE, ptzStatusLabel } from "../lib/ptzPose";
 import {
   cameraCardFromRest,
   sensorCardFromRest,
@@ -56,6 +57,7 @@ import {
 } from "../viewport/persistStore";
 import { PointCloudSliders } from "../viewport/pointCloud/PointCloudSliders";
 import { isPointCloudSensor } from "../viewport/pointCloud/sensorKind";
+import { ptzBlocksSave, usePTZStore } from "../viewport/ptzStore";
 import { ProjectionOpacitySlider } from "../viewport/ProjectionOpacitySlider";
 import {
   REGION_TYPE_MAX_LENGTH,
@@ -700,6 +702,7 @@ function CameraProps({
     s.active && s.cameraId === e.id ? s.optics : null,
   );
   const poseDirty = useEntityDirty(e);
+  const ptz = usePTZStore((s) => s.cameras[e.id]);
   const [optics, setOptics] = useState<CameraOptics | null>(null);
   const [opticsBaseline, setOpticsBaseline] = useState<string | null>(null);
   const [poseLocked, setPoseLocked] = useState(true);
@@ -832,6 +835,10 @@ function CameraProps({
 
   const onSave = async () => {
     if (!dirty || saveBusy || !authToken || !sceneId) {
+      return;
+    }
+    if (ptzBlocksSave(e.id)) {
+      toast.show(PTZ_AWAY_MESSAGE, "bad");
       return;
     }
     setSaveBusy(true);
@@ -1057,6 +1064,9 @@ function CameraProps({
         </>
       ) : null}
       <ReadField label="Pose" value={e.posed ? "Calibrated" : "Unset"} />
+      {ptz ? (
+        <ReadField label="PTZ" value={ptzStatusLabel(ptz.state, ptz.home)} />
+      ) : null}
       <label
         className="ss-prop-switch"
         title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"

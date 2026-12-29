@@ -82,6 +82,11 @@ Before you begin:
    - Choose distinct, identifiable image features.
    - Space calibration points apart for better accuracy.
 
+   **PTZ cameras**: A camera with a `ptz_calibration` block follows its live pan
+   and tilt in the 3D view. Auto Calibrate and Save are blocked while the camera
+   is away from home or moving, so calibrate it at its home position. See
+   [Check the Live Pose in the UI](./onboard-ptz-cameras.md#8-check-the-live-pose-in-the-ui).
+
 ## Configuration Options
 
 | Parameter           | Purpose                                                                       | Expected Values                                              |

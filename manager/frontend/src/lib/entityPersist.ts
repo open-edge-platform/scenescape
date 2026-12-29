@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
+import { Euler, Quaternion } from "three";
 import { restPoseToRigEuler } from "../viewport/entities";
 import {
   listDirtyPersistableEntities,
@@ -8,6 +9,8 @@ import {
   getPersistState,
   usePersistStore,
 } from "../viewport/persistStore";
+import { getPTZState, loadPTZHome, ptzBlocksSave } from "../viewport/ptzStore";
+import { PTZ_AWAY_MESSAGE } from "./ptzPose";
 import { getViewportState, useViewportStore } from "../viewport/store";
 import type {
   CameraEntity,
@@ -106,6 +109,58 @@ export async function persistMapEntity(
   });
 }
 
+const POINT_CORRESPONDENCE = "3d-2d point correspondence";
+const SAME_POSE_TRANSLATION_M = 1e-6;
+const SAME_POSE_ROTATION_RAD = 1e-5;
+
+function isNumberTriple(v: unknown): v is [number, number, number] {
+  return (
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((x) => typeof x === "number" && Number.isFinite(x))
+  );
+}
+
+function eulerQuaternion(deg: [number, number, number]): Quaternion {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  return new Quaternion().setFromEuler(
+    new Euler(rad(deg[0]), rad(deg[1]), rad(deg[2]), "XYZ"),
+  );
+}
+
+/**
+ * A PTZ camera calibrated from point pairs keeps them when saved without a
+ * pose change; re-sending the pose as euler would replace them.
+ */
+async function keepsCalibrationPoints(
+  authToken: string,
+  sensorId: string,
+  e: CameraEntity,
+): Promise<boolean> {
+  if (!getPTZState().cameras[e.id]) {
+    return false;
+  }
+  try {
+    const row = await api.getCamera(authToken, sensorId);
+    if (
+      row?.transform_type !== POINT_CORRESPONDENCE ||
+      !isNumberTriple(row.translation) ||
+      !isNumberTriple(row.rotation)
+    ) {
+      return false;
+    }
+    const moved = Math.hypot(
+      ...e.position.map((v, i) => v - (row.translation as number[])[i]),
+    );
+    const turned = eulerQuaternion(row.rotation).angleTo(
+      eulerQuaternion(restPoseToRigEuler(e.rotation)),
+    );
+    return moved <= SAME_POSE_TRANSLATION_M && turned <= SAME_POSE_ROTATION_RAD;
+  } catch {
+    return false;
+  }
+}
+
 export async function persistCameraEntity(
   authToken: string,
   sceneId: string,
@@ -132,11 +187,13 @@ export async function persistCameraEntity(
     name: e.name,
     sensor_id: sensorId,
     scene: sceneId,
-    transform_type: "euler",
-    translation: e.position,
-    rotation: restRotation,
-    scale: [1, 1, 1],
   };
+  if (!(await keepsCalibrationPoints(authToken, sensorId, e))) {
+    payload.transform_type = "euler";
+    payload.translation = e.position;
+    payload.rotation = restRotation;
+    payload.scale = [1, 1, 1];
+  }
   if (extras?.poseLocked !== undefined) {
     payload.pose_locked = extras.poseLocked;
   }
@@ -157,6 +214,9 @@ export async function persistCameraEntity(
     payload.resolution = { width: optics.width, height: optics.height };
   }
   await api.updateCamera(authToken, sensorId, payload);
+  if (getPTZState().cameras[e.id]) {
+    void loadPTZHome(authToken, e.id, sensorId);
+  }
 }
 
 export async function persistSensorEntity(
@@ -298,6 +358,10 @@ export async function saveAllDirtyEntities(args: {
         const boot = camById.get(e.id);
         if (!boot) {
           errors.push(`${e.name}: not linked to a server camera`);
+          continue;
+        }
+        if (ptzBlocksSave(e.id)) {
+          errors.push(`${e.name}: ${PTZ_AWAY_MESSAGE}`);
           continue;
         }
         await persistCameraEntity(

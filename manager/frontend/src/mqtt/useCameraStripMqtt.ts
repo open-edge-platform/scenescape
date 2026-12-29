@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef } from "react";
+import { ptzGenerationForSensor } from "../viewport/ptzStore";
 import { mqttPayloadToJson, type MqttClientLike } from "./client";
 import { APP_NAME, CMD_CAMERA, IMAGE_CAMERA, cameraImageTopic } from "./topics";
 
@@ -48,14 +49,30 @@ function publishGetImages(client: MqttClientLike): void {
   });
 }
 
-function applyCameraFrame(sensorId: string, imageB64: string): void {
+function applyCameraFrame(
+  sensorId: string,
+  imageB64: string,
+  timestamp: unknown,
+): void {
   const live = isLiveViewEnabled();
+  const generation = ptzGenerationForSensor(sensorId);
   const previewImgs = document.querySelectorAll<HTMLImageElement>(
     `[id='${sensorId}'], [id='card-preview-${sensorId}'], [data-ss-card-sensor='${sensorId}'], [data-ss-card-name='${sensorId}']`,
   );
   previewImgs.forEach((img) => {
     if (!live && cameraStripHasPreview(img)) {
       return;
+    }
+    // The PTZ frame gate compares these with the pose; set before src.
+    if (typeof timestamp === "string" && timestamp.length <= 64) {
+      img.dataset.ssFrameTs = timestamp;
+    } else {
+      delete img.dataset.ssFrameTs;
+    }
+    if (generation === null) {
+      delete img.dataset.ssFrameGen;
+    } else {
+      img.dataset.ssFrameGen = String(generation);
     }
     img.setAttribute("src", `data:image/jpeg;base64,${imageB64}`);
     img.classList.remove("display-none");
@@ -97,7 +114,7 @@ export function useCameraStripMqtt(enabled = true): void {
       if (!parsed || typeof parsed !== "object") {
         return;
       }
-      const msg = parsed as { image?: string };
+      const msg = parsed as { image?: string; timestamp?: unknown };
       if (!msg.image || !document.querySelector(".snapshot-image")) {
         return;
       }
@@ -105,7 +122,7 @@ export function useCameraStripMqtt(enabled = true): void {
       if (!id) {
         return;
       }
-      applyCameraFrame(id, msg.image);
+      applyCameraFrame(id, msg.image, msg.timestamp);
     };
     onMessageRef.current = onMessage;
 

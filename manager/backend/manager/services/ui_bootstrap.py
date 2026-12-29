@@ -160,6 +160,12 @@ def _url_if(allowed, name, *args) -> str | None:
   return reverse(name, args=list(args)) if allowed else None
 
 
+def _ptz_calibration_version(sensor) -> str | None:
+  block = sensor.cam.ptz_calibration
+  version = block.get("calibration_version") if isinstance(block, dict) else None
+  return version if isinstance(version, str) and version else None
+
+
 def _scene_camera_entry(sensor, is_super) -> dict:
   return {
     "id": str(sensor.id),
@@ -168,6 +174,7 @@ def _scene_camera_entry(sensor, is_super) -> dict:
     "calibrateHref": f"?ss=calibrate-cam&id={sensor.id}",
     "cmdTopic": f"scenescape/cmd/camera/{sensor.sensor_id}",
     "deleteUrl": _url_if(is_super, "cam_delete", sensor.id),
+    "ptzCalibrationVersion": _ptz_calibration_version(sensor),
   }
 
 
@@ -266,7 +273,7 @@ def build_scene_detail_bootstrap(request, scene_id) -> dict:
   child_rois, child_trips, child_sensors = getAllChildrenMetaData(scene_id)
   is_super = request.user.is_superuser
 
-  sensor_rows = list(scene.sensor_set.all().order_by("name"))
+  sensor_rows = list(scene.sensor_set.select_related("cam").order_by("name"))
   cameras = [
     _scene_camera_entry(s, is_super) for s in sensor_rows if s.type == "camera"
   ]

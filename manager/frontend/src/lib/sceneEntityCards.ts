@@ -64,6 +64,9 @@ export function cameraCardFromRest(
     return null;
   }
   const id = pk || sensorId;
+  const ptz = data.ptz_calibration as
+    { calibration_version?: unknown } | null | undefined;
+  const ptzVersion = ptz?.calibration_version;
   return {
     id,
     sensorId: sensorId || id,
@@ -71,6 +74,8 @@ export function cameraCardFromRest(
     calibrateHref: `?ss=calibrate-cam&id=${id}`,
     cmdTopic: `scenescape/cmd/camera/${sensorId || id}`,
     deleteUrl: pk ? `/cam/delete/${pk}/` : null,
+    ptzCalibrationVersion:
+      typeof ptzVersion === "string" && ptzVersion ? ptzVersion : null,
   };
 }
 

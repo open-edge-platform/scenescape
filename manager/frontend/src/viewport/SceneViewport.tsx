@@ -22,6 +22,7 @@ import { AnalyticsMenu } from "./AnalyticsMenu";
 import { useViewportMarks } from "./marks";
 import { countDirtyPersistable, usePersistStore } from "./persistStore";
 import { usePointCloudLayer } from "./pointCloud/usePointCloudLayer";
+import { usePTZPose } from "./ptzStore";
 import { attachMarkRenderer } from "./renderMarks";
 import { RegionMergeBar } from "./RegionMergeBar";
 import { useLiveCameraProjection } from "./useLiveCameraProjection";
@@ -422,6 +423,11 @@ export function SceneViewport({
   useCalibrateSession(world, emptyScene ? "" : authToken, mapScale);
   useLiveCameraProjection(world, emptyScene ? [] : cameras);
   usePointCloudLayer(world, emptyScene ? [] : cameras);
+  usePTZPose(
+    sceneId || "",
+    emptyScene ? "" : authToken,
+    emptyScene ? [] : cameras,
+  );
 
   const calibrating = useCalibrateStore((s) => s.active) && !emptyScene;
   const visualizing = useVisualizeStore((s) => s.active) && !emptyScene;

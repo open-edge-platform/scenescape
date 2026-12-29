@@ -12,8 +12,14 @@ import {
   Vector3,
 } from "three";
 import { parseCameraOptics } from "../../lib/cameraOptics";
+import {
+  frameGateAccepts,
+  ptzOffsetPose,
+  ptzRowsToRestPose,
+} from "../../lib/ptzPose";
 import { api } from "../../lib/rest";
 import { restPoseToRigEuler } from "../entities";
+import { getPTZState, usePTZStore } from "../ptzStore";
 import {
   effectiveProjectOpacity,
   getViewportState,
@@ -446,6 +452,8 @@ export function useCalibrateSession(
   }, [world]);
 
   const feedImageUrl = useCalibrateStore((s) => s.feedImageUrl);
+  const feedFrame = useCalibrateStore((s) => s.feedFrame);
+  const ptz = usePTZStore((s) => (cameraId ? s.cameras[cameraId] : undefined));
   const previewPose = useCalibrateStore((s) => s.previewPose);
   const opticsReady = useCalibrateStore(
     (s) => s.optics != null && s.optics.fx > 0 && s.optics.fy > 0,
@@ -671,21 +679,55 @@ export function useCalibrateSession(
     let cancelled = false;
     const handle = world.projectionPool.acquire(cameraId);
     world.cameraProjection = handle;
-    const pose = {
+    let pose = {
       fov: previewPose.fov,
       position: previewPose.position,
       rotationDeg: restPoseToRigEuler(previewPose.rotation),
     };
+    let frameOk = true;
+    if (ptz) {
+      // No valid live pose: show nothing rather than a frame at the wrong pose.
+      if (
+        ptz.state.kind === "moving" ||
+        (ptz.state.kind !== "stationary" && ptz.home.status === "loading")
+      ) {
+        handle.setVisible(false);
+        return;
+      }
+      if (ptz.state.kind === "stationary") {
+        const moved =
+          ptz.home.status === "ready"
+            ? ptzOffsetPose(
+                {
+                  position: previewPose.position,
+                  restRotation: previewPose.rotation,
+                },
+                ptz.home.rows,
+                ptz.state.rows,
+              )
+            : ptzRowsToRestPose(ptz.state.rows);
+        pose = {
+          fov: previewPose.fov,
+          position: moved.position,
+          rotationDeg: restPoseToRigEuler(moved.restRotation),
+        };
+      }
+      frameOk = frameGateAccepts(
+        ptz.gate,
+        feedFrame.timestamp,
+        feedFrame.generation,
+      );
+    }
     const raf = window.requestAnimationFrame(() => {
       if (cancelled) {
         return;
       }
       handle.updatePose(pose);
       handle.setOpacity(effectiveProjectOpacity(getViewportState(), cameraId));
-      handle.setVisible(true);
+      handle.setVisible(frameOk);
     });
     let feedTimer: number | undefined;
-    if (feedImageUrl) {
+    if (feedImageUrl && frameOk) {
       feedTimer = window.setTimeout(() => {
         if (cancelled) {
           return;
@@ -693,10 +735,21 @@ export function useCalibrateSession(
         handle
           .updateFrame(feedImageUrl, { ...pose, reproject: false })
           .then(() => {
-            if (!cancelled) {
-              handle.setOpacity(
-                effectiveProjectOpacity(getViewportState(), cameraId),
-              );
+            if (cancelled) {
+              return;
+            }
+            handle.setOpacity(
+              effectiveProjectOpacity(getViewportState(), cameraId),
+            );
+            const now = getPTZState().cameras[cameraId];
+            if (
+              !now ||
+              frameGateAccepts(
+                now.gate,
+                feedFrame.timestamp,
+                feedFrame.generation,
+              )
+            ) {
               handle.setVisible(true);
             }
           })
@@ -710,7 +763,7 @@ export function useCalibrateSession(
         window.clearTimeout(feedTimer);
       }
     };
-  }, [active, world, previewPose, feedImageUrl, cameraId]);
+  }, [active, world, previewPose, feedImageUrl, feedFrame, ptz, cameraId]);
 
   // Keep opacity slider live while calibrate owns the projector.
   const projectOpacity = useViewportStore((s) =>

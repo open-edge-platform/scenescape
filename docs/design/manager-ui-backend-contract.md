@@ -105,7 +105,8 @@ geospatial plugins / `sscape.js` until those move behind React.
 - `scene`: `id`, `name`, `scale`, `mapUrl`, `thumbnailUrl`, `wssConnection?`,
   `outputLla?`, `georeferenced?`
 - `cameras[]`: `id`, `sensorId`, `name`, `calibrateHref`, `cmdTopic`,
-  `deleteUrl`
+  `deleteUrl`, `ptzCalibrationVersion?` (`ptz_calibration.calibration_version`;
+  `null` when the block is missing or malformed)
 - `sensors[]`: `id`, `sensorId`, `name`, `iconUrl`, `areaJson`,
   `calibrateHref`, `editHref`, `deleteUrl`
 - `children[]`: `id`, `name`, `childType`, `remoteChildId`, `detailUrl`,
@@ -220,6 +221,7 @@ assigns `window.ssMqttClient`; Snap mark/event handlers attach via
 | Sub       | `scenescape/image/camera/+`                      | Live camera strip                               |
 | Sub       | `scenescape/image/calibration/camera/{sensorId}` | Calibrate                                       |
 | Sub       | `scenescape/pointcloud/camera/{sensorId}`        | Lidar point-cloud layer                         |
+| Sub       | `scenescape/positioning/pose/{sensorId}`         | PTZ live pose (display only)                    |
 | Pub       | `scenescape/cmd/camera/{sensorId}`               | `getimage` / `getpointcloud` / calibration cmds |
 | Pub       | `scenescape/sys/child/status/{remoteId}`         | `isConnected` probe                             |
 

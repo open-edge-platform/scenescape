@@ -21,6 +21,7 @@ import {
 import { useCalibrateStore } from "./calibrate/calibrateStore";
 import {
   addTripwireCurtain,
+  cameraLivePose,
   lookAtOriginEuler,
   restPoseToRigEuler,
 } from "./entities";
@@ -34,6 +35,7 @@ import { scenePoseFromObject } from "../placement/poseThree";
 import { boxCornersLocal, invertMatrix4 } from "../lib/geoCoords";
 import { getViewportState, useViewportStore } from "./store";
 import { CREATION_TOOLS, entityCanScale } from "./tools";
+import { getPTZState } from "./ptzStore";
 import { DEFAULT_OCCUPANCY } from "./regionOccupancy";
 import { DEFAULT_REGION_TYPE } from "./regionTypeGroups";
 import { areaFromDrag, entityIdsInSelection } from "./areaEntities";
@@ -1245,6 +1247,11 @@ function bakeTransform(world: ViewportWorld, id: string, tool: ToolId): void {
   }
 
   if (e.type === "camera") {
+    // The rig shows a display-only live PTZ pose; the drag must not become the entity pose.
+    if (cameraLivePose(getPTZState().cameras[id]) !== null) {
+      nodes.applyPose?.(e);
+      return;
+    }
     if (tool === "move") {
       s.updateEntity(id, {
         position: [pivot.position.x, pivot.position.y, pivot.position.z],

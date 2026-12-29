@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { mqttPayloadToJson, type MqttClientLike } from "../../mqtt/client";
 import { APP_NAME, CMD_CAMERA, IMAGE_CALIBRATE } from "../../mqtt/topics";
+import { ptzGenerationForSensor } from "../ptzStore";
 
 /** Cap request rate (~10 fps). Pipeline demos commonly run near this. */
 const MIN_REQUEST_INTERVAL_MS = 100;
@@ -22,8 +23,19 @@ const RECOVERY_INTERVAL_MS = 2000;
 export function useCalibrationImage(
   sensorId: string | null,
   enabled: boolean,
-): { imageUrl: string | null; naturalSize: { w: number; h: number } | null } {
+): {
+  imageUrl: string | null;
+  naturalSize: { w: number; h: number } | null;
+  /** Acquisition timestamp of the shown frame, when the message carried one. */
+  frameTimestamp: string | undefined;
+  /** PTZ frame-gate generation when the shown frame arrived; undefined if not PTZ. */
+  frameGeneration: number | undefined;
+} {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [frameInfo, setFrameInfo] = useState<{
+    timestamp: string | undefined;
+    generation: number | undefined;
+  }>({ timestamp: undefined, generation: undefined });
   const [naturalSize, setNaturalSize] = useState<{
     w: number;
     h: number;
@@ -90,6 +102,10 @@ export function useCalibrationImage(
         parsed && typeof parsed === "object"
           ? (parsed as { image?: string }).image
           : null;
+      const stamp =
+        parsed && typeof parsed === "object"
+          ? (parsed as { timestamp?: unknown }).timestamp
+          : undefined;
       if (!b64 || typeof b64 !== "string") {
         return;
       }
@@ -106,6 +122,11 @@ export function useCalibrationImage(
       }
       revoke();
       urlRef.current = url;
+      setFrameInfo({
+        timestamp:
+          typeof stamp === "string" && stamp.length <= 64 ? stamp : undefined,
+        generation: ptzGenerationForSensor(sensorId) ?? undefined,
+      });
       setImageUrl(url);
       if (!sizedRef.current) {
         const img = new Image();
@@ -163,5 +184,10 @@ export function useCalibrationImage(
     };
   }, [enabled, sensorId]);
 
-  return { imageUrl, naturalSize };
+  return {
+    imageUrl,
+    naturalSize,
+    frameTimestamp: frameInfo.timestamp,
+    frameGeneration: frameInfo.generation,
+  };
 }

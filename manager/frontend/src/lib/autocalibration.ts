@@ -15,9 +15,16 @@ export type AutocalibAvailability = {
   /** True only when this scene supports in-viewport auto calibrate (AprilTag). */
   ready: boolean;
   title: string;
+  /** Registration failed in a way that clicking Auto Calibrate can retry. */
+  retry?: boolean;
   /** Scene `camera_calibration` value, or null if unknown. */
   strategy: string | null;
 };
+
+/** Missing maps and too few tags cannot be fixed by registering again. */
+export function isPermanentRegistrationFailure(message: string): boolean {
+  return /cannot auto calibrate|no map available for scene/i.test(message);
+}
 
 /** Prefer a human message; never surface a bare scene UUID as the toast/title. */
 export function humanAutocalibMessage(
@@ -147,6 +154,20 @@ export async function resolveAutocalibAvailability(
       ),
       strategy,
     };
+  }
+  if (reg.status === "error") {
+    const message = humanAutocalibMessage(
+      reg,
+      "Auto camera calibration failed",
+    );
+    if (!isPermanentRegistrationFailure(message)) {
+      return {
+        ready: false,
+        retry: true,
+        title: `${message}. Click to retry registration`,
+        strategy,
+      };
+    }
   }
   return {
     ready: false,
