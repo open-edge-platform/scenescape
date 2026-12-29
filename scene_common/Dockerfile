@@ -32,6 +32,11 @@ RUN : \
         python3-scipy \
     && rm -rf /var/lib/apt/lists/*
 
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY ./scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
+
 # Install python dependencies
 COPY ./scene_common/requirements.txt /tmp/scene_common_requirements.txt
 RUN pip3 install --no-cache-dir -r /tmp/scene_common_requirements.txt \

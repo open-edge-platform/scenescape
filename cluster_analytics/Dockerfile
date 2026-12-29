@@ -38,6 +38,11 @@ RUN : \
     && useradd -r -m -u ${USER_ID} -g ${GROUP_ID} -s /bin/bash $WSUSER \
     && usermod -a -G video,users $WSUSER
 
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
+
 COPY cluster_analytics/requirements-runtime.txt /tmp/
 RUN pip install --no-cache-dir \
         -r /tmp/requirements-runtime.txt \
