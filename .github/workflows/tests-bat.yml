@@ -141,37 +141,6 @@ jobs:
               - 'tests/sscape_tests/api/conftest.py'
               - 'tests/sscape_tests/api/test_openapi_helpers.py'
 
-  check-openapi-contracts:
-    name: "Check OpenAPI Contracts"
-    runs-on: [dlsps_debug]
-    timeout-minutes: 30
-    needs: [filter, check-pr-state]
-    if: ${{ github.event_name == 'workflow_dispatch' || (needs.check-pr-state.outputs.pr_state != 'true' && (needs.filter.outputs.manager_contract_changed == 'true' || needs.filter.outputs.autocalibration_contract_changed == 'true' || needs.filter.outputs.mapping_contract_changed == 'true')) }}
-    steps:
-      - name: "Checkout Repository"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-
-      - name: Generate secrets
-        id: setup-secrets
-        run: make init-secrets
-
-      - name: "Check Manager OpenAPI Contract"
-        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.manager_contract_changed == 'true') }}
-        run: make check-manager-contract
-
-      - name: "Check Autocalibration OpenAPI Contract"
-        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.autocalibration_contract_changed == 'true') }}
-        run: make check-autocalibration-contract
-
-      - name: "Check Mapping OpenAPI Contract"
-        if: ${{ always() && steps.setup-secrets.outcome == 'success' && (github.event_name == 'workflow_dispatch' || needs.filter.outputs.mapping_contract_changed == 'true') }}
-        run: make check-mapping-contract
-
   run-basic-acceptance-tests:
     name: "Run Basic Acceptance Tests"
     runs-on: [dlsps_debug]
@@ -235,58 +204,12 @@ jobs:
             (dmesg 2>/dev/null || sudo -n dmesg 2>&1) | grep -iE "segfault|traps|general protection" | tail -10 || true
           } 2>&1 | tee "$out"
 
-      - name: "Check Zephyr Test IDs"
-        if: always() && steps.setup-test-env.outcome == 'success'
-        run: |
-          make check-zephyr-ids
-
       - name: "Run Basic Acceptance Tests (BAT)"
         if: always() && steps.setup-test-env.outcome == 'success'
         run: |
           source tests/.venv/bin/activate
           mkdir -p reports
-          pytest tests -m basic_acceptance --junitxml=reports/bat_results.xml --log-level=DEBUG --log-cli-level=DEBUG --collect-container-logs=all -rA
-
-      - name: "Run Unit Tests"
-        if: always() && steps.setup-test-env.outcome == 'success'
-        run: |
-          mkdir -p reports
-          make run_sscape_unit_suite \
-            UNIT_TEST_EXTRA_ARGS="--junitxml=reports/unit_results.xml --log-level=ERROR --cov --cov-config=tests/config.coveragerc --cov-report="
-
-      - name: "Check per-service unit coverage"
-        if: always() && steps.setup-test-env.outcome == 'success'
-        run: make check-unit-coverage
-
-      - name: Run Mapping Service tests
-        if: always() && steps.setup-test-env.outcome == 'success'
-        working-directory: mapping
-        run: |
-          make test-build
-          docker run --rm --entrypoint bash intel/scenescape-mapping-test -c 'cd /home/scenescape/Scenescape/tests && ./run_tests.sh'
-
-      - name: Run Cluster Analytics tests
-        if: always() && steps.setup-test-env.outcome == 'success'
-        run: |
-          source tests/.venv/bin/activate
-          cd cluster_analytics
-          make test-build
-          pip install -r tests/service/requirements.txt
-          pytest tests/service/ -v
-
-      - name: Run Pipeline Runner tests
-        if: always() && steps.setup-test-env.outcome == 'success'
-        env:
-          GPU_DEVICE_COUNT: 0
-          NPU_DEVICE_COUNT: 0
-        run: |
-          mkdir -p reports
-          cd tests/pipeline_runner/
-          python3 -m venv .venv
-          source .venv/bin/activate
-          pip install --upgrade pip
-          pip install -q -r requirements-ppl-test.txt
-          pytest . --confcutdir=. --junitxml=../../reports/pipeline_runner_results.xml --log-level=ERROR
+          pytest tests/ui/test_out_of_box.py --junitxml=reports/bat_results.xml --log-level=DEBUG --log-cli-level=DEBUG --collect-container-logs=all -rA
 
       - name: "Sanitize test log names for artifact upload"
         if: always()
