@@ -375,11 +375,7 @@ export async function saveAllDirtyEntities(args: {
         saved += 1;
       }
       // Geometry-only dirty (no entity fingerprint change) still counts.
-      if (
-        regions.length === 0 &&
-        trips.length === 0 &&
-        args.geometryDirty
-      ) {
+      if (regions.length === 0 && trips.length === 0 && args.geometryDirty) {
         saved += 1;
       }
     } catch (err) {

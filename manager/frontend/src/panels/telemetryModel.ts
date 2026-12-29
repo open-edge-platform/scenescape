@@ -69,9 +69,7 @@ export type TopicCatalogEntry = {
 
 /** Regulated scene topic string (marks / track feed). */
 export function sceneDataTopic(sceneId: string): string {
-  return sceneId
-    ? sceneRegulatedTopic(sceneId)
-    : "scenescape/regulated/scene/";
+  return sceneId ? sceneRegulatedTopic(sceneId) : "scenescape/regulated/scene/";
 }
 
 /** Native MQTT URL for external clients (port 1883). */

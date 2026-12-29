@@ -89,8 +89,7 @@ export async function suggestOsmRois(
     const raw = (err as { message?: unknown } | null)?.message;
     return {
       ok: false,
-      message:
-        typeof raw === "string" && raw ? raw : "OSM ROI request failed.",
+      message: typeof raw === "string" && raw ? raw : "OSM ROI request failed.",
     };
   }
 }

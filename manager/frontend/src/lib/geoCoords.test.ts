@@ -51,7 +51,9 @@ describe("parseTrsMatrix", () => {
   it("rejects missing, malformed, or non-finite payloads", () => {
     expect(parseTrsMatrix(null)).toBeNull();
     expect(parseTrsMatrix([[1, 0, 0, 0]])).toBeNull();
-    expect(parseTrsMatrix(Array.from({ length: 4 }, () => [1, 2, 3]))).toBeNull();
+    expect(
+      parseTrsMatrix(Array.from({ length: 4 }, () => [1, 2, 3])),
+    ).toBeNull();
     expect(
       parseTrsMatrix([
         [1, 0, 0, Number.NaN],

@@ -19,7 +19,9 @@ declare module "./ProjectedMaterial.module.js" {
     backgroundOpacity?: number;
   };
 
-  export default class ProjectedMaterial extends import("three").MeshPhysicalMaterial {
+  export default class ProjectedMaterial
+    extends import("three").MeshPhysicalMaterial
+  {
     constructor(options: ProjectedMaterialParameters);
     texture: Texture;
     camera: Camera;

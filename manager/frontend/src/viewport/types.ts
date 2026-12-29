@@ -13,13 +13,7 @@
 import type { GeoBounds } from "../lib/geoCoords";
 
 export type ViewportEntityType =
-  | "region"
-  | "tripwire"
-  | "camera"
-  | "sensor"
-  | "mark"
-  | "child"
-  | "map";
+  "region" | "tripwire" | "camera" | "sensor" | "mark" | "child" | "map";
 
 export interface ViewportEntityBase {
   id: string;

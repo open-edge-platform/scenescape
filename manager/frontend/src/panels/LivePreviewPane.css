@@ -70,7 +70,8 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--ss-accent-fill, var(--ss-brand-dim));
-  border: 1px solid color-mix(in srgb, var(--ss-accent, var(--ss-brand)) 45%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--ss-accent, var(--ss-brand)) 45%, transparent);
   color: var(--ss-brand);
   font-size: 10.5px;
   font-weight: 700;

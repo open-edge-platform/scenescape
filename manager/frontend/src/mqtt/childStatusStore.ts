@@ -3,7 +3,8 @@
 
 import { create } from "zustand";
 
-export type ChildLinkStatus = "unknown" | "connected" | "disconnected" | "error";
+export type ChildLinkStatus =
+  "unknown" | "connected" | "disconnected" | "error";
 
 export type ChildStatusEntry = {
   status: ChildLinkStatus;

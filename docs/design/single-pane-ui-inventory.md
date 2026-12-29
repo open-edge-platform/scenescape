@@ -26,17 +26,17 @@ Do not add new required template sibling ids or new `window.ss*` APIs.
 
 ### 1.1 Map host (built by `ensureSceneDetailDom`, not Django HTML)
 
-| Name | Kind | Where defined | Notes |
-|---|---|---|---|
-| `#ss-map-host` | DOM id | `src/lib/ensureSceneDetailDom.ts` | Map parking / adopt root |
-| `#map` | DOM id | `ensureSceneDetailDom` | Map image container |
-| `#svgout` | DOM id | `ensureSceneDetailDom` | Visible map SVG (React when `ssUseReactMap`; Snap keeps `#svgout-snap`) |
-| `#scale` | DOM id | `ensureSceneDetailDom` | Scene scale |
-| `#scene` | DOM id | template hidden node | Scene id / metadata |
-| `#fullscreen`, `#show-trails`, `#show-telemetry`, `#coloring-switch` | DOM ids | `ensureSceneDetailDom` | Map chrome; centered via `#ss-map-toggles-slot` inside `#map-controls` |
-| `#ss-scene-chrome` / `.ss-scene-header-actions` | DOM id / class | scene chrome | Back + title + export/3d/edit/delete + rate |
-| `#id_rois`, `#tripwires` | DOM ids | bootstrap → hidden inputs | Hidden geometry JSON |
-| `#id_child_rois`, `#child_tripwires`, `#child_sensors` | DOM ids | bootstrap → hidden inputs | Child overlay JSON |
+| Name                                                                 | Kind           | Where defined                     | Notes                                                                   |
+| -------------------------------------------------------------------- | -------------- | --------------------------------- | ----------------------------------------------------------------------- |
+| `#ss-map-host`                                                       | DOM id         | `src/lib/ensureSceneDetailDom.ts` | Map parking / adopt root                                                |
+| `#map`                                                               | DOM id         | `ensureSceneDetailDom`            | Map image container                                                     |
+| `#svgout`                                                            | DOM id         | `ensureSceneDetailDom`            | Visible map SVG (React when `ssUseReactMap`; Snap keeps `#svgout-snap`) |
+| `#scale`                                                             | DOM id         | `ensureSceneDetailDom`            | Scene scale                                                             |
+| `#scene`                                                             | DOM id         | template hidden node              | Scene id / metadata                                                     |
+| `#fullscreen`, `#show-trails`, `#show-telemetry`, `#coloring-switch` | DOM ids        | `ensureSceneDetailDom`            | Map chrome; centered via `#ss-map-toggles-slot` inside `#map-controls`  |
+| `#ss-scene-chrome` / `.ss-scene-header-actions`                      | DOM id / class | scene chrome                      | Back + title + export/3d/edit/delete + rate                             |
+| `#id_rois`, `#tripwires`                                             | DOM ids        | bootstrap → hidden inputs         | Hidden geometry JSON                                                    |
+| `#id_child_rois`, `#child_tripwires`, `#child_sensors`               | DOM ids        | bootstrap → hidden inputs         | Child overlay JSON                                                      |
 
 ### 1.2 Toolbar / tabs
 
@@ -60,18 +60,18 @@ live in `SceneSidePanel`.)
 
 ### 1.4 Cameras / sensors / children
 
-| Name | Kind | Notes |
-|---|---|---|
-| `#ss-cameras-mount`, `.snapshot-image[topic]`, `#rate-{sensorId}`, `.camera-card` | DOM | Camera strip (React `useCameraStripMqtt` drives `.snapshot-image`) |
-| `#ss-sensors-mount`, `.singleton`, `.area-json`, `.sensor-id` | DOM | Sensors (`SensorLayer`) |
-| `#ss-children-mount`, `.child-card`, `#mqtt_status_remote_{id}` | DOM | Children; tab badges via `publishSceneTabCounts` / `ss-tab-counts` |
-| `?ss=child-edit&id={restUid}` | URL query | ChildSheet; `restUid` = local UUID, `remote_child_id`, or ChildScene pk |
-| `a[id^='sensor_calibrate_']` | DOM | Scene-tab Manage → calibrate |
-| `?ss=calibrate-sensor&id={pk}`, `a.ss-table-action[title='Manage']` | URL / DOM | List → calibrate |
-| `#ss-sensor-calibrate-form`, `#ss-sensor-cal-area` (`scene`/`circle`/`poly`) | DOM | Calibrate area |
-| `#ss-sensor-cal-cx`, `#ss-sensor-cal-cy`, `#ss-sensor-cal-r`, `#ss-sensor-cal-pts` | DOM | Circle / poly fields |
-| `svg.ss-sensor-area-map`, `.ss-sensor-area-coverage`, `.ss-sensor-area-handle` | DOM | Area preview map |
-| `button[form='ss-sensor-calibrate-form']` (`.ss-btn--dirty` when unsaved) | DOM | Calibrate Save |
+| Name                                                                               | Kind      | Notes                                                                   |
+| ---------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------- |
+| `#ss-cameras-mount`, `.snapshot-image[topic]`, `#rate-{sensorId}`, `.camera-card`  | DOM       | Camera strip (React `useCameraStripMqtt` drives `.snapshot-image`)      |
+| `#ss-sensors-mount`, `.singleton`, `.area-json`, `.sensor-id`                      | DOM       | Sensors (`SensorLayer`)                                                 |
+| `#ss-children-mount`, `.child-card`, `#mqtt_status_remote_{id}`                    | DOM       | Children; tab badges via `publishSceneTabCounts` / `ss-tab-counts`      |
+| `?ss=child-edit&id={restUid}`                                                      | URL query | ChildSheet; `restUid` = local UUID, `remote_child_id`, or ChildScene pk |
+| `a[id^='sensor_calibrate_']`                                                       | DOM       | Scene-tab Manage → calibrate                                            |
+| `?ss=calibrate-sensor&id={pk}`, `a.ss-table-action[title='Manage']`                | URL / DOM | List → calibrate                                                        |
+| `#ss-sensor-calibrate-form`, `#ss-sensor-cal-area` (`scene`/`circle`/`poly`)       | DOM       | Calibrate area                                                          |
+| `#ss-sensor-cal-cx`, `#ss-sensor-cal-cy`, `#ss-sensor-cal-r`, `#ss-sensor-cal-pts` | DOM       | Circle / poly fields                                                    |
+| `svg.ss-sensor-area-map`, `.ss-sensor-area-coverage`, `.ss-sensor-area-handle`     | DOM       | Area preview map                                                        |
+| `button[form='ss-sensor-calibrate-form']` (`.ss-btn--dirty` when unsaved)          | DOM       | Calibrate Save                                                          |
 
 ### 1.5 3D chrome (legacy viewport)
 
@@ -118,16 +118,16 @@ with `CustomEvent<{ objects?: SceneObjectMark[] }>`; React
 
 ### 1.9 Island mount roots (frozen)
 
-| Island | Mount root | Bootstrap |
-|---|---|---|
-| Chrome (nav/about/theme) | `#ss-chrome-root` | `GET /api/v1/ui-bootstrap/?page=chrome` |
-| Scenes home | `#ss-scenes-home-app` | `?page=scenes` |
-| Scene detail | `#ss-scene-detail-root` | `?page=scene&id=` |
-| Admin lists | `#ss-admin-list-root` | `?page=cameras\|sensors\|assets` |
-| List sheets | query-driven, no dedicated root | `?page=list-sheets&id=cam\|sensor\|asset` |
-| Models directory | `#ss-models-directory-root` | `?page=models` |
-| Sign-in | `#ss-sign-in-root` | `?page=sign-in` |
-| Destructive actions | creates `#ss-destructive-actions-root` | none |
+| Island                   | Mount root                             | Bootstrap                                 |
+| ------------------------ | -------------------------------------- | ----------------------------------------- |
+| Chrome (nav/about/theme) | `#ss-chrome-root`                      | `GET /api/v1/ui-bootstrap/?page=chrome`   |
+| Scenes home              | `#ss-scenes-home-app`                  | `?page=scenes`                            |
+| Scene detail             | `#ss-scene-detail-root`                | `?page=scene&id=`                         |
+| Admin lists              | `#ss-admin-list-root`                  | `?page=cameras\|sensors\|assets`          |
+| List sheets              | query-driven, no dedicated root        | `?page=list-sheets&id=cam\|sensor\|asset` |
+| Models directory         | `#ss-models-directory-root`            | `?page=models`                            |
+| Sign-in                  | `#ss-sign-in-root`                     | `?page=sign-in`                           |
+| Destructive actions      | creates `#ss-destructive-actions-root` | none                                      |
 
 ---
 
@@ -141,32 +141,32 @@ rare legacy forms (transitional). New island code must use `lib/rest.ts`,
 
 ### 2.1 REST endpoints the UI calls
 
-| Area | Method + path | Purpose |
-|---|---|---|
-| Camera | `POST /api/v1/camera` | Create camera |
-| Camera | `GET\|PUT /api/v1/camera/{uid}` | Read / update camera |
-| Sensor | `POST /api/v1/sensor` | Create sensor |
-| Sensor | `GET\|PUT\|DELETE /api/v1/sensor/{uid}` | Read / update / delete sensor |
-| Child | `POST /api/v1/child` | Create child scene link |
-| Child | `GET\|PUT /api/v1/child/{uid}` | Read / update child (`{uid}` = pk, `child_id`, or `remote_child_id`) |
-| Child | `POST /api/v1/childscene/preview-geospatial-transform/` | Preview geospatial transform |
-| Scene | `POST /api/v1/scene` | Create scene |
-| Scene | `GET\|PUT /api/v1/scene/{uid}` | Read / update scene |
-| Scene | `GET /api/v1/scenes` | List scenes |
-| Scene | `POST /api/v1/import-scene/` | Import scene |
-| Region | `GET /api/v1/regions?scene=` | List regions for scene |
-| Region | `POST /api/v1/region` | Create region |
-| Region | `PUT\|DELETE /api/v1/region/{uid}` | Update / delete region |
-| Tripwire | `GET /api/v1/tripwires?scene=` | List tripwires for scene |
-| Tripwire | `POST /api/v1/tripwire` | Create tripwire |
-| Tripwire | `PUT\|DELETE /api/v1/tripwire/{uid}` | Update / delete tripwire |
-| Asset (Object Library) | `POST /api/v1/asset` | Create Asset3D row |
-| Asset | `GET\|PUT /api/v1/asset/{uid}` | Read / update Asset3D row |
-| Model directory | `GET\|POST\|DELETE /api/v1/model-directory/` | Models tree (Token) |
-| Mesh | `POST /api/v1/scene/{uuid}/generate-mesh/`, `GET …/generate-mesh-status/` | Mesh generation (Token) |
-| Mapping | `GET /mapping-service/status/` | Mapping service status (Token) |
-| Deletes | `DELETE /api/v1/{camera\|sensor\|scene\|child\|asset}/{uid}` | Entity deletes via `lib/restDelete.ts` (ManageThing) |
-| UI bootstrap | `GET /api/v1/ui-bootstrap/?page=chrome\|scenes\|scene\|cameras\|sensors\|assets\|models\|list-sheets\|sign-in&id=` | Host-independent bootstrap (Session or Token) |
+| Area                   | Method + path                                                                                                      | Purpose                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Camera                 | `POST /api/v1/camera`                                                                                              | Create camera                                                        |
+| Camera                 | `GET\|PUT /api/v1/camera/{uid}`                                                                                    | Read / update camera                                                 |
+| Sensor                 | `POST /api/v1/sensor`                                                                                              | Create sensor                                                        |
+| Sensor                 | `GET\|PUT\|DELETE /api/v1/sensor/{uid}`                                                                            | Read / update / delete sensor                                        |
+| Child                  | `POST /api/v1/child`                                                                                               | Create child scene link                                              |
+| Child                  | `GET\|PUT /api/v1/child/{uid}`                                                                                     | Read / update child (`{uid}` = pk, `child_id`, or `remote_child_id`) |
+| Child                  | `POST /api/v1/childscene/preview-geospatial-transform/`                                                            | Preview geospatial transform                                         |
+| Scene                  | `POST /api/v1/scene`                                                                                               | Create scene                                                         |
+| Scene                  | `GET\|PUT /api/v1/scene/{uid}`                                                                                     | Read / update scene                                                  |
+| Scene                  | `GET /api/v1/scenes`                                                                                               | List scenes                                                          |
+| Scene                  | `POST /api/v1/import-scene/`                                                                                       | Import scene                                                         |
+| Region                 | `GET /api/v1/regions?scene=`                                                                                       | List regions for scene                                               |
+| Region                 | `POST /api/v1/region`                                                                                              | Create region                                                        |
+| Region                 | `PUT\|DELETE /api/v1/region/{uid}`                                                                                 | Update / delete region                                               |
+| Tripwire               | `GET /api/v1/tripwires?scene=`                                                                                     | List tripwires for scene                                             |
+| Tripwire               | `POST /api/v1/tripwire`                                                                                            | Create tripwire                                                      |
+| Tripwire               | `PUT\|DELETE /api/v1/tripwire/{uid}`                                                                               | Update / delete tripwire                                             |
+| Asset (Object Library) | `POST /api/v1/asset`                                                                                               | Create Asset3D row                                                   |
+| Asset                  | `GET\|PUT /api/v1/asset/{uid}`                                                                                     | Read / update Asset3D row                                            |
+| Model directory        | `GET\|POST\|DELETE /api/v1/model-directory/`                                                                       | Models tree (Token)                                                  |
+| Mesh                   | `POST /api/v1/scene/{uuid}/generate-mesh/`, `GET …/generate-mesh-status/`                                          | Mesh generation (Token)                                              |
+| Mapping                | `GET /mapping-service/status/`                                                                                     | Mapping service status (Token)                                       |
+| Deletes                | `DELETE /api/v1/{camera\|sensor\|scene\|child\|asset}/{uid}`                                                       | Entity deletes via `lib/restDelete.ts` (ManageThing)                 |
+| UI bootstrap           | `GET /api/v1/ui-bootstrap/?page=chrome\|scenes\|scene\|cameras\|sensors\|assets\|models\|list-sheets\|sign-in&id=` | Host-independent bootstrap (Session or Token)                        |
 
 Sheet deep links: `?ss=<action>&id=` — actions
 `cam-create|cam-edit|sensor-create|sensor-edit|child-create|child-edit|
@@ -180,20 +180,21 @@ App prefix: `scenescape`. Topic fragments in
 `manager/frontend/src/mqtt/topics.ts` — keep in sync with
 `manager/static/js/constants.js`.
 
-| Direction | Topic pattern | Role |
-|---|---|---|
-| Sub | `scenescape/regulated/scene/{sceneId}` | Scene telemetry + tracked-object marks |
-| Sub | `scenescape/event/+/` + `{sceneId}` + `/+/+` | Region / tripwire events |
-| Sub | `scenescape/sys/child/status/+` | Remote child connectivity |
-| Sub | `scenescape/image/camera/+` | Live camera strip frames |
-| Sub | `scenescape/image/calibration/camera/{sensorId}` | Calibrate |
-| Pub | `scenescape/cmd/camera/{sensorId}` | `getimage` / calibration commands |
-| Pub | `scenescape/sys/child/status/{remoteId}` | `isConnected` probe |
+| Direction | Topic pattern                                    | Role                                   |
+| --------- | ------------------------------------------------ | -------------------------------------- |
+| Sub       | `scenescape/regulated/scene/{sceneId}`           | Scene telemetry + tracked-object marks |
+| Sub       | `scenescape/event/+/` + `{sceneId}` + `/+/+`     | Region / tripwire events               |
+| Sub       | `scenescape/sys/child/status/+`                  | Remote child connectivity              |
+| Sub       | `scenescape/image/camera/+`                      | Live camera strip frames               |
+| Sub       | `scenescape/image/calibration/camera/{sensorId}` | Calibrate                              |
+| Pub       | `scenescape/cmd/camera/{sensorId}`               | `getimage` / calibration commands      |
+| Pub       | `scenescape/sys/child/status/{remoteId}`         | `isConnected` probe                    |
 
 UI-created event topics: `scenescape/event/region/{sceneId}/{uuid}/count`,
 `scenescape/event/tripwire/{sceneId}/{uuid}/objects`.
 
 Message shapes:
+
 - **Marks** (`SceneObjectMark`, `src/scene/map/liveMarks.ts`):
   `{ id: string|number, type?: string, translation?: number[] | {x?, y?}, tag_id?: string|number, persistent_data?: Record<string,unknown> }`.
   Translation is in meters; mark colors come from bootstrap `assetMarkColors`
@@ -274,17 +275,17 @@ Vite multi-entry build (`vite.config.ts` `rollupOptions.input`);
 bundles land in `manager/backend/manager/static/ui/` via
 `make -C manager ui-build` (or `SKIP_UI=1`).
 
-| Entry (`src/`) | Bundle | Mounts |
-|---|---|---|
-| `chrome-main.tsx` | `chrome` | `#ss-chrome-root` (navbar, theme toggle, about) |
-| `spa-main.tsx` | `spa` | Static shell: `#ss-chrome-root`, `#ss-spa-root`, scene-detail + scenes-home roots |
-| `sign-in-main.tsx` | `sign-in` | `#ss-sign-in-root` |
-| `main.tsx` | `scene-detail` | `#ss-scene-detail-root` → `SceneDetailApp` (map pane, side panel tabs, camera strip, MQTT) |
-| `admin-list-main.tsx` | `admin-list` | `#ss-admin-list-root` (Cameras / Sensors / Object Library lists) |
-| `scenes-home-main.tsx` | `scenes-home` | `#ss-scenes-home-app` (thumbnail gallery) |
-| `list-sheets-main.tsx` | `list-sheets` | Query-driven sheets (`?ss=…`, no dedicated root) |
-| `models-directory-main.tsx` | `models-directory` | `#ss-models-directory-root` |
-| `destructive-actions-main.tsx` | `destructive-actions` | Creates `#ss-destructive-actions-root` (delete interceptor → Token REST) |
+| Entry (`src/`)                 | Bundle                | Mounts                                                                                     |
+| ------------------------------ | --------------------- | ------------------------------------------------------------------------------------------ |
+| `chrome-main.tsx`              | `chrome`              | `#ss-chrome-root` (navbar, theme toggle, about)                                            |
+| `spa-main.tsx`                 | `spa`                 | Static shell: `#ss-chrome-root`, `#ss-spa-root`, scene-detail + scenes-home roots          |
+| `sign-in-main.tsx`             | `sign-in`             | `#ss-sign-in-root`                                                                         |
+| `main.tsx`                     | `scene-detail`        | `#ss-scene-detail-root` → `SceneDetailApp` (map pane, side panel tabs, camera strip, MQTT) |
+| `admin-list-main.tsx`          | `admin-list`          | `#ss-admin-list-root` (Cameras / Sensors / Object Library lists)                           |
+| `scenes-home-main.tsx`         | `scenes-home`         | `#ss-scenes-home-app` (thumbnail gallery)                                                  |
+| `list-sheets-main.tsx`         | `list-sheets`         | Query-driven sheets (`?ss=…`, no dedicated root)                                           |
+| `models-directory-main.tsx`    | `models-directory`    | `#ss-models-directory-root`                                                                |
+| `destructive-actions-main.tsx` | `destructive-actions` | Creates `#ss-destructive-actions-root` (delete interceptor → Token REST)                   |
 
 Scene detail composition (`src/scene/`): `SceneDetailApp` →
 `SceneDetailPage` + `SceneMapPane` (2D SVG map host) + `SceneSidePanel`
@@ -365,6 +366,7 @@ Repo-level: `make -C manager ui-build` (builds frontend into Django
 static; `SKIP_UI=1` to skip).
 
 Conventions that must hold for any new viewport code:
+
 - No new `window.ss*` globals; no new required template sibling ids.
 - New REST goes through `lib/rest.ts` with Token auth.
 - Keep `meet` aspect on map surfaces; do not reopen Snap/calibrate iframes.
