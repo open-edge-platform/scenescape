@@ -274,6 +274,13 @@ RequestReadTimeout handshake=0 header=20-40,MinRate=500 body=20,MinRate=500
 
 For more information, see the [Apache documentation](https://httpd.apache.org/docs/2.4/mod/mod_reqtimeout.html) on `mod_reqtimeout`.
 
+### Backend certificate verification
+
+Apache verifies the TLS certificates of the services it proxies (mapping, autocalibration and the MQTT broker WebSocket): the certificate must chain to the trusted CA and carry the host name Apache connects to. A backend that fails this check gets a generic error page.
+
+- **Trusted CA:** mapping and autocalibration are trusted only through the deployment CA (`scenescape-ca.pem`). The broker uses that CA too, unless `--brokerrootcert` supplies another one, which then applies to the broker only.
+- **Chain depth:** `BROKER_CA_VERIFY_DEPTH` (environment variable of the `web` container, default `1`, allowed `1` to `10`) sets how many CA levels Apache accepts between the broker certificate and the trusted CA. `1` means the broker certificate is signed directly by the trusted CA, as in the generated certificates. Raise it only if your broker certificate is signed by an intermediate CA, and then only as far as your chain needs (`2` for one intermediate CA). A higher value accepts longer chains, so keep it as low as your PKI allows. It applies to the broker only.
+
 ## 6: Docker runtime hardening
 
 ### CIS Docker Benchmark
