@@ -484,12 +484,7 @@ class CamSerializer(NonNullSerializer):
     # Save and pose computation share a transaction so an unusable pose is not persisted.
     with transaction.atomic():
       if not is_update:
-        sensor_id = validated_data.get('sensor_id', None)
-        if sensor_id is None:
-          sensor_id = validated_data.get('name')
-          if sensor_id is not None:
-            sensor_id = sensor_id.replace(" ", "_")
-          validated_data['sensor_id'] = sensor_id
+        self.default_sensor_id(validated_data)
         instance = super().create(validated_data)
       else:
         self.update_camera(instance, validated_data)
@@ -499,6 +494,14 @@ class CamSerializer(NonNullSerializer):
       except (ValueError, IndexError, cv2.error):
         raise serializers.ValidationError({'transforms': f"Cannot compute camera pose."})
     return instance
+
+  @staticmethod
+  def default_sensor_id(validated_data):
+    """Derive a missing sensor_id from the camera name, with spaces replaced by underscores."""
+    if validated_data.get('sensor_id') is not None:
+      return
+    name = validated_data.get('name')
+    validated_data['sensor_id'] = name.replace(" ", "_") if name is not None else None
 
   def update_camera(self, instance, validated_data):
     previous_sensor_id = instance.sensor_id

@@ -15,10 +15,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAppToast } from "../components/ToastProvider";
 import { useChildStatusStore } from "../mqtt/childStatusStore";
 import { glbApi } from "../lib/glbApi";
-import {
-  loadGlbLayers,
-  useGlbLayerStore,
-} from "../lib/glbLayers";
+import { loadGlbLayers, useGlbLayerStore } from "../lib/glbLayers";
 import { parseDeleteTarget, restDeleteTarget } from "../lib/restDelete";
 import type { RestError } from "../lib/rest";
 import type {
@@ -872,9 +869,7 @@ export function Outliner({
 
   const requestDelete = useCallback(
     (entity: ViewportEntity) => {
-      if (
-        !canDeleteEntity(entity, cameras, sensors, children, isSuperuser)
-      ) {
+      if (!canDeleteEntity(entity, cameras, sensors, children, isSuperuser)) {
         return;
       }
       setDeleteTarget({
@@ -1278,7 +1273,10 @@ export function Outliner({
               {showFlatRow ? (
                 <div className="ss-outliner-row ss-outliner-row--static">
                   <span className="ss-outliner-eye-spacer" aria-hidden="true" />
-                  <i className="bi bi-map ss-outliner-icon" aria-hidden="true" />
+                  <i
+                    className="bi bi-map ss-outliner-icon"
+                    aria-hidden="true"
+                  />
                   <span className="ss-outliner-name">Flat map</span>
                   {isSuperuser ? (
                     <a
@@ -1293,28 +1291,28 @@ export function Outliner({
                 </div>
               ) : null}
               {rows.map((e) => (
-                    <OutlinerRow
-                      key={e.id}
-                      entity={e}
-                      revealed={!isCollapsed}
-                      deletable={canDeleteEntity(
-                        e,
-                        cameras,
-                        sensors,
-                        children,
-                        isSuperuser,
-                      )}
-                      onDelete={requestDelete}
-                      cameraCard={
-                        e.type === "camera"
-                          ? cameras.find((c) => c.id === e.id) ?? null
-                          : null
-                      }
-                      isSuperuser={isSuperuser}
-                      onTogglePlaced={togglePlaced}
-                      placeBusy={glbBusy}
-                    />
-                  ))}
+                <OutlinerRow
+                  key={e.id}
+                  entity={e}
+                  revealed={!isCollapsed}
+                  deletable={canDeleteEntity(
+                    e,
+                    cameras,
+                    sensors,
+                    children,
+                    isSuperuser,
+                  )}
+                  onDelete={requestDelete}
+                  cameraCard={
+                    e.type === "camera"
+                      ? (cameras.find((c) => c.id === e.id) ?? null)
+                      : null
+                  }
+                  isSuperuser={isSuperuser}
+                  onTogglePlaced={togglePlaced}
+                  placeBusy={glbBusy}
+                />
+              ))}
             </div>
           </div>
         );

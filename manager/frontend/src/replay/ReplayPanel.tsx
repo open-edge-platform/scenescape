@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useState } from "react";
-import {
-  resolveReplayProvider,
-  type RecordingMeta,
-} from "./index";
+import { resolveReplayProvider, type RecordingMeta } from "./index";
 import "./ReplayPanel.css";
 
 /**
@@ -106,8 +103,8 @@ export function ReplayPanel({
           <div className="ss-replay-empty">
             <p>No recordings yet.</p>
             <p className="ss-replay-hint">
-              The recorder service writes time-partitioned recordings per
-              scene. They will appear here once recording is enabled.
+              The recorder service writes time-partitioned recordings per scene.
+              They will appear here once recording is enabled.
             </p>
           </div>
         ) : (

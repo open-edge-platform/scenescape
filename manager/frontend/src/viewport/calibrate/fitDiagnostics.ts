@@ -10,10 +10,7 @@ export const FIT_DEFAULT_OUTLIER_THRESHOLD_PX = 10;
 export const FIT_MIN_POINTS_FOR_RANSAC = 4;
 
 export type FitPointState =
-  | "included"
-  | "rejected"
-  | "flagged"
-  | "above-threshold";
+  "included" | "rejected" | "flagged" | "above-threshold";
 
 export type FitPointRow = {
   label: string;
@@ -42,7 +39,11 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function isIndexIn(value: unknown, total: number): value is number {
-  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < total;
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) < total
+  );
 }
 
 /**
@@ -83,10 +84,11 @@ export function buildFitDiagnostics(
     return null;
   }
 
-  const threshold = isFiniteNumber(response.outlierThresholdPx) &&
+  const threshold =
+    isFiniteNumber(response.outlierThresholdPx) &&
     response.outlierThresholdPx > 0
-    ? response.outlierThresholdPx
-    : FIT_DEFAULT_OUTLIER_THRESHOLD_PX;
+      ? response.outlierThresholdPx
+      : FIT_DEFAULT_OUTLIER_THRESHOLD_PX;
   const thresholdText = threshold.toFixed(1);
   const rejectionRequested = response.rejectionRequested === true;
   const rejectionApplied = response.rejectionApplied === true;
@@ -125,8 +127,7 @@ export function buildFitDiagnostics(
       `at least ${FIT_MIN_POINTS_FOR_RANSAC} are needed. ` +
       `All ${fitCount} point pairs were used in the fit.`;
   } else {
-    summary =
-      `Outlier rejection is off; all ${fitCount} point pairs were used in the fit.`;
+    summary = `Outlier rejection is off; all ${fitCount} point pairs were used in the fit.`;
   }
   if (rmsPx !== null) {
     summary += ` Fit RMS reprojection error: ${rmsPx.toFixed(2)} px.`;

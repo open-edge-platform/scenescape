@@ -7,9 +7,10 @@ vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: vi.fn() });
 
 const { saveSceneGeometry } = vi.hoisted(() => ({
-  saveSceneGeometry: vi.fn(
-    async (..._args: unknown[]) => ({ roi_ids: {}, trip_ids: {} }),
-  ),
+  saveSceneGeometry: vi.fn(async (..._args: unknown[]) => ({
+    roi_ids: {},
+    trip_ids: {},
+  })),
 }));
 
 vi.mock("./rest", () => ({
@@ -39,7 +40,11 @@ beforeEach(() => {
 
 describe("tripwire batch save", () => {
   it("sends the tripwire type in the batch payload", async () => {
-    upsertTripMeta(GATE, { title: "Gate", tripwire_type: "Door", points: LINE });
+    upsertTripMeta(GATE, {
+      title: "Gate",
+      tripwire_type: "Door",
+      points: LINE,
+    });
 
     await persistSceneGeometry("token", "scene-1");
 
@@ -78,12 +83,7 @@ describe("tripwire batch save", () => {
         points: LINE,
       });
 
-      await persistSceneGeometry(
-        "token",
-        "scene-1",
-        undefined,
-        () => hidden,
-      );
+      await persistSceneGeometry("token", "scene-1", undefined, () => hidden);
 
       const payload = saveSceneGeometry.mock.calls[0][2] as {
         tripwires: { uuid: string }[];

@@ -60,6 +60,7 @@ updates:
       - "/controller"
       - "/kubernetes/init-images"
       - "/manager"
+      - "/manager/recorder"
       - "/mapping"
       - "/positioning"
       - "/reid"
@@ -101,6 +102,7 @@ updates:
   - package-ecosystem: "docker-compose"
     directories:
       - "/cluster_analytics/tests/service"
+      - "/manager/recorder"
       - "/sample_data/compose"
       - "/sample_data/demo_scenes/Queuing"
       - "/sample_data/demo_scenes/Retail"
@@ -154,6 +156,7 @@ updates:
       - "/controller"
       - "/controller/src/robot_vision"
       - "/manager"
+      - "/manager/recorder"
       - "/manager/test"
       - "/mapping"
       - "/mapping/tests"

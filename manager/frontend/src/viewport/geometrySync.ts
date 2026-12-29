@@ -27,10 +27,7 @@ import {
   type TripwireGeometry,
 } from "../scene/map/geometryModel";
 import type { RegionEntity, TripwireEntity } from "./types";
-import {
-  occupancyFromSectors,
-  sectorsFromOccupancy,
-} from "./regionOccupancy";
+import { occupancyFromSectors, sectorsFromOccupancy } from "./regionOccupancy";
 import { tripwireGroupColor } from "./tripwireTypeGroups";
 
 export type { RoiGeometry, TripwireGeometry };
@@ -91,9 +88,10 @@ export function publishGeometryDirty(
 }
 
 /** Bounding box of floor-plane points. */
-export function bboxOf(
-  points: [number, number][],
-): { min: [number, number]; max: [number, number] } {
+export function bboxOf(points: [number, number][]): {
+  min: [number, number];
+  max: [number, number];
+} {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;

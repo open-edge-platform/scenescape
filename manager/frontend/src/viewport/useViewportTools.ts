@@ -615,10 +615,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
             new LineBasicMaterial({ color: 0x0a84ff }),
           ),
         );
-        const endDot = new Mesh(
-          new SphereGeometry(0.12, 10, 8),
-          mat.clone(),
-        );
+        const endDot = new Mesh(new SphereGeometry(0.12, 10, 8), mat.clone());
         endDot.position.set(bx, by, 0.1);
         g.add(endDot);
       }

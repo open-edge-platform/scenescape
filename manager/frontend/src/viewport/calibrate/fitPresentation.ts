@@ -39,8 +39,7 @@ export function fitChipModel(fit: FitState): FitChipModel | null {
     return null;
   }
   const { view } = fit;
-  const text =
-    view.rmsPx === null ? "Fit" : `Fit ${view.rmsPx.toFixed(2)} px`;
+  const text = view.rmsPx === null ? "Fit" : `Fit ${view.rmsPx.toFixed(2)} px`;
   return {
     text,
     tone: view.status,

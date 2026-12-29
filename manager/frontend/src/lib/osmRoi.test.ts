@@ -4,10 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { restJson } from "./rest";
 import { getCsrfToken } from "./session";
-import {
-  fetchOsmRoiPreviews,
-  suggestOsmRois,
-} from "./osmRoi";
+import { fetchOsmRoiPreviews, suggestOsmRois } from "./osmRoi";
 
 vi.mock("./rest", () => ({ restJson: vi.fn() }));
 vi.mock("./session", () => ({ getCsrfToken: vi.fn() }));
