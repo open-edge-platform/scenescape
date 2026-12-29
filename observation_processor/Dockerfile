@@ -14,6 +14,11 @@ RUN apt-get update \
 # All Python dependencies are installed into a relocatable venv in this stage;
 # the runtime stage only copies the finished venv.
 RUN python3 -m venv /opt/venv
+# The venv starts with the pip bundled with Python 3.11; replace it with the hash-pinned
+# pip that fixes the CVEs in that version.
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 COPY observation_processor/requirements-runtime.txt /tmp/
 RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements-runtime.txt \
     && rm -f /tmp/requirements-runtime.txt
@@ -41,6 +46,12 @@ ARG GROUP_ID=1001
 ENV WSUSER=scenescape
 ENV SCENESCAPE_HOME=/home/$WSUSER/Scenescape
 ENV PYTHONDONTWRITEBYTECODE=1
+
+# Hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
+
 ENV PATH="/opt/venv/bin:$PATH"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

@@ -65676,6 +65676,12 @@ See ``src/mlkem-native/LICENSE`` for the full text of the licenses.
 81. Software released under the license BSD-2-Clause-Views AND BSD-2-Clause:
     dt_apriltags @ file:///tmp/dt_apriltags-3.3.0-py3-none-any.whl#sha256=7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
 
+dt_apriltags provenance (Scenescape autocalibration image):
+  Upstream license: BSD-2-Clause-Views AND BSD-2-Clause (lib-dt-apriltags and the bundled AprilTag library; the wheel itself carries no license metadata).
+  Source: https://github.com/duckietown/lib-dt-apriltags (cloned with its 'apriltags' submodule by `make vendor-deps` in autocalibration/Makefile).
+  Wheel: dt_apriltags-3.3.0-py3-none-any.whl, built from that source in autocalibration/Dockerfile (builder stage).
+  SHA-256: 7b0d1bb53ea5f72e3eb0902c4e47c6d88f6f702a782613ec34cf6d9fe91e4fc8
+
 ============================================================--- BSD-2-Clause-Views ---
 
 Copyright (c) <year> <owner> All rights reserved.
@@ -76045,7 +76051,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 -------------------------------------------------------------
 107. Software released under the license collection of licenses:
     busybox
-    gcr.io/distroless/cc-debian13@sha256:809d04afa1be033c441f76bb0051878c342fb76d0ea236bc6dc94b655fa0fbd6
+    gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a
     python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 This component contains a collection of different licenses. Please refer to the original source for specific license terms.
@@ -126560,7 +126566,7 @@ PERFORMANCE OF THIS SOFTWARE.
         Copyright (c) 2018-2026 www.open3d.org
     parso==0.8.7
         Copyright (c) <2013-2017> <David Halter and others, see AUTHORS.txt>
-    pip==24.0
+    pip==26.3.1
         Copyright (c) 2008-present The pip developers (see AUTHORS.txt file)
     platformdirs==4.14.5
         Copyright (c) 2010-202x The platformdirs developers
