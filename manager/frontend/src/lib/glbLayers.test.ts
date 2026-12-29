@@ -10,11 +10,7 @@ vi.mock("./glbApi", () => ({ glbApi: { listLayers: vi.fn() } }));
 
 import { entityPersistKey } from "./entityPersist";
 import { glbApi, type GlbLayer } from "./glbApi";
-import {
-  glbLayerToEntity,
-  loadGlbLayers,
-  useGlbLayerStore,
-} from "./glbLayers";
+import { glbLayerToEntity, loadGlbLayers, useGlbLayerStore } from "./glbLayers";
 import {
   isEntityPersistDirty,
   usePersistStore,

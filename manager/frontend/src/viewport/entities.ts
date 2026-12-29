@@ -1356,11 +1356,7 @@ export function useViewportEntities(
       const state = getViewportState();
       const keep = new Set(seed.cameras.map((c) => c.id));
       for (const [id, e] of Object.entries(state.entities)) {
-        if (
-          e.type === "camera" &&
-          !id.startsWith("draft-") &&
-          !keep.has(id)
-        ) {
+        if (e.type === "camera" && !id.startsWith("draft-") && !keep.has(id)) {
           state.removeEntity(id);
         }
       }
@@ -1406,11 +1402,7 @@ export function useViewportEntities(
       const state = getViewportState();
       const keep = new Set(seed.sensors.map((s) => s.id));
       for (const [id, e] of Object.entries(state.entities)) {
-        if (
-          e.type === "sensor" &&
-          !id.startsWith("draft-") &&
-          !keep.has(id)
-        ) {
+        if (e.type === "sensor" && !id.startsWith("draft-") && !keep.has(id)) {
           state.removeEntity(id);
         }
       }
@@ -1626,7 +1618,10 @@ export function useViewportEntities(
       if (s.poseVersion !== prev.poseVersion) {
         applyPoses();
       }
-      if (s.selectedIds !== prev.selectedIds || s.activeTool !== prev.activeTool) {
+      if (
+        s.selectedIds !== prev.selectedIds ||
+        s.activeTool !== prev.activeTool
+      ) {
         updateSelection(new Set(s.selectedIds));
       }
       if (

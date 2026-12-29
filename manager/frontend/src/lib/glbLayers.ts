@@ -60,10 +60,7 @@ export async function loadGlbLayers(
   try {
     data = await glbApi.listLayers(authToken, sceneId);
   } catch (err) {
-    if (
-      load !== latestLoad ||
-      (err as RestError | undefined)?.status !== 400
-    ) {
+    if (load !== latestLoad || (err as RestError | undefined)?.status !== 400) {
       return;
     }
     // Non-geospatial scenes have no layers; the endpoints refuse them.

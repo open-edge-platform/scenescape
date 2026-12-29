@@ -145,9 +145,7 @@ export function diffGeometryTelemetry(
           className: m?.className ?? "",
           entityId: region.id,
           entityName: region.name,
-          position: m
-            ? [m.position[0], m.position[1]]
-            : undefined,
+          position: m ? [m.position[0], m.position[1]] : undefined,
         });
       }
     }
@@ -251,7 +249,12 @@ export function useGeometryEventTelemetry(sceneId: string): TelemetryEvent[] {
   useEffect(() => {
     const { regions, tripwires } = listGeometry();
     const now = Date.now();
-    const { events: fresh, occupancy, prevPos, nextSeq } = diffGeometryTelemetry(
+    const {
+      events: fresh,
+      occupancy,
+      prevPos,
+      nextSeq,
+    } = diffGeometryTelemetry(
       marks,
       regions,
       tripwires,

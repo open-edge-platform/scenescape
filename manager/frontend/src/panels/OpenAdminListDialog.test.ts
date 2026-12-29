@@ -38,11 +38,7 @@ const BASE: AdminListBootstrap = {
     },
     {
       id: "2",
-      cells: [
-        { text: "Orphan" },
-        { text: "orphan" },
-        { text: "--" },
-      ],
+      cells: [{ text: "Orphan" }, { text: "orphan" }, { text: "--" }],
       actions: [
         {
           label: "Edit",

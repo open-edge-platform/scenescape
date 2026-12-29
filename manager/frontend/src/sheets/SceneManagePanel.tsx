@@ -230,7 +230,9 @@ export function SceneManagePanel({
         requestId = await startMeshGeneration(authToken, sceneId);
       } catch (err) {
         if (!(err instanceof GlbAppliedError)) throw err;
-        if (!window.confirm(`${err.message} Replace it with the generated mesh?`)) {
+        if (
+          !window.confirm(`${err.message} Replace it with the generated mesh?`)
+        ) {
           return;
         }
         requestId = await startMeshGeneration(authToken, sceneId, true);

@@ -73,15 +73,15 @@ describe("parseAsset3D", () => {
   });
 
   it("parses mark_geometry choices", () => {
-    expect(parseAsset3D({ name: "a", mark_geometry: "capsule" }).markGeometry).toBe(
-      "capsule",
-    );
-    expect(parseAsset3D({ name: "a", mark_geometry: "cylinder" }).markGeometry).toBe(
-      "cylinder",
-    );
-    expect(parseAsset3D({ name: "a", mark_geometry: "nope" }).markGeometry).toBe(
-      "box",
-    );
+    expect(
+      parseAsset3D({ name: "a", mark_geometry: "capsule" }).markGeometry,
+    ).toBe("capsule");
+    expect(
+      parseAsset3D({ name: "a", mark_geometry: "cylinder" }).markGeometry,
+    ).toBe("cylinder");
+    expect(
+      parseAsset3D({ name: "a", mark_geometry: "nope" }).markGeometry,
+    ).toBe("box");
   });
 
   it("falls back to uniform scale when per-axis fields are absent", () => {

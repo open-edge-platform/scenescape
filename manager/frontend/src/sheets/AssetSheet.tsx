@@ -145,7 +145,10 @@ export function AssetSheet({
           const legacy = a.scale != null ? Number(a.scale) : NaN;
           const axes = [sx, sy, sz].filter((v) => Number.isFinite(v) && v > 0);
           let s = Number.isFinite(legacy) && legacy > 0 ? legacy : 1;
-          if (axes.length === 3 && axes.every((v) => Math.abs(v - axes[0]) < 1e-9)) {
+          if (
+            axes.length === 3 &&
+            axes.every((v) => Math.abs(v - axes[0]) < 1e-9)
+          ) {
             s = axes[0];
           } else if (axes.length > 0) {
             s = Math.exp(

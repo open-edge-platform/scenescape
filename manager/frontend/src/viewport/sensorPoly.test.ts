@@ -15,7 +15,9 @@ function closesOnFirst(
     return false;
   }
   const first = points[0];
-  return Math.hypot(first[0] - click[0], first[1] - click[1]) < SENSOR_POLY_CLOSE_M;
+  return (
+    Math.hypot(first[0] - click[0], first[1] - click[1]) < SENSOR_POLY_CLOSE_M
+  );
 }
 
 describe("sensor polygon drawing helpers", () => {
