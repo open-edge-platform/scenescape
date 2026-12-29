@@ -1,13 +1,7 @@
 // SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AmbientLight,
@@ -194,7 +188,12 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
     key.position.set(5, -6, 10);
     scene.add(key);
 
-    const grid = new GridHelper(30, 30, dark ? 0x3a3f47 : 0x9aa0a8, dark ? 0x262b31 : 0xc4c9d0);
+    const grid = new GridHelper(
+      30,
+      30,
+      dark ? 0x3a3f47 : 0x9aa0a8,
+      dark ? 0x262b31 : 0xc4c9d0,
+    );
     grid.rotation.x = Math.PI / 2; // XZ -> XY (Z-up floor)
     scene.add(grid);
 
@@ -231,8 +230,7 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
         const mesh = o as Mesh | Line | LineLoop | LineSegments;
         (mesh as Mesh).geometry?.dispose?.();
         const mat = (mesh as Mesh).material as
-          | { dispose?: () => void }
-          | undefined;
+          { dispose?: () => void } | undefined;
         mat?.dispose?.();
       });
       footprintGroup.clear();
@@ -470,8 +468,7 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
         const s = simulateTrackerPath(simState.t);
         trackerGroup.position.set(s.x, s.y, 0);
         const r = recRef.current;
-        trackerGroup.rotation.z =
-          r?.rotationFromVelocity ? s.heading : 0;
+        trackerGroup.rotation.z = r?.rotationFromVelocity ? s.heading : 0;
       } else {
         trackerGroup.position.set(0, 0, 0);
         trackerGroup.rotation.z = 0;
@@ -514,8 +511,7 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
           const mesh = o as Mesh | Line | LineLoop | LineSegments;
           (mesh as Mesh).geometry?.dispose?.();
           const mat = (mesh as Mesh).material as
-            | { dispose?: () => void }
-            | undefined;
+            { dispose?: () => void } | undefined;
           mat?.dispose?.();
         });
         renderer?.dispose();
@@ -613,7 +609,12 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
 
   const setTriple = useCallback(
     (
-      key: "rotation" | "translation" | "scale" | "geometricCenter" | "centerOfMass",
+      key:
+        | "rotation"
+        | "translation"
+        | "scale"
+        | "geometricCenter"
+        | "centerOfMass",
       i: number,
       raw: string,
     ) => {
@@ -733,633 +734,679 @@ export function MarkEditor({ assetId, authToken, onClose, onSaved }: Props) {
         }
       }}
     >
-    <div className="ss-mark-editor" role="dialog" aria-modal="true" aria-label={title}>
-      <header className="ss-mark-editor-header">
-        <div className="ss-mark-editor-title">{title}</div>
-        <div className="ss-mark-editor-tools">
-          <div
-            className="ss-mark-editor-segmented"
-            role="group"
-            aria-label="Gizmo mode"
-          >
-            {(
-              [
-                ["translate", "Move", "W"],
-                ["rotate", "Rotate", "E"],
-                ...(poseUsesScale
-                  ? ([["scale", "Scale", "R"]] as [GizmoMode, string, string][])
-                  : []),
-              ] as [GizmoMode, string, string][]
-            ).map(([m, label, key]) => (
-              <button
-                key={m}
-                type="button"
-                className={`ss-mark-editor-seg${gizmoMode === m ? " is-active" : ""}`}
-                onClick={() => setGizmoMode(m)}
-                title={
-                  m === "scale"
-                    ? `${label} (${key}) — uniform`
-                    : `${label} (${key})`
-                }
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <label className="ss-mark-editor-sim">
-            <input
-              type="checkbox"
-              checked={simulate}
-              onChange={(ev) => setSimulate(ev.target.checked)}
-            />
-            Simulate tracker
-          </label>
-          {dirty ? <span className="ss-mark-editor-dirty">Unsaved</span> : null}
-        </div>
-        <div className="ss-mark-editor-actions">
-          <Button variant="secondary" onClick={requestClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={save} disabled={busy || !dirty}>
-            {busy ? "Saving…" : "Save"}
-          </Button>
-          <button
-            type="button"
-            className="ss-mark-editor-close"
-            aria-label="Close mark editor"
-            onClick={requestClose}
-          >
-            ×
-          </button>
-        </div>
-      </header>
-
-      {simulate ? (
-        <div className="ss-mark-editor-simbar">
-          Driving the tracker around a 4&nbsp;m circle — white arrow marks
-          tracker forward{rec?.rotationFromVelocity ? "; heading follows velocity" : "; heading locked (rotation from velocity is off)"}.
-        </div>
-      ) : null}
-
-      <div className="ss-mark-editor-main">
-        <div className="ss-mark-editor-stage" ref={hostRef}>
-          {webglFailed ? (
-            <p className="ss-mark-editor-status">
-              WebGL is unavailable — the 3D stage cannot render.
-            </p>
-          ) : null}
-        </div>
-
-        <aside className="ss-mark-editor-props" aria-label="Class properties">
-          {error ? <p className="ss-mark-editor-error">{error}</p> : null}
-          {!rec ? (
-            <p className="ss-mark-editor-status">Loading…</p>
-          ) : (
-            <form
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                save();
-              }}
+      <div
+        className="ss-mark-editor"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header className="ss-mark-editor-header">
+          <div className="ss-mark-editor-title">{title}</div>
+          <div className="ss-mark-editor-tools">
+            <div
+              className="ss-mark-editor-segmented"
+              role="group"
+              aria-label="Gizmo mode"
             >
-              <FormSection title="Model" description="Class name and GLB file.">
-                <TextField
-                  id="ss-lib-name"
-                  label="Class name"
-                  value={rec.name}
-                  onChange={(ev) => set("name", ev.target.value)}
-                  required
-                  disabled={busy}
-                />
-                <div className="ss-text-field">
-                  <label className="ss-text-field-label" htmlFor="ss-lib-glb">
-                    GLB model
-                  </label>
-                  <div className="ss-text-field-control">
-                    {rec.modelUrl && !modelFile && !clearModel ? (
-                      <p className="ss-file-current">
-                        Current: {glbBasename(rec.modelUrl)}{" "}
-                        <button
-                          type="button"
-                          className="ss-file-clear"
-                          disabled={busy}
-                          onClick={() => {
-                            setClearModel(true);
-                            setModelFile(null);
-                            markDirty();
-                          }}
-                        >
-                          Clear
-                        </button>
-                      </p>
-                    ) : null}
-                    {clearModel && !modelFile ? (
-                      <p className="ss-file-current">
-                        Model will be removed on save.{" "}
-                        <button
-                          type="button"
-                          className="ss-file-clear"
-                          disabled={busy}
-                          onClick={() => {
-                            setClearModel(false);
-                            markDirty();
-                          }}
-                        >
-                          Undo
-                        </button>
-                      </p>
-                    ) : null}
-                    {modelFile ? (
-                      <p className="ss-file-current">New file: {modelFile.name}</p>
-                    ) : null}
-                    <input
-                      id="ss-lib-glb"
-                      type="file"
-                      accept=".glb,model/gltf-binary"
-                      disabled={busy}
-                      onChange={(ev) => {
-                        const file = ev.target.files?.[0] || null;
-                        setModelFile(file);
-                        if (file) {
-                          setClearModel(false);
-                        }
-                        markDirty();
-                      }}
-                    />
-                  </div>
-                </div>
-              </FormSection>
-
-              <FormSection
-                title="Default pose"
-                description={
-                  poseUsesScale
-                    ? "Gizmo (W/E/R) or type exact values — they stay in sync. Scale is a single uniform factor for the GLB."
-                    : "Gizmo (W/E) or type exact values — they stay in sync. Uniform GLB scale appears when a model is set; mark size uses the geometry fields below."
-                }
-              >
-                <div className="ss-mark-editor-triple">
-                  {(["X", "Y", "Z"] as const).map((axis, i) => (
-                    <TextField
-                      key={axis}
-                      id={`ss-lib-rx-${axis}`}
-                      label={`Rotation ${axis} (°)`}
-                      type="number"
-                      step="any"
-                      value={fmt(rec.rotation[i])}
-                      onChange={(ev) => setTriple("rotation", i, ev.target.value)}
-                      disabled={busy}
-                    />
-                  ))}
-                </div>
-                <div className="ss-mark-editor-triple">
-                  {(["X", "Y", "Z"] as const).map((axis, i) => (
-                    <TextField
-                      key={axis}
-                      id={`ss-lib-tx-${axis}`}
-                      label={`Translation ${axis} (m)`}
-                      type="number"
-                      step="any"
-                      value={fmt(rec.translation[i])}
-                      onChange={(ev) => setTriple("translation", i, ev.target.value)}
-                      disabled={busy}
-                    />
-                  ))}
-                </div>
-                {poseUsesScale ? (
-                  <TextField
-                    id="ss-lib-scale"
-                    label="Scale"
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={fmt(uniformScaleOf(rec.scale))}
-                    onChange={(ev) => {
-                      const v = Number(ev.target.value);
-                      set(
-                        "scale",
-                        uniformScaleTriple(
-                          Number.isFinite(v) && v > 0 ? v : 1,
-                        ),
-                      );
-                    }}
-                    disabled={busy}
-                    title="Uniform scale for the GLB model (same factor on X, Y, and Z)"
-                  />
-                ) : null}
-              </FormSection>
-
-              <FormSection
-                title="Mark"
-                description="How the tracker draws this class. Geometry sizes are absolute meters when no GLB is set."
-              >
-                <div className="ss-text-field">
-                  <label className="ss-text-field-label" htmlFor="ss-lib-color">
-                    Mark color
-                  </label>
-                  <div className="ss-text-field-control ss-lib-color-row">
-                    <input
-                      id="ss-lib-color"
-                      type="color"
-                      value={/^#[0-9a-f]{6}$/i.test(rec.markColor) ? rec.markColor : "#888888"}
-                      onChange={(ev) => set("markColor", ev.target.value)}
-                      disabled={busy}
-                    />
-                    <output htmlFor="ss-lib-color">
-                      {rec.markColor.toUpperCase()}
-                    </output>
-                  </div>
-                </div>
-                <SelectField
-                  id="ss-lib-geometry"
-                  label="Geometry"
-                  value={parseMarkGeometry(rec.markGeometry)}
-                  onChange={(ev) => {
-                    const next = withMarkGeometry(
-                      rec,
-                      parseMarkGeometry(ev.target.value),
-                    );
-                    setRec(next);
-                    markDirty();
-                  }}
-                  disabled={busy || Boolean(rec.modelUrl && !clearModel && !modelFile)}
+              {(
+                [
+                  ["translate", "Move", "W"],
+                  ["rotate", "Rotate", "E"],
+                  ...(poseUsesScale
+                    ? ([["scale", "Scale", "R"]] as [
+                        GizmoMode,
+                        string,
+                        string,
+                      ][])
+                    : []),
+                ] as [GizmoMode, string, string][]
+              ).map(([m, label, key]) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`ss-mark-editor-seg${gizmoMode === m ? " is-active" : ""}`}
+                  onClick={() => setGizmoMode(m)}
                   title={
-                    rec.modelUrl && !clearModel && !modelFile
-                      ? "Clear or replace the GLB to edit the placeholder geometry"
-                      : undefined
+                    m === "scale"
+                      ? `${label} (${key}) — uniform`
+                      : `${label} (${key})`
                   }
                 >
-                  {MARK_GEOMETRY_VALUES.map((v) => (
-                    <option key={v} value={v}>
-                      {MARK_GEOMETRY_LABELS[v]}
-                    </option>
-                  ))}
-                </SelectField>
-                {(() => {
-                  const kind = parseMarkGeometry(rec.markGeometry);
-                  const circular = isCircularMarkGeometry(kind);
-                  const diameter = markDiameter(rec);
-                  const capsuleShort =
-                    kind === "capsule" &&
-                    diameter > 0 &&
-                    rec.zSize > 0 &&
-                    rec.zSize < diameter;
-                  return (
-                    <>
-                      <p className="ss-mark-editor-footnote">
-                        {MARK_GEOMETRY_HELP[kind]}
-                      </p>
-                      {circular ? (
-                        <>
-                          <div className="ss-mark-editor-triple">
-                            <TextField
-                              id="ss-lib-diameter"
-                              label="Diameter ⌀ (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(diameter)}
-                              onChange={(ev) => setDiameter(ev.target.value)}
-                              disabled={busy}
-                              title="Full plan diameter in meters — not radius"
-                            />
-                            <TextField
-                              id="ss-lib-zs"
-                              label={
-                                kind === "capsule"
-                                  ? "Total height (m)"
-                                  : "Height (m)"
-                              }
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.zSize)}
-                              onChange={(ev) => setNum("zSize", ev.target.value)}
-                              disabled={busy}
-                              title={
-                                kind === "capsule"
-                                  ? "Full height including both rounded ends (must be ≥ diameter)"
-                                  : "Full cylinder height along Z in meters"
-                              }
-                            />
-                          </div>
-                          <div className="ss-mark-editor-triple">
-                            <TextField
-                              id="ss-lib-plan-buf"
-                              label="Plan buffer (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(Math.max(rec.xBuffer, rec.yBuffer))}
-                              onChange={(ev) => setPlanBuffer(ev.target.value)}
-                              disabled={busy}
-                              title="Extra radius around the plan circle on each side"
-                            />
-                            <TextField
-                              id="ss-lib-zb"
-                              label="Height buffer (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.zBuffer)}
-                              onChange={(ev) =>
-                                setNum("zBuffer", ev.target.value)
-                              }
-                              disabled={busy}
-                            />
-                          </div>
-                          {capsuleShort ? (
-                            <p className="ss-mark-editor-footnote ss-mark-editor-footnote--warn">
-                              Capsule height is shorter than the diameter — the
-                              shaft collapses to a sphere of that diameter.
-                            </p>
-                          ) : null}
-                        </>
-                      ) : (
-                        <>
-                          <div className="ss-mark-editor-triple">
-                            <TextField
-                              id="ss-lib-xs"
-                              label="X size (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.xSize)}
-                              onChange={(ev) =>
-                                setNum("xSize", ev.target.value)
-                              }
-                              disabled={busy}
-                              title="Full width along X (not half-size)"
-                            />
-                            <TextField
-                              id="ss-lib-ys"
-                              label="Y size (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.ySize)}
-                              onChange={(ev) =>
-                                setNum("ySize", ev.target.value)
-                              }
-                              disabled={busy}
-                              title="Full depth along Y (not half-size)"
-                            />
-                            <TextField
-                              id="ss-lib-zs"
-                              label="Z size (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.zSize)}
-                              onChange={(ev) =>
-                                setNum("zSize", ev.target.value)
-                              }
-                              disabled={busy}
-                              title="Full height along Z (not half-size)"
-                            />
-                          </div>
-                          <div className="ss-mark-editor-triple">
-                            <TextField
-                              id="ss-lib-xb"
-                              label="X buffer (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.xBuffer)}
-                              onChange={(ev) =>
-                                setNum("xBuffer", ev.target.value)
-                              }
-                              disabled={busy}
-                            />
-                            <TextField
-                              id="ss-lib-yb"
-                              label="Y buffer (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.yBuffer)}
-                              onChange={(ev) =>
-                                setNum("yBuffer", ev.target.value)
-                              }
-                              disabled={busy}
-                            />
-                            <TextField
-                              id="ss-lib-zb"
-                              label="Z buffer (m)"
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={fmt(rec.zBuffer)}
-                              onChange={(ev) =>
-                                setNum("zBuffer", ev.target.value)
-                              }
-                              disabled={busy}
-                            />
-                          </div>
-                        </>
-                      )}
-                      {footprint ? (
-                        <p className="ss-mark-editor-footnote">
-                          {circular
-                            ? `Footprint ⌀${fmt(diameter)} m → buffered ⌀${fmt(Math.max(footprint.outer.x, footprint.outer.y))} m · height ${fmt(rec.zSize)} m`
-                            : `Footprint ${fmt(footprint.inner.x)}×${fmt(footprint.inner.y)} m → buffered ${fmt(footprint.outer.x)}×${fmt(footprint.outer.y)} m · height ${fmt(footprint.height)} m`}
+                  {label}
+                </button>
+              ))}
+            </div>
+            <label className="ss-mark-editor-sim">
+              <input
+                type="checkbox"
+                checked={simulate}
+                onChange={(ev) => setSimulate(ev.target.checked)}
+              />
+              Simulate tracker
+            </label>
+            {dirty ? (
+              <span className="ss-mark-editor-dirty">Unsaved</span>
+            ) : null}
+          </div>
+          <div className="ss-mark-editor-actions">
+            <Button variant="secondary" onClick={requestClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={save} disabled={busy || !dirty}>
+              {busy ? "Saving…" : "Save"}
+            </Button>
+            <button
+              type="button"
+              className="ss-mark-editor-close"
+              aria-label="Close mark editor"
+              onClick={requestClose}
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        {simulate ? (
+          <div className="ss-mark-editor-simbar">
+            Driving the tracker around a 4&nbsp;m circle — white arrow marks
+            tracker forward
+            {rec?.rotationFromVelocity
+              ? "; heading follows velocity"
+              : "; heading locked (rotation from velocity is off)"}
+            .
+          </div>
+        ) : null}
+
+        <div className="ss-mark-editor-main">
+          <div className="ss-mark-editor-stage" ref={hostRef}>
+            {webglFailed ? (
+              <p className="ss-mark-editor-status">
+                WebGL is unavailable — the 3D stage cannot render.
+              </p>
+            ) : null}
+          </div>
+
+          <aside className="ss-mark-editor-props" aria-label="Class properties">
+            {error ? <p className="ss-mark-editor-error">{error}</p> : null}
+            {!rec ? (
+              <p className="ss-mark-editor-status">Loading…</p>
+            ) : (
+              <form
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  save();
+                }}
+              >
+                <FormSection
+                  title="Model"
+                  description="Class name and GLB file."
+                >
+                  <TextField
+                    id="ss-lib-name"
+                    label="Class name"
+                    value={rec.name}
+                    onChange={(ev) => set("name", ev.target.value)}
+                    required
+                    disabled={busy}
+                  />
+                  <div className="ss-text-field">
+                    <label className="ss-text-field-label" htmlFor="ss-lib-glb">
+                      GLB model
+                    </label>
+                    <div className="ss-text-field-control">
+                      {rec.modelUrl && !modelFile && !clearModel ? (
+                        <p className="ss-file-current">
+                          Current: {glbBasename(rec.modelUrl)}{" "}
+                          <button
+                            type="button"
+                            className="ss-file-clear"
+                            disabled={busy}
+                            onClick={() => {
+                              setClearModel(true);
+                              setModelFile(null);
+                              markDirty();
+                            }}
+                          >
+                            Clear
+                          </button>
                         </p>
                       ) : null}
-                    </>
-                  );
-                })()}
-                <TextField
-                  id="ss-lib-trackr"
-                  label="Tracking radius (m)"
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={fmt(rec.trackingRadius)}
-                  onChange={(ev) => setNum("trackingRadius", ev.target.value)}
-                  disabled={busy}
-                />
-                <SelectField
-                  id="ss-lib-shift"
-                  label="Shift type"
-                  value={String(rec.shiftType)}
-                  onChange={(ev) => set("shiftType", Number(ev.target.value) || 1)}
-                  disabled={busy}
+                      {clearModel && !modelFile ? (
+                        <p className="ss-file-current">
+                          Model will be removed on save.{" "}
+                          <button
+                            type="button"
+                            className="ss-file-clear"
+                            disabled={busy}
+                            onClick={() => {
+                              setClearModel(false);
+                              markDirty();
+                            }}
+                          >
+                            Undo
+                          </button>
+                        </p>
+                      ) : null}
+                      {modelFile ? (
+                        <p className="ss-file-current">
+                          New file: {modelFile.name}
+                        </p>
+                      ) : null}
+                      <input
+                        id="ss-lib-glb"
+                        type="file"
+                        accept=".glb,model/gltf-binary"
+                        disabled={busy}
+                        onChange={(ev) => {
+                          const file = ev.target.files?.[0] || null;
+                          setModelFile(file);
+                          if (file) {
+                            setClearModel(false);
+                          }
+                          markDirty();
+                        }}
+                      />
+                    </div>
+                  </div>
+                </FormSection>
+
+                <FormSection
+                  title="Default pose"
+                  description={
+                    poseUsesScale
+                      ? "Gizmo (W/E/R) or type exact values — they stay in sync. Scale is a single uniform factor for the GLB."
+                      : "Gizmo (W/E) or type exact values — they stay in sync. Uniform GLB scale appears when a model is set; mark size uses the geometry fields below."
+                  }
                 >
-                  {Object.entries(SHIFT_TYPE_LABELS).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {label}
-                    </option>
-                  ))}
-                </SelectField>
-                <label className="ss-check-row">
-                  <input
-                    type="checkbox"
-                    checked={rec.projectToMap}
-                    disabled={busy}
-                    onChange={(ev) => set("projectToMap", ev.target.checked)}
-                  />
-                  Project to map
-                </label>
-                <label className="ss-check-row">
-                  <input
-                    type="checkbox"
-                    checked={rec.rotationFromVelocity}
-                    disabled={busy}
-                    onChange={(ev) => set("rotationFromVelocity", ev.target.checked)}
-                  />
-                  Rotation from velocity
-                </label>
-              </FormSection>
+                  <div className="ss-mark-editor-triple">
+                    {(["X", "Y", "Z"] as const).map((axis, i) => (
+                      <TextField
+                        key={axis}
+                        id={`ss-lib-rx-${axis}`}
+                        label={`Rotation ${axis} (°)`}
+                        type="number"
+                        step="any"
+                        value={fmt(rec.rotation[i])}
+                        onChange={(ev) =>
+                          setTriple("rotation", i, ev.target.value)
+                        }
+                        disabled={busy}
+                      />
+                    ))}
+                  </div>
+                  <div className="ss-mark-editor-triple">
+                    {(["X", "Y", "Z"] as const).map((axis, i) => (
+                      <TextField
+                        key={axis}
+                        id={`ss-lib-tx-${axis}`}
+                        label={`Translation ${axis} (m)`}
+                        type="number"
+                        step="any"
+                        value={fmt(rec.translation[i])}
+                        onChange={(ev) =>
+                          setTriple("translation", i, ev.target.value)
+                        }
+                        disabled={busy}
+                      />
+                    ))}
+                  </div>
+                  {poseUsesScale ? (
+                    <TextField
+                      id="ss-lib-scale"
+                      label="Scale"
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={fmt(uniformScaleOf(rec.scale))}
+                      onChange={(ev) => {
+                        const v = Number(ev.target.value);
+                        set(
+                          "scale",
+                          uniformScaleTriple(
+                            Number.isFinite(v) && v > 0 ? v : 1,
+                          ),
+                        );
+                      }}
+                      disabled={busy}
+                      title="Uniform scale for the GLB model (same factor on X, Y, and Z)"
+                    />
+                  ) : null}
+                </FormSection>
 
-              <FormSection
-                title="Physics"
-                description="Mass, damping, friction, and track lifetime."
-                collapsible
-                defaultOpen={false}
-              >
-                <div className="ss-mark-editor-triple">
-                  {(["X", "Y", "Z"] as const).map((axis, i) => (
-                    <TextField
-                      key={axis}
-                      id={`ss-lib-geo-${axis}`}
-                      label={`Geometric center ${axis}`}
-                      type="number"
-                      step="any"
-                      value={fmt(rec.geometricCenter[i])}
-                      onChange={(ev) => setTriple("geometricCenter", i, ev.target.value)}
-                      disabled={busy}
-                    />
-                  ))}
-                </div>
-                <TextField
-                  id="ss-lib-mass"
-                  label="Mass (kg)"
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={fmt(rec.mass)}
-                  onChange={(ev) => setNum("mass", ev.target.value)}
-                  disabled={busy}
-                />
-                <div className="ss-mark-editor-triple">
-                  {(["X", "Y", "Z"] as const).map((axis, i) => (
-                    <TextField
-                      key={axis}
-                      id={`ss-lib-com-${axis}`}
-                      label={`Center of mass ${axis}`}
-                      type="number"
-                      step="any"
-                      value={fmt(rec.centerOfMass[i])}
-                      onChange={(ev) => setTriple("centerOfMass", i, ev.target.value)}
-                      disabled={busy}
-                    />
-                  ))}
-                </div>
-                <label className="ss-check-row">
-                  <input
-                    type="checkbox"
-                    checked={rec.isStatic}
-                    disabled={busy}
-                    onChange={(ev) => set("isStatic", ev.target.checked)}
-                  />
-                  Static object
-                </label>
-                <TextField
-                  id="ss-lib-ttl"
-                  label="TTL (s, 0 = infinite)"
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={fmt(rec.ttl)}
-                  onChange={(ev) => setNum("ttl", ev.target.value)}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-lib-lindamp"
-                  label="Linear damping"
-                  type="number"
-                  step="any"
-                  min="0"
-                  max="1"
-                  value={fmt(rec.linearDamping)}
-                  onChange={(ev) => setNum("linearDamping", ev.target.value)}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-lib-angdamp"
-                  label="Angular damping"
-                  type="number"
-                  step="any"
-                  min="0"
-                  max="1"
-                  value={fmt(rec.angularDamping)}
-                  onChange={(ev) => setNum("angularDamping", ev.target.value)}
-                  disabled={busy}
-                />
-                <TextField
-                  id="ss-lib-rest"
-                  label="Restitution"
-                  type="number"
-                  step="any"
-                  min="0"
-                  max="1"
-                  value={fmt(rec.restitution)}
-                  onChange={(ev) => setNum("restitution", ev.target.value)}
-                  disabled={busy}
-                />
-                <div className="ss-mark-editor-double">
+                <FormSection
+                  title="Mark"
+                  description="How the tracker draws this class. Geometry sizes are absolute meters when no GLB is set."
+                >
+                  <div className="ss-text-field">
+                    <label
+                      className="ss-text-field-label"
+                      htmlFor="ss-lib-color"
+                    >
+                      Mark color
+                    </label>
+                    <div className="ss-text-field-control ss-lib-color-row">
+                      <input
+                        id="ss-lib-color"
+                        type="color"
+                        value={
+                          /^#[0-9a-f]{6}$/i.test(rec.markColor)
+                            ? rec.markColor
+                            : "#888888"
+                        }
+                        onChange={(ev) => set("markColor", ev.target.value)}
+                        disabled={busy}
+                      />
+                      <output htmlFor="ss-lib-color">
+                        {rec.markColor.toUpperCase()}
+                      </output>
+                    </div>
+                  </div>
+                  <SelectField
+                    id="ss-lib-geometry"
+                    label="Geometry"
+                    value={parseMarkGeometry(rec.markGeometry)}
+                    onChange={(ev) => {
+                      const next = withMarkGeometry(
+                        rec,
+                        parseMarkGeometry(ev.target.value),
+                      );
+                      setRec(next);
+                      markDirty();
+                    }}
+                    disabled={
+                      busy || Boolean(rec.modelUrl && !clearModel && !modelFile)
+                    }
+                    title={
+                      rec.modelUrl && !clearModel && !modelFile
+                        ? "Clear or replace the GLB to edit the placeholder geometry"
+                        : undefined
+                    }
+                  >
+                    {MARK_GEOMETRY_VALUES.map((v) => (
+                      <option key={v} value={v}>
+                        {MARK_GEOMETRY_LABELS[v]}
+                      </option>
+                    ))}
+                  </SelectField>
+                  {(() => {
+                    const kind = parseMarkGeometry(rec.markGeometry);
+                    const circular = isCircularMarkGeometry(kind);
+                    const diameter = markDiameter(rec);
+                    const capsuleShort =
+                      kind === "capsule" &&
+                      diameter > 0 &&
+                      rec.zSize > 0 &&
+                      rec.zSize < diameter;
+                    return (
+                      <>
+                        <p className="ss-mark-editor-footnote">
+                          {MARK_GEOMETRY_HELP[kind]}
+                        </p>
+                        {circular ? (
+                          <>
+                            <div className="ss-mark-editor-triple">
+                              <TextField
+                                id="ss-lib-diameter"
+                                label="Diameter ⌀ (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(diameter)}
+                                onChange={(ev) => setDiameter(ev.target.value)}
+                                disabled={busy}
+                                title="Full plan diameter in meters — not radius"
+                              />
+                              <TextField
+                                id="ss-lib-zs"
+                                label={
+                                  kind === "capsule"
+                                    ? "Total height (m)"
+                                    : "Height (m)"
+                                }
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.zSize)}
+                                onChange={(ev) =>
+                                  setNum("zSize", ev.target.value)
+                                }
+                                disabled={busy}
+                                title={
+                                  kind === "capsule"
+                                    ? "Full height including both rounded ends (must be ≥ diameter)"
+                                    : "Full cylinder height along Z in meters"
+                                }
+                              />
+                            </div>
+                            <div className="ss-mark-editor-triple">
+                              <TextField
+                                id="ss-lib-plan-buf"
+                                label="Plan buffer (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(Math.max(rec.xBuffer, rec.yBuffer))}
+                                onChange={(ev) =>
+                                  setPlanBuffer(ev.target.value)
+                                }
+                                disabled={busy}
+                                title="Extra radius around the plan circle on each side"
+                              />
+                              <TextField
+                                id="ss-lib-zb"
+                                label="Height buffer (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.zBuffer)}
+                                onChange={(ev) =>
+                                  setNum("zBuffer", ev.target.value)
+                                }
+                                disabled={busy}
+                              />
+                            </div>
+                            {capsuleShort ? (
+                              <p className="ss-mark-editor-footnote ss-mark-editor-footnote--warn">
+                                Capsule height is shorter than the diameter —
+                                the shaft collapses to a sphere of that
+                                diameter.
+                              </p>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <div className="ss-mark-editor-triple">
+                              <TextField
+                                id="ss-lib-xs"
+                                label="X size (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.xSize)}
+                                onChange={(ev) =>
+                                  setNum("xSize", ev.target.value)
+                                }
+                                disabled={busy}
+                                title="Full width along X (not half-size)"
+                              />
+                              <TextField
+                                id="ss-lib-ys"
+                                label="Y size (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.ySize)}
+                                onChange={(ev) =>
+                                  setNum("ySize", ev.target.value)
+                                }
+                                disabled={busy}
+                                title="Full depth along Y (not half-size)"
+                              />
+                              <TextField
+                                id="ss-lib-zs"
+                                label="Z size (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.zSize)}
+                                onChange={(ev) =>
+                                  setNum("zSize", ev.target.value)
+                                }
+                                disabled={busy}
+                                title="Full height along Z (not half-size)"
+                              />
+                            </div>
+                            <div className="ss-mark-editor-triple">
+                              <TextField
+                                id="ss-lib-xb"
+                                label="X buffer (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.xBuffer)}
+                                onChange={(ev) =>
+                                  setNum("xBuffer", ev.target.value)
+                                }
+                                disabled={busy}
+                              />
+                              <TextField
+                                id="ss-lib-yb"
+                                label="Y buffer (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.yBuffer)}
+                                onChange={(ev) =>
+                                  setNum("yBuffer", ev.target.value)
+                                }
+                                disabled={busy}
+                              />
+                              <TextField
+                                id="ss-lib-zb"
+                                label="Z buffer (m)"
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={fmt(rec.zBuffer)}
+                                onChange={(ev) =>
+                                  setNum("zBuffer", ev.target.value)
+                                }
+                                disabled={busy}
+                              />
+                            </div>
+                          </>
+                        )}
+                        {footprint ? (
+                          <p className="ss-mark-editor-footnote">
+                            {circular
+                              ? `Footprint ⌀${fmt(diameter)} m → buffered ⌀${fmt(Math.max(footprint.outer.x, footprint.outer.y))} m · height ${fmt(rec.zSize)} m`
+                              : `Footprint ${fmt(footprint.inner.x)}×${fmt(footprint.inner.y)} m → buffered ${fmt(footprint.outer.x)}×${fmt(footprint.outer.y)} m · height ${fmt(footprint.height)} m`}
+                          </p>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   <TextField
-                    id="ss-lib-frics"
-                    label="Static friction"
+                    id="ss-lib-trackr"
+                    label="Tracking radius (m)"
                     type="number"
                     step="any"
                     min="0"
-                    value={fmt(rec.friction[0])}
-                    onChange={(ev) => {
-                      const v = Number(ev.target.value);
-                      set("friction", [
-                        Number.isFinite(v) ? v : 0,
-                        recRef.current?.friction[1] ?? 0.4,
-                      ]);
-                    }}
+                    value={fmt(rec.trackingRadius)}
+                    onChange={(ev) => setNum("trackingRadius", ev.target.value)}
                     disabled={busy}
                   />
+                  <SelectField
+                    id="ss-lib-shift"
+                    label="Shift type"
+                    value={String(rec.shiftType)}
+                    onChange={(ev) =>
+                      set("shiftType", Number(ev.target.value) || 1)
+                    }
+                    disabled={busy}
+                  >
+                    {Object.entries(SHIFT_TYPE_LABELS).map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <label className="ss-check-row">
+                    <input
+                      type="checkbox"
+                      checked={rec.projectToMap}
+                      disabled={busy}
+                      onChange={(ev) => set("projectToMap", ev.target.checked)}
+                    />
+                    Project to map
+                  </label>
+                  <label className="ss-check-row">
+                    <input
+                      type="checkbox"
+                      checked={rec.rotationFromVelocity}
+                      disabled={busy}
+                      onChange={(ev) =>
+                        set("rotationFromVelocity", ev.target.checked)
+                      }
+                    />
+                    Rotation from velocity
+                  </label>
+                </FormSection>
+
+                <FormSection
+                  title="Physics"
+                  description="Mass, damping, friction, and track lifetime."
+                  collapsible
+                  defaultOpen={false}
+                >
+                  <div className="ss-mark-editor-triple">
+                    {(["X", "Y", "Z"] as const).map((axis, i) => (
+                      <TextField
+                        key={axis}
+                        id={`ss-lib-geo-${axis}`}
+                        label={`Geometric center ${axis}`}
+                        type="number"
+                        step="any"
+                        value={fmt(rec.geometricCenter[i])}
+                        onChange={(ev) =>
+                          setTriple("geometricCenter", i, ev.target.value)
+                        }
+                        disabled={busy}
+                      />
+                    ))}
+                  </div>
                   <TextField
-                    id="ss-lib-fricd"
-                    label="Dynamic friction"
+                    id="ss-lib-mass"
+                    label="Mass (kg)"
                     type="number"
                     step="any"
                     min="0"
-                    value={fmt(rec.friction[1])}
-                    onChange={(ev) => {
-                      const v = Number(ev.target.value);
-                      set("friction", [
-                        recRef.current?.friction[0] ?? 0.5,
-                        Number.isFinite(v) ? v : 0,
-                      ]);
-                    }}
+                    value={fmt(rec.mass)}
+                    onChange={(ev) => setNum("mass", ev.target.value)}
                     disabled={busy}
                   />
-                </div>
-              </FormSection>
-            </form>
-          )}
-        </aside>
+                  <div className="ss-mark-editor-triple">
+                    {(["X", "Y", "Z"] as const).map((axis, i) => (
+                      <TextField
+                        key={axis}
+                        id={`ss-lib-com-${axis}`}
+                        label={`Center of mass ${axis}`}
+                        type="number"
+                        step="any"
+                        value={fmt(rec.centerOfMass[i])}
+                        onChange={(ev) =>
+                          setTriple("centerOfMass", i, ev.target.value)
+                        }
+                        disabled={busy}
+                      />
+                    ))}
+                  </div>
+                  <label className="ss-check-row">
+                    <input
+                      type="checkbox"
+                      checked={rec.isStatic}
+                      disabled={busy}
+                      onChange={(ev) => set("isStatic", ev.target.checked)}
+                    />
+                    Static object
+                  </label>
+                  <TextField
+                    id="ss-lib-ttl"
+                    label="TTL (s, 0 = infinite)"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={fmt(rec.ttl)}
+                    onChange={(ev) => setNum("ttl", ev.target.value)}
+                    disabled={busy}
+                  />
+                  <TextField
+                    id="ss-lib-lindamp"
+                    label="Linear damping"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="1"
+                    value={fmt(rec.linearDamping)}
+                    onChange={(ev) => setNum("linearDamping", ev.target.value)}
+                    disabled={busy}
+                  />
+                  <TextField
+                    id="ss-lib-angdamp"
+                    label="Angular damping"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="1"
+                    value={fmt(rec.angularDamping)}
+                    onChange={(ev) => setNum("angularDamping", ev.target.value)}
+                    disabled={busy}
+                  />
+                  <TextField
+                    id="ss-lib-rest"
+                    label="Restitution"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="1"
+                    value={fmt(rec.restitution)}
+                    onChange={(ev) => setNum("restitution", ev.target.value)}
+                    disabled={busy}
+                  />
+                  <div className="ss-mark-editor-double">
+                    <TextField
+                      id="ss-lib-frics"
+                      label="Static friction"
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={fmt(rec.friction[0])}
+                      onChange={(ev) => {
+                        const v = Number(ev.target.value);
+                        set("friction", [
+                          Number.isFinite(v) ? v : 0,
+                          recRef.current?.friction[1] ?? 0.4,
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                    <TextField
+                      id="ss-lib-fricd"
+                      label="Dynamic friction"
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={fmt(rec.friction[1])}
+                      onChange={(ev) => {
+                        const v = Number(ev.target.value);
+                        set("friction", [
+                          recRef.current?.friction[0] ?? 0.5,
+                          Number.isFinite(v) ? v : 0,
+                        ]);
+                      }}
+                      disabled={busy}
+                    />
+                  </div>
+                </FormSection>
+              </form>
+            )}
+          </aside>
+        </div>
+
+        <ConfirmDialog
+          open={confirmClose}
+          title="Leave without saving?"
+          confirmLabel="Leave"
+          danger
+          onConfirm={() => {
+            setConfirmClose(false);
+            onClose();
+          }}
+          onCancel={() => setConfirmClose(false)}
+        >
+          <p>You have unsaved changes to this class. Leave without saving?</p>
+        </ConfirmDialog>
       </div>
-
-      <ConfirmDialog
-        open={confirmClose}
-        title="Leave without saving?"
-        confirmLabel="Leave"
-        danger
-        onConfirm={() => {
-          setConfirmClose(false);
-          onClose();
-        }}
-        onCancel={() => setConfirmClose(false)}
-      >
-        <p>You have unsaved changes to this class. Leave without saving?</p>
-      </ConfirmDialog>
-    </div>
     </div>,
     document.body,
   );

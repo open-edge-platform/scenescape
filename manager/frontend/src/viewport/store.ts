@@ -46,7 +46,10 @@ export type MapStatus = "loading" | "ready" | "error" | "none";
 type SelectionSlice = Pick<ViewportUiState, "selectedId" | "selectedIds">;
 
 /** Drop removed ids from the selection; the primary falls back to the first survivor. */
-function pruneSelection(s: SelectionSlice, removed: Set<string>): SelectionSlice {
+function pruneSelection(
+  s: SelectionSlice,
+  removed: Set<string>,
+): SelectionSlice {
   const selectedIds = s.selectedIds.filter((id) => !removed.has(id));
   const selectedId =
     s.selectedId && !removed.has(s.selectedId)
@@ -307,10 +310,7 @@ interface ViewportStore extends ViewportUiState {
   updateEntity: (id: string, patch: Partial<ViewportEntity>) => void;
   removeEntity: (id: string) => void;
   /** Batch remove by id. `fromMarks` skips structVersion (live track churn). */
-  removeEntities: (
-    ids: string[],
-    opts?: { fromMarks?: boolean },
-  ) => void;
+  removeEntities: (ids: string[], opts?: { fromMarks?: boolean }) => void;
   removeEntitiesByType: (type: ViewportEntity["type"]) => void;
   clearEntities: () => void;
   select: (id: string | null) => void;
@@ -442,10 +442,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
   upsertEntities: (entities, opts) =>
     set((s) => {
       const removeIds = opts?.removeIds;
-      if (
-        entities.length === 0 &&
-        (!removeIds || removeIds.length === 0)
-      ) {
+      if (entities.length === 0 && (!removeIds || removeIds.length === 0)) {
         return s;
       }
       const next = { ...s.entities };
@@ -523,9 +520,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
         entities: next,
         ...pruneSelection(s, removed),
         ...pruneLiveIds(s, removed),
-        structVersion: opts?.fromMarks
-          ? s.structVersion
-          : s.structVersion + 1,
+        structVersion: opts?.fromMarks ? s.structVersion : s.structVersion + 1,
       };
     }),
   removeEntitiesByType: (type) =>
@@ -548,8 +543,7 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
         ...pruneSelection(s, removedIds),
         ...pruneLiveIds(s, removedIds),
         // Live marks are not structural scene graph — avoid mesh rebuilds.
-        structVersion:
-          type === "mark" ? s.structVersion : s.structVersion + 1,
+        structVersion: type === "mark" ? s.structVersion : s.structVersion + 1,
       };
     }),
   clearEntities: () => {
@@ -730,15 +724,16 @@ export const useViewportStore = create<ViewportStore>()((set, get) => ({
     set({ showRoiColors });
   },
 
-  setGeoContext: (trs, loaded) =>
-    set({ geoTrs: trs, geoLoaded: loaded }),
+  setGeoContext: (trs, loaded) => set({ geoTrs: trs, geoLoaded: loaded }),
   setMapStatus: (mapStatus) =>
     set((s) => (s.mapStatus === mapStatus ? s : { mapStatus })),
   setFlatMapPresent: (flatMapPresent) =>
     set((s) => (s.flatMapPresent === flatMapPresent ? s : { flatMapPresent })),
   setMapExtent: (mapExtent) => set({ mapExtent }),
   setMarksOutsideMap: (marksOutsideMap) =>
-    set((s) => (s.marksOutsideMap === marksOutsideMap ? s : { marksOutsideMap })),
+    set((s) =>
+      s.marksOutsideMap === marksOutsideMap ? s : { marksOutsideMap },
+    ),
   reloadSceneMap: () =>
     set((s) => ({
       mapReloadToken: s.mapReloadToken + 1,

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: (C) 2022 Marco Fugaro
+// SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+// SPDX-License-Identifier: MIT AND Apache-2.0
+
 import * as THREE from "three";
 
 var id = 0;

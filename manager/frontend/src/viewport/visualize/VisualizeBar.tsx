@@ -28,9 +28,7 @@ export function VisualizeBar({
   const exit = useVisualizeStore((s) => s.exit);
   const entities = useViewportStore((s) => s.entities);
   const projectCameraIds = useViewportStore((s) => s.projectCameraIds);
-  const projecting = cameraId
-    ? projectCameraIds.includes(cameraId)
-    : false;
+  const projecting = cameraId ? projectCameraIds.includes(cameraId) : false;
   const posed =
     cameraId != null &&
     entities[cameraId]?.type === "camera" &&
@@ -68,7 +66,11 @@ export function VisualizeBar({
   };
 
   return (
-    <div className="ss-cal-wizard ss-viz-bar" role="toolbar" aria-label="Live view">
+    <div
+      className="ss-cal-wizard ss-viz-bar"
+      role="toolbar"
+      aria-label="Live view"
+    >
       <span className="ss-cal-wizard-badge">Live</span>
       <label className="ss-cal-wizard-cam">
         <span className="ss-viewport-bar-label">Camera</span>

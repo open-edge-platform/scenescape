@@ -24,7 +24,9 @@ export const MAX_OSM_BBOX_SPAN_DEG = 0.05;
 const EQUATORIAL_RADIUS_M = 6378137.0;
 const POLAR_RADIUS_M = 6356752.314245;
 const E_SQUARED =
-  1 - (POLAR_RADIUS_M * POLAR_RADIUS_M) / (EQUATORIAL_RADIUS_M * EQUATORIAL_RADIUS_M);
+  1 -
+  (POLAR_RADIUS_M * POLAR_RADIUS_M) /
+    (EQUATORIAL_RADIUS_M * EQUATORIAL_RADIUS_M);
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -44,7 +46,9 @@ export function parseTrsMatrix(raw: unknown): number[][] | null {
     if (!Array.isArray(row) || row.length !== 4) {
       return null;
     }
-    if (!row.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
+    if (
+      !row.every((v: unknown) => typeof v === "number" && Number.isFinite(v))
+    ) {
       return null;
     }
     rows.push([...(row as number[])]);
@@ -56,7 +60,9 @@ export function parseTrsMatrix(raw: unknown): number[][] | null {
  * Invert a 4x4 matrix (row-major) with Gauss-Jordan elimination and partial
  * pivoting. Returns `null` when the matrix is singular.
  */
-export function invertMatrix4(m: readonly (readonly number[])[]): number[][] | null {
+export function invertMatrix4(
+  m: readonly (readonly number[])[],
+): number[][] | null {
   const n = 4;
   const a = m.map((row) => [...row]);
   const inv = Array.from({ length: n }, (_, i) =>
@@ -124,7 +130,11 @@ export function latLngAltToEcef(lat: number, lng: number, alt: number): Vec3 {
  * ECEF meters to geodetic latitude/longitude (degrees) and altitude (meters).
  * Iterative solution; accurate well beyond map-scale needs away from the poles.
  */
-export function ecefToLatLngAlt(p: Vec3): { lat: number; lng: number; alt: number } {
+export function ecefToLatLngAlt(p: Vec3): {
+  lat: number;
+  lng: number;
+  alt: number;
+} {
   const [x, y, z] = p;
   const horiz = Math.hypot(x, y);
   const lng = Math.atan2(y, x);

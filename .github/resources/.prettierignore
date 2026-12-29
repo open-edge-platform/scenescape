@@ -32,3 +32,6 @@
 # compact; prettier cannot parse them as JSON.
 **/sample_data/spp_demo/*/gtLoc.json
 **/sample_data/spp_demo/*/metadata/*.json
+
+# Vendored three-projected-material build (marcofugaro/three-projected-material)
+../../manager/frontend/src/viewport/projection/ProjectedMaterial.module.js

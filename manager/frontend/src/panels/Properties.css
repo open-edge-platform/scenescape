@@ -360,7 +360,8 @@
   padding: 8px 12px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--ss-accent, #0a84ff) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ss-accent, #0a84ff) 45%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--ss-accent, #0a84ff) 45%, transparent);
   color: var(--ss-accent, #0a84ff);
   font: inherit;
   font-size: 12.5px;

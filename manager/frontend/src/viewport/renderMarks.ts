@@ -24,14 +24,8 @@ import {
   parseMarkGeometry,
   type Asset3DRecord,
 } from "../library/AssetLibrary";
-import {
-  LIBRARY_CHANGED_EVENT,
-  MarkAssetCatalog,
-} from "./markAssets";
-import {
-  colorFromTrackId,
-  trackIdFromMarkKey,
-} from "./marks";
+import { LIBRARY_CHANGED_EVENT, MarkAssetCatalog } from "./markAssets";
+import { colorFromTrackId, trackIdFromMarkKey } from "./marks";
 import { getViewportState, useViewportStore } from "./store";
 import type { MarkEntity } from "./types";
 import type { ViewportWorld } from "./world";
@@ -230,7 +224,6 @@ function buildMarkBody(
   return { bodyRoot: pose, hasGlb: false };
 }
 
-
 /**
  * Place indicator + label from body bounds (legacy gaps from assetmanager.js).
  * Triangle world size follows the body’s XY footprint so it matches marks that
@@ -258,7 +251,10 @@ function trackColorFor(entity: MarkEntity): string {
 function createTrailRibbon(trackColor: string): Mesh {
   const geometry = new BufferGeometry();
   // Placeholder attributes so the mesh is valid before the first sample.
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(9), 3));
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(9), 3),
+  );
   geometry.setIndex([0, 1, 2]);
   const material = new MeshBasicMaterial({
     color: trackColor,
@@ -582,11 +578,7 @@ export function attachMarkRenderer(
         continue;
       }
       projV
-        .set(
-          nodes.group.position.x,
-          nodes.group.position.y,
-          nodes.labelZ,
-        )
+        .set(nodes.group.position.x, nodes.group.position.y, nodes.labelZ)
         .project(cam);
       if (projV.z > 1 || projV.z < -1) {
         el.style.display = "none";

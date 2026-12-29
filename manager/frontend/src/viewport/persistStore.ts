@@ -27,10 +27,7 @@ interface PersistStore {
    * `onlyMissing` skips ids that already have a baseline so geometry
    * reseeds do not wipe in-progress dirty state.
    */
-  captureBaselines: (
-    ids?: string[],
-    opts?: { onlyMissing?: boolean },
-  ) => void;
+  captureBaselines: (ids?: string[], opts?: { onlyMissing?: boolean }) => void;
   /** Drop baseline when an entity is removed. */
   dropBaseline: (id: string) => void;
   clearBaselines: () => void;

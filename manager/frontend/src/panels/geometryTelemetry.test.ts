@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import type { MarkEntity, RegionEntity, TripwireEntity } from "../viewport/types";
+import type {
+  MarkEntity,
+  RegionEntity,
+  TripwireEntity,
+} from "../viewport/types";
 import {
   diffGeometryTelemetry,
   pointInPolygon,

@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+
 # SPDX-License-Identifier: Apache-2.0
 
 # Testing Phase 2: Recording & Replay
@@ -69,13 +70,19 @@ curl -H "Authorization: Token <api-token>" \
 Expect:
 
 ```json
-{"recordings": [
-  {"id": "<scene-uuid>/2026-10-06-00.rrd",
-   "scene": "<scene-uuid>",
-   "start": 1728172800000, "end": 1728176400000,
-   "size": 123456, "provider": "rerun",
-   "url": "/api/v1/recordings/<scene-uuid>/2026-10-06-00.rrd"}
-]}
+{
+  "recordings": [
+    {
+      "id": "<scene-uuid>/2026-10-06-00.rrd",
+      "scene": "<scene-uuid>",
+      "start": 1728172800000,
+      "end": 1728176400000,
+      "size": 123456,
+      "provider": "rerun",
+      "url": "/api/v1/recordings/<scene-uuid>/2026-10-06-00.rrd"
+    }
+  ]
+}
 ```
 
 ## 4. Test Replay mode in the UI
@@ -99,14 +106,14 @@ Expect:
 
 ## 5. Troubleshooting
 
-| Symptom | Check |
-|---------|-------|
-| No `.rrd` files appear | MQTT broker reachable? Topics publishing? Check `docker logs recorder` for "Connected to MQTT" |
-| Picker shows "No recordings yet" | API reachable? Auth token valid? `curl` the endpoint directly |
-| Viewer shows blank / CORS error | Download endpoint must return `Access-Control-Allow-Origin`; check browser network tab for the `.rrd` fetch |
-| "Failed to load Rerun" / Wasm 404 | Vite must build with `base: /static/ui/` so `re_viewer_bg.wasm` resolves under `/static/ui/assets/…`. Confirm that URL returns 200. |
-| Frames missing in replay | Camera→scene map: recorder logs "Camera map refreshed" on startup; verify `RECORDER_MANAGER_API` and token |
-| `.rrd` won't open in viewer | Version lock: recorder writes with `rerun-sdk` 0.38.1; viewer is `@rerun-io/web-viewer-react` 0.38.1. Mismatched versions cannot read each other's files. |
+| Symptom                           | Check                                                                                                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `.rrd` files appear            | MQTT broker reachable? Topics publishing? Check `docker logs recorder` for "Connected to MQTT"                                                            |
+| Picker shows "No recordings yet"  | API reachable? Auth token valid? `curl` the endpoint directly                                                                                             |
+| Viewer shows blank / CORS error   | Download endpoint must return `Access-Control-Allow-Origin`; check browser network tab for the `.rrd` fetch                                               |
+| "Failed to load Rerun" / Wasm 404 | Vite must build with `base: /static/ui/` so `re_viewer_bg.wasm` resolves under `/static/ui/assets/…`. Confirm that URL returns 200.                       |
+| Frames missing in replay          | Camera→scene map: recorder logs "Camera map refreshed" on startup; verify `RECORDER_MANAGER_API` and token                                                |
+| `.rrd` won't open in viewer       | Version lock: recorder writes with `rerun-sdk` 0.38.1; viewer is `@rerun-io/web-viewer-react` 0.38.1. Mismatched versions cannot read each other's files. |
 
 ## 6. Stopping
 

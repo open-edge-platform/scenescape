@@ -212,11 +212,7 @@ export function ViewportOptionsBar({
         </button>
       </div>
       <span className="ss-viewport-bar-sep" aria-hidden="true" />
-      <div
-        className="ss-viewport-overlays"
-        role="group"
-        aria-label="Overlays"
-      >
+      <div className="ss-viewport-overlays" role="group" aria-label="Overlays">
         <span className="ss-viewport-bar-label">Overlays</span>
         <OverlayCheck
           checked={showGrid}
