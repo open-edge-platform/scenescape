@@ -18,12 +18,12 @@ import paho.mqtt.client as mqtt
 from waiting import wait, TimeoutExpired
 
 from utils.docker import (
-    get_broker_host,
-    get_container_logs,
-    is_tracker_ready,
-    wait_for_readiness,
-    DEFAULT_TIMEOUT,
-    POLL_INTERVAL,
+  get_broker_host,
+  get_container_logs,
+  is_tracker_ready,
+  wait_for_readiness,
+  DEFAULT_TIMEOUT,
+  POLL_INTERVAL,
 )
 
 # Topic for database update notifications (matches Manager's sendUpdateCommand)
@@ -59,8 +59,8 @@ def test_database_update_triggers_restart(tracker_service_api):
   host, port = get_broker_host(docker)
 
   client = mqtt.Client(
-      callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-      client_id=f"test-update-{uuid.uuid4().hex[:8]}"
+    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    client_id=f"test-update-{uuid.uuid4().hex[:8]}"
   )
   client.connect(host, port, keepalive=60)
   client.loop_start()
@@ -80,15 +80,15 @@ def test_database_update_triggers_restart(tracker_service_api):
   # deterministic and avoids that race condition.
   try:
     wait(
-        lambda: _count_startups(docker) > initial_startups,
-        timeout_seconds=DEFAULT_TIMEOUT,
-        sleep_seconds=POLL_INTERVAL
+      lambda: _count_startups(docker) > initial_startups,
+      timeout_seconds=DEFAULT_TIMEOUT,
+      sleep_seconds=POLL_INTERVAL
     )
     print("Phase 3: Tracker restarted after database update")
   except TimeoutExpired:
     logs = get_container_logs(docker, "tracker")
     raise AssertionError(
-        f"Tracker did not restart after database update. Logs:\n{logs[-500:]}"
+      f"Tracker did not restart after database update. Logs:\n{logs[-500:]}"
     )
 
   # Phase 4: Wait for the restarted tracker to become ready
@@ -98,16 +98,16 @@ def test_database_update_triggers_restart(tracker_service_api):
   except TimeoutExpired:
     logs = get_container_logs(docker, "tracker")
     raise AssertionError(
-        f"Tracker did not become ready after restart. Logs:\n{logs[-500:]}"
+      f"Tracker did not become ready after restart. Logs:\n{logs[-500:]}"
     )
 
   # Phase 5: Verify logs contain database update message
   logs = get_container_logs(docker, "tracker")
   assert "Database update received" in logs, \
-      f"Expected 'Database update received' in logs. Got:\n{logs[-500:]}"
+    f"Expected 'Database update received' in logs. Got:\n{logs[-500:]}"
   assert "triggering restart" in logs, \
-      f"Expected 'triggering restart' in logs. Got:\n{logs[-500:]}"
+    f"Expected 'triggering restart' in logs. Got:\n{logs[-500:]}"
   assert "database update restart" in logs.lower(), \
-      f"Expected 'database update restart' in logs. Got:\n{logs[-500:]}"
+    f"Expected 'database update restart' in logs. Got:\n{logs[-500:]}"
 
   print("\nAll database update restart phases passed")
