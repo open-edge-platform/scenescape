@@ -59,14 +59,14 @@ Status: **done** on this branch (post-merge follow-up).
 
 ## Decisions
 
-Recorded: `1C, 2B, 3 Later, 4 Later, 5 Yes, 6B, 7 Now, 8 Later, 9 Later`.
+Recorded: `1C, 2B, 3 Later, 4 Yes, 5 Yes, 6B, 7 Now, 8 Later, 9 Later`.
 
 | # | Topic | Decision | Status |
 | --- | --- | --- | --- |
 | 1 | ROI / tripwire editing | **C** — Properties get `roi_type`, OSM badge, occupancy range; point editing in the viewport | done |
 | 2 | Automatic / OSM ROI | **B** — Generate > Suggest ROIs from OSM and Select area in the viewport; wider geospatial 3D design still open | partial |
 | 3 | Live marks association / source styling | **Later** | deferred |
-| 4 | PTZ in Calibrate wizard | **Later** | deferred |
+| 4 | PTZ in Calibrate wizard | **Yes** — live pose follow, away guard, registration retry | done |
 | 5 | Calibrate wizard fx/fy + pose lock parity | **Yes** | done |
 | 6 | Point-cloud / all-sensors opacity | **B** — Full point-cloud layer + controls | done |
 | 7 | ROI occupancy live coloring | **Now** — fills tint by live count; outlines use the group color | done |
@@ -94,10 +94,27 @@ In single-pane: Generate > Suggest ROIs from OSM (whole map) and Select area (`Q
 
 Defer gate outlines and lidar/camera source coloring on 3D marks.
 
-### 4. PTZ in Calibrate wizard — **Later**
+### 4. PTZ in Calibrate wizard — **done**
 
-Defer PTZ pose follow / away guard / registration retry in the wizard.
-List-page calibrate remains the PTZ path for now.
+Landed in `manager/frontend/src/` (port of the legacy `ptzpose.js`; the live pose
+is display-only and never persisted):
+
+- Bootstrap `cameras[].ptzCalibrationVersion`; `usePTZPose` (in
+  `viewport/ptzStore.ts`) subscribes `scenescape/positioning/pose/{sensorId}` for
+  PTZ cameras; pure rules in `lib/ptzPose.ts`
+- Viewport: the frustum follows the live pan and tilt; Project frame and Project
+  all show a frame only when it matches the live pose; a gizmo drag of a camera at
+  its live pose is reverted
+- Properties: **PTZ** read-only field (At home, Away from home, Moving, Position
+  unknown, No live pose); Save is blocked away from home; Save keeps the
+  calibration points when the pose is unchanged
+- Calibrate: the feed card maps the stored points into the live frame (read-only,
+  hidden while moving); the projection preview applies the live offset; Auto
+  Calibrate and Save are blocked away from home; a retryable registration error
+  enables Auto Calibrate with "Click to retry registration"
+- Save all reports a blocked PTZ camera and saves the rest
+
+User guide: [Onboard PTZ Cameras](../../docs/user-guide/how-to-guides/calibrate-cameras/onboard-ptz-cameras.md#8-check-the-live-pose-in-the-ui).
 
 ### 5. Calibrate wizard parity — **Yes**
 
@@ -155,7 +172,7 @@ Do **not** treat K8s Models Open-menu page nav as parity debt in this plan.
 
 Do **not** delete broad legacy surfaces while any capability still depends on
 them. After Open-menu / Properties (**#8**, including scene manage) /
-calibrate transitions are done (and deferred items **#2–#4** resolved or
+calibrate transitions are done (and deferred items **#2–#3** resolved or
 explicitly retired), purge dead code in one pass. Seed inventory (expand then):
 
 - **Standalone browse URLs** — `/cam/list/`, `/cameras/`, `/sensors/`,
@@ -165,13 +182,14 @@ explicitly retired), purge dead code in one pass. Seed inventory (expand then):
   workspace dialogs instead. (K8s `/models/` can follow the same pass if
   still unused from Open.)
 - Orphaned react-ui map leftovers under `scene/map/` (see backlog below)
-- Legacy calibrate iframe / `cam_calibrate` Three path once wizard owns PTZ
+- Legacy calibrate iframe / `cam_calibrate` Three path (the wizard now owns PTZ)
 - Django browse shells / dual mounts no longer reached from the workspace
 - `static/js` 3D/calibrate helpers superseded by the single-pane viewport
 - Point-cloud legacy `static/js/pointcloud*.{js,mjs}` once legacy 3D is gone
 
 ## Follow-up checklist
 
+- [x] **#4** PTZ live pose, away guard, and registration retry in the wizard
 - [x] **#5** Wizard fx/fy locks + pose lock/provenance + persist
 - [x] **#6** Point-cloud layer + opacity/size controls
 - [x] **#1C** Properties: `roi_type`, OSM badge, occupancy range
@@ -196,6 +214,7 @@ Known leftovers to include in the **#9** pass (not an exhaustive list):
 
 | Date | Note |
 | --- | --- |
+| 2026-12-29 | **#4 done**: PTZ live pose in the single-pane UI (frustum, Project frame / Project all gate, Properties **PTZ** field and away-from-home save guard, calibrate feed card points, wizard away guard and registration retry, Save all blocked report); docs updated |
 | 2026-12-08 | **Geospatial retarget prep**: `reloadSceneMap()` (store) refetches the scene map file (cache-busted) and `trs_matrix` without a page reload and drops the Select-area box. Not wired to any trigger yet; use it after in-page map or GLB layer changes. Still open for retargeting `geospatial-glb-alignment`: backend layout move and migration renumbering (`0019`+), React layer/alignment UI (home depends on **#8**), rotation-support plan, `GLB_MAX_LAYERS` env pass-through |
 | 2026-12-08 | **#1 / #2 / #7**: viewport point editing (drag, add, remove, Ctrl+click merge across two regions); Select area works on non-geospatial scenes (meters box) and clears after Suggest or bulk delete; live occupancy fills (**ROI colors** overlay) and group-colored outlines tied to the Outliner |
 | 2026-12-08 | **#2 exception**: Generate > Suggest ROIs from OSM kept in single-pane; `OSM_MAX_ROI_FEATURES=200` set explicitly in `.env` (git-ignored; takes effect after `docker compose up -d --no-deps web`) |

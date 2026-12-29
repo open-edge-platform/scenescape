@@ -165,32 +165,79 @@ held-out residuals together with the `calibration_version` for shadow validation
 
 ## 8. Check the Live Pose in the UI
 
-For a camera with a `ptz_calibration` block, the 3D scene view and the camera
-calibration page follow the live pose that Positioning publishes on
-`scenescape/positioning/pose/<camera_uid>`. Use them to check the calibration
-visually:
+For a camera with a `ptz_calibration` block, the scene workspace follows the live pose
+that Positioning publishes on `scenescape/positioning/pose/<camera_uid>`. The 3D
+viewport, the Properties panel, and the Calibrate wizard use it. Use them to check the
+calibration visually. The live pose is for display only and is never saved as the home
+pose. Reload the page after you import a new `calibration_version`.
+
+### 3D Viewport
 
 - After the camera stops and the pose is valid again, the camera frustum and the
-  projected frame show the new orientation. Turn on **project frame** in the 3D view.
+  projected frame show the new orientation. Turn on **Project frame** in the camera
+  Properties, or **Project all** in the Outliner.
 - While the camera is moving or settling, the projected frame is hidden. After a move,
   frames are projected again from the first frame captured at least 0.5 s after the
   camera stopped, so that a delayed frame from the move is never shown at the new
-  orientation. A pose for another scene or `calibration_version` is ignored.
-- On the calibration page, the stored calibration points are drawn where they appear in
-  the moved camera frame, using the camera intrinsics and lens distortion. They are
-  display-only and cannot be edited until the camera returns home; the stored points
-  and the saved calibration do not change. The points follow the same timing as the
+  orientation.
+- A pose for another scene or `calibration_version` is not used. The camera is shown at
+  its stored home pose, but a message of that kind that reports motion still counts as
+  moving.
+- A camera that is shown at its live pose cannot be moved with the transform gizmo.
+  The move is reverted.
+
+### Properties
+
+The camera Properties show a **PTZ** field with the state of the camera:
+
+| Value            | Meaning                                                                    |
+| ---------------- | -------------------------------------------------------------------------- |
+| At home          | Positioning reports a valid stationary pose equal to the stored home pose. |
+| Away from home   | Positioning reports a valid stationary pose that differs from home.        |
+| Moving           | The camera is slewing or settling.                                         |
+| Position unknown | The camera is not moving, but Positioning reports an invalid pose.         |
+| No live pose     | There is no usable pose message, or it expired.                            |
+
+### Calibrate Feed Card
+
+- When the camera is away from home, the stored calibration points are drawn where they
+  appear in the moved camera frame, using the camera intrinsics and lens distortion. A
+  point outside the frame is not drawn.
+- The points are read-only there: you cannot add, move, or remove them in the feed card.
+  The stored points and the saved calibration do not change. **Undo** and **Reset** in
+  the wizard still work.
+- While the camera is moving, the points are hidden. They return with the first frame
+  captured at least 0.5 s after the camera stopped.
+
+### Calibrate Wizard
+
+- The projection previews the calibration you are fitting. When the camera is away from
+  home, the live pan and tilt are applied to that preview, with the same timing as the
   projected frame.
-- On the calibration page, the projection previews the calibration you are fitting.
-  When the camera is away from home, the live pan and tilt are applied to that preview.
-- While the camera is away from home or moving, Auto Calibrate and Save are blocked in
-  the 3D view and on the calibration page, and so is saving the scene with **update
-  cameras on save**. Auto Calibrate detects points in the current frame, and saving
-  away from home would store the moved orientation as the home pose. Move the camera
-  home and wait until it stops first.
-- The live pose is for display only and is never saved as the home pose. Saving a camera
-  in the 3D view without changing its pose keeps its calibration points.
-- Reload the page after you import a new `calibration_version`.
+- While the camera is away from home, moving, or in an unknown position, **Auto
+  Calibrate** and **Save** are blocked. Auto Calibrate detects points in the current
+  frame, and saving away from home would store the moved orientation as the home pose.
+  A toast shows "Move the PTZ camera to its home position and wait until it stops.
+  Calibration and pose are stored for the home position." No request is sent. Move the
+  camera home and wait until it stops first.
+- If registering the scene for Auto Calibrate fails with a retryable error, the button
+  is enabled with the title "Click to retry registration". Select it to register
+  again. A permanent error, for example "cannot auto calibrate" or "no map available
+  for scene", keeps the button disabled.
+
+### Saving
+
+- **Save** in the camera Properties is blocked in the same states as the wizard and shows
+  the same toast.
+- At home, **Save** without a pose change keeps the camera calibration points. It does
+  not send the pose fields (`transform_type`, `translation`, `rotation`, `scale`).
+- At home, **Save** after you edit the pose stores the new pose as Euler values. The
+  live pose is never stored.
+- **Save all** reports a blocked PTZ camera as an error for that camera, and saves the
+  other changes.
+
+### Without Positioning Messages
+
 - Without Positioning messages for the camera, the views use the stored home pose and
   allow Auto Calibrate and Save, as for other cameras.
 - While the camera is not moving and Positioning reports an invalid pose for it (for

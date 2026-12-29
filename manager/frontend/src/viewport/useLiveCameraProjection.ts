@@ -13,6 +13,7 @@ import {
   getViewportState,
   useViewportStore,
 } from "./store";
+import type { CameraProjectionHandle } from "./projection/projectOntoMap";
 import type { CameraEntity } from "./types";
 import type { ViewportWorld } from "./world";
 
@@ -54,6 +55,19 @@ type LiveCam = {
   entity: CameraEntity;
   poseKey: string;
 };
+
+/** setOpacity shows the mesh; a projection the PTZ gate hid stays hidden. */
+function setOpacityKeepHeld(
+  handle: CameraProjectionHandle | undefined,
+  held: ReadonlySet<string>,
+  id: string,
+  opacity: number,
+): void {
+  handle?.setOpacity(opacity);
+  if (held.has(id)) {
+    handle?.setVisible(false);
+  }
+}
 
 /**
  * Live map coverage when posed cameras have "Project frame" / "project all
@@ -100,6 +114,7 @@ export function useLiveCameraProjection(
   const liveKey = liveCams.map((c) => `${c.id}:${c.poseKey}`).join(";");
   const waitToken = useRef(0);
   const tickRef = useRef<(() => void) | null>(null);
+  const heldRef = useRef(new Set<string>());
 
   // A PTZ pose change hides the projected frame until one for the new pose arrives.
   useEffect(() => {
@@ -120,6 +135,7 @@ export function useLiveCameraProjection(
           cur.gate.generation !== before?.gate.generation ||
           cur.gate.notBefore === Infinity
         ) {
+          heldRef.current.add(id);
           pool?.get(id)?.setVisible(false);
         }
       }
@@ -215,8 +231,14 @@ export function useLiveCameraProjection(
             effectiveProjectOpacity(getViewportState(), cam.id),
           );
           const now = getPTZState().cameras[cam.id];
-          if (!now || frameGateAccepts(now.gate, frame.timestamp, generation)) {
-            handle.setVisible(true);
+          // updateFrame shows the mesh; a move that began while it loaded hides it again.
+          const accepted =
+            !now || frameGateAccepts(now.gate, frame.timestamp, generation);
+          handle.setVisible(accepted);
+          if (accepted) {
+            heldRef.current.delete(cam.id);
+          } else {
+            heldRef.current.add(cam.id);
           }
         })
         .catch((err) => console.warn("Live map projection failed", err));
@@ -250,7 +272,12 @@ export function useLiveCameraProjection(
       pool.sync(keep);
       const st = getViewportState();
       for (const id of keep) {
-        pool.get(id)?.setOpacity(effectiveProjectOpacity(st, id));
+        setOpacityKeepHeld(
+          pool.get(id),
+          heldRef.current,
+          id,
+          effectiveProjectOpacity(st, id),
+        );
       }
       refreshCameraStrip();
       tick();
@@ -298,7 +325,7 @@ export function useLiveCameraProjection(
     };
     for (const id of projectCameraIds) {
       const op = effectiveProjectOpacity(st, id);
-      pool.get(id)?.setOpacity(op);
+      setOpacityKeepHeld(pool.get(id), heldRef.current, id, op);
       if (world.cameraProjection && id === calibrateCameraId) {
         world.cameraProjection.setOpacity(op);
       }
