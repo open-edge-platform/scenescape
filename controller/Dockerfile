@@ -85,7 +85,6 @@ RUN : \
         libopencv-stitching406 \
         libpython3.11 \
         netbase \
-        python3-pip \
         sudo \
     && rm -rf /usr/lib/x86_64-linux-gnu/libLLVM-15.so.1 \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
@@ -99,6 +98,11 @@ RUN : \
     && usermod -a -G video,users $WSUSER \
     && eval WSHOME=~$WSUSER \
     && chmod a+rX "${WSHOME}"
+
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --break-system-packages --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
 
 # install only required runtime dependencies
 COPY controller/requirements-runtime.txt /tmp
