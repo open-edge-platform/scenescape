@@ -287,6 +287,12 @@ class Tracking(Thread):
     return
 
   @staticmethod
+  def assetScale(oclass):
+    if all(k in oclass for k in ('scale_x', 'scale_y', 'scale_z')):
+      return [oclass['scale_x'], oclass['scale_y'], oclass['scale_z']]
+    return oclass.get('scale', 1.0)
+
+  @staticmethod
   def createObject(sensorType, info, when, sensor, persist_attributes=None):
     if persist_attributes is None:
       persist_attributes = {}
@@ -299,14 +305,7 @@ class Tracking(Thread):
       oclass = object_classes[sensorType]
       mobj = oclass['class'](info, when, sensor)
       if 'model_3d' in oclass:
-        if all(k in oclass for k in ('scale_x', 'scale_y', 'scale_z')):
-          mobj.asset_scale = [
-            oclass.get('scale_x', 1.0),
-            oclass.get('scale_y', 1.0),
-            oclass.get('scale_z', 1.0),
-          ]
-        else:
-          mobj.asset_scale = oclass.get('scale', 1.0)
+        mobj.asset_scale = Tracking.assetScale(oclass)
       mobj.size = [oclass.get('x_size', DEFAULT_EDGE_LENGTH),
                    oclass.get('y_size', DEFAULT_EDGE_LENGTH),
                    oclass.get('z_size', DEFAULT_EDGE_LENGTH)]

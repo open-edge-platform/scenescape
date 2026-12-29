@@ -79,7 +79,11 @@ describe("entityIdsInArea", () => {
 
   it("ignores non-region and non-tripwire entities", () => {
     const entities = {
-      cam: { id: "cam", type: "camera", points: [[0, 0]] } as unknown as ViewportEntity,
+      cam: {
+        id: "cam",
+        type: "camera",
+        points: [[0, 0]],
+      } as unknown as ViewportEntity,
     };
     expect(entityIdsInArea(entities, trs, BOX)).toEqual([]);
   });
@@ -107,9 +111,10 @@ describe("entityIdsInLocalArea", () => {
       "tw-edge": tripwire("tw-edge", [[10, 10]]),
       "reg-out": region("reg-out", [[11, 11]]),
     };
-    expect(
-      entityIdsInLocalArea(entities, [0, 0], [10, 10]).sort(),
-    ).toEqual(["reg-in", "tw-edge"]);
+    expect(entityIdsInLocalArea(entities, [0, 0], [10, 10]).sort()).toEqual([
+      "reg-in",
+      "tw-edge",
+    ]);
   });
 });
 

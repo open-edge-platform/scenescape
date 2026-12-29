@@ -557,9 +557,9 @@ export function Outliner({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [bulkDeleteIds, setBulkDeleteIds] = useState<string[] | null>(null);
-  const [collapsedRegionTypes, setCollapsedRegionTypes] = useState<
-    Set<string>
-  >(new Set());
+  const [collapsedRegionTypes, setCollapsedRegionTypes] = useState<Set<string>>(
+    new Set(),
+  );
   const selectedRegionType = useViewportStore((s) => {
     const sel = s.selectedId ? s.entities[s.selectedId] : undefined;
     return sel?.type === "region" ? regionTypeOf(sel.roiType) : null;
@@ -620,9 +620,7 @@ export function Outliner({
 
   const requestDelete = useCallback(
     (entity: ViewportEntity) => {
-      if (
-        !canDeleteEntity(entity, cameras, sensors, children, isSuperuser)
-      ) {
+      if (!canDeleteEntity(entity, cameras, sensors, children, isSuperuser)) {
         return;
       }
       setDeleteTarget({
@@ -931,26 +929,26 @@ export function Outliner({
                   ))
                 : null}
               {rows.map((e) => (
-                    <OutlinerRow
-                      key={e.id}
-                      entity={e}
-                      revealed={!isCollapsed}
-                      deletable={canDeleteEntity(
-                        e,
-                        cameras,
-                        sensors,
-                        children,
-                        isSuperuser,
-                      )}
-                      onDelete={requestDelete}
-                      cameraCard={
-                        e.type === "camera"
-                          ? cameras.find((c) => c.id === e.id) ?? null
-                          : null
-                      }
-                      isSuperuser={isSuperuser}
-                    />
-                  ))}
+                <OutlinerRow
+                  key={e.id}
+                  entity={e}
+                  revealed={!isCollapsed}
+                  deletable={canDeleteEntity(
+                    e,
+                    cameras,
+                    sensors,
+                    children,
+                    isSuperuser,
+                  )}
+                  onDelete={requestDelete}
+                  cameraCard={
+                    e.type === "camera"
+                      ? (cameras.find((c) => c.id === e.id) ?? null)
+                      : null
+                  }
+                  isSuperuser={isSuperuser}
+                />
+              ))}
             </div>
           </div>
         );

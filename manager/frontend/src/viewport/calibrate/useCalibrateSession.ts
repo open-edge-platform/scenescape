@@ -455,8 +455,8 @@ export function useCalibrateSession(
   const feedFrame = useCalibrateStore((s) => s.feedFrame);
   const ptz = usePTZStore((s) => (cameraId ? s.cameras[cameraId] : undefined));
   const previewPose = useCalibrateStore((s) => s.previewPose);
-  const opticsReady = useCalibrateStore((s) =>
-    s.optics != null && s.optics.fx > 0 && s.optics.fy > 0,
+  const opticsReady = useCalibrateStore(
+    (s) => s.optics != null && s.optics.fx > 0 && s.optics.fy > 0,
   );
 
   // Live solve when both sides have the same count (≥4).

@@ -103,14 +103,7 @@ describe("fitStatusLine", () => {
       CHECKING_TEXT,
       "muted",
     ],
-    [
-      "ready good",
-      { status: "ready", view: view() },
-      4,
-      4,
-      "Good fit",
-      "good",
-    ],
+    ["ready good", { status: "ready", view: view() }, 4, 4, "Good fit", "good"],
     [
       "ready warn",
       { status: "ready", view: view({ status: "warn" }) },

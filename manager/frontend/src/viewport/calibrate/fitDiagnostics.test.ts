@@ -43,16 +43,8 @@ describe("buildFitDiagnostics malformed input", () => {
       response({ perPointErrors: [0.1, Number.NaN, 0.2, 0.3] }),
       LABELS,
     ],
-    [
-      "rejected index out of range",
-      response({ rejectedIndices: [7] }),
-      LABELS,
-    ],
-    [
-      "fit count above point total",
-      response({ fitPointCount: 9 }),
-      LABELS,
-    ],
+    ["rejected index out of range", response({ rejectedIndices: [7] }), LABELS],
+    ["fit count above point total", response({ fitPointCount: 9 }), LABELS],
   ])("returns null for %s", (_name, resp, labels) => {
     expect(buildFitDiagnostics(resp, labels)).toBeNull();
   });

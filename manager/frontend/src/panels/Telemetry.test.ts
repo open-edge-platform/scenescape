@@ -122,12 +122,7 @@ describe("diffTelemetryBatch", () => {
   });
 
   it("handles an empty batch by marking everything lost", () => {
-    const { events } = diffTelemetryBatch(
-      new Set(["mark:9"]),
-      [],
-      4000,
-      0,
-    );
+    const { events } = diffTelemetryBatch(new Set(["mark:9"]), [], 4000, 0);
     expect(events).toHaveLength(1);
     expect(events[0]?.kind).toBe("track-lost");
   });
@@ -279,17 +274,14 @@ describe("filterTelemetryByTopics", () => {
       TOPIC_KEY_REGION,
       TOPIC_KEY_TRIPWIRE,
     ]);
-    expect(
-      filterTelemetryByTopics(sample, defaultSelectedTopicKeys()),
-    ).toEqual(sample);
+    expect(filterTelemetryByTopics(sample, defaultSelectedTopicKeys())).toEqual(
+      sample,
+    );
   });
 
   it("supports multi-select", () => {
     expect(
-      filterTelemetryByTopics(sample, [
-        TOPIC_KEY_REGULATED,
-        TOPIC_KEY_REGION,
-      ]),
+      filterTelemetryByTopics(sample, [TOPIC_KEY_REGULATED, TOPIC_KEY_REGION]),
     ).toEqual([sample[0], sample[1]]);
   });
 
@@ -443,10 +435,7 @@ describe("broker connect helpers", () => {
         protocol: "https:",
       },
     });
-    const details = brokerConnectDetails(
-      "wss://localhost/mqtt",
-      "scene.local",
-    );
+    const details = brokerConnectDetails("wss://localhost/mqtt", "scene.local");
     expect(details.websocketUrl).toBe("wss://scene.local/mqtt");
     expect(details.mqttUrl).toBe("mqtt://scene.local:1883");
     expect("topic" in details).toBe(false);

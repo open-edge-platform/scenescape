@@ -279,9 +279,7 @@ export const useCalibrateStore = create<CalibrateState>()((set) => ({
       fit: IDLE_FIT,
     }),
   replacePoints: (camPoints, mapPoints, dirty = true) =>
-    set((s) =>
-      afterPoints(camPoints, mapPoints, dirty, staleFit(s.fit)),
-    ),
+    set((s) => afterPoints(camPoints, mapPoints, dirty, staleFit(s.fit))),
   markClean: () => set({ dirty: false }),
 }));
 

@@ -107,8 +107,11 @@ function readLiveMap(): {
   const ready =
     Number.isFinite(latN) && Number.isFinite(lngN) && Number.isFinite(zoomN);
   const tileSize = tileSizeForProvider(
-    (document.getElementById("id_geospatial_provider") as HTMLInputElement | null)
-      ?.value ?? "",
+    (
+      document.getElementById(
+        "id_geospatial_provider",
+      ) as HTMLInputElement | null
+    )?.value ?? "",
   );
   return {
     corners: ready
