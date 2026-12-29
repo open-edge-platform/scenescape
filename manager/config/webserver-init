@@ -99,7 +99,9 @@ if [ -n "${CERTFILE}" ] ; then
     # Fixed file name for Apache: the original name may contain characters (space, &, #, \)
     # that are special in an Apache path or in the sed replacement below.
     APACHE_BROKER_CA=${WSHOME}/broker-root-ca.pem
-    cp "${CERTFILE}" "${APACHE_BROKER_CA}"
+    if [ ! "${CERTFILE}" -ef "${APACHE_BROKER_CA}" ] ; then
+        cp "${CERTFILE}" "${APACHE_BROKER_CA}"
+    fi
     for CONF in default-ssl.conf 000-default.conf ; do
         sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${APACHE_BROKER_CA}#" /etc/apache2/sites-available/${CONF}
     done
