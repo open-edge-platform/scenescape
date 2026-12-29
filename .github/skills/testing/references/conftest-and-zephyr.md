@@ -54,6 +54,41 @@ def test_bar(result_recorder):
   result_recorder.success()
 ```
 
+## Zephyr test case docstring (non-unit tests)
+
+Every non-unit test function needs a docstring in this format; it is used to create the Zephyr
+test case, whose `NEX-T#####` marker is then added to the test (replace any placeholder ID with it).
+
+| Section | Required | Zephyr field |
+| ------- | -------- | ------------ |
+| `## Name` | no (falls back to the title-cased function name; set it anyway) | Test case name |
+| `## Objective` | yes | Objective |
+| `## Labels` | no | Labels, as `- Label` items (`Functional`, `UI`, ...) |
+| `## Steps` | yes | Test script steps, as a numbered `1. ...` list |
+
+```python
+@pytest.mark.test_name("NEX-T10001")
+def test_foo(result_recorder):
+  """
+  ## Name
+  Foo Does Bar
+
+  ## Objective
+  Verify that foo does bar.
+
+  ## Labels
+  - Functional
+
+  ## Steps
+  1. Set up foo
+  2. Trigger bar
+  3. Verify the result
+  """
+```
+
+Write steps as actions and verifications in the user's terms, not code. The Zephyr folder is
+derived from the file's path under `tests/`. Real example: `tests/functional/test_controller_ptz_shadow.py`.
+
 ## Unit tests: do not add Zephyr IDs
 
 Unit tests under `tests/sscape_tests/`, product service `*/tests/`, and colocated
