@@ -191,14 +191,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: "Debug: runner user, umask and plugin permissions"
-        run: |
-          id; umask
-          ls -ld "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
-          ls -l "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
-          # The DLSPS2 container runs as uid 1999 and reads these files through a bind mount.
-          chmod -R a+rX "$GITHUB_WORKSPACE/dlstreamer-pipeline-server/user_scripts/gstplugins"
-
       - name: "Remove all Docker images"
         if: ${{ github.event.inputs.cleanup == 'true' }}
         uses: ./.github/actions/cleanup
@@ -211,6 +203,37 @@ jobs:
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "Debug: host info and DLSPS2 plugin scan"
+        if: always() && steps.setup-test-env.outcome == 'success'
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          out=reports/dlsps_plugin_scan.txt
+          {
+            echo "### host"; id; umask; uname -r
+            lscpu | grep -E "Model name|Flags|Thread|Socket" | cut -c1-2000
+            ls -l /dev/dri /dev/accel 2>&1
+            echo "### kernel segfault log"
+            (dmesg 2>/dev/null || sudo -n dmesg 2>&1) | grep -iE "segfault|traps|general protection|oom|killed process" | tail -30 || true
+            echo "### docker"; docker version --format '{{.Server.Version}}'; docker info 2>/dev/null | grep -iE "runtime|storage driver|cgroup|security"
+            IMG=$(grep -ohE 'docker.io/intel/dlstreamer-pipeline-server:[^ ]+' tests/compose/dlstreamer/compose.retail-video.yml | head -1)
+            echo "### image $IMG"; docker image inspect "$IMG" --format '{{.Id}}' 2>&1
+            for i in 1 2 3; do
+              echo "### plugin scan attempt $i (fresh registry, as the DLSPS2 validator does)"
+              docker run --rm --entrypoint bash --device /dev/dri --group-add 109 --group-add 110 --group-add 992 \
+                -e PYTHONFAULTHANDLER=1 -e GST_DEBUG=GST_PLUGIN_LOADING:5 -e GST_REGISTRY=/tmp/reg.bin \
+                -v "$PWD/dlstreamer-pipeline-server/user_scripts/gstplugins:/home/sscape/python:ro" "$IMG" \
+                -c 'export GST_PLUGIN_PATH="$GST_PLUGIN_PATH:/home/sscape"; gst-inspect-1.0 sscape_timestamp_capture 2>&1' \
+                > "reports/dlsps_scan_$i.txt" 2>&1
+              echo "rc=$?"
+              grep -nE "Caught a segmentation|Please either|disable-segtrap|Traceback|Fatal Python|Current thread|^  File " "reports/dlsps_scan_$i.txt" | head -40 || true
+              echo "--- sscape element found:"; grep -cE "^Factory Details|Long-name" "reports/dlsps_scan_$i.txt" || true
+              grep -E "No such element" "reports/dlsps_scan_$i.txt" || true
+            done
+            echo "### kernel segfault log after scans"
+            (dmesg 2>/dev/null || sudo -n dmesg 2>&1) | grep -iE "segfault|traps|general protection" | tail -10 || true
+          } 2>&1 | tee "$out"
 
       - name: "Check Zephyr Test IDs"
         if: always() && steps.setup-test-env.outcome == 'success'
@@ -279,6 +302,7 @@ jobs:
           include-hidden-files: true
           path: |
             **/reports/*.xml
+            **/reports/*.txt
             tests/.test_logs/**
 
       - name: Cleanup
