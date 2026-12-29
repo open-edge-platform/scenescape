@@ -178,15 +178,16 @@ jobs:
         if: always() && steps.setup-test-env.outcome == 'success'
         continue-on-error: true
         run: |
+          set +e # diagnostics only: never stop on a failing probe
           mkdir -p reports
           out=reports/dlsps_plugin_scan.txt
           {
             echo "### host"; id; umask; uname -r
-            lscpu | grep -E "Model name|Flags|Thread|Socket" | cut -c1-2000
-            ls -l /dev/dri /dev/accel 2>&1
+            lscpu | grep -E "Model name|Flags|Thread|Socket" | cut -c1-2000 || true
+            ls -l /dev/dri /dev/accel 2>&1 || true
             echo "### kernel segfault log"
             (dmesg 2>/dev/null || sudo -n dmesg 2>&1) | grep -iE "segfault|traps|general protection|oom|killed process" | tail -30 || true
-            echo "### docker"; docker version --format '{{.Server.Version}}'; docker info 2>/dev/null | grep -iE "runtime|storage driver|cgroup|security"
+            echo "### docker"; docker version --format '{{.Server.Version}}'; docker info 2>/dev/null | grep -iE "runtime|storage driver|cgroup|security" || true
             IMG=$(grep -ohE 'docker.io/intel/dlstreamer-pipeline-server:[^ ]+' tests/compose/dlstreamer/compose.retail-video.yml | head -1)
             echo "### image $IMG"; docker image inspect "$IMG" --format '{{.Id}}' 2>&1
             for i in 1 2 3; do
