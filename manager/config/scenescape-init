@@ -144,7 +144,7 @@ if [ -n "${SECRETSDIR}" ] ; then
     esac
 fi
 
-while [ $# -gt 0 -a x$(expr substr "$1" 1 2) = "x--" ] ; do
+while [ $# -gt 0 ] && [ "x$(expr substr "$1" 1 2)" = "x--" ] ; do
     case "$1" in
         --shell)
             DO_SHELL=user
@@ -163,6 +163,7 @@ done
 echo "TIMEZONE IS" ${TZ}
 
 START_WEBSERVER=0
+# shellcheck disable=SC2034 # set by options, not read by this script
 START_DATABASE=0
 
 case "$1" in
@@ -184,26 +185,31 @@ esac
 PRELOAD=0
 OVERWRITE_USER_AUTH=0
 
-while [ $# -gt 0 -a x$(expr substr "${1:-empty}" 1 2) = "x--" ] ; do
+while [ $# -gt 0 ] && [ "x$(expr substr "${1:-empty}" 1 2)" = "x--" ] ; do
     case "$1" in
         # global options
         --broker)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             BROKER="$1 $2"
             shift 2
             ;;
         --brokerauth)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             BROKERAUTH="$2"
             shift 2
             ;;
         --brokerrootcert)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             BROKERROOTCERT="$2"
             shift 2
             ;;
         --autocalibration)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             AUTOCALIBRATION="$1 $2"
             shift 2
             ;;
         --enable-mlops-flow)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             ENABLE_MLOPS_FLOW=true
             shift
             ;;
@@ -225,10 +231,12 @@ while [ $# -gt 0 -a x$(expr substr "${1:-empty}" 1 2) = "x--" ] ; do
             ;;
         # database options
         --nopostgres)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             START_DATABASE=0
             shift
             ;;
         --preloadexample)
+            # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
             PRELOAD=1
             shift
             ;;
@@ -246,9 +254,11 @@ SETTINGS_FILE="${MANAGERDIR}/manager/settings.py"
 
 if [ "$DBTYPE" = "postgres" ]; then
     ENGINE="django.db.backends.postgresql_psycopg2"
+    # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
     PORT=${DBPORT:-5432}
 elif [ "$DBTYPE" = "mysql" ]; then
     ENGINE="django.db.backends.mysql"
+    # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
     PORT=${DBPORT:-3306}
 else
     echo "Unsupported DBTYPE: $DBTYPE"
@@ -350,7 +360,7 @@ else
         if [ $# -gt 0 ] ; then
             # echo "Starting shell with command: $@"
             IFS=
-            sudo -u ${WSUSER} -E -H -s $@
+            sudo -u ${WSUSER} -E -H -s "$@"
         else
             # echo "Starting shell"
             su ${WSUSER}
@@ -366,7 +376,7 @@ else
     else
         if [ $# -gt 0 ] ; then
             IFS=
-            sudo -u ${WSUSER} -E -H $@
+            sudo -u ${WSUSER} -E -H "$@"
         else
             su ${WSUSER}
         fi

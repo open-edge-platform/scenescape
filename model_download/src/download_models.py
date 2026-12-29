@@ -12,11 +12,23 @@ import sys
 import time
 from pathlib import Path
 from urllib import error, request
+from urllib.parse import urlparse
 
 
 _JOB_POLL_INTERVAL_S = 5.0
 _PROGRESS_UPDATE_INTERVAL_S = 30.0
 _DEFAULT_MODELS_CONFIG_FILE = Path(__file__).resolve().parents[1] / 'models.json'
+
+
+def _validated_endpoint(api_url: str, path: str) -> str:
+  """
+  Builds an endpoint URL from api_url and path, allowing only http/https schemes
+  (rejects file:, ftp: and custom schemes). Raises ValueError otherwise.
+  """
+  parsed = urlparse(api_url)
+  if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+    raise ValueError(f"Invalid downloader API URL '{api_url}': only http:// and https:// URLs are allowed")
+  return f"{api_url.rstrip('/')}{path}"
 
 
 def _parse_bool(value: str) -> bool:
@@ -106,7 +118,7 @@ def _wait_for_jobs(
   if not job_ids:
     raise ValueError('No job ids returned by downloader API')
 
-  endpoint = f"{api_url.rstrip('/')}/api/v1/jobs"
+  endpoint = _validated_endpoint(api_url, '/api/v1/jobs')
   req = request.Request(endpoint, method='GET')
   deadline = time.time() + wait_timeout_s
   last_error = ''
@@ -115,7 +127,7 @@ def _wait_for_jobs(
 
   while time.time() < deadline:
     try:
-      with request.urlopen(req, timeout=1800) as response:
+      with request.urlopen(req, timeout=1800) as response:  # nosec B310 - scheme validated by _validated_endpoint
         output = response.read().decode('utf-8', errors='replace')
     except error.HTTPError as exc:
       body = exc.read().decode('utf-8', errors='replace')
@@ -171,10 +183,7 @@ def _post_download_request(
   model downloader to download models.
   Raises a RuntimeError if the request fails or if the wait times out.
   """
-  endpoint = (
-    f"{api_url.rstrip('/')}/api/v1/models/download"
-    f"?download_path=."
-  )
+  endpoint = _validated_endpoint(api_url, '/api/v1/models/download?download_path=.')
   payload = {
     'models': models,
     'parallel_downloads': parallel_downloads,
@@ -194,7 +203,7 @@ def _post_download_request(
 
   while time.time() < deadline:
     try:
-      with request.urlopen(req, timeout=1800) as response:
+      with request.urlopen(req, timeout=1800) as response:  # nosec B310 - scheme validated by _validated_endpoint
         output = response.read().decode('utf-8', errors='replace')
         print()
         return _get_job_ids(output)
