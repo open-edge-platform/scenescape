@@ -236,3 +236,26 @@ class TestPostDownloadRequest:
       dm._post_download_request(
         "http://api", models=[{"name": "m1"}], parallel_downloads=False, wait_timeout_s=0.05,
       )
+
+
+class TestApiUrlSchemeValidation:
+
+  @pytest.mark.parametrize("url", ["http://127.0.0.1:8200", "https://example.com/", "http://host:1/"])
+  def test_http_and_https_allowed(self, url):
+    assert dm._validated_endpoint(url, "/api/v1/jobs") == f"{url.rstrip('/')}/api/v1/jobs"
+
+  @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://host/", "gopher://host", "127.0.0.1:8200", "http://", ""])
+  def test_other_schemes_rejected(self, url):
+    with pytest.raises(ValueError, match="only http"):
+      dm._validated_endpoint(url, "/api/v1/jobs")
+
+  def test_wait_for_jobs_rejects_file_scheme_before_urlopen(self, monkeypatch):
+    def fail_urlopen(req, timeout=None):
+      raise AssertionError("urlopen must not be called")
+    monkeypatch.setattr(dm.request, "urlopen", fail_urlopen)
+    with pytest.raises(ValueError, match="only http"):
+      dm._wait_for_jobs("file:///tmp", ["j1"], 1)
+
+  def test_post_download_request_rejects_ftp_scheme(self):
+    with pytest.raises(ValueError, match="only http"):
+      dm._post_download_request("ftp://host", [{"name": "m"}], False, 1)

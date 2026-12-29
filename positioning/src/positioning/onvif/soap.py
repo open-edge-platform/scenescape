@@ -152,7 +152,7 @@ class SoapClient:
     created = _format_created(created_at)
     # WS-Security UsernameToken PasswordDigest is strictly defined as SHA-1
     # by the OASIS WSS 1.0/1.1 specification and ONVIF Core Specification.
-    # nosec: codeql[py/weak-sensitive-data-hashing]
+    # codeql[py/weak-sensitive-data-hashing]
     digest = hashlib.sha1(nonce + created.encode() + self._credentials.password.encode()).digest() # nosec B324
     return (
       f'<wsse:Security xmlns:wsse="{_WSSE}" xmlns:wsu="{_WSU}">'
