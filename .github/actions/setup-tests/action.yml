@@ -11,6 +11,10 @@ inputs:
   ghcr-token:
     description: "GHCR token"
     required: true
+  build-target:
+    description: "Make target used to build images (build-all or build-core)"
+    required: false
+    default: "build-all"
 runs:
   using: "composite"
   steps:
@@ -55,8 +59,9 @@ runs:
       env:
         CACHE_REGISTRY: ${{ steps.setup-cache.outputs.cache_registry }}
         GHCR_CACHE: ${{ steps.setup-cache.outputs.ghcr_cache }}
+        BUILD_TARGET: ${{ inputs.build-target }}
       run: |
-        make build-all
+        make "$BUILD_TARGET"
 
     - name: "Download three.js for Manager UI unit tests"
       shell: bash

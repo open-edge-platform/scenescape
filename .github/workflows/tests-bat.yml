@@ -172,6 +172,7 @@ jobs:
         with:
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+          build-target: build-core
 
       - name: "Debug: host info and DLSPS2 plugin scan"
         if: always() && steps.setup-test-env.outcome == 'success'
