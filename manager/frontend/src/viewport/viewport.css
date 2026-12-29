@@ -248,6 +248,17 @@
   white-space: nowrap;
 }
 
+.ss-area-bar-btn.is-primary {
+  background: var(--ss-brand);
+  border-color: var(--ss-brand);
+  color: #fff;
+}
+
+.ss-area-bar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .ss-vlabel {
   position: absolute;
   left: 0;

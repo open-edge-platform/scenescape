@@ -200,6 +200,42 @@
   display: none;
 }
 
+/* Classic variant: inline pose and focal locks wrap onto more rows. */
+.ss-cal-wizard-calibrate.is-classic {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.ss-cal-wizard-calibrate.is-classic .ss-cal-wizard-group-start {
+  flex: 1 1 12rem;
+}
+
+.ss-cal-wizard-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ss-text-secondary, var(--ss-text-muted));
+  cursor: pointer;
+  user-select: none;
+}
+
+.ss-cal-wizard-check input {
+  margin: 0;
+  accent-color: var(--ss-accent, var(--ss-brand));
+}
+
+.ss-cal-wizard-origin {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ss-text-muted);
+}
+
 /* Live visualize keeps the 3D | feed grid. */
 .ss-viewport.is-split:not(.is-calibrating) .ss-viewport-split {
   display: grid;
