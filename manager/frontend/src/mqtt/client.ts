@@ -9,6 +9,7 @@
 
 export type MqttClientLike = {
   subscribe: (topic: string) => void;
+  unsubscribe?: (topic: string) => void;
   publish: (topic: string, payload: string) => void;
   on: (ev: string, fn: (...args: unknown[]) => void) => void;
   removeListener?: (ev: string, fn: (...args: unknown[]) => void) => void;

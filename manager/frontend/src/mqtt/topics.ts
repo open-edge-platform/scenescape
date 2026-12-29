@@ -11,6 +11,7 @@ export const DATA_SENSOR = "/data/sensor/";
 export const IMAGE_CAMERA = "/image/camera/";
 export const IMAGE_CALIBRATE = "/image/calibration/camera/";
 export const POINTCLOUD_CAMERA = "/pointcloud/camera/";
+export const POSITIONING_POSE = "/positioning/pose/";
 export const SYS_CHILDSCENE_STATUS = "/sys/child/status";
 
 export function sceneRegulatedTopic(sceneId: string): string {
@@ -49,6 +50,11 @@ export function pointCloudTopic(sensorId: string): string {
 
 export function cameraDataTopic(sensorId: string): string {
   return `${APP_NAME}${DATA_CAMERA}${sensorId}`;
+}
+
+/** Retained live PTZ pose from Positioning (`pose_context` payload). */
+export function positioningPoseTopic(sensorId: string): string {
+  return `${APP_NAME}${POSITIONING_POSE}${sensorId}`;
 }
 
 export function cameraCmdTopic(sensorId: string): string {

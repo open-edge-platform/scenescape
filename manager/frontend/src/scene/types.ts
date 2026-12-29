@@ -8,6 +8,8 @@ export type SceneCameraBootstrap = {
   calibrateHref: string;
   cmdTopic: string;
   deleteUrl: string | null;
+  /** `ptz_calibration.calibration_version`; set only for PTZ cameras. */
+  ptzCalibrationVersion?: string | null;
 };
 
 export type SceneSensorBootstrap = {
@@ -117,6 +119,7 @@ declare global {
     stringifyTripwires?: () => void;
     ssMqttClient?: {
       subscribe: (topic: string) => void;
+      unsubscribe?: (topic: string) => void;
       publish: (topic: string, payload: string) => void;
       on: (ev: string, fn: (...args: unknown[]) => void) => void;
       removeListener?: (ev: string, fn: (...args: unknown[]) => void) => void;
