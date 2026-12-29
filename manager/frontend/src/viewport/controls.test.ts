@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it, vi } from "vitest";
-import {
-  OrthographicCamera,
-  PerspectiveCamera,
-  Vector3,
-} from "three";
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
 import { applyViewPreset } from "./controls";
 
 function stubOrbit(target = new Vector3()) {

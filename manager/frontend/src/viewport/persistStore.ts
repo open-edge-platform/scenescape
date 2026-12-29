@@ -6,13 +6,7 @@ import { entityPersistKey } from "../lib/entityPersist";
 import { getViewportState } from "./store";
 import type { ViewportEntity } from "./types";
 
-const PERSISTABLE = new Set([
-  "camera",
-  "sensor",
-  "region",
-  "tripwire",
-  "map",
-]);
+const PERSISTABLE = new Set(["camera", "sensor", "region", "tripwire", "map"]);
 
 function isPersistable(e: ViewportEntity): boolean {
   return PERSISTABLE.has(e.type);
@@ -26,10 +20,7 @@ interface PersistStore {
    * `onlyMissing` skips ids that already have a baseline so geometry
    * reseeds do not wipe in-progress dirty state.
    */
-  captureBaselines: (
-    ids?: string[],
-    opts?: { onlyMissing?: boolean },
-  ) => void;
+  captureBaselines: (ids?: string[], opts?: { onlyMissing?: boolean }) => void;
   /** Drop baseline when an entity is removed. */
   dropBaseline: (id: string) => void;
   clearBaselines: () => void;

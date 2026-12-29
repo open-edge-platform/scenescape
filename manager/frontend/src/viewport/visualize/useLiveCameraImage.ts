@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from "react";
-import {
-  mqttPayloadToJson,
-  type MqttClientLike,
-} from "../../mqtt/client";
+import { mqttPayloadToJson, type MqttClientLike } from "../../mqtt/client";
 import {
   APP_NAME,
   CMD_CAMERA,
@@ -66,7 +63,8 @@ export function useLiveCameraImage(
       if (cancelled) {
         return;
       }
-      const wait = MIN_REQUEST_INTERVAL_MS - (performance.now() - lastRequestAt);
+      const wait =
+        MIN_REQUEST_INTERVAL_MS - (performance.now() - lastRequestAt);
       if (wait > 0) {
         if (throttleTimer == null) {
           throttleTimer = window.setTimeout(() => {

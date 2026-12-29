@@ -28,7 +28,9 @@ export function humanAutocalibMessage(
   if (!msg) {
     return fallback;
   }
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msg)) {
+  if (
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(msg)
+  ) {
     return fallback;
   }
   return msg;
@@ -91,8 +93,7 @@ export async function resolveAutocalibAvailability(
     try {
       const scene = (await api.getScene(authToken, sceneId)) ?? {};
       const raw = scene.camera_calibration;
-      strategy =
-        typeof raw === "string" && raw.trim() ? raw.trim() : "Manual";
+      strategy = typeof raw === "string" && raw.trim() ? raw.trim() : "Manual";
     } catch {
       strategy = null;
     }
@@ -140,7 +141,10 @@ export async function resolveAutocalibAvailability(
   if (reg.status === "registering" || reg.status === "busy") {
     return {
       ready: false,
-      title: humanAutocalibMessage(reg, "Registering the scene for Auto Calibrate…"),
+      title: humanAutocalibMessage(
+        reg,
+        "Registering the scene for Auto Calibrate…",
+      ),
       strategy,
     };
   }
@@ -172,9 +176,7 @@ type IoSocket = {
   disconnect?: () => void;
 };
 
-type IoFactory = (
-  opts: { path: string; transports: string[] },
-) => IoSocket;
+type IoFactory = (opts: { path: string; transports: string[] }) => IoSocket;
 
 declare global {
   interface Window {
@@ -229,7 +231,10 @@ export async function startCameraAutocalibration(
     `${AUTOCALIB_PROXY_BASE}/cameras/${encodeURIComponent(cameraUid)}/calibration`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
       credentials: "same-origin",
       body: JSON.stringify({
         image: imageBase64,
@@ -310,10 +315,7 @@ export async function waitForCameraAutocalibration(
           camera_id?: string;
           result?: AutocalibPoseResult;
         };
-        if (
-          note?.result &&
-          (!note.camera_id || note.camera_id === cameraUid)
-        ) {
+        if (note?.result && (!note.camera_id || note.camera_id === cameraUid)) {
           pushed.result = note.result;
         }
       };
@@ -389,9 +391,7 @@ export function pointsFromAutocalibResult(result: AutocalibPoseResult): {
     const mx = Number(m[0]);
     const my = Number(m[1]);
     const mz = m.length >= 3 ? Number(m[2]) : 0;
-    if (
-      ![cx, cy, mx, my, mz].every((v) => Number.isFinite(v))
-    ) {
+    if (![cx, cy, mx, my, mz].every((v) => Number.isFinite(v))) {
       continue;
     }
     camPoints.push([cx, cy]);

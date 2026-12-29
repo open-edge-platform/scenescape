@@ -205,7 +205,8 @@ export function createCameraProjection(
   // Three.js skips draws when group.count === Infinity; use real index/vertex
   // count (legacy draw.js used Infinity against older three builds).
   geometry.clearGroups();
-  const groupCount = geometry.index?.count ?? geometry.attributes.position.count;
+  const groupCount =
+    geometry.index?.count ?? geometry.attributes.position.count;
   const mesh = new Mesh(geometry, [physicalMaterial, projectedMaterial]);
   for (let i = 0; i < 2; i++) {
     geometry.addGroup(0, groupCount, i);
@@ -245,11 +246,7 @@ export function createCameraProjection(
   let lastProjected = {
     fov: Number.NaN,
     aspect: Number.NaN,
-    position: [Number.NaN, Number.NaN, Number.NaN] as [
-      number,
-      number,
-      number,
-    ],
+    position: [Number.NaN, Number.NaN, Number.NaN] as [number, number, number],
     rotationDeg: [Number.NaN, Number.NaN, Number.NaN] as [
       number,
       number,
@@ -280,7 +277,12 @@ export function createCameraProjection(
     }
     if (opts.position) {
       for (let i = 0; i < 3; i++) {
-        if (!(Math.abs(opts.position[i] - lastProjected.position[i]) < POSE_EPS_POS)) {
+        if (
+          !(
+            Math.abs(opts.position[i] - lastProjected.position[i]) <
+            POSE_EPS_POS
+          )
+        ) {
           return true;
         }
       }

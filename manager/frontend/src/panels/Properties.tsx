@@ -556,10 +556,7 @@ function RegionProps({ e }: { e: RegionEntity }) {
         entity={e}
         onRenamed={(name) => writeRegionToModel({ ...e, name })}
       />
-      <RegionTypeRow
-        e={e}
-        onCommit={(roiType) => patch({ roiType })}
-      />
+      <RegionTypeRow e={e} onCommit={(roiType) => patch({ roiType })} />
       {e.osmDerived ? (
         <div className="ss-prop-field">
           <span className="ss-prop-label">Source</span>
@@ -1065,9 +1062,7 @@ function CameraProps({
         title="When locked, live MQTT extrinsics and optics are ignored and stored calibration is used"
       >
         <span className="ss-prop-label">Pose locked</span>
-        <span
-          className={`ss-prop-switch-control${poseLocked ? " is-on" : ""}`}
-        >
+        <span className={`ss-prop-switch-control${poseLocked ? " is-on" : ""}`}>
           <input
             type="checkbox"
             className="ss-prop-switch-input"
@@ -1329,12 +1324,7 @@ function SensorProps({
         persistId = card.id;
         persistSensorId = card.sensorId;
       } else {
-        await persistSensorEntity(
-          authToken,
-          sceneId,
-          persistSensorId,
-          cur,
-        );
+        await persistSensorEntity(authToken, sceneId, persistSensorId, cur);
       }
 
       markEntityPersistClean(persistId);
@@ -1698,8 +1688,8 @@ function MapProps({
         />
       </div>
       <p className="ss-prop-hint">
-        Use Move / Rotate / Scale on the left toolbar (or W / E / R) to transform
-        the uploaded GLB. Save writes mesh pose to the scene.
+        Use Move / Rotate / Scale on the left toolbar (or W / E / R) to
+        transform the uploaded GLB. Save writes mesh pose to the scene.
       </p>
     </>
   );

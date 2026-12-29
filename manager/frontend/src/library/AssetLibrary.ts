@@ -158,11 +158,19 @@ const num = (v: unknown, fallback: number): number => {
   return typeof n === "number" && Number.isFinite(n) ? n : fallback;
 };
 
-const bool = (v: unknown): boolean => v === true || v === "True" || v === "true" || v === 1;
+const bool = (v: unknown): boolean =>
+  v === true || v === "True" || v === "true" || v === 1;
 
-const vec3 = (v: unknown, fallback: [number, number, number]): [number, number, number] => {
+const vec3 = (
+  v: unknown,
+  fallback: [number, number, number],
+): [number, number, number] => {
   if (Array.isArray(v)) {
-    return [num(v[0], fallback[0]), num(v[1], fallback[1]), num(v[2], fallback[2])];
+    return [
+      num(v[0], fallback[0]),
+      num(v[1], fallback[1]),
+      num(v[2], fallback[2]),
+    ];
   }
   return [...fallback] as [number, number, number];
 };
@@ -188,7 +196,11 @@ export function parseAsset3D(row: Record<string, unknown>): Asset3DRecord {
     markColor: str(row.mark_color, "#888888") || "#888888",
     markGeometry: parseMarkGeometry(row.mark_geometry),
     modelUrl,
-    rotation: [num(row.rotation_x, 0), num(row.rotation_y, 0), num(row.rotation_z, 0)],
+    rotation: [
+      num(row.rotation_x, 0),
+      num(row.rotation_y, 0),
+      num(row.rotation_z, 0),
+    ],
     translation: [
       num(row.translation_x, 0),
       num(row.translation_y, 0),
@@ -472,9 +484,9 @@ export function readDefaultPose(obj: Object3D): {
   const axis = (v: number) => (Number.isFinite(v) && v > 0 ? v : 1);
   return {
     rotation: [
-      (e.x / DEG + 540) % 360 - 180,
-      (e.y / DEG + 540) % 360 - 180,
-      (e.z / DEG + 540) % 360 - 180,
+      ((e.x / DEG + 540) % 360) - 180,
+      ((e.y / DEG + 540) % 360) - 180,
+      ((e.z / DEG + 540) % 360) - 180,
     ],
     translation: [obj.position.x, obj.position.y, obj.position.z],
     scale: [axis(obj.scale.x), axis(obj.scale.y), axis(obj.scale.z)],

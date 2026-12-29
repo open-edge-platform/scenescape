@@ -194,23 +194,23 @@ describe("useViewportStore", () => {
     expect(useViewportStore.getState().projectAllOpacity).toBe(0.55);
     expect(useViewportStore.getState().projectOpacityById["cam-a"]).toBe(0.4);
     expect(useViewportStore.getState().projectOpacityById["cam-b"]).toBe(0.9);
-    expect(
-      effectiveProjectOpacity(useViewportStore.getState(), "cam-a"),
-    ).toBe(0.55);
-    expect(
-      effectiveProjectOpacity(useViewportStore.getState(), "cam-b"),
-    ).toBe(0.55);
+    expect(effectiveProjectOpacity(useViewportStore.getState(), "cam-a")).toBe(
+      0.55,
+    );
+    expect(effectiveProjectOpacity(useViewportStore.getState(), "cam-b")).toBe(
+      0.55,
+    );
     s.setProjectAllCameras(false);
     expect(useViewportStore.getState().projectAllActive).toBe(false);
     expect(useViewportStore.getState().projectCameraIds).toEqual([]);
     expect(useViewportStore.getState().projectOpacityById["cam-a"]).toBe(0.4);
     expect(useViewportStore.getState().projectOpacityById["cam-b"]).toBe(0.9);
-    expect(
-      effectiveProjectOpacity(useViewportStore.getState(), "cam-a"),
-    ).toBe(0.4);
-    expect(
-      effectiveProjectOpacity(useViewportStore.getState(), "cam-b"),
-    ).toBe(0.9);
+    expect(effectiveProjectOpacity(useViewportStore.getState(), "cam-a")).toBe(
+      0.4,
+    );
+    expect(effectiveProjectOpacity(useViewportStore.getState(), "cam-b")).toBe(
+      0.9,
+    );
   });
 
   describe("point clouds", () => {
@@ -475,8 +475,32 @@ describe("useViewportStore", () => {
   it("removing a selected entity prunes it from the selection", () => {
     const s = useViewportStore.getState();
     s.upsertEntities([
-      { id: "reg-a", type: "region", name: "A", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
-      { id: "reg-b", type: "region", name: "B", visible: true, points: [], min: [0, 0], max: [0, 0], height: 1, color: "#fff", volumetric: false, bufferSize: 0 } as never,
+      {
+        id: "reg-a",
+        type: "region",
+        name: "A",
+        visible: true,
+        points: [],
+        min: [0, 0],
+        max: [0, 0],
+        height: 1,
+        color: "#fff",
+        volumetric: false,
+        bufferSize: 0,
+      } as never,
+      {
+        id: "reg-b",
+        type: "region",
+        name: "B",
+        visible: true,
+        points: [],
+        min: [0, 0],
+        max: [0, 0],
+        height: 1,
+        color: "#fff",
+        volumetric: false,
+        bufferSize: 0,
+      } as never,
     ]);
     s.selectMany(["reg-a", "reg-b"]);
     s.removeEntity("reg-a");

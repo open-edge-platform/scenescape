@@ -239,15 +239,9 @@ function poseFromRt(
     return null;
   }
   const fov =
-    optics.fy > 0
-      ? r2d(2 * Math.atan(optics.height / (2 * optics.fy)))
-      : 60;
+    optics.fy > 0 ? r2d(2 * Math.atan(optics.height / (2 * optics.fy))) : 60;
   // T euler === legacy projectionCamera / frustum rig. Map to REST.
-  const rigRotation: [number, number, number] = [
-    r2d(e.x),
-    r2d(e.y),
-    r2d(e.z),
-  ];
+  const rigRotation: [number, number, number] = [r2d(e.x), r2d(e.y), r2d(e.z)];
   return {
     position: [position.x, position.y, position.z],
     rotation: restPoseToRigEuler(rigRotation),

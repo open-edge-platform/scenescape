@@ -87,7 +87,12 @@ describe("occupancyError", () => {
 
   it("rejects non-finite values", () => {
     expect(
-      occupancyError({ greenMin: Number.NaN, yellowMin: 2, redMin: 5, rangeMax: 10 }),
+      occupancyError({
+        greenMin: Number.NaN,
+        yellowMin: 2,
+        redMin: 5,
+        rangeMax: 10,
+      }),
     ).toBe("Enter a number for every occupancy threshold.");
   });
 });
