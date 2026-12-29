@@ -1584,7 +1584,10 @@ export function useViewportEntities(
       if (s.poseVersion !== prev.poseVersion) {
         applyPoses();
       }
-      if (s.selectedIds !== prev.selectedIds || s.activeTool !== prev.activeTool) {
+      if (
+        s.selectedIds !== prev.selectedIds ||
+        s.activeTool !== prev.activeTool
+      ) {
         updateSelection(new Set(s.selectedIds));
       }
       if (

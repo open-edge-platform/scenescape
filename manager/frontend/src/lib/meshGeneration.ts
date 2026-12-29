@@ -34,7 +34,9 @@ export async function startMeshGeneration(
     glb_applied?: boolean;
   };
   if (resp.status === 409 && data.glb_applied) {
-    throw new GlbAppliedError(data.error || "A GLB map is applied to this scene.");
+    throw new GlbAppliedError(
+      data.error || "A GLB map is applied to this scene.",
+    );
   }
   if (!resp.ok || data.success === false) {
     throw new Error(data.error || `Generate mesh failed (HTTP ${resp.status})`);

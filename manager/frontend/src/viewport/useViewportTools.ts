@@ -964,8 +964,7 @@ export function useViewportTools(world: ViewportWorld | null): void {
       (entity.type === "region" || entity.type === "tripwire");
     // GLB layers sit on the ground: move in the floor plane, rotate about Z.
     const groundLayer = entity.type === "glb";
-    const rotateAboutZOnly =
-      (planarOnly || groundLayer) && tool === "rotate";
+    const rotateAboutZOnly = (planarOnly || groundLayer) && tool === "rotate";
     gizmo.showX = !rotateAboutZOnly;
     gizmo.showY = !rotateAboutZOnly;
     gizmo.showZ = !(groundLayer && tool === "move");

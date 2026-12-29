@@ -1785,9 +1785,7 @@ function GlbProps({
           label="Lng"
           value={e.anchor.lng}
           digits={7}
-          onCommit={(v) =>
-            setAnchor({ lng: Math.min(180, Math.max(-180, v)) })
-          }
+          onCommit={(v) => setAnchor({ lng: Math.min(180, Math.max(-180, v)) })}
         />
       </div>
       <div className="ss-prop-actions">
