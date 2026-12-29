@@ -1031,292 +1031,307 @@ export function Outliner({
 
   return (
     <div className="ss-outliner" role="listbox" aria-label="Scene outliner">
-      {GROUPS.map(({ type, label, addTool, addHref, addLabel, attachHref, attachLabel }) => {
-        const members = GROUP_MEMBERS[type] ?? [type];
-        const items = Object.values(entities)
-          .filter((e) => members.includes(e.type))
-          .sort((a, b) => rowRank(a) - rowRank(b));
-        const rows: ViewportEntity[] =
-          type === "region"
-            ? ungroupedRegions(items)
-            : type === "tripwire"
-              ? ungroupedTripwires(items)
-              : items;
-        const showSheetAdd = Boolean(isSuperuser && addHref);
-        const showSheetAttach = Boolean(isSuperuser && attachHref);
-        const showToolAdd = Boolean(addTool);
-        const mapMenu: AddMenuItem[] = [];
-        if (type === "map" && isSuperuser) {
+      {GROUPS.map(
+        ({
+          type,
+          label,
+          addTool,
+          addHref,
+          addLabel,
+          attachHref,
+          attachLabel,
+        }) => {
+          const members = GROUP_MEMBERS[type] ?? [type];
+          const items = Object.values(entities)
+            .filter((e) => members.includes(e.type))
+            .sort((a, b) => rowRank(a) - rowRank(b));
+          const rows: ViewportEntity[] =
+            type === "region"
+              ? ungroupedRegions(items)
+              : type === "tripwire"
+                ? ungroupedTripwires(items)
+                : items;
+          const showSheetAdd = Boolean(isSuperuser && addHref);
+          const showSheetAttach = Boolean(isSuperuser && attachHref);
+          const showToolAdd = Boolean(addTool);
+          const mapMenu: AddMenuItem[] = [];
+          if (type === "map" && isSuperuser) {
+            if (
+              glbSupported &&
+              authToken &&
+              sceneId &&
+              !glbBusy &&
+              !(glbMax > 0 && glbLayers.length >= glbMax)
+            ) {
+              mapMenu.push({
+                key: "glb",
+                label: "Add GLB layer",
+                icon: "bi-layers",
+                onSelect: () => glbFileInput.current?.click(),
+              });
+            }
+            if (!flatMapPresent && mapStatus !== "loading") {
+              mapMenu.push({
+                key: "flat",
+                label: "Add flat map",
+                icon: "bi-map",
+                href: "?ss=scene-manage",
+              });
+            }
+          }
+          const showFlatRow = type === "map" && flatMapPresent;
+          const count = items.length + (showFlatRow ? 1 : 0);
           if (
-            glbSupported &&
-            authToken &&
-            sceneId &&
-            !glbBusy &&
-            !(glbMax > 0 && glbLayers.length >= glbMax)
+            count === 0 &&
+            !showSheetAdd &&
+            !showToolAdd &&
+            mapMenu.length === 0
           ) {
-            mapMenu.push({
-              key: "glb",
-              label: "Add GLB layer",
-              icon: "bi-layers",
-              onSelect: () => glbFileInput.current?.click(),
-            });
+            return null;
           }
-          if (!flatMapPresent && mapStatus !== "loading") {
-            mapMenu.push({
-              key: "flat",
-              label: "Add flat map",
-              icon: "bi-map",
-              href: "?ss=scene-manage",
-            });
-          }
-        }
-        const showFlatRow = type === "map" && flatMapPresent;
-        const count = items.length + (showFlatRow ? 1 : 0);
-        if (
-          count === 0 &&
-          !showSheetAdd &&
-          !showToolAdd &&
-          mapMenu.length === 0
-        ) {
-          return null;
-        }
-        const isCollapsed = collapsed.has(type);
-        const bodyId = `ss-outliner-body-${type}`;
-        const renderGroupedRow = (e: ViewportEntity, revealed: boolean) => (
-          <OutlinerRow
-            key={e.id}
-            entity={e}
-            revealed={revealed && !isCollapsed}
-            deletable={canDeleteEntity(
-              e,
-              cameras,
-              sensors,
-              children,
-              isSuperuser,
-            )}
-            onDelete={requestDelete}
-            isSuperuser={isSuperuser}
-          />
-        );
-        return (
-          <div
-            key={type}
-            className={`ss-outliner-group${isCollapsed ? " is-collapsed" : ""}`}
-          >
-            <div className="ss-outliner-group-header">
-              <button
-                type="button"
-                className="ss-outliner-group-toggle"
-                aria-expanded={!isCollapsed}
-                aria-controls={bodyId}
-                onClick={() => toggleGroup(type)}
-                title={isCollapsed ? `Expand ${label}` : `Collapse ${label}`}
-              >
-                <i
-                  className={`bi ${isCollapsed ? "bi-chevron-right" : "bi-chevron-down"}`}
-                  aria-hidden="true"
-                />
-                <span className="ss-outliner-group-label">{label}</span>
-                {type === "map" && glbBusy ? (
-                  <span
-                    className="ss-outliner-spinner"
-                    role="status"
-                    aria-label="Processing GLB"
-                  />
-                ) : null}
-                <span className="ss-outliner-badge">{count}</span>
-              </button>
-              <div className="ss-outliner-group-actions">
-                {mapMenu.length > 0 ? (
-                  <AddMenu label="Add to scene map" items={mapMenu} />
-                ) : null}
-                {type === "camera" &&
-                showPreviewToggle &&
-                onPreviewOpenChange ? (
-                  <label
-                    className={`ss-outliner-preview${previewOpen ? " is-on" : ""}`}
-                    title={
-                      previewOpen
-                        ? "Hide live camera preview"
-                        : "Show live camera preview in the dock"
-                    }
-                  >
-                    <input
-                      type="checkbox"
-                      className="ss-outliner-preview-input"
-                      checked={previewOpen}
-                      onChange={(ev) => onPreviewOpenChange(ev.target.checked)}
-                      aria-label="Camera preview"
-                    />
-                    <i
-                      className={`bi ${previewOpen ? "bi-camera-video-fill" : "bi-camera-video"}`}
-                      aria-hidden="true"
-                    />
-                  </label>
-                ) : null}
-                {type === "camera" && items.length > 0 ? (
-                  <button
-                    type="button"
-                    id="project-all-frames"
-                    className={`ss-outliner-project-all${projectAllActive ? " is-on" : ""}`}
-                    disabled={posedCameraIds.length === 0}
-                    title={
-                      posedCameraIds.length > 0
-                        ? projectAllActive
-                          ? "Stop projecting all cameras"
-                          : "Project all calibrated cameras onto the scene map and show lidar point clouds"
-                        : "Calibrate cameras first — projection needs a pose"
-                    }
-                    aria-label="Project all cameras"
-                    aria-pressed={projectAllActive}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      getViewportState().setProjectAllCameras(
-                        !projectAllActive,
-                      );
-                    }}
-                  >
-                    <i className="bi bi-cast" aria-hidden="true" />
-                  </button>
-                ) : null}
-                {showToolAdd && addTool ? (
-                  <button
-                    type="button"
-                    className="ss-outliner-add"
-                    title={addLabel}
-                    aria-label={addLabel}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      // Match the toolbar: expand the group and arm the tool.
-                      setCollapsed((prev) => {
-                        if (!prev.has(type)) {
-                          return prev;
-                        }
-                        const next = new Set(prev);
-                        next.delete(type);
-                        writeCollapsed(next);
-                        return next;
-                      });
-                      getViewportState().setTool(addTool);
-                    }}
-                  >
-                    <i className="bi bi-plus" aria-hidden="true" />
-                  </button>
-                ) : null}
-                {showSheetAdd && addHref ? (
-                  <a
-                    className="ss-outliner-add"
-                    href={addHref}
-                    title={addLabel}
-                    aria-label={addLabel}
-                    onClick={(ev) => ev.stopPropagation()}
-                  >
-                    <i className="bi bi-plus" aria-hidden="true" />
-                  </a>
-                ) : null}
-                {showSheetAttach && attachHref ? (
-                  <a
-                    className="ss-outliner-add"
-                    href={attachHref}
-                    title={attachLabel}
-                    aria-label={attachLabel}
-                    onClick={(ev) => ev.stopPropagation()}
-                  >
-                    <i className="bi bi-link-45deg" aria-hidden="true" />
-                  </a>
-                ) : null}
-              </div>
-            </div>
-            {type === "camera" && projectAllActive ? (
-              <div className="ss-outliner-overlay-bar">
-                <ProjectionOpacitySlider
-                  className="ss-outliner-opacity"
-                  projectAll
-                />
-              </div>
-            ) : null}
+          const isCollapsed = collapsed.has(type);
+          const bodyId = `ss-outliner-body-${type}`;
+          const renderGroupedRow = (e: ViewportEntity, revealed: boolean) => (
+            <OutlinerRow
+              key={e.id}
+              entity={e}
+              revealed={revealed && !isCollapsed}
+              deletable={canDeleteEntity(
+                e,
+                cameras,
+                sensors,
+                children,
+                isSuperuser,
+              )}
+              onDelete={requestDelete}
+              isSuperuser={isSuperuser}
+            />
+          );
+          return (
             <div
-              id={bodyId}
-              className="ss-outliner-group-body"
-              hidden={isCollapsed}
-              role="group"
-              aria-label={label}
+              key={type}
+              className={`ss-outliner-group${isCollapsed ? " is-collapsed" : ""}`}
             >
-              {type === "region"
-                ? groupRegionsByType(items).map(({ key, regions }) => (
-                    <TypeSubgroup
-                      key={key}
-                      noun="region"
-                      typeKey={key}
-                      color={regionGroupColor(key)}
-                      members={regions}
-                      collapsed={collapsedRegionTypes.has(key)}
-                      onToggle={toggleRegionType}
-                      renderRow={renderGroupedRow}
-                    />
-                  ))
-                : null}
-              {type === "tripwire"
-                ? groupTripwiresByType(items).map(({ key, tripwires }) => (
-                    <TypeSubgroup
-                      key={key}
-                      noun="tripwire"
-                      typeKey={key}
-                      color={tripwireGroupColor(key)}
-                      members={tripwires}
-                      collapsed={collapsedTripwireTypes.has(key)}
-                      onToggle={toggleTripwireType}
-                      renderRow={renderGroupedRow}
-                    />
-                  ))
-                : null}
-              {showFlatRow ? (
-                <div className="ss-outliner-row ss-outliner-row--static">
-                  <span className="ss-outliner-eye-spacer" aria-hidden="true" />
+              <div className="ss-outliner-group-header">
+                <button
+                  type="button"
+                  className="ss-outliner-group-toggle"
+                  aria-expanded={!isCollapsed}
+                  aria-controls={bodyId}
+                  onClick={() => toggleGroup(type)}
+                  title={isCollapsed ? `Expand ${label}` : `Collapse ${label}`}
+                >
                   <i
-                    className="bi bi-map ss-outliner-icon"
+                    className={`bi ${isCollapsed ? "bi-chevron-right" : "bi-chevron-down"}`}
                     aria-hidden="true"
                   />
-                  <span className="ss-outliner-name">Flat map</span>
-                  {isSuperuser ? (
-                    <a
-                      className="ss-outliner-edit"
-                      href="?ss=scene-manage"
-                      title="Edit the flat map in scene settings"
-                      aria-label="Edit flat map"
+                  <span className="ss-outliner-group-label">{label}</span>
+                  {type === "map" && glbBusy ? (
+                    <span
+                      className="ss-outliner-spinner"
+                      role="status"
+                      aria-label="Processing GLB"
+                    />
+                  ) : null}
+                  <span className="ss-outliner-badge">{count}</span>
+                </button>
+                <div className="ss-outliner-group-actions">
+                  {mapMenu.length > 0 ? (
+                    <AddMenu label="Add to scene map" items={mapMenu} />
+                  ) : null}
+                  {type === "camera" &&
+                  showPreviewToggle &&
+                  onPreviewOpenChange ? (
+                    <label
+                      className={`ss-outliner-preview${previewOpen ? " is-on" : ""}`}
+                      title={
+                        previewOpen
+                          ? "Hide live camera preview"
+                          : "Show live camera preview in the dock"
+                      }
                     >
-                      <i className="bi bi-pencil" aria-hidden="true" />
+                      <input
+                        type="checkbox"
+                        className="ss-outliner-preview-input"
+                        checked={previewOpen}
+                        onChange={(ev) =>
+                          onPreviewOpenChange(ev.target.checked)
+                        }
+                        aria-label="Camera preview"
+                      />
+                      <i
+                        className={`bi ${previewOpen ? "bi-camera-video-fill" : "bi-camera-video"}`}
+                        aria-hidden="true"
+                      />
+                    </label>
+                  ) : null}
+                  {type === "camera" && items.length > 0 ? (
+                    <button
+                      type="button"
+                      id="project-all-frames"
+                      className={`ss-outliner-project-all${projectAllActive ? " is-on" : ""}`}
+                      disabled={posedCameraIds.length === 0}
+                      title={
+                        posedCameraIds.length > 0
+                          ? projectAllActive
+                            ? "Stop projecting all cameras"
+                            : "Project all calibrated cameras onto the scene map and show lidar point clouds"
+                          : "Calibrate cameras first — projection needs a pose"
+                      }
+                      aria-label="Project all cameras"
+                      aria-pressed={projectAllActive}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        getViewportState().setProjectAllCameras(
+                          !projectAllActive,
+                        );
+                      }}
+                    >
+                      <i className="bi bi-cast" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {showToolAdd && addTool ? (
+                    <button
+                      type="button"
+                      className="ss-outliner-add"
+                      title={addLabel}
+                      aria-label={addLabel}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        // Match the toolbar: expand the group and arm the tool.
+                        setCollapsed((prev) => {
+                          if (!prev.has(type)) {
+                            return prev;
+                          }
+                          const next = new Set(prev);
+                          next.delete(type);
+                          writeCollapsed(next);
+                          return next;
+                        });
+                        getViewportState().setTool(addTool);
+                      }}
+                    >
+                      <i className="bi bi-plus" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {showSheetAdd && addHref ? (
+                    <a
+                      className="ss-outliner-add"
+                      href={addHref}
+                      title={addLabel}
+                      aria-label={addLabel}
+                      onClick={(ev) => ev.stopPropagation()}
+                    >
+                      <i className="bi bi-plus" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                  {showSheetAttach && attachHref ? (
+                    <a
+                      className="ss-outliner-add"
+                      href={attachHref}
+                      title={attachLabel}
+                      aria-label={attachLabel}
+                      onClick={(ev) => ev.stopPropagation()}
+                    >
+                      <i className="bi bi-link-45deg" aria-hidden="true" />
                     </a>
                   ) : null}
                 </div>
+              </div>
+              {type === "camera" && projectAllActive ? (
+                <div className="ss-outliner-overlay-bar">
+                  <ProjectionOpacitySlider
+                    className="ss-outliner-opacity"
+                    projectAll
+                  />
+                </div>
               ) : null}
-              {rows.map((e) => (
-                <OutlinerRow
-                  key={e.id}
-                  entity={e}
-                  revealed={!isCollapsed}
-                  deletable={canDeleteEntity(
-                    e,
-                    cameras,
-                    sensors,
-                    children,
-                    isSuperuser,
-                  )}
-                  onDelete={requestDelete}
-                  cameraCard={
-                    e.type === "camera"
-                      ? (cameras.find((c) => c.id === e.id) ?? null)
-                      : null
-                  }
-                  isSuperuser={isSuperuser}
-                  onTogglePlaced={togglePlaced}
-                  placeBusy={glbBusy}
-                />
-              ))}
+              <div
+                id={bodyId}
+                className="ss-outliner-group-body"
+                hidden={isCollapsed}
+                role="group"
+                aria-label={label}
+              >
+                {type === "region"
+                  ? groupRegionsByType(items).map(({ key, regions }) => (
+                      <TypeSubgroup
+                        key={key}
+                        noun="region"
+                        typeKey={key}
+                        color={regionGroupColor(key)}
+                        members={regions}
+                        collapsed={collapsedRegionTypes.has(key)}
+                        onToggle={toggleRegionType}
+                        renderRow={renderGroupedRow}
+                      />
+                    ))
+                  : null}
+                {type === "tripwire"
+                  ? groupTripwiresByType(items).map(({ key, tripwires }) => (
+                      <TypeSubgroup
+                        key={key}
+                        noun="tripwire"
+                        typeKey={key}
+                        color={tripwireGroupColor(key)}
+                        members={tripwires}
+                        collapsed={collapsedTripwireTypes.has(key)}
+                        onToggle={toggleTripwireType}
+                        renderRow={renderGroupedRow}
+                      />
+                    ))
+                  : null}
+                {showFlatRow ? (
+                  <div className="ss-outliner-row ss-outliner-row--static">
+                    <span
+                      className="ss-outliner-eye-spacer"
+                      aria-hidden="true"
+                    />
+                    <i
+                      className="bi bi-map ss-outliner-icon"
+                      aria-hidden="true"
+                    />
+                    <span className="ss-outliner-name">Flat map</span>
+                    {isSuperuser ? (
+                      <a
+                        className="ss-outliner-edit"
+                        href="?ss=scene-manage"
+                        title="Edit the flat map in scene settings"
+                        aria-label="Edit flat map"
+                      >
+                        <i className="bi bi-pencil" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+                {rows.map((e) => (
+                  <OutlinerRow
+                    key={e.id}
+                    entity={e}
+                    revealed={!isCollapsed}
+                    deletable={canDeleteEntity(
+                      e,
+                      cameras,
+                      sensors,
+                      children,
+                      isSuperuser,
+                    )}
+                    onDelete={requestDelete}
+                    cameraCard={
+                      e.type === "camera"
+                        ? (cameras.find((c) => c.id === e.id) ?? null)
+                        : null
+                    }
+                    isSuperuser={isSuperuser}
+                    onTogglePlaced={togglePlaced}
+                    placeBusy={glbBusy}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        },
+      )}
       <ConfirmDialog
         open={deleteTarget != null}
         title={deleteTitle}

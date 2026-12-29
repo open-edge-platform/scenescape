@@ -104,8 +104,7 @@ export function ChildAttachSheet({
       onClose();
     } catch (err) {
       const body = (err as RestError).body as
-        | { errors?: ItemError[] }
-        | undefined;
+        { errors?: ItemError[] } | undefined;
       if (body?.errors?.length) {
         setItemErrors(body.errors);
         setError("No scenes were attached. Fix the errors and retry.");
@@ -117,8 +116,7 @@ export function ChildAttachSheet({
     }
   };
 
-  const nameOf = (id: string) =>
-    scenes.find((s) => s.id === id)?.name ?? id;
+  const nameOf = (id: string) => scenes.find((s) => s.id === id)?.name ?? id;
 
   return (
     <Drawer
