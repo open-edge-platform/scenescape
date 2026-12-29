@@ -102,7 +102,12 @@ function nearestCamIndex(
   return best;
 }
 
-function fitScale(paneW: number, paneH: number, imgW: number, imgH: number): number {
+function fitScale(
+  paneW: number,
+  paneH: number,
+  imgW: number,
+  imgH: number,
+): number {
   if (paneW <= 0 || paneH <= 0 || imgW <= 0 || imgH <= 0) {
     return 1;
   }
@@ -314,9 +319,7 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
       const mouseY = ev.clientY - rect.top;
       const prev = viewRef.current;
       const nextScale =
-        ev.deltaY < 0
-          ? prev.scale * ZOOM_FACTOR
-          : prev.scale / ZOOM_FACTOR;
+        ev.deltaY < 0 ? prev.scale * ZOOM_FACTOR : prev.scale / ZOOM_FACTOR;
       const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale));
       const ratio = scale / prev.scale;
       const next = clampView(
@@ -704,7 +707,9 @@ export function CalibrateFeedPane({ cameras }: Props): React.JSX.Element {
             </svg>
           </div>
         ) : (
-          <div className="ss-cal-feed-empty">Waiting for calibration frame…</div>
+          <div className="ss-cal-feed-empty">
+            Waiting for calibration frame…
+          </div>
         )}
       </div>
       {collapsed || classic ? null : (

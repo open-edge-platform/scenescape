@@ -78,9 +78,7 @@ export function useSceneMap(
         child.traverse((o) => {
           const mesh = o as {
             geometry?: { dispose?: () => void };
-            material?:
-              | { dispose?: () => void }
-              | { dispose?: () => void }[];
+            material?: { dispose?: () => void } | { dispose?: () => void }[];
           };
           mesh.geometry?.dispose?.();
           if (Array.isArray(mesh.material)) {

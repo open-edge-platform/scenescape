@@ -7,12 +7,13 @@ vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("window", { dispatchEvent: vi.fn() });
 
 const { saveSceneGeometry, saveSceneRegion } = vi.hoisted(() => ({
-  saveSceneGeometry: vi.fn(
-    async (..._args: unknown[]) => ({ roi_ids: {}, trip_ids: {} }),
-  ),
-  saveSceneRegion: vi.fn(
-    async (..._args: unknown[]) => ({ roi_ids: {} as Record<string, string> }),
-  ),
+  saveSceneGeometry: vi.fn(async (..._args: unknown[]) => ({
+    roi_ids: {},
+    trip_ids: {},
+  })),
+  saveSceneRegion: vi.fn(async (..._args: unknown[]) => ({
+    roi_ids: {} as Record<string, string>,
+  })),
 }));
 
 vi.mock("./rest", () => ({

@@ -15,10 +15,7 @@ import { api, type RestError } from "../../lib/rest";
 import { useUiVariant } from "../../lib/uiVariants";
 import { restPoseToRigEuler } from "../entities";
 import { getViewportState } from "../store";
-import {
-  getCalibrateState,
-  useCalibrateStore,
-} from "./calibrateStore";
+import { getCalibrateState, useCalibrateStore } from "./calibrateStore";
 import {
   pairsToTransforms,
   TRANSFORM_TYPE_POINT,
@@ -279,9 +276,7 @@ export function CalibrateWizard({
         },
         resolution: { width: optics.width, height: optics.height },
         transform_type: TRANSFORM_TYPE_POINT,
-        transforms: pairsToTransforms(
-          zipCalibratePairs(camPoints, mapPoints),
-        ),
+        transforms: pairsToTransforms(zipCalibratePairs(camPoints, mapPoints)),
       });
       toast.show("Camera calibration saved", "ok");
       markClean();

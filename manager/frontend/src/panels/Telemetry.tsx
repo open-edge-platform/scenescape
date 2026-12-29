@@ -13,10 +13,7 @@ import {
 import { useAppToast } from "../components/ToastProvider";
 import { useSceneEventTelemetry } from "../mqtt/useSceneEventTelemetry";
 import { copyTextToClipboard } from "../scene/editors/copyText";
-import {
-  pointInPolygon,
-  useGeometryEventTelemetry,
-} from "./geometryTelemetry";
+import { pointInPolygon, useGeometryEventTelemetry } from "./geometryTelemetry";
 import type { SceneSensorBootstrap } from "../scene/types";
 import { useMqttConnected } from "../scene/useLiveChrome";
 import { useViewportMarksList } from "../viewport/marks";
@@ -102,7 +99,8 @@ export function diffTelemetryBatch(
   }
   for (const m of marks) {
     if (!known.has(m.id)) {
-      const speed = Number.isFinite(m.speed) && m.speed > 0 ? m.speed : undefined;
+      const speed =
+        Number.isFinite(m.speed) && m.speed > 0 ? m.speed : undefined;
       events.push({
         seq: seq++,
         at: now,
@@ -180,12 +178,11 @@ export function useTelemetryFeed(sceneId: string): TelemetryEvent[] {
 
   useEffect(() => {
     const now = Date.now();
-    const { events: fresh, known, nextSeq } = diffTelemetryBatch(
-      knownRef.current,
-      marks,
-      now,
-      seqRef.current,
-    );
+    const {
+      events: fresh,
+      known,
+      nextSeq,
+    } = diffTelemetryBatch(knownRef.current, marks, now, seqRef.current);
     knownRef.current = known;
     seqRef.current = nextSeq;
     if (fresh.length > 0) {
@@ -398,10 +395,7 @@ export function Telemetry({
   );
   const summary = summarizeMarks(marks);
   const marksOutsideMap = useViewportStore((s) => s.marksOutsideMap);
-  const liveMarkIds = useMemo(
-    () => new Set(marks.map((m) => m.id)),
-    [marks],
-  );
+  const liveMarkIds = useMemo(() => new Set(marks.map((m) => m.id)), [marks]);
   const geometryIdKey = useViewportStore((s) => {
     const ids: string[] = [];
     for (const e of Object.values(s.entities)) {

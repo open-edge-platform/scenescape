@@ -90,11 +90,7 @@ export function CalibrateDetailsDialog({ open, busy, onClose }: Props) {
       : null;
 
   return createPortal(
-    <div
-      className="ss-geo-modal"
-      role="presentation"
-      onClick={onClose}
-    >
+    <div className="ss-geo-modal" role="presentation" onClick={onClose}>
       <div
         ref={dialogRef}
         className="ss-geo-modal-dialog ss-cal-details-dialog"

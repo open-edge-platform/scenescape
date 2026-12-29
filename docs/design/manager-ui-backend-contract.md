@@ -192,14 +192,14 @@ Base: `/api/v1`. Client: `manager/frontend/src/lib/rest.ts`.
 
 **Transitional (not Token CRUD yet):**
 
-| Call                   | Path                                                                 | Auth    |
-| ---------------------- | -------------------------------------------------------------------- | ------- |
-| Model directory        | `/api/v1/model-directory/`                                           | Token   |
-| Mesh generate / status | `/api/v1/scene/{uuid}/generate-mesh/`, `…/generate-mesh-status/`     | Token   |
-| Mapping status         | `/mapping-service/status/`                                           | Token   |
-| Deletes                | bootstrap `deleteUrl` / DeleteView href → Token `DELETE /api/v1/...` | Token   |
+| Call                   | Path                                                                                                                                                            | Auth    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Model directory        | `/api/v1/model-directory/`                                                                                                                                      | Token   |
+| Mesh generate / status | `/api/v1/scene/{uuid}/generate-mesh/`, `…/generate-mesh-status/`                                                                                                | Token   |
+| Mapping status         | `/mapping-service/status/`                                                                                                                                      | Token   |
+| Deletes                | bootstrap `deleteUrl` / DeleteView href → Token `DELETE /api/v1/...`                                                                                            | Token   |
 | Geospatial GLB layers  | `POST /scene/{uid}/geospatial-glb-preview`, `GET`/`POST /scene/{uid}/geospatial-glbs`, `PUT`/`DELETE /scene/{uid}/geospatial-glbs/{layer_id}`, `GET …/download` | Token   |
-| Media                  | `thumbnailUrl` / `mapUrl` / `/media/…`                               | Session |
+| Media                  | `thumbnailUrl` / `mapUrl` / `/media/…`                                                                                                                          | Session |
 
 OpenAPI details: [`api.yaml`](../user-guide/api-docs/api.yaml). Breaking path
 or payload changes require island + OpenAPI + this doc updates in the same

@@ -71,7 +71,9 @@ describe("ensureGeospatialApiKeyScripts", () => {
     });
 
     expect(
-      JSON.parse(document.getElementById("google-maps-api-key")?.textContent || ""),
+      JSON.parse(
+        document.getElementById("google-maps-api-key")?.textContent || "",
+      ),
     ).toBe("new-gmaps");
     expect(
       JSON.parse(document.getElementById("mapbox-api-key")?.textContent || ""),
@@ -81,7 +83,9 @@ describe("ensureGeospatialApiKeyScripts", () => {
   it("writes empty strings when keys are omitted", () => {
     ensureGeospatialApiKeyScripts({});
     expect(
-      JSON.parse(document.getElementById("google-maps-api-key")?.textContent || "x"),
+      JSON.parse(
+        document.getElementById("google-maps-api-key")?.textContent || "x",
+      ),
     ).toBe("");
     expect(
       JSON.parse(document.getElementById("mapbox-api-key")?.textContent || "x"),

@@ -22,7 +22,11 @@
   overflow: hidden;
   border: 1px solid var(--ss-border, var(--ss-card-border));
   border-radius: 12px;
-  background: color-mix(in srgb, var(--ss-panel-bg, var(--ss-card-bg)) 92%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--ss-panel-bg, var(--ss-card-bg)) 92%,
+    transparent
+  );
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   color: var(--ss-text);
 }
@@ -216,7 +220,8 @@
 }
 
 .ss-cal-feed-stack.is-active {
-  outline: 2px solid color-mix(in srgb, var(--ss-accent, var(--ss-brand)) 55%, transparent);
+  outline: 2px solid
+    color-mix(in srgb, var(--ss-accent, var(--ss-brand)) 55%, transparent);
   outline-offset: 2px;
 }
 

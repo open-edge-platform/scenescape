@@ -80,7 +80,10 @@ export function markKey(id: string | number): string {
 }
 
 /** Label text matching legacy 3D UI: `category #objectId`. */
-export function markLabel(className: string, objectId: string | number): string {
+export function markLabel(
+  className: string,
+  objectId: string | number,
+): string {
   return `${className} #${objectId}`;
 }
 

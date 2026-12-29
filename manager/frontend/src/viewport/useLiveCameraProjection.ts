@@ -77,13 +77,7 @@ export function useLiveCameraProjection(
       });
     }
     return out;
-  }, [
-    projectCameraIds,
-    entities,
-    cameras,
-    calibrating,
-    calibrateCameraId,
-  ]);
+  }, [projectCameraIds, entities, cameras, calibrating, calibrateCameraId]);
 
   const liveKey = liveCams.map((c) => `${c.id}:${c.poseKey}`).join(";");
   const waitToken = useRef(0);
@@ -191,8 +185,7 @@ export function useLiveCameraProjection(
       refreshCameraStrip();
       tick();
 
-      const root =
-        document.querySelector(".ss-camera-panel") ?? document.body;
+      const root = document.querySelector(".ss-camera-panel") ?? document.body;
       observer = new MutationObserver(tick);
       observer.observe(root, {
         subtree: true,

@@ -47,9 +47,7 @@ describe("deriveHeading", () => {
 
 describe("markLabel", () => {
   it("matches legacy 3D category #id format", () => {
-    expect(markLabel("person", "a1b2c3d4-e5f6")).toBe(
-      "person #a1b2c3d4-e5f6",
-    );
+    expect(markLabel("person", "a1b2c3d4-e5f6")).toBe("person #a1b2c3d4-e5f6");
     expect(markLabel("vehicle", 42)).toBe("vehicle #42");
   });
 });
@@ -86,9 +84,7 @@ describe("markKeysLeftScene", () => {
   });
 
   it("keeps an id present even when translation is missing", () => {
-    expect(
-      markKeysLeftScene(["mark:a"], [{ id: "a" }]),
-    ).toEqual([]);
+    expect(markKeysLeftScene(["mark:a"], [{ id: "a" }])).toEqual([]);
   });
 });
 

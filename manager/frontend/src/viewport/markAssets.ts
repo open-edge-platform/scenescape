@@ -77,10 +77,7 @@ export class MarkAssetCatalog {
    * Pass `force: true` after a library save so GLBs/poses refresh even if a
    * prior load is still in flight; model URLs are cache-busted on force.
    */
-  async load(
-    authToken: string,
-    opts: { force?: boolean } = {},
-  ): Promise<void> {
+  async load(authToken: string, opts: { force?: boolean } = {}): Promise<void> {
     if (!authToken || this.disposed) {
       return;
     }

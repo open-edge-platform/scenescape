@@ -24,8 +24,7 @@ export type CameraOptics = {
   name: string;
 };
 
-export const TRANSFORM_TYPE_POINT =
-  "3d-2d point correspondence" as const;
+export const TRANSFORM_TYPE_POINT = "3d-2d point correspondence" as const;
 
 /** Zip equal-index points into pairs (legacy cam/map lists by index). */
 export function zipCalibratePairs(

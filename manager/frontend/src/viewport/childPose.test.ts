@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import {
-  applyChildPoseToObject,
-  parseChildPose,
-} from "./childPose";
+import { applyChildPoseToObject, parseChildPose } from "./childPose";
 
 describe("parseChildPose", () => {
   it("reads nested transform translation/rotation/scale", () => {
@@ -50,21 +47,36 @@ describe("parseChildPose", () => {
 describe("applyChildPoseToObject", () => {
   it("writes meters and degrees→radians onto a triple target", () => {
     const object = {
-      position: { x: 0, y: 0, z: 0, set(x: number, y: number, z: number) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-      } },
-      rotation: { x: 0, y: 0, z: 0, set(x: number, y: number, z: number) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-      } },
-      scale: { x: 1, y: 1, z: 1, set(x: number, y: number, z: number) {
-        this.x = x;
-        this.y = y;
-        this.z = z;
-      } },
+      position: {
+        x: 0,
+        y: 0,
+        z: 0,
+        set(x: number, y: number, z: number) {
+          this.x = x;
+          this.y = y;
+          this.z = z;
+        },
+      },
+      rotation: {
+        x: 0,
+        y: 0,
+        z: 0,
+        set(x: number, y: number, z: number) {
+          this.x = x;
+          this.y = y;
+          this.z = z;
+        },
+      },
+      scale: {
+        x: 1,
+        y: 1,
+        z: 1,
+        set(x: number, y: number, z: number) {
+          this.x = x;
+          this.y = y;
+          this.z = z;
+        },
+      },
     };
     applyChildPoseToObject(object, {
       position: [3, 4, 5],

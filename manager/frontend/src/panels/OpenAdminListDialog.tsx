@@ -40,7 +40,9 @@ function sceneIdFromRow(row: AdminListRow): string | null {
     if (!cell.href) {
       continue;
     }
-    const m = cell.href.match(/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?/i);
+    const m = cell.href.match(
+      /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?/i,
+    );
     if (m) {
       return m[1];
     }
@@ -71,8 +73,7 @@ export function adaptListBootstrapForWorkspace(
 ): AdminListBootstrap {
   const createSs = kind === "cameras" ? "cam-create" : "sensor-create";
   const editSs = kind === "cameras" ? "cam-edit" : "sensor-edit";
-  const calibrateSs =
-    kind === "cameras" ? "calibrate-cam" : "calibrate-sensor";
+  const calibrateSs = kind === "cameras" ? "calibrate-cam" : "calibrate-sensor";
 
   return {
     ...boot,
@@ -226,7 +227,10 @@ export function OpenAdminListDialog({
           {loading ? (
             <p className="ss-open-scene-status">Loading {kind}…</p>
           ) : error ? (
-            <p className="ss-open-scene-status ss-open-scene-error" role="alert">
+            <p
+              className="ss-open-scene-status ss-open-scene-error"
+              role="alert"
+            >
               {error}
             </p>
           ) : boot ? (

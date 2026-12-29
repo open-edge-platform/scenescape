@@ -74,10 +74,10 @@ export function Drawer({
   // browse pages fall back to document.body.
   const stage =
     typeof document !== "undefined"
-      ? document.querySelector<HTMLElement>(".ss-sp-body") ??
+      ? (document.querySelector<HTMLElement>(".ss-sp-body") ??
         document.querySelector<HTMLElement>(
           ".ss-viewport-main-3d, .ss-viewport-split-3d",
-        )
+        ))
       : null;
   const portalTarget =
     stage ?? (typeof document !== "undefined" ? document.body : null);

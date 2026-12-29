@@ -3,7 +3,11 @@
 
 /** "Suggest ROIs with OSM": fetch previews and add them as editable, unsaved regions. */
 
-import { postOsmPreview, osmErrorMessage, type OsmSuggestResult } from "./osmSuggest";
+import {
+  postOsmPreview,
+  osmErrorMessage,
+  type OsmSuggestResult,
+} from "./osmSuggest";
 import { upsertRoiMeta, type GeometryPoint } from "../scene/map/geometryModel";
 import {
   MAX_OSM_BBOX_SPAN_DEG,
