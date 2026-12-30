@@ -28,7 +28,7 @@ SCENESCAPE_SPEC = FuncTestSpec(
 )
 
 _TEST_USER = "general_user"
-_TEST_PASS = "general_pass"
+_TEST_PASS = "Gen3ral-Test#Pw9"
 
 POST_ENTITIES_SINGULAR = [
   "/aclcheck",
@@ -66,7 +66,6 @@ GET_ENTITIES = [
   "/scenes",
   "/sensors",
   "/tripwires",
-  "/users",
 ]
 
 
@@ -102,6 +101,16 @@ def test_authz_non_superuser_can_list_entities(non_superuser_client, params, res
   assert not failures, "Non-superuser access checks failed:\n" + "\n".join(failures)
 
   result_recorder.success()
+
+
+def test_authz_non_superuser_cannot_list_users(non_superuser_client, params):
+  """Verify that the user directory is restricted to superusers."""
+  response = requests.get(
+    f"{params['resturl']}/users",
+    headers={"Authorization": f"Token {non_superuser_client.token}"},
+    verify=params["rootcert"],
+  )
+  assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 @pytest.mark.test_name("NEX-T23089")

@@ -98,9 +98,9 @@ testCases = {
   'User': {
     'scene': False,
 
-    'create': [({'name': 'user_1', 'username': 'user_1', 'password': 'password_1',
+    'create': [({'name': 'user_1', 'username': 'user_1', 'password': 'Passw0rd-Test#1',
                  'first_name': 'first', 'last_name': 'last', 'email': 'test@example.com'}, HTTPStatus.CREATED),
-               ({'name': 'user_1', 'username': 'user_1', 'password': 'password_1',
+               ({'name': 'user_1', 'username': 'user_1', 'password': 'Passw0rd-Test#1',
                  'first_name': 'first', 'last_name': 'last', 'email': 'test@example.com'}, HTTPStatus.BAD_REQUEST)],
 
     'update': [({'name': 'user_update_1', 'username': 'user_update_success_1',

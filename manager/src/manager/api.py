@@ -115,9 +115,19 @@ def _clean_filter_value(model, lookup, value):
     field = model._meta.pk
   return field.clean(value, None)
 
+class IsSuperuser(permissions.BasePermission):
+  def has_permission(self, request, view):
+    return bool(request.user and request.user.is_superuser)
+
 class ListThings(generics.ListAPIView):
   authentication_classes = [authentication.TokenAuthentication]
   permission_classes = [permissions.IsAuthenticated]
+
+  def get_permissions(self):
+    # The user directory (emails, roles, MQTT ACLs) is for administrators only.
+    if self.args and self.args[0] == 'users':
+      return [IsSuperuser()]
+    return super().get_permissions()
 
   def get_queryset(self):
     thing_class, _, _ = get_class_and_serializer(self.args[0])
@@ -465,6 +475,9 @@ class ManageThing(APIView):
 
     self.validateUnknownParams(request)
 
+    if thing_type == 'user' and not request.user.is_superuser and uid != request.user.username:
+      return Response(status=status.HTTP_403_FORBIDDEN)
+
     if uid is None:
       return Response(
           {"error": "UID is required"},
@@ -481,7 +494,7 @@ class ManageThing(APIView):
     except thing_class.DoesNotExist:
       return Response(status=status.HTTP_404_NOT_FOUND)
 
-    serializer = thing_serializer(thing)
+    serializer = thing_serializer(thing, context={'request': request})
     return Response(serializer.data)
 
   def post(self, request, thing_type, uid=None):
@@ -505,8 +518,9 @@ class ManageThing(APIView):
     serializer = thing_serializer(
         thing,
         data=request.data,
-        partial=True
-    ) if thing else thing_serializer(data=request.data)
+        partial=True,
+        context={'request': request}
+    ) if thing else thing_serializer(data=request.data, context={'request': request})
 
     if not serializer.is_valid():
       raise ValidationError(serializer.errors)
