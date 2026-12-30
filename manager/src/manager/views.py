@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
 import io
 import json
 import math
@@ -491,17 +492,23 @@ class GeneratedMapMixin:
                                              and default_storage.exists(generated_filename)
                                              and self._isSnapshot(generated_filename))
 
-  @staticmethod
-  def _isSnapshot(filename):
+  def _isSnapshot(self, filename):
     """The name is client-controlled and ordinary uploads can use it too, so apply the snapshot
-    limits to the stored file itself."""
+    limits to the stored file itself. The decode is reused within the request only while the stored
+    bytes are unchanged."""
     max_bytes = settings.GEOSPATIAL_SNAPSHOT_MAX_BYTES
     try:
       with default_storage.open(filename, 'rb') as stored:
         data = stored.read(max_bytes + 1)
     except OSError:
       return False
-    return len(data) <= max_bytes and _is_valid_png(data, settings.GEOSPATIAL_SNAPSHOT_MAX_DIMENSION)
+    if len(data) > max_bytes:
+      return False
+    cache = self.__dict__.setdefault('_snapshotChecks', {})
+    key = (filename, hashlib.sha256(data).digest())
+    if key not in cache:
+      cache[key] = _is_valid_png(data, settings.GEOSPATIAL_SNAPSHOT_MAX_DIMENSION)
+    return cache[key]
 
   def get_form_kwargs(self):
     kwargs = super().get_form_kwargs()

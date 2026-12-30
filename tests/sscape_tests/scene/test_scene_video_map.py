@@ -113,6 +113,16 @@ class SceneCreateGeneratedMapTestCase(TestCase):
     self.assertContains(response, "Generated map not found")
     self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
 
+  def test_generated_map_is_decoded_once_per_request(self):
+    from unittest.mock import patch
+    from manager import views
+    with patch.object(views, '_is_valid_png', wraps=views._is_valid_png) as check:
+      response = _postSceneCreate(self.client, map_type='geospatial_map',
+                                  generated_map_filename=self.GENERATED)
+
+    self.assertEqual(response.status_code, 302)
+    self.assertEqual(check.call_count, 1)
+
   def test_update_generated_map_replaces_stale_video_upload(self):
     scene = Scene.objects.create(name='video_map_scene')
     response = self._postSceneUpdate(scene, map_type='geospatial_map', map=_videoUpload(),
