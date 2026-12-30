@@ -181,10 +181,12 @@ def test_upload_endpoints_have_larger_body_limits_than_the_default():
                "/asset/create/", "/cam/create/", "/api/v1/scene", "/api/v1/asset", "/api/v1/camera",
                "/api/v1/import-scene/"):
     assert _limit_for(path) >= 160 * 1024 * 1024, path
-  for path in (f"/api/v1/scene/{uid}/mapping-artifacts/ndt", f"/api/v1/scene/{uid}/maps/sfm"):
+  for path in ("/api/v1/scene", f"/api/v1/scene/{uid}", f"/api/v1/scene/{uid}/",
+               f"/api/v1/scene/{uid}/mapping-artifacts/ndt", f"/api/v1/scene/{uid}/maps/sfm"):
     assert _limit_for(path) >= 512 * 1024 * 1024, path  # MAX_ARTIFACT_BYTES in mapping_store.py
   assert _limit_for("/api/v1/model-directory/") > 512 * 1024 * 1024
-  for path in ("/", "/scene/list/", "/api/v1/users", "/api/v1/save-geospatial-snapshot/"):
+  for path in ("/", "/scene/list/", "/api/v1/users", "/api/v1/save-geospatial-snapshot/",
+               "/api/v1/scenes"):
     assert _limit_for(path) == default, path
 
 
