@@ -3,15 +3,18 @@
 
 import logging
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import Client, RequestFactory
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from manager import api, security_audit
+from manager.models import Scene
 
 
 @pytest.fixture(autouse=True)
@@ -101,3 +104,54 @@ def test_rest_mutations_log_acting_user(caplog):
     force_authenticate(request, user=admin)
     assert view(request, "scene", uid).status_code == 200
     assert "REST deleted scene" in caplog.text and "by user=rest-admin" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_unexpected_error_rolls_back_the_requests_writes():
+  admin = User.objects.create_superuser("rollback-admin", "a@example.com", "Str0ng-Pass#word1")
+  client = APIClient()
+  client.force_authenticate(user=admin)
+  # The scene is saved, then something that is not a database error fails: the 500 response
+  # replaces the exception, so the handler itself has to mark the transaction for rollback.
+  # Production runs with ATOMIC_REQUESTS; the unit test settings do not.
+  with patch.dict(connection.settings_dict, {'ATOMIC_REQUESTS': True}), \
+       patch.object(api, "auditMutation", side_effect=RuntimeError("boom after save")):
+    response = client.post("/api/v1/scene", {"name": "must-not-persist"}, format="json")
+  assert response.status_code == 500
+  assert response.json()["error"] == "Internal server error"
+  assert not Scene.objects.filter(name="must-not-persist").exists()
+
+
+def test_error_handler_survives_a_failing_user_lookup(caplog):
+  class UnauthenticatableRequest:
+    META = {"REMOTE_ADDR": "10.0.0.1"}
+    path = "/api/v1/scene"
+    method = "POST"
+
+    @property
+    def user(self):
+      raise RuntimeError("authentication hit a database error")
+
+  assert security_audit.actingUser(UnauthenticatableRequest()) == "unknown"
+  with caplog.at_level(logging.ERROR, logger='security'):
+    response = security_audit.exceptionHandler(ValueError("unrelated"), {'request': UnauthenticatableRequest()})
+  assert response.status_code == 500
+  assert response.data["correlation_id"] in caplog.text and "user=unknown" in caplog.text
+
+
+@pytest.mark.django_db
+def test_successful_token_issue_is_audited_without_creating_a_session(caplog):
+  user = User.objects.create_user("token-user", "t@example.com", "Str0ng-Pass#word1")
+  client = APIClient()
+  with caplog.at_level(logging.INFO, logger='security'):
+    ok = client.post("/api/v1/auth", {"username": "token-user", "password": "Str0ng-Pass#word1"}, format="json")
+    bad = client.post("/api/v1/auth", {"username": "token-user", "password": "wrong-password"}, format="json")
+  assert ok.status_code == 200 and "token" in ok.json()
+  assert bad.status_code == 400
+  assert "Token issued user=token-user" in caplog.text
+  assert "Login failed user=token-user" in caplog.text
+  assert "Str0ng-Pass#word1" not in caplog.text and "wrong-password" not in caplog.text
+  # Auditing must not log the user in: no Django session, no last_login update
+  assert "sessionid" not in client.cookies
+  user.refresh_from_db()
+  assert user.last_login is None

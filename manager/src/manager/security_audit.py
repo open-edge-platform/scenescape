@@ -11,7 +11,7 @@ from django.contrib.auth.signals import user_logged_in, user_logged_out, user_lo
 from django.dispatch import receiver
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.views import exception_handler as drfExceptionHandler
+from rest_framework.views import exception_handler as drfExceptionHandler, set_rollback
 
 securityLog = logging.getLogger('security')
 
@@ -31,15 +31,25 @@ def clientIp(request):
 
 
 def actingUser(request):
-  user = getattr(request, 'user', None)
-  if user is not None and getattr(user, 'is_authenticated', False):
-    return clean(getattr(user, 'username', 'unknown'))
+  """Best effort: this runs while handling errors, and resolving a DRF request's lazy `user`
+  authenticates the request, which can fail again (for example on a database error)."""
+  try:
+    user = getattr(request, 'user', None)
+    if user is not None and getattr(user, 'is_authenticated', False):
+      return clean(getattr(user, 'username', 'unknown'))
+  except Exception:
+    return 'unknown'
   return 'anonymous'
 
 
 def auditMutation(request, action, thingType, uid):
   securityLog.info("REST %s %s %s by user=%s ip=%s", action, clean(thingType), clean(uid),
                    actingUser(request), clientIp(request))
+
+
+def auditTokenIssued(request, user):
+  """POST /api/v1/auth authenticates without a Django login, so no `user_logged_in` is sent."""
+  securityLog.info("Token issued user=%s ip=%s", clean(user.get_username()), clientIp(request))
 
 
 @receiver(user_logged_in)
@@ -74,6 +84,9 @@ def exceptionHandler(exc, context):
                           clean(getattr(request, 'path', '-')))
     return response
 
+  # The response replaces the exception, so Django's ATOMIC_REQUESTS wrapper no longer sees it:
+  # roll back the request's writes here, as DRF's own handler does for the errors it handles.
+  set_rollback()
   correlationId = uuid.uuid4().hex
   securityLog.error("Unhandled REST error correlation_id=%s user=%s ip=%s method=%s path=%s",
                     correlationId, actingUser(request), clientIp(request),

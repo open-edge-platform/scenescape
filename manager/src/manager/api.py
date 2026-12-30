@@ -35,7 +35,7 @@ from manager.mapping_store import (
   store_artifact, validate_slug, MAX_ARTIFACT_BYTES,
 )
 from manager.scene_archive import SceneArchiveSerializer
-from manager.security_audit import auditMutation
+from manager.security_audit import auditMutation, auditTokenIssued
 from scene_common.timestamp import get_epoch_time, get_iso_time
 from scene_common.mqtt import PubSub
 from scene_common.options import *
@@ -570,6 +570,7 @@ class CustomAuthToken(ObtainAuthToken):
                                            context={'request': request})
     if serializer.is_valid():
       token = serializer.validated_data['token']
+      auditTokenIssued(request, serializer.validated_data['user'])
       return Response({'token': token}, status=status.HTTP_200_OK)
     else:
       return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
