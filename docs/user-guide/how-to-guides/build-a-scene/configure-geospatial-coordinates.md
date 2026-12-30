@@ -34,6 +34,9 @@ To ensure reliability of converting the local coordinates to geospatial ones (ac
    - "Pixels per meter" field is autopopulated with the scale of the scene.
    - A scene previously saved with a rotated Mapbox map is reset to north-up.
 1. Click "Save Scene".
+
+   > [!NOTE]
+   > The generated snapshot must be a valid PNG of at most 10 MiB and 8192 pixels on its longest side; larger snapshots are rejected. Reduce the map frame size if that happens. Operators can change the size limit with the `GEOSPATIAL_SNAPSHOT_MAX_BYTES_MB` environment variable of the `web` service (default 10). The dimension limit is fixed. Upload size ceilings of the web server are described in the [hardening guide](../../additional-resources/hardening-guide.md#request-body-limits).
 1. For additional details on configuring a scene, follow the [new scene guide](./create-new-scene.md)
 
 ## Alternative: Steps to Manually Configure Geospatial Coordinates of the Scene

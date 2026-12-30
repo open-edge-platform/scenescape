@@ -197,3 +197,12 @@ def test_body_limits_are_shared_by_the_https_and_ingress_virtual_hosts():
   assert "LimitRequestBody" not in SSL_CONF
   assert "LimitRequestBody" not in _kubernetes_http_proxy_block()
   assert "request-limits.conf" in MANAGER_DOCKERFILE
+
+
+def test_larger_ceilings_apply_to_multipart_uploads_only():
+  # JSON bodies are read into memory by the REST parsers, so they keep the default ceiling
+  sections = re.findall(r'<LocationMatch "[^"]+">\s*LimitRequestBody (\d+)(.*?)</LocationMatch>', LIMITS_CONF, re.S)
+  larger = [body for limit, body in sections if int(limit) > 16 * 1024 * 1024 and "mapping" not in body]
+  assert len(larger) >= 2
+  for body in larger:
+    assert re.search(r'<If "%\{REQ:Content-Type\} !~ m#\^multipart/form-data#i">\s*LimitRequestBody 16777216\s*</If>', body)
