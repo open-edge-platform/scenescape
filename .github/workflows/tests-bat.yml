@@ -27,8 +27,8 @@ on:
 # Hardcoded prefix so this group is stable when called via workflow_call
 # (github.workflow evaluates to the caller's workflow name in reusable workflows).
 concurrency:
-  group: tests-bat-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: tests-bat-${{ github.event.pull_request.number || github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 env:
   DOCKER_BUILDKIT: 1
