@@ -32,7 +32,7 @@ VIDEO_MAP_ERROR = ("Video files cannot be used as a scene map. Create the scene 
                    "then upload the video with Generate Mesh on the scene's edit page.")
 
 # Matches the filenames written by SaveGeospatialSnapshot.
-GENERATED_MAP_RE = re.compile(r'geospatial_map_\d{8}_\d{6}\.png')
+GENERATED_MAP_RE = re.compile(r'geospatial_map_\d{8}_\d{6}_[0-9a-f]{32}\.png')
 
 def camera_id_topic_error(value):
   """Return why ``value`` cannot be a camera ID, or None when it can."""

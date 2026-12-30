@@ -666,3 +666,63 @@ class TestSaveGeospatialSnapshot(TestCase):
     self.assertEqual(response.status_code, 403)
     return
 
+
+
+def _post_snapshot(image_data):
+  from rest_framework.test import APIRequestFactory, force_authenticate
+  request = APIRequestFactory().post('/api/v1/save-geospatial-snapshot/',
+                                     {'image_data': image_data}, format='json')
+  force_authenticate(request, user=Mock(is_superuser=True, is_authenticated=True))
+  return views.SaveGeospatialSnapshot.as_view()(request)
+
+
+def _png_b64(size=(8, 8), fmt='PNG'):
+  import base64
+  import io
+  from PIL import Image
+  buf = io.BytesIO()
+  Image.new('RGB', size, 'red').save(buf, format=fmt)
+  return base64.b64encode(buf.getvalue()).decode()
+
+
+class TestSaveGeospatialSnapshot(TestCase):
+  def setUp(self):
+    self.media = tempfile.TemporaryDirectory()
+    self.addCleanup(self.media.cleanup)
+    override = override_settings(MEDIA_ROOT=self.media.name,
+                                GEOSPATIAL_SNAPSHOT_MAX_BYTES=64 * 1024)
+    override.enable()
+    self.addCleanup(override.disable)
+
+  def saved_files(self):
+    return list(Path(self.media.name).iterdir())
+
+  def test_valid_png_is_saved_with_unique_names(self):
+    first = _post_snapshot('data:image/png;base64,' + _png_b64())
+    second = _post_snapshot(_png_b64())
+    self.assertEqual(first.status_code, 200)
+    self.assertEqual(second.status_code, 200)
+    self.assertNotEqual(json.loads(first.content)['filename'], json.loads(second.content)['filename'])
+    self.assertEqual(len(self.saved_files()), 2)
+
+  def test_non_png_content_is_rejected(self):
+    import base64
+    for payload in (base64.b64encode(b'<html>not an image</html>').decode(),
+                    _png_b64(fmt='JPEG'),
+                    _png_b64(fmt='GIF')):
+      self.assertEqual(_post_snapshot(payload).status_code, 400)
+    self.assertEqual(self.saved_files(), [])
+
+  def test_invalid_base64_is_rejected(self):
+    self.assertEqual(_post_snapshot('not base64!!').status_code, 400)
+    self.assertEqual(self.saved_files(), [])
+
+  def test_oversized_payload_is_rejected_with_413(self):
+    import base64
+    self.assertEqual(_post_snapshot(base64.b64encode(b'\0' * (65 * 1024)).decode()).status_code, 413)
+    self.assertEqual(self.saved_files(), [])
+
+  @override_settings(GEOSPATIAL_SNAPSHOT_MAX_DIMENSION=4)
+  def test_oversized_dimensions_are_rejected(self):
+    self.assertEqual(_post_snapshot(_png_b64(size=(8, 8))).status_code, 400)
+    self.assertEqual(self.saved_files(), [])

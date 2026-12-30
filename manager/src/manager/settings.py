@@ -184,9 +184,14 @@ DOCS_ROOT = os.path.join(BASE_DIR, 'manager', 'docs')
 DOCS_URL = '/docs/'
 
 # File Upload Settings
-# Increase limits for geospatial snapshot uploads (1280x1280 PNG base64 can be ~7MB)
-DATA_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv('DATA_UPLOAD_MAX_MEMORY_SIZE_MB', '132')) * 1024 * 1024
-FILE_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv('FILE_UPLOAD_MAX_MEMORY_SIZE_MB', '132')) * 1024 * 1024
+# DATA_UPLOAD_MAX_MEMORY_SIZE caps request bodies held in memory (excluding multipart file parts),
+# e.g. the base64 geospatial snapshot (a 1280x1280 PNG is ~7MB). Larger file uploads (maps up to
+# ~132MB) are not limited by it: files above FILE_UPLOAD_MAX_MEMORY_SIZE are streamed to disk.
+# The overall upload ceiling is enforced per Location by LimitRequestBody in default-ssl.conf.
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv('DATA_UPLOAD_MAX_MEMORY_SIZE_MB', '16')) * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv('FILE_UPLOAD_MAX_MEMORY_SIZE_MB', '2')) * 1024 * 1024
+GEOSPATIAL_SNAPSHOT_MAX_BYTES = int(os.getenv('GEOSPATIAL_SNAPSHOT_MAX_BYTES_MB', '10')) * 1024 * 1024
+GEOSPATIAL_SNAPSHOT_MAX_DIMENSION = 8192
 
 # Geospatial API Keys
 GOOGLE_MAPS_API_KEY = os.getenv('GOOGLE_MAPS_API_KEY', '')

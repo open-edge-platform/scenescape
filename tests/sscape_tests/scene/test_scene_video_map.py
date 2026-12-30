@@ -71,7 +71,7 @@ class SceneCreateVideoMapTestCase(TestCase):
 
 
 class SceneCreateGeneratedMapTestCase(TestCase):
-  GENERATED = 'geospatial_map_20261207_120000.png'
+  GENERATED = 'geospatial_map_20261207_120000_' + 'a' * 32 + '.png'
   CORNERS = '[[45.0, 7.0, 0], [45.1, 7.0, 0], [45.1, 7.1, 0], [45.0, 7.1, 0]]'
 
   def setUp(self):
