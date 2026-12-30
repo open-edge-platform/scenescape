@@ -86,7 +86,7 @@ def non_superuser_client(rest, params):
 @pytest.mark.test_name("NEX-T10443")
 def test_authz_non_superuser_can_list_entities(non_superuser_client, params, result_recorder):
   """Verify that an authenticated non-superuser can list entities
-  like /scenes, /cameras, /users, ...etc"""
+  like /scenes, /cameras, ...etc, but not the user directory (/users)"""
 
   failures = []
   for endpoint in GET_ENTITIES:
@@ -98,19 +98,16 @@ def test_authz_non_superuser_can_list_entities(non_superuser_client, params, res
     if response.status_code != HTTPStatus.OK:
       failures.append(
         f"GET {endpoint}: expected 200 OK, got {response.status_code}")
-  assert not failures, "Non-superuser access checks failed:\n" + "\n".join(failures)
-
-  result_recorder.success()
-
-
-def test_authz_non_superuser_cannot_list_users(non_superuser_client, params):
-  """Verify that the user directory is restricted to superusers."""
   response = requests.get(
     f"{params['resturl']}/users",
     headers={"Authorization": f"Token {non_superuser_client.token}"},
     verify=params["rootcert"],
   )
-  assert response.status_code == HTTPStatus.FORBIDDEN
+  if response.status_code != HTTPStatus.FORBIDDEN:
+    failures.append(f"GET /users: expected 403 Forbidden, got {response.status_code}")
+  assert not failures, "Non-superuser access checks failed:\n" + "\n".join(failures)
+
+  result_recorder.success()
 
 
 @pytest.mark.test_name("NEX-T23089")
@@ -142,20 +139,22 @@ def test_authz_non_superuser_cannot_create_entities(non_superuser_client, params
 
 @pytest.mark.test_name("NEX-T26178")
 def test_authz_non_superuser_cannot_create_via_plural_endpoints(non_superuser_client, params, result_recorder):
-  """Verify that an authenticated non-superuser receives HTTP 405 when attempting
-  to create entities via plural endpoints (POST /scenes, /cameras, /users, etc.)."""
+  """Verify that an authenticated non-superuser can't create entities via plural endpoints:
+  HTTP 405 for POST /scenes, /cameras, etc., and HTTP 403 for /users, which is restricted
+  to superusers (permissions are checked before the unsupported method)."""
 
   failures = []
   for endpoint in POST_ENTITIES_PLURAL:
+    expected = HTTPStatus.FORBIDDEN if endpoint == "/users" else HTTPStatus.METHOD_NOT_ALLOWED
     response = requests.post(
       f"{params['resturl']}{endpoint}",
       headers={"Authorization": f"Token {non_superuser_client.token}"},
       json={},
       verify=params["rootcert"],
     )
-    if response.status_code != HTTPStatus.METHOD_NOT_ALLOWED:
+    if response.status_code != expected:
       failures.append(
-        f"POST {endpoint}: expected 405 Method Not Allowed, got {response.status_code}"
+        f"POST {endpoint}: expected {expected.value} {expected.phrase}, got {response.status_code}"
       )
   assert not failures, "Non-superuser plural endpoint access checks failed:\n" + "\n".join(failures)
 

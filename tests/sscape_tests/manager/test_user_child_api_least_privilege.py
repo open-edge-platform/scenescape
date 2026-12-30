@@ -76,6 +76,15 @@ def test_password_too_similar_to_username_rejected(admin):
   assert response.status_code == 400
 
 
+def test_password_similar_to_new_username_rejected_on_combined_update(admin, reader):
+  response = _client(admin).post(
+    "/api/v1/user/reader", {"username": "renamed-account", "password": "renamed-account"}, format="json")
+  assert response.status_code == 400
+  assert "password" in response.json()
+  user = User.objects.get(pk=reader.pk)
+  assert user.username == "reader" and user.check_password(STRONG_PASSWORD)
+
+
 def test_strong_password_accepted_on_create(admin):
   response = _client(admin).post("/api/v1/user", {"username": "newuser", "password": STRONG_PASSWORD}, format="json")
   assert response.status_code == 201

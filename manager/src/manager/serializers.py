@@ -1267,12 +1267,12 @@ class UserSerializer(NonNullSerializer):
     password = attrs.get('password')
     if not password:
       return
-    candidate = self.instance or User(
-      username=attrs.get('username', ''),
-      email=attrs.get('email', ''),
-      first_name=attrs.get('first_name', ''),
-      last_name=attrs.get('last_name', ''),
-    )
+    # Submitted values take precedence over the stored ones, so a password that matches the
+    # new username (or name/email) is rejected on a combined update too.
+    candidate = User(**{
+      field: attrs.get(field, getattr(self.instance, field, ''))
+      for field in ('username', 'email', 'first_name', 'last_name')
+    })
     try:
       validate_password(password, user=candidate)
     except DjangoValidationError as e:
