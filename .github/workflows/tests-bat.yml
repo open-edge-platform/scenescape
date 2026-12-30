@@ -189,7 +189,17 @@ jobs:
             (dmesg 2>/dev/null || sudo -n dmesg 2>&1) | grep -iE "segfault|traps|general protection|oom|killed process" | tail -30 || true
             echo "### docker"; docker version --format '{{.Server.Version}}'; docker info 2>/dev/null | grep -iE "runtime|storage driver|cgroup|security" || true
             IMG=$(grep -ohE 'docker.io/intel/dlstreamer-pipeline-server:[^ ]+' tests/compose/dlstreamer/compose.retail-video.yml | head -1)
-            echo "### image $IMG"; docker image inspect "$IMG" --format '{{.Id}}' 2>&1
+            echo "### image $IMG"
+            docker pull -q "$IMG" 2>&1 | tail -1
+            docker image inspect "$IMG" --format 'id={{.Id}} layers={{len .RootFS.Layers}}' 2>&1
+            echo "### library hashes (reference from a healthy host: libgstpython adc61c05..., libpython3.14 982cb376..., libgstreamer 63143750...)"
+            docker run --rm --entrypoint bash "$IMG" -c 'sha256sum /opt/intel/dlstreamer/gstreamer/lib/gstreamer-1.0/libgstpython.so /usr/lib/x86_64-linux-gnu/libpython3.14.so.1.0 /opt/intel/dlstreamer/gstreamer/lib/libgstreamer-1.0.so.0; id; echo HOME=$HOME; python3 -c "import sys; print(sys.version); print(sys.path)"' 2>&1
+            echo "### scan without any repo plugins mounted (isolates image/host from repo files)"
+            docker run --rm --entrypoint bash --device /dev/dri -e PYTHONFAULTHANDLER=1 -e GST_REGISTRY=/tmp/reg.bin "$IMG" \
+              -c 'gst-inspect-1.0 python > /tmp/plain.txt 2>&1; echo "rc=$?"; grep -cE "Caught a segmentation" /tmp/plain.txt; grep -A1 "Caught a segmentation" /tmp/plain.txt | grep "^/" | sort | uniq -c' 2>&1
+            echo "### scan without /dev/dri"
+            docker run --rm --entrypoint bash -e PYTHONFAULTHANDLER=1 -e GST_REGISTRY=/tmp/reg.bin "$IMG" \
+              -c 'gst-inspect-1.0 python > /tmp/nodri.txt 2>&1; echo "rc=$?"; grep -cE "Caught a segmentation" /tmp/nodri.txt' 2>&1
             for i in 1 2 3; do
               echo "### plugin scan attempt $i (fresh registry, as the DLSPS2 validator does)"
               docker run --rm --entrypoint bash --device /dev/dri --group-add 109 --group-add 110 --group-add 992 \
