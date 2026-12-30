@@ -4,7 +4,6 @@
 import base64
 import json
 import os
-import traceback
 
 import cv2
 import numpy as np
@@ -242,9 +241,9 @@ class ApriltagCameraCalibrationController(CameraCalibrationController):
           "status": "error",
           "message": "Invalid calibration data"
       }
-    except Exception:
-      log.error(f"Unexpected error calibrating camera {log.sanitize(cam_frame_data.get('id'))}:\n"
-                f"{traceback.format_exc()}")
+    except Exception as e:
+      log.error(f"Unexpected error calibrating camera {log.sanitize(cam_frame_data.get('id'))}: "
+                f"{type(e).__name__}: {log.sanitize(e)}")
       return {
           "status": "error",
           "message": "Calibration failed unexpectedly"

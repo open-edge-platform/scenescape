@@ -399,7 +399,7 @@ def reconstruct3D():
       )
 
     except Exception as e:
-      log.error(f"Reconstruction {request_id} failed: {log.sanitize(e)}\n{traceback.format_exc()}")
+      log.error(f"Reconstruction {request_id} failed: {type(e).__name__}: {log.sanitize(e)}")
       set_status(request_id, state="failed", updated_at=time.time(), message="failed", error="Reconstruction failed")
     finally:
       if glb_path and os.path.exists(glb_path):

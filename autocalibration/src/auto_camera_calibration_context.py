@@ -3,7 +3,6 @@
 
 import json
 import threading
-import traceback
 
 from eventlet import tpool
 
@@ -141,8 +140,9 @@ class CameraCalibrationContext:
     except (FileNotFoundError, KeyError) as e:
       log.error(f"Error in register dataset : {e}")
       result = {"status": "error", "message": str(e)}
-    except Exception:
-      log.error(f"Unexpected error registering scene {sceneobj.id}:\n{traceback.format_exc()}")
+    except Exception as e:
+      log.error(f"Unexpected error registering scene {log.sanitize(sceneobj.id)}: "
+                f"{type(e).__name__}: {log.sanitize(e)}")
       result = {"status": "error", "message": "Scene registration failed"}
     finally:
       self.finish_registration(sceneobj.id, result)
@@ -239,8 +239,9 @@ class CameraCalibrationContext:
           }
         else:
           result = strategy.generate_calibration(sceneobj, intrinsics, cam_frame_data)
-      except Exception:
-        log.error(f"Calibration failed for camera {log.sanitize(cameraId)}:\n{traceback.format_exc()}")
+      except Exception as e:
+        log.error(f"Calibration failed for camera {log.sanitize(cameraId)}: "
+                  f"{type(e).__name__}: {log.sanitize(e)}")
         result = {
             "status": "error",
             "message": "Calibration failed"
@@ -317,8 +318,9 @@ class CameraCalibrationContext:
       try:
         strategy = self.sensor_calibration_strategies[modality]
         result = strategy.generate_calibration(sceneobj, None, sensor_frame_data)
-      except Exception:
-        log.error(f"Localization failed for sensor {log.sanitize(sensorId)}:\n{traceback.format_exc()}")
+      except Exception as e:
+        log.error(f"Localization failed for sensor {log.sanitize(sensorId)}: "
+                  f"{type(e).__name__}: {log.sanitize(e)}")
         result = {
             "status": "error",
             "message": "Localization failed"
