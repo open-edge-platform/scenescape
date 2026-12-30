@@ -70,6 +70,7 @@ updates:
       - "/tracker"
       - "/tracker/test/load"
       - "/observation_processor"
+      - "/osm_import"
     schedule:
       interval: "monthly"
       time: "04:00"
@@ -173,6 +174,7 @@ updates:
       - "/tracker/test/load"
       - "/tracker/test/service"
       - "/observation_processor"
+      - "/osm_import"
       - "/spatial_performance_primitives/frustum_gaussian"
     schedule:
       interval: "monthly"

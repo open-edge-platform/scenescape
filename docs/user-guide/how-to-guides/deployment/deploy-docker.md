@@ -130,6 +130,17 @@ For more details, see the [Docker Compose profiles documentation](https://docs.d
 > The `--profile` flags used with `docker compose down` must match those used when starting
 > the services. Otherwise, containers started under a specific profile will remain running.
 
+## (Optional) Use Local OpenStreetMap Data
+
+To run `Suggest ROIs with OSM` without the ohsome API, install a local OpenStreetMap extract once and add the override file `sample_data/compose/compose.osm-override.yml`. It is a Compose override, not a profile: it mounts the `<COMPOSE_PROJECT_NAME>_vol-osm` volume read-only into `web` and sets `OSM_SOURCE=local` and `OSM_DATA_DIR`.
+
+```bash
+make install-osm OSM_EXTRACT=europe/monaco-latest.osm.pbf
+make deploy DEPLOY_COMPOSE_ARGS='-f docker-compose.yml -f sample_data/compose/compose.osm-override.yml'
+```
+
+With raw Compose, add `-f docker-compose.yml -f sample_data/compose/compose.osm-override.yml` before the profile flags. Installing, refreshing and the related variables are described in [Configure Geospatial Map Service API Keys](../build-a-scene/configure-geospatial-map-service-api-keys.md#local-openstreetmap-data-optional). Refreshing is optional.
+
 ## Stopping and Starting
 
 To stop the containers, use the following command in the project directory (see [Docker Compose Profiles](#docker-compose-profiles) for details on choosing profiles):
