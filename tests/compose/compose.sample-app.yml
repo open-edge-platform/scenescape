@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Overlay for the sample application startup test. Combine with
+# dlstreamer/compose.broker.yml and sample_data/sample_app/compose.app.yml:
+# the sample joins the test broker's network instead of the external
+# "scenescape_scenescape" network, and no fixed host ports are published so the
+# test cannot collide with a running deployment.
+
+networks:
+  scenescape_scenescape: !reset null
+
+services:
+  broker:
+    ports: !reset []
+  nodered:
+    # The sample's compose file resolves "." against its own directory; with
+    # --project-directory set to the repository root it must be explicit.
+    build: sample_data/sample_app
+    networks: !override
+      - scenescape-test
+    ports: !override
+      - "127.0.0.1::1880"
