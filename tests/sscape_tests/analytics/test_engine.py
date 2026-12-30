@@ -6,7 +6,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from analytics.analytics_models import AnalyticsObject
-from analytics.engine import MIN_FRAMES_FOR_RELIABLE_TRACK, process_frame
+from analytics.engine import (
+  MIN_FRAMES_FOR_RELIABLE_TRACK,
+  PUBLISHED_LOCATION_LIMIT,
+  process_frame,
+)
 from analytics.state import AnalyticsStateStore
 from scene_common.chain_data import ChainData
 from scene_common.geometry import Point
@@ -66,6 +70,23 @@ class TestProcessFrameReliabilityGate:
     process_frame('person', 10.0, [obj], {}, {}, {}, {}, AnalyticsStateStore())
 
     assert obj.chain_data.publishedLocations[0] is original_loc
+
+  @patch('analytics.engine.update_tripwire_events')
+  @patch('analytics.engine.update_region_events')
+  def test_location_history_is_bounded_for_long_lived_track(
+    self, mock_region_events, mock_tripwire_events,
+  ):
+    obj = _obj(num_prior_locations=PUBLISHED_LOCATION_LIMIT)
+    previous_loc = obj.chain_data.publishedLocations[0]
+
+    for frame in range(3):
+      process_frame('person', 10.0 + frame, [obj], {}, {}, {}, {}, AnalyticsStateStore())
+
+    locations = obj.chain_data.publishedLocations
+    assert len(locations) == PUBLISHED_LOCATION_LIMIT
+    assert locations[0] is obj.sceneLoc
+    assert locations[3] is previous_loc
+    assert mock_region_events.call_args_list[-1].args[4] == [obj]
 
 
 class TestProcessFrameDispatch:

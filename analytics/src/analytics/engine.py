@@ -11,6 +11,10 @@ from analytics.tripwire import update_tripwire_events
 # publishedLocations so MQTT-fed analytics does not depend on tracker-only fields.
 MIN_FRAMES_FOR_RELIABLE_TRACK = 3
 
+# Bounds per-object location history so long-lived tracks do not grow memory
+# without limit.
+PUBLISHED_LOCATION_LIMIT = 20
+
 
 def process_frame(
     detection_type,
@@ -51,6 +55,7 @@ def process_frame(
 
   for obj in cur_objects:
     obj.chain_data.publishedLocations.insert(0, obj.sceneLoc)
+    del obj.chain_data.publishedLocations[PUBLISHED_LOCATION_LIMIT:]
 
   reliable_objects = [
     obj for obj in cur_objects
