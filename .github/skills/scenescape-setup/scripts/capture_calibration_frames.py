@@ -34,7 +34,7 @@ def collect_frames(
     raise FileNotFoundError(f"CA cert not found: {ca_file}")
 
   out_dir.mkdir(parents=True, exist_ok=True)
-  mqtt_tls = ["--cafile", "/ca.pem", "--insecure"]
+  mqtt_tls = ["--cafile", "/ca.pem"]
   ca_mount = ["-v", f"{ca_file.resolve()}:/ca.pem:ro"]
 
   for camera_id in camera_ids:

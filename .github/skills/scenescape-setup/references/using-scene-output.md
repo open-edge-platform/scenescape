@@ -74,7 +74,7 @@ docker container run --rm --network <project>_scenescape \
   -v <deploy_dir>/secrets/certs/scenescape-ca.pem:/ca.pem:ro \
   eclipse-mosquitto:2.1-alpine \
   mosquitto_sub -h broker.scenescape.intel.com -p 1883 \
-  --cafile /ca.pem --insecure \
+  --cafile /ca.pem \
   -t 'scenescape/regulated/scene/<scene_uid>' -C 1 -W 120
 ```
 

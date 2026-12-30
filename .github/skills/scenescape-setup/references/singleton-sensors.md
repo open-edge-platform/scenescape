@@ -54,7 +54,8 @@ A sensor's `area` controls which object tracks get tagged with its readings:
 This is the one case that's fully scriptable without the UI, since there's no shape to draw:
 
 ```bash
-curl -sk -X POST https://localhost/api/v1/sensor \
+CA=<deploy_dir>/secrets/certs/scenescape-ca.pem
+curl --cacert "$CA" -sS -X POST https://localhost/api/v1/sensor \
     -H "Authorization: Token $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
@@ -90,4 +91,4 @@ repo for the full message schema.
 ## Notes
 
 - List existing sensors: `GET https://localhost/api/v1/sensors`.
-- Delete: `curl -sk -X DELETE https://localhost/api/v1/sensor/<sensor_id> -H "Authorization: Token $TOKEN"`.
+- Delete: `curl --cacert "$CA" -sS -X DELETE https://localhost/api/v1/sensor/<sensor_id> -H "Authorization: Token $TOKEN"`.

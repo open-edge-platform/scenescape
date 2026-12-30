@@ -40,6 +40,8 @@ openssl req -passin pass:"$CERTPASS" -x509 -new \
 # HOST is used for CN/SAN (e.g. reid → reid.scenescape.intel.com). Optional
 # FILEHOST overrides the on-disk basename (e.g. reid-s → scenescape-reid-s.crt)
 # while keeping the same CN/SAN — matches tools/certificates reid / reid-s.
+# web and mapping also get localhost / 127.0.0.1 SANs so host-side HTTPS clients
+# can verify without skipping TLS validation.
 issue_cert() {
   local HOST="$1" USAGE="$2" FILEHOST="${3:-$1}"
   local KEYFILE="$SECRETSDIR/certs/scenescape-${FILEHOST}.key"
@@ -47,6 +49,11 @@ issue_cert() {
   local CRTFILE="$SECRETSDIR/certs/scenescape-${FILEHOST}.crt"
   local SAN="DNS.1=${HOST}.${CERTDOMAIN}"
   local CN="${HOST}.${CERTDOMAIN}"
+
+  # Literal \n for GNU sed replacement under [alt_names] (matches tools/certificates).
+  if [[ "$HOST" == "web" || "$HOST" == "mapping" ]]; then
+    SAN="${SAN}\nDNS.2=localhost\nIP.1=127.0.0.1"
+  fi
 
   echo "Generating ${FILEHOST}.key..."
   openssl ecparam -name secp384r1 -genkey -noout -out "$KEYFILE"

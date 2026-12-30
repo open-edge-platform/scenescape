@@ -6,8 +6,10 @@
 set -e
 
 # Configuration variables
+# shellcheck disable=SC2034 # kept as documented configuration; currently unused
 scenescape_image=intel/scenescape-manager:1.4.0
 pg_new_version="17.6"
+# shellcheck disable=SC2034 # kept as documented configuration; currently unused
 dbdir=db
 secretsdir=./manager/secrets
 check_only=0
@@ -33,7 +35,6 @@ wait_for_container() {
     local waitforstring=${2:-"Container is ready"}
     local max_wait=30
     local cur_wait=0
-    local container_ready=0
 
     log_message "Waiting for container '${containername}' to start..."
 
@@ -177,7 +178,8 @@ check_migration_needed() {
 
 backup_database() {
     local pg_container="pg_backup"
-    local pg_uid=$(id -u)
+    local pg_uid
+    pg_uid=$(id -u)
 
     # Check backup exists
     if [ ! -d "${backup_dir}" ]; then
