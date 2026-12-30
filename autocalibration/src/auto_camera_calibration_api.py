@@ -359,7 +359,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(Exception)
     def handle_unexpected_error(error):
       """Handle unexpected errors."""
-      log.error(f"Unexpected error: {sanitize(error)}", exc_info=True)
+      log.error(f"Unexpected error: {type(error).__name__}: {sanitize(error)}")
       response = {
           self.OpenApi.CODE: 500,
           self.OpenApi.MESSAGE: "An unexpected error occurred"

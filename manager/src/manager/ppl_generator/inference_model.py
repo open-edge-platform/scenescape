@@ -3,7 +3,7 @@
 
 import re
 from pathlib import Path
-from .common_types import PipelineGenerationValueError
+from .common_types import PipelineConfigurationError, PipelineGenerationValueError
 
 
 class InferenceModel:
@@ -56,7 +56,7 @@ class InferenceModel:
       config = self.model_config[model_name]
 
       if 'params' not in config:
-        raise PipelineGenerationValueError(
+        raise PipelineConfigurationError(
           f"No parameters found for model {model_name} in model config file.")
       model_params = self._resolve_paths(config['params'])
       model_params = self._set_default_params(model_params)
@@ -103,7 +103,7 @@ class InferenceModel:
     if model_type in self.SUPPORTED_MODEL_TYPES:
       return f'gva{model_type}'
     else:
-      raise PipelineGenerationValueError(
+      raise PipelineConfigurationError(
         f"Unsupported model type: {model_type}. Supported types are {', '.join(self.SUPPORTED_MODEL_TYPES)}.")
 
   def set_preprocessing_backend(self, preprocessing_backend: str):

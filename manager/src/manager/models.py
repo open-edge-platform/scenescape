@@ -4,7 +4,6 @@
 import json
 import os
 import socket
-import traceback
 import uuid
 import zipfile
 from functools import partial
@@ -475,8 +474,9 @@ class Scene(models.Model):
         self.scenescapeSceneUpdateSensors(mScene)
         self.scenescapeSceneUpdateRegions(mScene)
         SceneLoader.addScene(mScene)
-      except Exception:
-        log.error(f"Failed to build scenescape scene {log.sanitize(self.name)}:\n{traceback.format_exc()}")
+      except Exception as e:
+        log.error(f"Failed to build scenescape scene {log.sanitize(self.name)}: "
+                  f"{type(e).__name__}: {log.sanitize(e)}")
     return mScene
 
   @staticmethod

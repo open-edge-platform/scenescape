@@ -41,3 +41,24 @@ class TestGenerateCameraPipelineErrors(TestCase):
     response = self._post({'modelconfig': 'chosen-by-client.json'})
     self.assertEqual(response.status_code, 400)
     self.assertIn('does not exist', response.json()['error'])
+
+  def _writeConfig(self, config):
+    Path(self.configs, 'model_config.json').write_text(json.dumps(config), encoding='utf-8')
+
+  def test_selected_model_without_params_in_server_config_is_a_generic_server_error(self):
+    self._writeConfig({'retail': {}})
+    response = self._post({'camerachain': 'retail'})
+    self.assertEqual(response.status_code, 500)
+    self.assertEqual(response.json(), {"error": "Error generating pipeline"})
+
+  def test_unsupported_model_type_in_server_config_is_a_generic_server_error(self):
+    self._writeConfig({'retail': {'type': 'bogus', 'params': {'model': 'a.xml'}}})
+    response = self._post({'camerachain': 'retail'})
+    self.assertEqual(response.status_code, 500)
+    self.assertNotIn('bogus', response.content.decode())
+
+  def test_model_missing_from_server_config_is_a_bad_request(self):
+    self._writeConfig({'retail': {'params': {'model': 'a.xml'}}})
+    response = self._post({'camerachain': 'unknown'})
+    self.assertEqual(response.status_code, 400)
+    self.assertIn('not found', response.json()['error'])

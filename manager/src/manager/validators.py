@@ -84,8 +84,8 @@ def validate_glb(value):
         raise ValidationError("Only valid glTF binary (.glb) files are supported for 3D assets.")
     except ValidationError:
       raise
-    except Exception:
-      logger.exception("Failed to read glTF binary (.glb) file")
+    except Exception as e:
+      logger.error("Failed to read glTF binary (.glb) file: %s", type(e).__name__)
       raise ValidationError("Failed to read glTF binary (.glb) file.")
     finally:
       value.seek(0)
@@ -95,8 +95,8 @@ def validate_image(value):
   with Image.open(value) as img:
     try:
       img.verify()
-    except Exception:
-      logger.exception("Failed to read image file")
+    except Exception as e:
+      logger.error("Failed to read image file: %s", type(e).__name__)
       raise ValidationError("Failed to read image file.")
     header = img.format.lower()
     extension = os.path.splitext(value.name)[1].lower()[1:]

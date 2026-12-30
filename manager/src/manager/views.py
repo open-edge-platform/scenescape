@@ -1404,8 +1404,7 @@ def generate_camera_pipeline(request, sensor_id):
     return JsonResponse({"error": str(e)}, status=400)
   # otherwise show generic error message and not reveal any internal details
   except Exception as e:
-    log.error(f"Exception occurred: {log.sanitize(e)}")
-    log.error(f"Traceback: {traceback.format_exc()}")
+    log.error(f"Exception occurred: {type(e).__name__}: {log.sanitize(e)}")
     return JsonResponse({"error": "Error generating pipeline"}, status=500)
 
 @superuser_required
