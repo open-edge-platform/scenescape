@@ -6,9 +6,10 @@
 import logging
 import re
 import uuid
+from contextlib import contextmanager
 
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
-from django.db import transaction
+from django.db import connection, transaction
 from django.dispatch import receiver
 from rest_framework import status
 from rest_framework.response import Response
@@ -45,17 +46,47 @@ def actingUser(request):
   return 'anonymous'
 
 
-def auditMutation(request, action, thingType, uid):
-  """Record a successful mutation once its transaction commits, so that a request that is rolled
-  back afterwards leaves no success record. The values are captured now, not at commit time."""
-  message = "REST %s %s %s by user=%s ip=%s" % (action, clean(thingType), clean(uid),
-                                               actingUser(request), clientIp(request))
-  transaction.on_commit(lambda: securityLog.info("%s", message))
+class _Outcome:
+  """Handed to the body of auditedMutation; `cancel()` marks that nothing was changed after all."""
+
+  def __init__(self):
+    self.cancelled = False
+    self.recorded = False
+
+  def cancel(self):
+    self.cancelled = True
+
+
+@contextmanager
+def auditedMutation(request, action, thingType, uid):
+  """Record a successful REST mutation, but only once its transaction has committed, so a request
+  that is rolled back afterwards leaves no success record. `uid` may be a callable, evaluated when
+  the record is written (the id of a created object is only known after the write).
+
+  The record is queued before the wrapped writes queue their own commit callbacks: Django stops
+  at the first callback that raises, which would otherwise drop the record of a committed change.
+  Actor and address are captured now, while the request is still intact."""
+  actor, address, thing = actingUser(request), clientIp(request), clean(thingType)
+  outcome = _Outcome()
+
+  def emit():
+    if outcome.recorded:
+      securityLog.info("REST %s %s %s by user=%s ip=%s", action, thing,
+                       clean(uid() if callable(uid) else uid), actor, address)
+
+  inAtomicBlock = connection.in_atomic_block
+  if inAtomicBlock:
+    transaction.on_commit(emit, robust=True)
+  yield outcome
+  outcome.recorded = not outcome.cancelled
+  if not inAtomicBlock:
+    emit()  # autocommit: the write is already durable
 
 
 def auditTokenIssued(request, user):
   """POST /api/v1/auth authenticates without a Django login, so no `user_logged_in` is sent."""
-  securityLog.info("Token issued user=%s ip=%s", clean(user.get_username()), clientIp(request))
+  message = "Token issued user=%s ip=%s" % (clean(user.get_username()), clientIp(request))
+  transaction.on_commit(lambda: securityLog.info("%s", message), robust=True)
 
 
 @receiver(user_logged_in)

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client, RequestFactory
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
@@ -147,10 +147,10 @@ def test_error_handler_survives_a_failing_user_lookup(caplog):
 
 
 @pytest.mark.django_db
-def test_successful_token_issue_is_audited_without_creating_a_session(caplog):
+def test_successful_token_issue_is_audited_without_creating_a_session(caplog, django_capture_on_commit_callbacks):
   user = User.objects.create_user("token-user", "t@example.com", "Str0ng-Pass#word1")
   client = APIClient()
-  with caplog.at_level(logging.INFO, logger='security'):
+  with caplog.at_level(logging.INFO, logger='security'), django_capture_on_commit_callbacks(execute=True):
     ok = client.post("/api/v1/auth", {"username": "token-user", "password": "Str0ng-Pass#word1"}, format="json")
     bad = client.post("/api/v1/auth", {"username": "token-user", "password": "wrong-password"}, format="json")
   assert ok.status_code == 200 and "token" in ok.json()
@@ -167,3 +167,57 @@ def test_successful_token_issue_is_audited_without_creating_a_session(caplog):
 def test_full_length_usernames_are_not_truncated():
   name = "u" * 150
   assert security_audit.clean(name) == name
+
+
+def _request():
+  request = RequestFactory().post("/api/v1/scene")
+  request.user = SimpleNamespace(is_authenticated=True, username="audited")
+  return request
+
+
+@pytest.mark.django_db(transaction=True)
+def test_token_issue_is_not_recorded_when_the_transaction_rolls_back(caplog):
+  user = User.objects.create_user("rolled-back", "r@example.com", "Str0ng-Pass#word1")
+  with caplog.at_level(logging.INFO, logger='security'):
+    with pytest.raises(RuntimeError):
+      with transaction.atomic():
+        security_audit.auditTokenIssued(_request(), user)
+        raise RuntimeError("fails after the token was created")
+    assert "Token issued" not in caplog.text
+
+    with transaction.atomic():
+      security_audit.auditTokenIssued(_request(), user)
+    assert "Token issued user=rolled-back" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_mutation_record_survives_a_failing_commit_callback(caplog):
+  def failingCallback():
+    raise RuntimeError("MQTT is down")
+
+  with caplog.at_level(logging.INFO, logger='security'):
+    with pytest.raises(RuntimeError):
+      with transaction.atomic():
+        with security_audit.auditedMutation(_request(), "updated", "scene", "abc"):
+          transaction.on_commit(failingCallback)  # queued by the write itself
+  assert "REST updated scene abc by user=audited" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_mutation_is_not_recorded_when_it_fails_or_changes_nothing(caplog):
+  with caplog.at_level(logging.INFO, logger='security'):
+    with pytest.raises(ValueError):
+      with security_audit.auditedMutation(_request(), "deleted", "scene", "failed"):
+        raise ValueError("write failed")
+    with transaction.atomic():
+      with security_audit.auditedMutation(_request(), "deleted", "scene", "missing") as audit:
+        audit.cancel()
+  assert "REST deleted" not in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_mutation_outside_a_transaction_is_recorded_after_the_write(caplog):
+  with caplog.at_level(logging.INFO, logger='security'):
+    with security_audit.auditedMutation(_request(), "created", "scene", lambda: "late-uid"):
+      assert "REST created" not in caplog.text
+  assert "REST created scene late-uid by user=audited" in caplog.text
