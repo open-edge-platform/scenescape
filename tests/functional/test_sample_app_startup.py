@@ -19,11 +19,9 @@ import pytest
 import requests
 from python_on_whales import DockerClient
 
+from tests.utils.compose_env import override_compose_env
 from tests.utils.containers import wait_for_services
-from tests.utils.log import get_logger
 from tests.utils.profiles import COMPOSE, DLS, WaitConfig
-
-log = get_logger(__name__)
 
 COMPOSE_FILES = (
   f"{DLS}/compose.broker.yml",
@@ -43,8 +41,10 @@ def sample_app(repo_root, secrets_dir, tmp_path_factory):
     f"SECRETSDIR={secrets_dir}\n"
     f"UID={os.getuid()}\n"
     f"GID={os.getgid()}\n"
-    f"VERSION={project_name}\n"
   )
+  # An exported VERSION would take precedence over --env-file and could make
+  # the build overwrite a deployment image; use a per-run tag instead.
+  restore_version = override_compose_env("VERSION", project_name)
   docker = DockerClient(
     compose_files=[os.path.join(repo_root, f) for f in COMPOSE_FILES],
     compose_project_name=project_name,
@@ -62,12 +62,17 @@ def sample_app(repo_root, secrets_dir, tmp_path_factory):
     host_port = container.network_settings.ports[NODERED_PORT][0]["HostPort"]
     yield f"http://127.0.0.1:{host_port}"
   finally:
+    # No SCENESCAPE_SPEC, so the shared test logging is not set up; print the
+    # logs so pytest captures them with the test output.
     try:
-      log.info("Sample app logs:\n%s", docker.compose.logs(tail="50", no_log_prefix=True))
+      print(f"Sample app logs:\n{docker.compose.logs(tail='50', no_log_prefix=True)}")
     except Exception as exc:
-      log.warning("Could not collect sample app logs: %s", exc)
-    docker.compose.down(remove_orphans=True, volumes=True)
-    docker.image.remove(f"scenescape-sample-app:{project_name}", force=True)
+      print(f"Could not collect sample app logs: {exc}")
+    try:
+      docker.compose.down(remove_orphans=True, volumes=True)
+      docker.image.remove(f"scenescape-sample-app:{project_name}", force=True)
+    finally:
+      restore_version()
 
 
 @pytest.mark.basic_acceptance
