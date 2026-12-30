@@ -76,7 +76,7 @@ def sample_app(repo_root, secrets_dir, tmp_path_factory):
 
 
 @pytest.mark.basic_acceptance
-@pytest.mark.test_name("NEX-T32191")
+@pytest.mark.test_name("NEX-T32201")
 def test_sample_app_starts(sample_app, result_recorder):
   """
   ## Name
