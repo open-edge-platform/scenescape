@@ -224,11 +224,6 @@ while [ $# -gt 0 ] && [ "x$(expr substr "${1:-empty}" 1 2)" = "x--" ] ; do
             START_WEBSERVER=0
             shift
             ;;
-        --debug)
-            echo Setting DEBUG=True
-            DEBUG=1
-            shift
-            ;;
         # database options
         --nopostgres)
             # shellcheck disable=SC2034 # accepted for CLI compatibility; not consumed by this script
@@ -267,12 +262,6 @@ fi
 
 grep -E "ENGINE|HOST|PORT|PASSWORD" "$SETTINGS_FILE"
 echo "Database configuration complete"
-# Debug
-if [[ ${DEBUG} -eq 1 ]] ; then
-    echo "WARNING: Setting DEBUG = True"
-    sed -i "s/DEBUG = False/DEBUG = True/g" ${MANAGERDIR}/manager/settings.py
-fi
-
 # Create a symbolic link to secrets directory if needed
 if [[ ! -e ${RUNSECRETS} && -n "${SECRETSDIR}" && -d "${SECRETSDIR}" ]]; then
     echo "Creating symbolic link to secrets directory"

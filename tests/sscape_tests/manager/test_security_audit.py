@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+import logging
+from types import SimpleNamespace
+
+import pytest
+from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
+from django.test import Client, RequestFactory
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from manager import api, security_audit
+
+
+@pytest.fixture(autouse=True)
+def propagateSecurityLog(monkeypatch):
+  """The security logger does not propagate; let caplog see it."""
+  monkeypatch.setattr(logging.getLogger('security'), 'propagate', True)
+
+
+def test_security_logger_configured(settings):
+  assert 'security' in settings.LOGGING['loggers']
+  assert settings.REST_FRAMEWORK['EXCEPTION_HANDLER'] == 'manager.security_audit.exceptionHandler'
+
+
+def test_unexpected_error_returns_generic_body_and_logs_detail(caplog):
+  request = APIRequestFactory().get("/api/v1/scenes")
+  try:
+    raise RuntimeError("secret internal detail")
+  except RuntimeError as exc:
+    with caplog.at_level(logging.ERROR, logger='security'):
+      response = security_audit.exceptionHandler(exc, {'request': request})
+  assert response.status_code == 500
+  assert set(response.data) == {'error', 'correlation_id'}
+  assert "secret internal detail" not in str(response.data)
+  assert response.data['correlation_id'] in caplog.text
+  assert "secret internal detail" in caplog.text
+
+
+def test_drf_client_errors_are_preserved():
+  response = security_audit.exceptionHandler(ValidationError({"name": ["bad"]}), {})
+  assert response.status_code == 400
+  assert response.data == {"name": ["bad"]}
+
+
+def test_denied_access_is_logged(caplog):
+  request = APIRequestFactory().get("/api/v1/scenes")
+  with caplog.at_level(logging.WARNING, logger='security'):
+    response = security_audit.exceptionHandler(PermissionDenied(), {'request': request})
+  assert response.status_code == 403
+  assert "access denied" in caplog.text
+
+
+def test_audit_log_never_fails_for_users_without_get_username(caplog):
+  # Authenticated stand-ins (as used by other tests) may carry no Django User API
+  request = APIRequestFactory().get("/api/v1/scenes")
+  request.user = SimpleNamespace(is_authenticated=True, username="stand-in")
+  with caplog.at_level(logging.WARNING, logger='security'):
+    assert security_audit.actingUser(request) == "stand-in"
+    response = security_audit.exceptionHandler(PermissionDenied(), {'request': request})
+  assert response.status_code == 403
+  assert "user=stand-in" in caplog.text
+  request.user = SimpleNamespace(is_authenticated=True)
+  assert security_audit.actingUser(request) == "unknown"
+
+@pytest.mark.django_db
+def test_login_events_are_logged_without_password(caplog):
+  User.objects.create_user("alice", password="correct-horse")
+  request = RequestFactory().post("/sign_in")
+  with caplog.at_level(logging.INFO, logger='security'):
+    assert authenticate(request, username="alice\nforged", password="hunter2-wrong") is None
+  assert "Login failed user=alice_forged" in caplog.text
+  assert "hunter2-wrong" not in caplog.text
+
+  caplog.clear()
+  client = Client()
+  with caplog.at_level(logging.INFO, logger='security'):
+    client.force_login(User.objects.get(username="alice"))
+    client.logout()
+  assert "Login succeeded user=alice" in caplog.text
+  assert "Logout user=alice" in caplog.text
+
+
+@pytest.mark.django_db
+def test_rest_mutations_log_acting_user(caplog):
+  admin = User.objects.create_superuser("rest-admin", password="x")
+  factory = APIRequestFactory()
+  view = api.ManageThing.as_view()
+  with caplog.at_level(logging.INFO, logger='security'):
+    request = factory.post("/api/v1/scene", {"name": "audited"}, format="json")
+    force_authenticate(request, user=admin)
+    response = view(request, "scene")
+    assert response.status_code == 201
+    uid = str(response.data["uid"])
+    assert "REST created scene" in caplog.text and "by user=rest-admin" in caplog.text
+
+    caplog.clear()
+    request = factory.delete(f"/api/v1/scene/{uid}")
+    force_authenticate(request, user=admin)
+    assert view(request, "scene", uid).status_code == 200
+    assert "REST deleted scene" in caplog.text and "by user=rest-admin" in caplog.text

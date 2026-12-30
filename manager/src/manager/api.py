@@ -35,6 +35,7 @@ from manager.mapping_store import (
   store_artifact, validate_slug, MAX_ARTIFACT_BYTES,
 )
 from manager.scene_archive import SceneArchiveSerializer
+from manager.security_audit import auditMutation
 from scene_common.timestamp import get_epoch_time, get_iso_time
 from scene_common.mqtt import PubSub
 from scene_common.options import *
@@ -516,6 +517,9 @@ class ManageThing(APIView):
     except IntegrityError as e:
       raise ValidationError(str(e))
 
+    auditMutation(request, "created" if thing is None else "updated", thing_type,
+                  getattr(serializer.instance, uid_field, uid))
+
     return Response(
         serializer.data,
         status=status.HTTP_201_CREATED if thing is None else status.HTTP_200_OK
@@ -553,7 +557,7 @@ class ManageThing(APIView):
 
     obj.delete()
 
-    log.info("DELETED", thing_type, {uid_field: uid})
+    auditMutation(request, "deleted", thing_type, uid)
 
     return Response({uid_field: uid}, status=status.HTTP_200_OK)
 

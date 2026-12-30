@@ -140,7 +140,7 @@ docker compose exec manager python manage.py createsuperuser
 
 - `DATABASE_URL`: PostgreSQL connection string
 - `SECRET_KEY`: Django secret key (from `manager/secrets/django/`)
-- `DEBUG`: Enable debug mode (default: `False`)
+- `DJANGO_DEBUG`: Enable Django debug mode and the debug toolbar (default: `False`; never enable in production)
 - `ALLOWED_HOSTS`: Comma-separated allowed hostnames
 - `SCENE_CONTROLLER_URL`: REST endpoint for Scene Controller
 - `ENABLE_MLOPS_FLOW`: Enables the experimental MLOps Flow (ViPPET / DLSPS 2.0 pipeline integration; default
