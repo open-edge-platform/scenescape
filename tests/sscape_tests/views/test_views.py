@@ -685,7 +685,7 @@ def _png_b64(size=(8, 8), fmt='PNG'):
   return base64.b64encode(buf.getvalue()).decode()
 
 
-class TestSaveGeospatialSnapshot(TestCase):
+class TestGeospatialSnapshotValidation(TestCase):
   def setUp(self):
     self.media = tempfile.TemporaryDirectory()
     self.addCleanup(self.media.cleanup)

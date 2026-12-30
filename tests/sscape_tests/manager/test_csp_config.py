@@ -156,3 +156,32 @@ def test_broker_chain_depth_stays_at_the_apache_default():
     depth = re.search(r"SSLProxyVerifyDepth\s+(\d+)", BROKER_PROXY.search(conf).group(1))
     assert depth and depth.group(1) == "1"
     assert "SSLProxyVerifyDepth" not in BROKER_PROXY.sub("", conf)
+
+
+def _limits():
+  """(pattern or path, limit) for each LimitRequestBody section of the 443 virtual host, in order."""
+  return [(match.group(2), int(match.group(3))) for match in re.finditer(
+    r'<(Location|LocationMatch) "([^"]+)">\s*LimitRequestBody (\d+)', SSL_CONF)]
+
+
+def _limit_for(path):
+  limit = None
+  for pattern, value in _limits():
+    if re.match(pattern, path) or pattern == path:
+      limit = value  # sections are merged in order of appearance: the last match wins
+  return limit
+
+
+def test_upload_endpoints_have_larger_body_limits_than_the_default():
+  uid = "123e4567-e89b-12d3-a456-426614174000"
+  default = _limit_for("/")
+  assert default == 16 * 1024 * 1024
+  for path in ("/scene/create/", f"/scene/update/{uid}/", "/scene/import/", f"/scene/generate-mesh/{uid}/",
+               "/asset/create/", "/cam/create/", "/api/v1/scene", "/api/v1/asset", "/api/v1/camera",
+               "/api/v1/import-scene/"):
+    assert _limit_for(path) >= 160 * 1024 * 1024, path
+  for path in (f"/api/v1/scene/{uid}/mapping-artifacts/ndt", f"/api/v1/scene/{uid}/maps/sfm"):
+    assert _limit_for(path) >= 512 * 1024 * 1024, path  # MAX_ARTIFACT_BYTES in mapping_store.py
+  assert _limit_for("/api/v1/model-directory/") > 512 * 1024 * 1024
+  for path in ("/", "/scene/list/", "/api/v1/users", "/api/v1/save-geospatial-snapshot/"):
+    assert _limit_for(path) == default, path
