@@ -103,7 +103,9 @@ def test_child_mqtt_password_only_returned_to_superusers(admin, reader, remote_c
   url = url.format(pk=remote_child.pk)
 
   def body(user):
-    data = _client(user).get(url).json()
+    response = _client(user).get(url)
+    assert response.status_code == 200
+    data = response.json()
     return data["results"][0] if "results" in data else data
 
   assert "mqtt_password" not in body(reader)
