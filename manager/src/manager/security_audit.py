@@ -8,6 +8,7 @@ import re
 import uuid
 
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
+from django.db import transaction
 from django.dispatch import receiver
 from rest_framework import status
 from rest_framework.response import Response
@@ -16,7 +17,9 @@ from rest_framework.views import exception_handler as drfExceptionHandler, set_r
 securityLog = logging.getLogger('security')
 
 _CONTROL_CHARS = re.compile(r'[\x00-\x1f\x7f]')
-_MAX_VALUE_LENGTH = 128
+# Django usernames are up to 150 characters; truncating them would make two accounts that share a
+# prefix indistinguishable in the trail
+_MAX_VALUE_LENGTH = 150
 
 
 def clean(value):
@@ -43,8 +46,11 @@ def actingUser(request):
 
 
 def auditMutation(request, action, thingType, uid):
-  securityLog.info("REST %s %s %s by user=%s ip=%s", action, clean(thingType), clean(uid),
-                   actingUser(request), clientIp(request))
+  """Record a successful mutation once its transaction commits, so that a request that is rolled
+  back afterwards leaves no success record. The values are captured now, not at commit time."""
+  message = "REST %s %s %s by user=%s ip=%s" % (action, clean(thingType), clean(uid),
+                                               actingUser(request), clientIp(request))
+  transaction.on_commit(lambda: securityLog.info("%s", message))
 
 
 def auditTokenIssued(request, user):

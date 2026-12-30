@@ -87,27 +87,32 @@ def test_login_events_are_logged_without_password(caplog):
 
 
 @pytest.mark.django_db
-def test_rest_mutations_log_acting_user(caplog):
+def test_rest_mutations_log_acting_user(caplog, django_capture_on_commit_callbacks):
   admin = User.objects.create_superuser("rest-admin", password="x")
   factory = APIRequestFactory()
   view = api.ManageThing.as_view()
   with caplog.at_level(logging.INFO, logger='security'):
     request = factory.post("/api/v1/scene", {"name": "audited"}, format="json")
     force_authenticate(request, user=admin)
-    response = view(request, "scene")
+    with django_capture_on_commit_callbacks() as callbacks:
+      response = view(request, "scene")
     assert response.status_code == 201
+    assert "REST created" not in caplog.text  # nothing is recorded before the commit
+    for callback in callbacks:
+      callback()
     uid = str(response.data["uid"])
     assert "REST created scene" in caplog.text and "by user=rest-admin" in caplog.text
 
     caplog.clear()
     request = factory.delete(f"/api/v1/scene/{uid}")
     force_authenticate(request, user=admin)
-    assert view(request, "scene", uid).status_code == 200
+    with django_capture_on_commit_callbacks(execute=True):
+      assert view(request, "scene", uid).status_code == 200
     assert "REST deleted scene" in caplog.text and "by user=rest-admin" in caplog.text
 
 
 @pytest.mark.django_db(transaction=True)
-def test_unexpected_error_rolls_back_the_requests_writes():
+def test_unexpected_error_rolls_back_the_requests_writes(caplog):
   admin = User.objects.create_superuser("rollback-admin", "a@example.com", "Str0ng-Pass#word1")
   client = APIClient()
   client.force_authenticate(user=admin)
@@ -115,11 +120,13 @@ def test_unexpected_error_rolls_back_the_requests_writes():
   # replaces the exception, so the handler itself has to mark the transaction for rollback.
   # Production runs with ATOMIC_REQUESTS; the unit test settings do not.
   with patch.dict(connection.settings_dict, {'ATOMIC_REQUESTS': True}), \
-       patch.object(api, "auditMutation", side_effect=RuntimeError("boom after save")):
+       patch.object(api, "Response", side_effect=RuntimeError("boom after save")), \
+       caplog.at_level(logging.INFO, logger='security'):
     response = client.post("/api/v1/scene", {"name": "must-not-persist"}, format="json")
   assert response.status_code == 500
   assert response.json()["error"] == "Internal server error"
   assert not Scene.objects.filter(name="must-not-persist").exists()
+  assert "REST created" not in caplog.text
 
 
 def test_error_handler_survives_a_failing_user_lookup(caplog):
@@ -155,3 +162,8 @@ def test_successful_token_issue_is_audited_without_creating_a_session(caplog):
   assert "sessionid" not in client.cookies
   user.refresh_from_db()
   assert user.last_login is None
+
+
+def test_full_length_usernames_are_not_truncated():
+  name = "u" * 150
+  assert security_audit.clean(name) == name
