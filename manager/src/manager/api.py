@@ -515,7 +515,8 @@ class ManageThing(APIView):
     try:
       serializer.save()
     except IntegrityError:
-      logger.exception("Integrity error while saving %s", log.sanitize(thing_type))
+      # No exception text or traceback: the database error carries the failing row's values
+      logger.error("Integrity error while saving %s", log.sanitize(thing_type))
       raise ValidationError("The request conflicts with existing data.")
 
     return Response(

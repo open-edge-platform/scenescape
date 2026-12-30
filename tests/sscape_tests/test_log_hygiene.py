@@ -33,6 +33,19 @@ def test_log_throttle_limits_per_key_and_bounds_keys():
   assert expired.allow("a") == (True, 0)
 
 
+def test_log_throttle_overflow_bucket_expires_as_a_whole():
+  clock = [0.0]
+  with patch.object(log.time, "monotonic", lambda: clock[0]):
+    throttle = log.LogThrottle(interval=10, max_keys=2)
+    outcomes = []
+    for when, key in ((0, "a"), (0, "b"), (1, "c"), (10.1, "c"), (10.9, "c"), (11.0, "c")):
+      clock[0] = when
+      outcomes.append(throttle.allow(key)[0])
+  # "c" first goes through the shared overflow bucket at t=1: it must not log again before
+  # that bucket's interval has passed (t=11), even though "a" and "b" expire at t=10
+  assert outcomes == [True, True, True, False, False, True]
+
+
 def test_mqtt_callback_error_flood_logs_bounded_and_sanitized():
   pubsub = PubSub.__new__(PubSub)
 
@@ -49,3 +62,27 @@ def test_mqtt_callback_error_flood_logs_bounded_and_sanitized():
   message = error.call_args.args[0]
   assert "\n" not in message
   assert "secret detail" not in message
+
+
+def test_mqtt_callback_error_throttle_is_per_callback_not_per_name():
+  pubsub = PubSub.__new__(PubSub)
+  other_pubsub = PubSub.__new__(PubSub)
+
+  def make_callback():
+    # Same __name__ ("callback") for every instance, like the lambdas made per catalog
+    def callback(client, userdata, message):
+      raise ValueError("boom")
+    return callback
+
+  first, second = make_callback(), make_callback()
+  assert first.__name__ == second.__name__
+  wrapped = [pubsub.wrapCallback(first), pubsub.wrapCallback(second),
+             other_pubsub.wrapCallback(first)]
+  with patch.object(mqtt, "_callbackErrorThrottle", log.LogThrottle(interval=1000)), \
+       patch.object(mqtt.log, "error") as error:
+    for _ in range(20):
+      for call in wrapped:
+        call(None, None, SimpleNamespace(topic="a/b"))
+
+  # one report for each distinct (client, callback) pair, the repeats are suppressed
+  assert error.call_count == 3

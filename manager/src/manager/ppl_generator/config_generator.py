@@ -8,8 +8,10 @@ import re
 from pathlib import Path
 import cv2
 import numpy as np
-from .common_types import PipelineGenerationValueError
+from .common_types import PipelineConfigurationError, PipelineGenerationValueError
 from .pipeline_generator import PipelineGenerator
+
+DEFAULT_MODEL_CONFIG = 'model_config.json'
 
 def load_model_config(modelconfig_name=None):
   """Load model-config JSON from MODEL_CONFIGS_FOLDER.
@@ -21,7 +23,7 @@ def load_model_config(modelconfig_name=None):
   configs_folder = Path(
     os.environ.get('MODEL_CONFIGS_FOLDER', '/models/model_configs')).resolve()
   # `or` handles empty/None names the same way create-time defaults do
-  filename = Path(modelconfig_name or 'model_config.json').name
+  filename = Path(modelconfig_name or DEFAULT_MODEL_CONFIG).name
   if not filename or filename in ('.', '..'):
     raise PipelineGenerationValueError("Model config filename cannot be empty.")
 
@@ -32,27 +34,30 @@ def load_model_config(modelconfig_name=None):
     raise PipelineGenerationValueError("Invalid model config path.") from e
 
   if not model_config_path.is_file():
-    raise PipelineGenerationValueError(
-      f"Model config file '{filename}' does not exist.")
+    # A name chosen by the caller is a bad request; the default file is part of the deployment
+    error_class = PipelineConfigurationError if filename == DEFAULT_MODEL_CONFIG \
+        else PipelineGenerationValueError
+    raise error_class(f"Model config file '{filename}' does not exist.")
 
+  # The file exists, so anything wrong with its content or access is a server-side problem
   try:
     with open(model_config_path, 'r') as f:
       model_config = json.load(f)
   except json.JSONDecodeError as e:
-    raise PipelineGenerationValueError(
+    raise PipelineConfigurationError(
       "Model config file is not valid JSON.") from e
   except OSError as e:
-    raise PipelineGenerationValueError(
+    raise PipelineConfigurationError(
       "Unable to read model config file.") from e
 
   # Enforce the expected {model_name: {params: ...}} shape so malformed
   # (but JSON-valid) configs fail with a clear message instead of crashing later.
   if not isinstance(model_config, dict):
-    raise PipelineGenerationValueError(
+    raise PipelineConfigurationError(
       "Model config file must contain a JSON object mapping model names to their config.")
   for model_name, entry in model_config.items():
     if not isinstance(entry, dict):
-      raise PipelineGenerationValueError(
+      raise PipelineConfigurationError(
         f"Model config entry for '{model_name}' must be a JSON object.")
 
   return model_config

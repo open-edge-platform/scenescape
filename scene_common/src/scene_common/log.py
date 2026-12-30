@@ -76,10 +76,14 @@ class LogThrottle:
     calls dropped for this key since the last allowed one."""
     now = time.monotonic()
     with self._lock:
-      if key not in self._last and len(self._last) >= self.max_keys:
-        self._evictExpired(now)
+      if key not in self._last:
         if len(self._last) >= self.max_keys:
-          key = None  # table still full: all further new keys share one bucket
+          self._evictExpired(now)
+        # Unseen keys share one bucket while the table is full and until that bucket's
+        # interval has passed, so a key never logs again earlier than `interval` after
+        # it was last let through
+        if len(self._last) >= self.max_keys or self._isRecent(None, now):
+          key = None
       if self._isRecent(key, now):
         self._suppressed[key] = self._suppressed.get(key, 0) + 1
         return False, 0

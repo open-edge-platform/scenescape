@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from manager.ppl_generator import config_generator
+from manager.ppl_generator import PipelineConfigurationError, PipelineGenerationValueError, config_generator
 from manager.kubeclient import KubeClient
 
 
@@ -68,3 +68,27 @@ def test_startup_camera_track_topic(monkeypatch, scene_uid):
     assert payload['track_topic'] == f'scenescape/regulated/scene/{scene_uid}'
   else:
     assert 'track_topic' not in payload
+
+
+@pytest.fixture
+def config_folder(monkeypatch, tmp_path):
+  monkeypatch.setenv('MODEL_CONFIGS_FOLDER', str(tmp_path))
+  return tmp_path
+
+
+def test_missing_default_model_config_is_a_configuration_error(config_folder):
+  with pytest.raises(PipelineConfigurationError, match='does not exist'):
+    config_generator.load_model_config(None)
+
+
+@pytest.mark.parametrize('content', ['{not json', '[]', '{"model": 1}'])
+def test_unusable_model_config_file_is_a_configuration_error(config_folder, content):
+  (config_folder / 'custom.json').write_text(content, encoding='utf-8')
+  with pytest.raises(PipelineConfigurationError):
+    config_generator.load_model_config('custom.json')
+
+
+def test_missing_named_model_config_is_a_request_error(config_folder):
+  with pytest.raises(PipelineGenerationValueError, match='does not exist') as raised:
+    config_generator.load_model_config('chosen-by-client.json')
+  assert not isinstance(raised.value, PipelineConfigurationError)

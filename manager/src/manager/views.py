@@ -42,7 +42,8 @@ from rest_framework.authentication import SessionAuthentication, TokenAuthentica
 
 from manager.api import IsAdminOrReadOnly
 from manager import osm_query, osm_roi
-from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
+from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineConfigurationError, \
+  PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
   reconcile_pipeline_cameras, sync_vippet_pipelines
 from manager.models import Scene, ChildScene, \
@@ -1393,6 +1394,10 @@ def generate_camera_pipeline(request, sensor_id):
       "pipeline": pipeline,
       "success": True
     })
+  # a broken or missing server-side model config is not the client's fault
+  except PipelineConfigurationError as e:
+    log.error(f"Pipeline generation configuration error: {log.sanitize(e)}")
+    return JsonResponse({"error": "Error generating pipeline"}, status=500)
   # error messages specific for pipeline generation are controlled and should be relayed to user
   except (PipelineGenerationValueError, PipelineGenerationNotImplementedError) as e:
     log.warning(f"Pipeline generation error: {log.sanitize(e)}")

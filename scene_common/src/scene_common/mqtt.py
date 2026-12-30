@@ -298,6 +298,12 @@ class PubSub(_PubSubTopicBase):
     """Wraps callback functions that are a passed into the internal client object so that
        callbacks can make use of the PubSub object instead of the default client.
     """
+    name = getattr(function, '__name__', str(function))
+    # Throttle per client and callback object, not per topic (topics are attacker-chosen) and
+    # not per name (several callbacks can share one, e.g. lambdas). Ids keep the throttle table
+    # from holding references to callbacks; the wrapper keeps both objects alive meanwhile.
+    throttleKey = (id(self), id(function))
+
     def wrapper(*args, **kwargs):
       modified_args = list(args)
       modified_args[0] = self
@@ -309,9 +315,7 @@ class PubSub(_PubSubTopicBase):
         if not hasattr(message, 'topic'):
           raise
         topic = message.topic
-        name = getattr(function, '__name__', str(function))
-        # Throttle per callback, not per topic: topics are attacker-chosen.
-        allowed, suppressed = _callbackErrorThrottle.allow(name)
+        allowed, suppressed = _callbackErrorThrottle.allow(throttleKey)
         if allowed:
           log.error(f"Exception in MQTT callback {name}"
                     f"{f' (topic {log.sanitize(topic)})' if topic else ''}: {type(e).__name__}"
