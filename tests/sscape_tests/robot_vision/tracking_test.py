@@ -698,6 +698,32 @@ class TestComputePixelsToMeterPlane(unittest.TestCase):
         self.assertAlmostEqual(ref_result[3], cpp_result[3], delta=tolerance,
                               msg=f"Height mismatch for ({x}, {y}, {width}, {height})")
 
+  def test_non_contiguous_inputs_match_contiguous(self):
+    """Transposed, sliced and Fortran-ordered inputs must give the same result as C-contiguous ones."""
+    intrinsics = np.array([[800.0, 0.0, 320.0],
+                           [0.0, 810.0, 240.0],
+                           [0.0, 0.0, 1.0]], dtype=np.float64)
+    distortion = np.array([0.1, -0.2, 0.01, -0.005, 0.05], dtype=np.float64)
+    expected = tracking.compute_pixels_to_meter_plane(100, 150, 50, 100, intrinsics, distortion)
+
+    padded = np.zeros((3, 6))
+    padded[:, ::2] = intrinsics
+    wide = np.zeros(10)
+    wide[::2] = distortion
+    variants = {
+      "transposed": (np.ascontiguousarray(intrinsics.T).T, distortion),
+      "fortran": (np.asfortranarray(intrinsics), distortion),
+      "strided": (padded[:, ::2], wide[::2]),
+      "float32": (intrinsics.astype(np.float32), distortion.astype(np.float32)),
+    }
+    for name, (k, d) in variants.items():
+      with self.subTest(variant=name):
+        self.assertFalse(k.flags.c_contiguous and name != "float32")
+        result = tracking.compute_pixels_to_meter_plane(100, 150, 50, 100, k, d)
+        batch = tracking.compute_pixels_to_meter_plane_batch([(100, 150, 50, 100)], k, d)
+        np.testing.assert_allclose(result, expected, atol=1e-9)
+        np.testing.assert_allclose(batch[0], expected, atol=1e-9)
+
   def test_batch_vs_single_implementation(self):
     """
     Test that the batch processing function produces the same results as

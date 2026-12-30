@@ -50,8 +50,7 @@ def create_camera_detection_message(camera_id="atag-qcam1", timestamp=None, obje
   """Create a valid camera detection message matching camera-data.schema.json."""
   # Use current timestamp to avoid lag detection dropping the message
   if timestamp is None:
-    timestamp = datetime.now(timezone.utc).strftime(
-      "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
   detection = {"id": object_id}
   if translation is None:
     if bbox is None:
@@ -97,8 +96,7 @@ def send_detection_sequence(client, count=5, interval_ms=67):
   for i in range(count):
     detection = create_camera_detection_message(object_id=1)
     validate_camera_input(detection)
-    result = client.publish(camera_input_topic(
-      detection["id"]), json.dumps(detection), qos=1)
+    result = client.publish(camera_input_topic(detection["id"]), json.dumps(detection), qos=1)
     result.wait_for_publish()
     timestamps.append(detection["timestamp"])
     if i < count - 1:
@@ -173,8 +171,7 @@ def test_mqtt_connection_resilience(tracker_service_delayed_broker):
   docker = tracker_service_delayed_broker["docker"]
 
   # Phase 1: Verify tracker is NOT ready (broker stopped by fixture)
-  wait(lambda: not is_tracker_ready(docker),
-       timeout_seconds=5, sleep_seconds=0.2)
+  wait(lambda: not is_tracker_ready(docker), timeout_seconds=5, sleep_seconds=0.2)
   print("\nPhase 1: Tracker correctly reports not ready (no broker)")
 
   # Phase 2: Start broker, verify tracker connects
@@ -186,8 +183,7 @@ def test_mqtt_connection_resilience(tracker_service_delayed_broker):
   # Phase 3: Stop broker, verify tracker becomes not ready
   print("Phase 3: Stopping broker...")
   docker.compose.stop(services=["broker"])
-  wait(lambda: not is_tracker_ready(docker),
-       timeout_seconds=10, sleep_seconds=0.2)
+  wait(lambda: not is_tracker_ready(docker), timeout_seconds=10, sleep_seconds=0.2)
   print("Phase 3: Tracker detected broker disconnect")
 
   # Phase 4: Restart broker, verify tracker reconnects
@@ -246,8 +242,7 @@ def test_mqtt_message_flow(tls_tracker_service):
       sleep_seconds=POLL_INTERVAL
     )
 
-    # Validate output against schema
-    validate_scene_output(received_messages[0])
+    validate_scene_output(received_messages[0])  # Validate output against schema
     print("Phase 2: Message flow verified over TLS")
   finally:
     client.loop_stop()
@@ -332,25 +327,19 @@ def test_tracking_produces_reliable_tracks(tls_tracker_service):
 
     # Additional type assertions
     track = track_message["objects"][0]
-    assert isinstance(track["id"], str), f"Track id should be str, got {
-      type(track['id'])}"
+    assert isinstance(track["id"], str), f"Track id should be str, got {type(track['id'])}"
     parsed_uuid = uuid.UUID(track["id"])  # Raises ValueError if not valid UUID
-    assert parsed_uuid.version == 4, f"Track id should be UUID v4, got version {
-      parsed_uuid.version}"
-    assert track["category"] == "thing", f"Category should be 'thing', got {
-      track['category']}"
+    assert parsed_uuid.version == 4, f"Track id should be UUID v4, got version {parsed_uuid.version}"
+    assert track["category"] == "thing", f"Category should be 'thing', got {track['category']}"
     assert len(track["translation"]) == 3, "Translation should have 3 elements"
     assert len(track["velocity"]) == 3, "Velocity should have 3 elements"
-    assert len(track["angular_velocity"]
-               ) == 3, "Angular velocity should have 3 elements"
+    assert len(track["angular_velocity"]) == 3, "Angular velocity should have 3 elements"
     assert track["angular_velocity"][0] == 0.0 and track["angular_velocity"][1] == 0.0
     assert len(track["size"]) == 3, "Size should have 3 elements"
-    assert len(track["rotation"]
-               ) == 4, "Rotation should have 4 elements (quaternion)"
+    assert len(track["rotation"]) == 4, "Rotation should have 4 elements (quaternion)"
     assert "uncertainty" not in track, "Uncertainty is published only with the observation processor"
 
-    print(f"Track validated: id={track['id']
-                                 }, position={track['translation']}")
+    print(f"Track validated: id={track['id']}, position={track['translation']}")
     print("\nTracking test passed")
 
   finally:
@@ -401,8 +390,7 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
 
   try:
     client.subscribe(topic_scene_output, qos=1)
-    assert subscribed.wait(
-      timeout=5), "MQTT scene-output subscription was not acknowledged"
+    assert subscribed.wait(timeout=5), "MQTT scene-output subscription was not acknowledged"
 
     # Send detections to real dual-camera scene
     metadata_qcam1 = {
@@ -418,8 +406,7 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
     # The scheduler dispatches every 66 ms. Publish both cameras back-to-back
     # and repeat faster than the dispatch period so each chunk sees both feeds.
     for i in range(40):
-      timestamp = datetime.now(timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+      timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
       det_qcam1 = create_camera_detection_message(
         camera_id="fusion-cam-1",
@@ -468,8 +455,7 @@ def test_multicamera_metadata_fusion_e2e(tls_tracker_service_with_fusion_scene,
         for obj in msg.get("objects", [])
       ]
       pytest.fail(
-        f"No fused metadata received; last observed metadata: {
-          observed_metadata[-10:]}"
+        f"No fused metadata received; last observed metadata: {observed_metadata[-10:]}"
       )
 
     candidate_message = None
@@ -508,8 +494,7 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
   certs = tls_tracker_service_with_fusion_scene["certs"]
   host, port = get_broker_host(docker, port=8883)
 
-  # SciPy reference in transformation_reference.json
-  expected_yaw = 0.17925653649531559
+  expected_yaw = 0.17925653649531559  # SciPy reference in transformation_reference.json
   sensor_rotation = [0.0, -math.sin(0.35), 0.0, math.cos(0.35)]
   received_messages = []
   subscribed = threading.Event()
@@ -537,8 +522,7 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
   topic_scene_output = "scenescape/data/scene/fusion-test-scene/thing"
   try:
     client.subscribe(topic_scene_output, qos=1)
-    assert subscribed.wait(
-      timeout=5), "MQTT scene-output subscription was not acknowledged"
+    assert subscribed.wait(timeout=5), "MQTT scene-output subscription was not acknowledged"
 
     for frame in range(40):
       message = create_camera_detection_message(
@@ -549,8 +533,7 @@ def test_rotated_3d_detection_publishes_world_yaw(tls_tracker_service_with_fusio
         rotation=sensor_rotation,
       )
       validate_camera_input(message)
-      result = client.publish(camera_input_topic(
-        "fusion-cam-1"), json.dumps(message), qos=1)
+      result = client.publish(camera_input_topic("fusion-cam-1"), json.dumps(message), qos=1)
       result.wait_for_publish()
       if frame < 39:
         time.sleep(0.04)

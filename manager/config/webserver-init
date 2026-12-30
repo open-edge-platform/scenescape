@@ -58,9 +58,9 @@ if [ -z "${BROKERROOTCERT}" ] ; then
     fi
 fi
 if [ -n "${BROKERROOTCERT}" ] ; then
-    CERTFILE=${WSHOME}/$(basename ${BROKERROOTCERT})
-    cp ${BROKERROOTCERT} ${CERTFILE}
-    echo "export BROKERROOTCERT=${CERTFILE}" >> /etc/apache2/envvars
+    CERTFILE=${WSHOME}/$(basename "${BROKERROOTCERT}")
+    cp "${BROKERROOTCERT}" "${CERTFILE}"
+    printf 'export BROKERROOTCERT=%q\n' "${CERTFILE}" >> /etc/apache2/envvars
 fi
 
 # In Kubernetes, serve the /mqtt proxy on port 80 as well, to use behind reverse proxies
@@ -68,8 +68,18 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     sed -i '/<\/VirtualHost>/i \
     SSLProxyEngine on \
     SSLProxyCACertificateFile /run/secrets/certs/scenescape-ca.pem \
+    SSLProxyCheckPeerName on \
+    SSLProxyVerify require \
+    ErrorDocument 500 "Internal server error" \
+    ErrorDocument 502 "Service temporarily unavailable" \
+    ErrorDocument 503 "Service temporarily unavailable" \
+    ErrorDocument 504 "Service temporarily unavailable" \
     ProxyPass /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
     ProxyPassReverse /api/v1/mapping/ https://mapping.scenescape.intel.com:8444/v1/ \
+    <Proxy "wss://broker.scenescape.intel.com:1884/"> \
+    SSLProxyCACertificateFile /run/secrets/certs/scenescape-ca.pem \
+    SSLProxyVerifyDepth 1 \
+    </Proxy> \
     ProxyPass /mqtt wss://broker.scenescape.intel.com:1884/ \
     ProxyPassReverse /mqtt wss://broker.scenescape.intel.com:1884/ \
     ProxyPass /api/v1/autocalibration/ https://autocalibration.scenescape.intel.com:8443/v1/ \
@@ -79,6 +89,22 @@ if [ -n "${KUBERNETES_SERVICE_HOST}" ] ; then
     ProxyPassReverse wss://autocalibration.scenescape.intel.com:8443/v1/socket.io/ \
     </Location> \
         WSGIPassAuthorization On' /etc/apache2/sites-available/000-default.conf
+fi
+
+# Verify the broker against the CA given with --brokerrootcert (it can differ from the
+# internal CA used for mapping and autocalibration). The domain is not matched on purpose:
+# the image build rewrites scenescape.intel.com to CERTDOMAIN in default-ssl.conf. Runs
+# before the broker host rewrite below.
+if [ -n "${CERTFILE}" ] ; then
+    # Fixed file name for Apache: the original name may contain characters (space, &, #, \)
+    # that are special in an Apache path or in the sed replacement below.
+    APACHE_BROKER_CA=${WSHOME}/broker-root-ca.pem
+    if [ ! "${CERTFILE}" -ef "${APACHE_BROKER_CA}" ] ; then
+        cp "${CERTFILE}" "${APACHE_BROKER_CA}"
+    fi
+    for CONF in default-ssl.conf 000-default.conf ; do
+        sed -i "/<Proxy \"wss:\/\/broker\./,/<\/Proxy>/ s#SSLProxyCACertificateFile .*#SSLProxyCACertificateFile ${APACHE_BROKER_CA}#" /etc/apache2/sites-available/${CONF}
+    done
 fi
 
 # Change broker ProxyPass in default-ssl.conf to be dynamic

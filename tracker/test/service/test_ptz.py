@@ -93,10 +93,8 @@ class PositioningDriver:
     self._threads = []
 
   def publish_status(self, session_start):
-    payload = {"resolver_id": RESOLVER_ID,
-               "status": "online", "timestamp": iso(session_start)}
-    self.client.publish(STATUS_TOPIC, json.dumps(payload),
-                        qos=1, retain=True).wait_for_publish()
+    payload = {"resolver_id": RESOLVER_ID, "status": "online", "timestamp": iso(session_start)}
+    self.client.publish(STATUS_TOPIC, json.dumps(payload), qos=1, retain=True).wait_for_publish()
 
   def _pose(self, now):
     self.sequence += 1
@@ -116,8 +114,7 @@ class PositioningDriver:
                     "reprojection_rms_px": 1.0},
       })
     else:
-      payload.update(
-        {"valid": False, "invalid_reason": "invalid_pose", "reason_detail": "moving"})
+      payload.update({"valid": False, "invalid_reason": "invalid_pose", "reason_detail": "moving"})
     return payload
 
   def _poses(self):
@@ -128,13 +125,11 @@ class PositioningDriver:
 
   def _detections(self):
     while not self._stop.is_set():
-      acquired = datetime.now(timezone.utc) - \
-        timedelta(seconds=ACQUISITION_DELAY_S)
+      acquired = datetime.now(timezone.utc) - timedelta(seconds=ACQUISITION_DELAY_S)
       for camera_id in (SOURCE_ID, UNASSIGNED_ID):
         message = {"id": camera_id, "timestamp": iso(acquired),
                    "objects": {"thing": [{"id": 1, "bounding_box_px": DETECTION_BOX}]}}
-        self.client.publish(
-          f"scenescape/data/camera/{camera_id}", json.dumps(message), qos=0)
+        self.client.publish(f"scenescape/data/camera/{camera_id}", json.dumps(message), qos=0)
       self._stop.wait(DETECTION_PERIOD_S)
 
   def start(self):
@@ -161,8 +156,7 @@ def ptz_service(tls_certs, mode_env):
     f"TLS_CLIENT_KEY_FILE={tls_certs.client.key_path}\n"
     + PTZ_ENV + mode_env)
   docker = DockerClient(
-    compose_files=[service_dir / "compose.yml",
-                   service_dir / "compose.override.yml"],
+    compose_files=[service_dir / "compose.yml", service_dir / "compose.override.yml"],
     compose_project_name=project_name,
     compose_project_directory=str(service_dir),
     compose_env_files=[str(env_file)],
@@ -295,8 +289,7 @@ def test_shadow_keeps_static_tracking_and_records_decisions(ptz_shadow):
     driver.stop()
     output.close()
 
-  records = [r for r in shadow_records(
-    ptz_shadow) if r["source_id"] == SOURCE_ID]
+  records = [r for r in shadow_records(ptz_shadow) if r["source_id"] == SOURCE_ID]
   assert all(r["run_id"] == "service-shadow" and r["profile"] == "tracker"
              and r["mode"] == "shadow" for r in records)
   assert any(r["reason_detail"] == "moving" for r in records)
