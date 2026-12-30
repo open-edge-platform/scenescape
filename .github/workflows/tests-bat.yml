@@ -200,6 +200,27 @@ jobs:
             echo "### scan without /dev/dri"
             docker run --rm --entrypoint bash -e PYTHONFAULTHANDLER=1 -e GST_REGISTRY=/tmp/reg.bin "$IMG" \
               -c 'gst-inspect-1.0 python > /tmp/nodri.txt 2>&1; echo "rc=$?"; grep -cE "Caught a segmentation" /tmp/nodri.txt' 2>&1
+            echo "### filesystem of the bind-mounted plugin dir"
+            P="$PWD/dlstreamer-pipeline-server/user_scripts/gstplugins"
+            findmnt -T "$P" 2>&1; df -T "$P" 2>&1; stat -c '%A %U:%G %i' "$P" 2>&1; ls -la "$P" 2>&1 | head -20
+            docker version 2>&1 | grep -iE "^ *(Version|containerd|runc)" | head -8
+            echo "### scan variants: which condition triggers the libgstpython segfault"
+            scan_variant() { # name, extra docker args...
+              name=$1; shift
+              docker run --rm --entrypoint bash --device /dev/dri "$@" \
+                -e PYTHONFAULTHANDLER=1 -e GST_DEBUG=python:6,GST_PLUGIN_LOADING:5 -e GST_REGISTRY=/tmp/reg.bin "$IMG" \
+                -c 'export GST_PLUGIN_PATH="$GST_PLUGIN_PATH:/home/sscape"; gst-inspect-1.0 sscape_timestamp_capture 2>&1' \
+                > "reports/dlsps_variant_$name.txt" 2>&1
+              echo "variant $name: rc=$? segfaults=$(grep -c 'Caught a segmentation' "reports/dlsps_variant_$name.txt") element_found=$(grep -c '^Factory Details' "reports/dlsps_variant_$name.txt")"
+            }
+            E=$(mktemp -d); C=$(mktemp -d); cp -r "$P"/. "$C"/; chmod -R a+rX "$E" "$C" # mktemp dirs are 0700; the container runs as uid 1999
+            scan_variant no_mount_no_dir
+            scan_variant bind_repo_dir -v "$P:/home/sscape/python:ro"
+            scan_variant bind_empty_dir -v "$E:/home/sscape/python:ro"
+            scan_variant bind_copy_in_tmp -v "$C:/home/sscape/python:ro"
+            scan_variant bind_repo_dir_rw -v "$P:/home/sscape/python"
+            scan_variant tmpfs_dir_empty --tmpfs /home/sscape/python
+            rm -rf "$E" "$C"
             for i in 1 2 3; do
               echo "### plugin scan attempt $i (fresh registry, as the DLSPS2 validator does)"
               docker run --rm --entrypoint bash --device /dev/dri --group-add 109 --group-add 110 --group-add 992 \
