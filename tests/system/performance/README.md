@@ -9,12 +9,14 @@ This test checks whether the system's performance holds up over a long run.
 
 ## Description
 
-Starts Scenescape and every 60 seconds samples:
+Starts Scenescape and publishes synthetic camera detections for every
+camera in the scene: 10 frames/sec per camera, 5 people per frame walking
+back and forth. The fixed input rate makes the load on Scenescape the same on every host. Every 60 seconds the test samples:
 
-- MQTT message throughput (messages/sec across all topics)
-- MQTT delivery latency (the gap between the timestamp a publisher stamped on
-  a message and the time it reached the test subscriber, capped at 200
-  samples per cycle)
+- MQTT message throughput (messages/sec of Scenescape output)
+- MQTT delivery latency (the gap between the timestamp on the original
+  detection and the time the output message reached the test subscriber,
+  capped at 200 samples per cycle)
 - CPU and Memory usage of the deployment's containers.
 - REST API response latency (5 `getScenes` round-trips per cycle, to build a
   latency distribution rather than a single sample)
@@ -23,7 +25,7 @@ Samples from a warm-up period are discarded. The test watches for the
 distinct ways a long run can go wrong:
 
 1. **Liveness** — the test fails if throughput falls below 1 msg/sec in any
-   cycle. The demo plays a fixed video loop, so throughput has a known,
+   cycle. The synthetic input never stops, so throughput has a known,
    stable floor.
 2. **Variability growth** — the post-warmup samples are split into an early
    half and a late half; the standard deviation of MQTT throughput, CPU, and
@@ -47,9 +49,8 @@ distinct ways a long run can go wrong:
    1000 latency samples (roughly 3.5 hours), below which a "p99.9" is just
    the largest value observed.
 6. **MQTT pipeline latency** — the same percentile and tail-growth checks as
-   above, applied to how long messages take to travel from publisher to
-   subscriber. This measures the end-to-end responsiveness of the pipeline
-   itself.
+   above, applied to how long a detection takes to come out of Scenescape
+   and reach the subscriber.
 
 The statistical checks require at least 40 post-warmup samples, so the run
 must be at least roughly 45 minutes long. Below that the test fails.
