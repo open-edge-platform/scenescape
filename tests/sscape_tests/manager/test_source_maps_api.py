@@ -126,7 +126,7 @@ def test_invalid_artifact_metadata_returns_controlled_400(client, scene, manifes
 
 
 def test_unclassified_mapping_errors_do_not_disclose_internal_details(client, scene, monkeypatch):
-  def fail(*args):
+  def fail(*args, **kwargs):
     raise mapping_store.MappingStoreError("/private/internal/file: database failure", 409)
   monkeypatch.setattr("manager.api.store_artifact", fail)
   response = _put(client, scene, "keyframes", {"frames.bin": b"x"})
@@ -147,7 +147,7 @@ def test_digest_mismatch_and_conflict_return_actionable_errors(client, scene, mo
   response = _put(client, scene, "keyframes", {"frames.bin": b"x"}, sha256="0" * 64)
   assert response.status_code == 400
   assert response.json() == {"error": "sha256 does not match the uploaded zip"}
-  def conflict(*args):
+  def conflict(*args, **kwargs):
     raise mapping_store.MappingConflict()
   monkeypatch.setattr("manager.api.store_artifact", conflict)
   response = _put(client, scene, "keyframes", {"frames.bin": b"x"})
@@ -161,9 +161,9 @@ def test_artifact_upload_owns_transaction_even_with_atomic_requests(client, scen
   settings.DATABASES["default"]["ATOMIC_REQUESTS"] = True
   original = mapping_store.store_artifact
   states = []
-  def store(*args):
+  def store(*args, **kwargs):
     states.append(connection.in_atomic_block)
-    return original(*args)
+    return original(*args, **kwargs)
   monkeypatch.setattr("manager.api.store_artifact", store)
   assert _put(client, scene, "keyframes", {"frames.bin": b"x"}).status_code == 200
   assert states == [False]

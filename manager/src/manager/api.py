@@ -35,7 +35,7 @@ from manager.mapping_store import (
   store_artifact, validate_slug, MAX_ARTIFACT_BYTES,
 )
 from manager.scene_archive import SceneArchiveSerializer
-from manager.security_audit import auditedMutation, auditTokenIssued
+from manager.security_audit import auditedMutation, auditRecord, auditTokenIssued
 from scene_common.timestamp import get_epoch_time, get_iso_time
 from scene_common.mqtt import PubSub
 from scene_common.options import *
@@ -241,15 +241,16 @@ class SceneMappingArtifactView(APIView):
     tmp_path = None
     try:
       tmp_path = _spool_upload(upload)
-      with auditedMutation(request, "uploaded", "mapping-artifact", f"{scene_id}/{method}"):
-        artifact = store_artifact(
-          scene,
-          method,
-          tmp_path,
-          str(sha256),
-          request.data.get("fiducials"),
-          str(request.data.get("contributor") or ""),
-        )
+      # The store commits in its own transaction, so the audit record is queued there
+      artifact = store_artifact(
+        scene,
+        method,
+        tmp_path,
+        str(sha256),
+        request.data.get("fiducials"),
+        str(request.data.get("contributor") or ""),
+        on_commit=auditRecord(request, "uploaded", "mapping-artifact", f"{scene_id}/{method}"),
+      )
     except MappingStoreError as exc:
       logger.warning(f"Failed to store mapping artifact for scene={scene_id} method={method}: {exc}")
       return Response({"error": exc.public_message}, status=exc.status)
@@ -268,10 +269,8 @@ class SceneMappingArtifactView(APIView):
     if scene is None:
       return Response(status=status.HTTP_404_NOT_FOUND)
     try:
-      with auditedMutation(request, "deleted", "mapping-artifact", f"{scene_id}/{method}") as audit:
-        removed = delete_artifact(scene, method)
-        if not removed:
-          audit.cancel()
+      removed = delete_artifact(
+        scene, method, on_commit=auditRecord(request, "deleted", "mapping-artifact", f"{scene_id}/{method}"))
     except DjangoValidationError as exc:
       return Response({"error": "; ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
     if not removed:

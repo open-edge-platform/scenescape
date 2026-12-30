@@ -573,3 +573,31 @@ def test_explicit_artifact_delete_is_deferred_and_rollback_safe(
     mapping_store.delete_artifact(scene, "keyframes")
     assert os.path.isfile(path)
   assert not os.path.exists(path)
+
+
+def test_artifact_on_commit_hook_runs_first_and_only_when_a_zip_was_deleted(
+    scene, tmp_path, django_capture_on_commit_callbacks):
+  _store(scene, "keyframes", tmp_path, {"frames.bin": b"x"})
+  calls = []
+  with django_capture_on_commit_callbacks(execute=False) as callbacks:
+    assert mapping_store.delete_artifact(scene, "keyframes", on_commit=lambda: calls.append("hook"))
+  # queued ahead of the file cleanup, so a failing cleanup cannot skip it
+  assert len(callbacks) > 1
+  callbacks[0]()
+  assert calls == ["hook"]
+
+  calls.clear()
+  with django_capture_on_commit_callbacks(execute=True):
+    assert mapping_store.delete_artifact(scene, "keyframes", on_commit=lambda: calls.append("hook")) is False
+  assert calls == []
+
+  with django_capture_on_commit_callbacks(execute=False) as callbacks:
+    _store_with_hook(scene, "keyframes", tmp_path, lambda: calls.append("stored"))
+  callbacks[0]()
+  assert calls == ["stored"]
+
+
+def _store_with_hook(scene, method, tmp_path, hook):
+  path = tmp_path / "hooked.zip"
+  sha = _zip(path, {"frames.bin": b"y"})
+  return mapping_store.store_artifact(scene, method, str(path), sha, None, "tester", on_commit=hook)

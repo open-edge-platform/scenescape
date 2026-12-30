@@ -248,8 +248,10 @@ def download_digest(artifact):
   return sha256_file(path)
 
 
-def store_artifact(scene, method, zip_path, sha256, fiducials, contributor):
-  """Replace an artifact in an upload-owned durable transaction; nesting is unsupported."""
+def store_artifact(scene, method, zip_path, sha256, fiducials, contributor, on_commit=None):
+  """Replace an artifact in an upload-owned durable transaction; nesting is unsupported.
+
+  ``on_commit`` is queued first in that transaction, ahead of the file-cleanup callbacks."""
   try:
     validate_slug(method)
   except ValidationError as exc:
@@ -278,16 +280,18 @@ def store_artifact(scene, method, zip_path, sha256, fiducials, contributor):
     fiducials=fiducials, manifest=manifest, contributor=contributor,
   )
   try:
-    _save_artifact(artifact, zip_path)
+    _save_artifact(artifact, zip_path, on_commit)
   except (OperationalError, IntegrityError) as exc:
     raise MappingConflict() from exc
   return artifact
 
 
-def _save_artifact(artifact, zip_path):
+def _save_artifact(artifact, zip_path, on_commit=None):
   """Own the commit boundary: an enclosing rollback cannot orphan the new ZIP."""
   try:
     with transaction.atomic(durable=True):
+      if on_commit:
+        transaction.on_commit(on_commit, robust=True)
       scene = artifact.scene
       method = artifact.method
       _lock_scene(scene.pk, nowait=True)
@@ -494,11 +498,15 @@ def delete_source_map(scene, source_map):
     current.delete()
 
 
-def delete_artifact(scene, method):
-  """Delete the current ZIP for ``method`` without removing its mesh."""
+def delete_artifact(scene, method, on_commit=None):
+  """Delete the current ZIP for ``method`` without removing its mesh.
+
+  ``on_commit`` runs after commit, ahead of the file-cleanup callbacks, only if a ZIP was deleted."""
   validate_slug(method)
   with transaction.atomic():
     locked_scene = _lock_scene(scene.pk, nowait=False)
+    if on_commit:
+      transaction.on_commit(lambda: on_commit() if deleted else None, robust=True)
     deleted, _ = SceneMappingArtifact.objects.filter(scene=locked_scene, method=method).delete()
   return deleted > 0
 

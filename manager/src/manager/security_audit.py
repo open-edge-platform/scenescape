@@ -57,6 +57,18 @@ class _Outcome:
     self.cancelled = True
 
 
+def auditRecord(request, action, thingType, uid):
+  """Snapshot actor and address now and return a function that writes the record. Use it where the
+  commit is owned by the code that performs the write: queue the function with
+  `transaction.on_commit(..., robust=True)` ahead of that code's own commit callbacks."""
+  actor, address, thing = actingUser(request), clientIp(request), clean(thingType)
+
+  def emit():
+    securityLog.info("REST %s %s %s by user=%s ip=%s", action, thing,
+                     clean(uid() if callable(uid) else uid), actor, address)
+  return emit
+
+
 @contextmanager
 def auditedMutation(request, action, thingType, uid):
   """Record a successful REST mutation, but only once its transaction has committed, so a request
@@ -64,15 +76,13 @@ def auditedMutation(request, action, thingType, uid):
   the record is written (the id of a created object is only known after the write).
 
   The record is queued before the wrapped writes queue their own commit callbacks: Django stops
-  at the first callback that raises, which would otherwise drop the record of a committed change.
-  Actor and address are captured now, while the request is still intact."""
-  actor, address, thing = actingUser(request), clientIp(request), clean(thingType)
+  at the first callback that raises, which would otherwise drop the record of a committed change."""
+  emitRecord = auditRecord(request, action, thingType, uid)
   outcome = _Outcome()
 
   def emit():
     if outcome.recorded:
-      securityLog.info("REST %s %s %s by user=%s ip=%s", action, thing,
-                       clean(uid() if callable(uid) else uid), actor, address)
+      emitRecord()
 
   inAtomicBlock = connection.in_atomic_block
   if inAtomicBlock:
