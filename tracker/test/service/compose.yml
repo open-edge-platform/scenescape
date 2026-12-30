@@ -51,7 +51,7 @@ services:
 
   mock-manager:
     profiles: ["api"]
-    image: python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
+    image: python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
     command: ["python", "/app/mock_manager.py"]
     configs:
       - source: mock-manager-script
@@ -73,7 +73,7 @@ services:
       start_period: 2s
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     configs:
       - source: otel-config
         target: /etc/otelcol-contrib/config.yaml
