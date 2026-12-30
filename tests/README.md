@@ -37,14 +37,15 @@ sudo apt-get update && sudo apt-get install -y \
   libopencv-dev \
   libeigen3-dev
 curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 uv python install 3.12
 ```
 
 `make setup-pytest` creates `tests/.venv` with `python3.12` (falling back to
 `python3`) found on `PATH`; override it with
-`make setup-pytest TESTS_PYTHON=/path/to/python3.x`. A `tests/.venv` left
-unusable by a host Python change (for example after a release upgrade) is
-recreated automatically.
+`make setup-pytest TESTS_PYTHON=/path/to/python3.x`. The target reuses an
+existing venv only if it runs Python 3.11 or 3.12 and pip works; otherwise
+it recreates the venv with a supported interpreter.
 
 **Note:** Firefox must be set up separately (see [Firefox Setup](#firefox-setup) below).
 

@@ -497,17 +497,22 @@ setup-tests: init-secrets .env setup-pytest build-common
 
 .PHONY: setup-pytest
 setup-pytest:
-	@if [ -d "$(CURDIR)/tests/.venv" ] \
-		&& ! $(CURDIR)/tests/.venv/bin/python3 -m pip --version > /dev/null 2>&1; then \
-		echo "tests/.venv is unusable (host Python changed?), recreating it..."; \
-		rm -rf $(CURDIR)/tests/.venv; \
-	fi
-	@if [ ! -d "$(CURDIR)/tests/.venv" ]; then \
-		if ! $(TESTS_PYTHON) -c 'import sys; sys.exit(not (3, 11) <= sys.version_info < (3, 13))'; then \
+	@VENV="$(CURDIR)/tests/.venv"; \
+	is_supported_python() { \
+		"$$1" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info < (3, 13))'; \
+	}; \
+	if [ ! -d "$$VENV" ] \
+		|| ! { is_supported_python "$$VENV/bin/python3" \
+			&& "$$VENV/bin/python3" -m pip --version; } >/dev/null 2>&1; then \
+		if ! is_supported_python "$(TESTS_PYTHON)"; then \
 			echo "ERROR: TESTS_PYTHON=$(TESTS_PYTHON) must be Python 3.11 or 3.12. See tests/README.md."; \
 			exit 1; \
 		fi; \
-		$(TESTS_PYTHON) -m venv $(CURDIR)/tests/.venv; \
+		if [ -d "$$VENV" ]; then \
+			echo "tests/.venv is unusable or uses an unsupported Python; recreating it..."; \
+			rm -rf "$$VENV" || exit 1; \
+		fi; \
+		"$(TESTS_PYTHON)" -m venv "$$VENV"; \
 	fi
 	@echo "Installing venv dependencies..."; \
 	$(CURDIR)/tests/.venv/bin/pip install --progress-bar on --upgrade pip; \
