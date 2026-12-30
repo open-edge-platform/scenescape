@@ -91,6 +91,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /workspace/model_weights $SCENESCAPE_HOME/outputs /workspace/.cache/torch /workspace/.cache/huggingface \
     && chmod -R 1777 /workspace
 
+# Install a hash-pinned pip that fixes the CVEs in the pip 24.0 shipped with the base image
+COPY scene_common/requirements-pip.txt /tmp/requirements-pip.txt
+RUN pip3 install --no-cache-dir --require-hashes -r /tmp/requirements-pip.txt \
+    && rm -f /tmp/requirements-pip.txt
+
 # Copy service files and requirements
 COPY mapping/src $SCENESCAPE_HOME/
 COPY mapping/requirements_api.txt $SCENESCAPE_HOME/

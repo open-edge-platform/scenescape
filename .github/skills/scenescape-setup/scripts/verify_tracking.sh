@@ -31,7 +31,7 @@ payload=$(
     -v "$ca_file:/ca.pem:ro" \
     eclipse-mosquitto:2.1-alpine \
     mosquitto_sub -h broker.scenescape.intel.com -p 1883 \
-    --cafile /ca.pem --insecure \
+    --cafile /ca.pem \
     -t "$topic" -C 1 -W "$timeout_s"
 ) || {
   echo "FAIL: no message on regulated topic within ${timeout_s}s"

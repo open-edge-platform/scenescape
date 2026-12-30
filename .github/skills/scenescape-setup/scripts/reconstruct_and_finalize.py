@@ -37,19 +37,16 @@ import time
 from pathlib import Path
 
 import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 POLL_INTERVAL_S = 5
 POLL_TIMEOUT_S = 900  # 15 minutes
 IDENTITY_TRANSFORM = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 
-def manager_session(manager_url: str, verify_tls: bool | str, username: str, password: str) -> tuple[requests.Session, str]:
+def manager_session(manager_url: str, ca_cert: str, username: str, password: str) -> tuple[requests.Session, str]:
   """Create a requests Session and return (session, token) authenticated to the manager."""
   session = requests.Session()
-  session.verify = verify_tls
+  session.verify = ca_cert
 
   resp = session.post(
     f"{manager_url}/api/v1/auth",
@@ -64,7 +61,7 @@ def manager_session(manager_url: str, verify_tls: bool | str, username: str, pas
 
 def submit_reconstruction(
   mapping_url: str,
-  verify_tls: bool | str,
+  ca_cert: str,
   frames_dir: Path,
   camera_ids: list[str],
   video_file: Path | None = None,
@@ -94,7 +91,7 @@ def submit_reconstruction(
       f"{mapping_url}/reconstruction",
       data={"output_format": "glb", "mesh_type": "mesh"},
       files=files,
-      verify=verify_tls,
+      verify=ca_cert,
       timeout=300 if video_file is not None else 90,
     )
   finally:
@@ -146,7 +143,7 @@ def ensure_camera(session: requests.Session, manager_url: str, scene_uid: str, c
   print(f"Camera created: {camera_id}")
 
 
-def finalize_mesh(manager_url: str, verify_tls: bool | str, username: str, password: str, scene_uid: str, request_id: str) -> None:
+def finalize_mesh(manager_url: str, ca_cert: str, username: str, password: str, scene_uid: str, request_id: str) -> None:
   """
   Poll the manager's generate-mesh-status endpoint until finalized.
 
@@ -156,7 +153,7 @@ def finalize_mesh(manager_url: str, verify_tls: bool | str, username: str, passw
   import re
 
   session = requests.Session()
-  session.verify = verify_tls
+  session.verify = ca_cert
 
   # Obtain CSRF token from login page
   login_page = session.get(f"{manager_url}/sign_in/", timeout=20)
@@ -209,7 +206,6 @@ def main() -> None:
                            "to any camera_id, so camera auto-calibration still comes from --frames-dir")
   parser.add_argument("--mapping-url", default="https://localhost:8444/v1")
   parser.add_argument("--manager-url", default="https://localhost")
-  parser.add_argument("--verify-tls", action="store_true", help="Verify TLS using <deploy-dir>/secrets/certs/scenescape-ca.pem")
 
   scene_group = parser.add_mutually_exclusive_group(required=True)
   scene_group.add_argument("--scene-uid", help="UID of an existing scene to finalize into")
@@ -217,12 +213,14 @@ def main() -> None:
   args = parser.parse_args()
 
   deploy_dir: Path = args.deploy_dir
-  ca_cert = deploy_dir / "secrets" / "certs" / "scenescape-ca.pem"
+  ca_cert_path = deploy_dir / "secrets" / "certs" / "scenescape-ca.pem"
+  if not ca_cert_path.is_file():
+    raise FileNotFoundError(f"CA cert not found: {ca_cert_path}")
+  ca_cert = str(ca_cert_path)
   supass = (deploy_dir / "secrets" / "supass").read_text().strip()
-  verify_tls: bool | str = str(ca_cert) if args.verify_tls else False
 
   # Authenticate
-  session, _token = manager_session(args.manager_url, verify_tls, "admin", supass)
+  session, _token = manager_session(args.manager_url, ca_cert, "admin", supass)
 
   # Get or create scene
   scene_uid = args.scene_uid
@@ -233,10 +231,10 @@ def main() -> None:
     ensure_camera(session, args.manager_url, scene_uid, camera_id)
 
   # Submit reconstruction
-  request_id = submit_reconstruction(args.mapping_url, verify_tls, args.frames_dir, args.cameras, args.video_file)
+  request_id = submit_reconstruction(args.mapping_url, ca_cert, args.frames_dir, args.cameras, args.video_file)
 
   # Finalize via manager (applies alignment automatically)
-  finalize_mesh(args.manager_url, verify_tls, "admin", supass, scene_uid, request_id)
+  finalize_mesh(args.manager_url, ca_cert, "admin", supass, scene_uid, request_id)
 
   print(f"Done. Scene UID: {scene_uid}")
 

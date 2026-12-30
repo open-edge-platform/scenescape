@@ -58,5 +58,6 @@ docker compose logs scene --tail 30 | grep -E 'NEW SCENE|Subscribed to scenescap
 ## Notes
 
 - Defaults: `--mapping-url https://localhost:8444/v1`, `--manager-url https://localhost`
+- TLS: verified with `<deploy_dir>/secrets/certs/scenescape-ca.pem`
 - Auth: `secrets/supass` (Django superuser)
 - Finalize promptly after reconstruction (mapping cache is ephemeral)

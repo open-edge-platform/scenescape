@@ -16,7 +16,8 @@ manually register additional cameras.
 To create an empty scene before reconstruction is available:
 
 ```bash
-curl -sk -X POST https://localhost/api/v1/scene \
+CA=<deploy_dir>/secrets/certs/scenescape-ca.pem
+curl --cacert "$CA" -sS -X POST https://localhost/api/v1/scene \
     -H "Authorization: Token $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{"name": "my_scene", "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]}'
@@ -49,7 +50,7 @@ camera identity looks along +Z with image X-right and Y-down). See
 requires those cameras to exist so it can update them by `camera_id`. To manually register a camera:
 
 ```bash
-curl -sk -X POST https://localhost/api/v1/camera \
+curl --cacert "$CA" -sS -X POST https://localhost/api/v1/camera \
     -H "Authorization: Token $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{
@@ -75,7 +76,7 @@ curl -sk -X POST https://localhost/api/v1/camera \
   chose at creation (e.g. `camera1` / `uav-1`):
 
   ```bash
-  curl -sk -X DELETE "https://localhost/api/v1/camera/<camera_id>" \
+  curl --cacert "$CA" -sS -X DELETE "https://localhost/api/v1/camera/<camera_id>" \
     -H "Authorization: Token $TOKEN"
   ```
 
@@ -83,5 +84,7 @@ curl -sk -X POST https://localhost/api/v1/camera \
   `cameras` array; each entry's `uid` equals its `sensor_id`. Do not call
   `GET /api/v1/camera` without a UID (returns `"UID is required"`) or with a query filter
   (returns `"Unknown query parameter"`).
-- The manager URL from the host is `https://localhost` (TLS required, self-signed cert).
-  `web.scenescape.intel.com` is only a Docker network alias for container-to-container calls.
+- The manager URL from the host is `https://localhost` (TLS required). Verify with
+  `<deploy_dir>/secrets/certs/scenescape-ca.pem`; the web leaf cert includes `localhost` /
+  `127.0.0.1` SANs. `web.scenescape.intel.com` is a Docker network alias for
+  container-to-container calls.
