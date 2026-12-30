@@ -713,6 +713,21 @@ class TestGeospatialSnapshotValidation(TestCase):
       self.assertEqual(_post_snapshot(payload).status_code, 400)
     self.assertEqual(self.saved_files(), [])
 
+  def test_png_with_valid_chunks_but_corrupt_pixel_stream_is_rejected(self):
+    import base64
+    import struct
+    import zlib
+
+    def chunk(kind, body):
+      return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+
+    raw = b''.join(b'\0' + bytes(range(24)) for _ in range(8))
+    idat = zlib.compress(raw)[:-6]  # truncated deflate stream with a correct chunk checksum
+    png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 8, 2, 0, 0, 0))
+           + chunk(b'IDAT', idat) + chunk(b'IEND', b''))
+    self.assertEqual(_post_snapshot(base64.b64encode(png).decode()).status_code, 400)
+    self.assertEqual(self.saved_files(), [])
+
   def test_invalid_base64_is_rejected(self):
     self.assertEqual(_post_snapshot('not base64!!').status_code, 400)
     self.assertEqual(self.saved_files(), [])

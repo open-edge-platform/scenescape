@@ -1133,6 +1133,9 @@ def _is_valid_png(data, max_dimension):
       if img.format != 'PNG' or max(img.size) > max_dimension:
         return False
       img.verify()
+    # verify() only checks chunk structure; a truncated or corrupt pixel stream needs a decode
+    with Image.open(io.BytesIO(data)) as img:
+      img.load()
     return True
   except Exception:
     return False

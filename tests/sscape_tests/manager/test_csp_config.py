@@ -14,6 +14,7 @@ CONFIG_DIR = Path(__file__).resolve().parents[3] / "manager" / "config"
 DEFAULT_CONF = (CONFIG_DIR / "000-default.conf").read_text(encoding="utf-8")
 OPENCV_CONF = (CONFIG_DIR / "csp-opencv.conf").read_text(encoding="utf-8")
 SSL_CONF = (CONFIG_DIR / "default-ssl.conf").read_text(encoding="utf-8")
+LIMITS_CONF = (CONFIG_DIR / "request-limits.conf").read_text(encoding="utf-8")
 WEBSERVER_INIT = (CONFIG_DIR / "webserver-init").read_text(encoding="utf-8")
 
 
@@ -159,9 +160,9 @@ def test_broker_chain_depth_stays_at_the_apache_default():
 
 
 def _limits():
-  """(pattern or path, limit) for each LimitRequestBody section of the 443 virtual host, in order."""
+  """(pattern or path, limit) for each LimitRequestBody section of the shared limits file, in order."""
   return [(match.group(2), int(match.group(3))) for match in re.finditer(
-    r'<(Location|LocationMatch) "([^"]+)">\s*LimitRequestBody (\d+)', SSL_CONF)]
+    r'<(Location|LocationMatch) "([^"]+)">\s*LimitRequestBody (\d+)', LIMITS_CONF)]
 
 
 def _limit_for(path):
@@ -185,3 +186,12 @@ def test_upload_endpoints_have_larger_body_limits_than_the_default():
   assert _limit_for("/api/v1/model-directory/") > 512 * 1024 * 1024
   for path in ("/", "/scene/list/", "/api/v1/users", "/api/v1/save-geospatial-snapshot/"):
     assert _limit_for(path) == default, path
+
+
+def test_body_limits_are_shared_by_the_https_and_ingress_virtual_hosts():
+  # Included outside the virtual hosts, so they apply to port 443 and to the port-80 host behind
+  # the Kubernetes ingress alike; neither virtual host may carry its own, diverging limits
+  assert re.search(r"^Include /etc/apache2/sites-available/request-limits\.conf$", DEFAULT_CONF, re.M)
+  assert "LimitRequestBody" not in SSL_CONF
+  assert "LimitRequestBody" not in _kubernetes_http_proxy_block()
+  assert "request-limits.conf" in MANAGER_DOCKERFILE
