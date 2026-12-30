@@ -67,8 +67,8 @@ class MockManagerHandler(BaseHTTPRequestHandler):
 
     if not username or not password:
       self._send_json(
-          400, {
-              "non_field_errors": ["Unable to log in with provided credentials."]})
+        400, {
+          "non_field_errors": ["Unable to log in with provided credentials."]})
       return
 
     self._send_json(200, {"token": TOKEN})
@@ -77,8 +77,8 @@ class MockManagerHandler(BaseHTTPRequestHandler):
     if self.headers.get("Authorization", "") == f"Token {TOKEN}":
       return True
     self._send_json(
-        401, {
-            "detail": "Authentication credentials were not provided."})
+      401, {
+        "detail": "Authentication credentials were not provided."})
     return False
 
   def _handle_scenes(self):
@@ -110,5 +110,5 @@ class MockManagerHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
   server = HTTPServer(("0.0.0.0", LISTEN_PORT), MockManagerHandler)
   print(
-      f"[mock-manager] Listening on port {LISTEN_PORT}, scenes: {SCENES_PATH}")
+    f"[mock-manager] Listening on port {LISTEN_PORT}, scenes: {SCENES_PATH}")
   server.serve_forever()

@@ -48,12 +48,12 @@ def test_graceful_shutdown(tracker_service):
   # Verify exit code is 0 (graceful), not 137 (killed by SIGKILL)
   exit_code = container_info.state.exit_code
   assert exit_code == 0, \
-      f"Expected exit code 0 (graceful shutdown), got {exit_code}. " \
-      f"Exit code 137 means SIGKILL (timeout exceeded)."
+    f"Expected exit code 0 (graceful shutdown), got {exit_code}. " \
+    f"Exit code 137 means SIGKILL (timeout exceeded)."
 
   # Check logs for graceful shutdown message
   logs = docker.container.logs(tracker_container.id)
   assert "shutting down gracefully" in logs.lower(), \
-      f"Expected 'shutting down gracefully' in logs. Got:\n{logs[-500:]}"
+    f"Expected 'shutting down gracefully' in logs. Got:\n{logs[-500:]}"
 
   print(f"Tracker shut down gracefully (exit code: {exit_code})")
