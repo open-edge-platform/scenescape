@@ -200,9 +200,12 @@ def test_body_limits_are_shared_by_the_https_and_ingress_virtual_hosts():
 
 
 def test_larger_ceilings_apply_to_multipart_uploads_only():
-  # JSON bodies are read into memory by the REST parsers, so they keep the default ceiling
-  sections = re.findall(r'<LocationMatch "[^"]+">\s*LimitRequestBody (\d+)(.*?)</LocationMatch>', LIMITS_CONF, re.S)
-  larger = [body for limit, body in sections if int(limit) > 16 * 1024 * 1024 and "mapping" not in body]
-  assert len(larger) >= 2
-  for body in larger:
-    assert re.search(r'<If "%\{REQ:Content-Type\} !~ m#\^multipart/form-data#i">\s*LimitRequestBody 16777216\s*</If>', body)
+  # JSON bodies are read into memory by the REST parsers, so they keep the default ceiling. Only the
+  # proxied mapping and autocalibration routes keep their own, unconditional ceilings.
+  sections = re.findall(r'<(?:LocationMatch|Location) "([^"]+)">\s*LimitRequestBody (\d+)(.*?)</(?:LocationMatch|Location)>',
+                        LIMITS_CONF, re.S)
+  larger = [(path, body) for path, limit, body in sections
+            if int(limit) > 16 * 1024 * 1024 and not path.startswith(("/api/v1/mapping/", "/api/v1/autocalibration/"))]
+  assert len(larger) >= 3
+  for path, body in larger:
+    assert re.search(r'<If "%\{REQ:Content-Type\} !~ m#\^multipart/form-data#i">\s*LimitRequestBody 16777216\s*</If>', body), path

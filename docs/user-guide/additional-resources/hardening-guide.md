@@ -278,15 +278,15 @@ For more information, see the [Apache documentation](https://httpd.apache.org/do
 
 Apache rejects request bodies above a per-route ceiling with HTTP 413 before they reach Scenescape. The ceilings are defined in `manager/config/request-limits.conf`, which `000-default.conf` includes for both the HTTPS (port 443) and the HTTP (port 80, Kubernetes ingress) virtual hosts:
 
-| Routes | Ceiling |
-| --- | --- |
-| Everything else | 16 MiB |
-| Scene, asset, camera and sensor create/update and scene import routes, multipart uploads only | 160 MiB |
+| Routes                                                                                                            | Ceiling                                                      |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Everything else                                                                                                   | 16 MiB                                                       |
+| Scene, asset, camera and sensor create/update and scene import routes, multipart uploads only                     | 160 MiB                                                      |
 | `/api/v1/scene`, `/api/v1/scene/<uuid>`, and its `mapping-artifacts` and `maps` resources, multipart uploads only | 520 MiB (the 512 MiB artifact limit plus multipart overhead) |
-| `/api/v1/model-directory/` | 2 GiB - 1 (the largest value Apache accepts) |
-| `/api/v1/mapping/` and `/api/v1/autocalibration/` | 110 MiB (the services enforce 100 MB themselves) |
+| `/api/v1/model-directory/`, multipart uploads only                                                                | 2 GiB - 1 (the largest value Apache accepts)                 |
+| `/api/v1/mapping/` and `/api/v1/autocalibration/`                                                                 | 110 MiB (the services enforce 100 MB themselves)             |
 
-JSON and form bodies keep the 16 MiB ceiling on every route, because the REST parsers read them into memory. `DATA_UPLOAD_MAX_MEMORY_SIZE_MB` (default 16) bounds the in-memory request body in Django and does not raise the Apache ceilings. To change a ceiling, edit `request-limits.conf` in a custom image, or mount your own copy over `/etc/apache2/sites-available/request-limits.conf`, and restart the web server.
+The larger ceilings of the scene, asset, camera, sensor, import and model directory routes apply to multipart file uploads only: any other body (JSON, form-encoded) is limited to 16 MiB on those routes, because the REST parsers read it into memory. The mapping and autocalibration routes are the exception: they are proxied and bypass Django, and their 110 MiB ceiling applies to every body type. `DATA_UPLOAD_MAX_MEMORY_SIZE_MB` (default 16) only bounds form-encoded data and `request.body` in Django; it does not raise the Apache ceilings. To change a ceiling, edit `request-limits.conf` in a custom image, or mount your own copy over `/etc/apache2/sites-available/request-limits.conf`, and restart the web server.
 
 ### Backend certificate verification
 
