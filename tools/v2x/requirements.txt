@@ -8,4 +8,4 @@ paho-mqtt==2.1.0
 requests==2.33.0
 
 # Numerical operations
-numpy==2.2.6
+numpy==2.3.5

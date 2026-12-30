@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # This file is licensed under Apache 2.0 License.
 
-numpy==2.2.6
+numpy==2.3.5
 grpcio==1.76.0
 protobuf==5.29.6
 paho-mqtt==2.1.0

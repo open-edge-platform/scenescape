@@ -100,7 +100,7 @@ generate-model-config:
 		-v "$(MODEL_VOLUME)":/models \
 		-v "$(abspath src)":/work/src \
 		-v "$(abspath $(MODEL_CONFIG_FILE))":/work/models.json:ro \
-		python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 \
+		python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 \
 		python /work/src/generate_model_config.py \
 			--models-path /models \
 			--config-file /work/models.json
