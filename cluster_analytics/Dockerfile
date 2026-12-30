@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 FROM intel/scenescape-common-base AS scenescape-cluster-analytics-builder
 
@@ -50,12 +50,12 @@ RUN pip install --no-cache-dir \
 
 # Copy compiled packages from builder (use system site-packages directly)
 COPY --chown=$WSUSER:$WSUSER --from=scenescape-cluster-analytics-builder \
-    /usr/local/lib/python3.11/site-packages/scene_common \
-    /usr/local/lib/python3.11/site-packages/scene_common
+    /usr/local/lib/python3.14/site-packages/scene_common \
+    /usr/local/lib/python3.14/site-packages/scene_common
 
 COPY --chown=$WSUSER:$WSUSER --from=scenescape-cluster-analytics-builder \
-    /usr/local/lib/python3.11/site-packages/fast_geometry \
-    /usr/local/lib/python3.11/site-packages/fast_geometry
+    /usr/local/lib/python3.14/site-packages/fast_geometry \
+    /usr/local/lib/python3.14/site-packages/fast_geometry
 
 # Copy tools
 COPY --chown=$USER_ID:$GROUP_ID --from=scenescape-cluster-analytics-builder \

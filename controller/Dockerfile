@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2021 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # -------------- Controller Builder Stage --------------
 FROM intel/scenescape-common-base AS scenescape-controller-builder
@@ -18,7 +18,7 @@ RUN : \
     && rm -rf /var/lib/apt/lists/*
 
 # Build robot vision package
-# numpy is already pinned to 2.2.6 in scenescape-common-base (via scene_common/requirements.txt)
+# numpy is already pinned to 2.3.5 in scenescape-common-base (via scene_common/requirements.txt)
 # ensuring ABI compatibility for all C extensions compiled here and in the base image.
 COPY ./controller/src/robot_vision /tmp/robot_vision
 RUN pip3 install --no-cache-dir scikit-build-core \
@@ -35,7 +35,7 @@ RUN pip3 install --no-cache-dir build \
     && cd /tmp/controller \
     && python3 -m build --wheel \
     && pip3 install --no-cache-dir ./dist/*.whl -vvv \
-    && cp -r reid /usr/local/lib/python3.11/site-packages/reid \
+    && cp -r reid /usr/local/lib/python3.14/site-packages/reid \
     && cd \
     && rm -rf /tmp/controller
 
@@ -45,8 +45,8 @@ COPY ./observation_processor/proto /tmp/observation_processor/proto
 RUN pip3 install --no-cache-dir grpcio-tools==1.71.2 \
     && python3 -m grpc_tools.protoc \
         -Iscenescape_api/observation_processor/v1=/tmp/observation_processor/proto \
-        --python_out=/usr/local/lib/python3.11/site-packages \
-        --grpc_python_out=/usr/local/lib/python3.11/site-packages \
+        --python_out=/usr/local/lib/python3.14/site-packages \
+        --grpc_python_out=/usr/local/lib/python3.14/site-packages \
         scenescape_api/observation_processor/v1/observation_processor.proto \
     && rm -rf /tmp/observation_processor
 
@@ -63,9 +63,9 @@ LABEL org.opencontainers.image.documentation="https://github.com/open-edge-platf
 ARG USER_ID=1001
 ARG GROUP_ID=1001
 ARG CERTDOMAIN=scenescape.intel.com
-# Base python image exports PYTHON_VERSION as a full semver (e.g. 3.11.14).
+# Base python image exports PYTHON_VERSION as a full semver (e.g. 3.14.1).
 # Use PY_LIB_DIR for site-packages paths copied from the builder stage.
-ARG PY_LIB_DIR=python3.11
+ARG PY_LIB_DIR=python3.14
 ENV WSUSER=scenescape
 ENV SCENESCAPE_HOME=/home/$WSUSER/Scenescape
 ENV DEBIAN_FRONTEND=noninteractive
@@ -80,13 +80,14 @@ RUN : \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         gosu \
+        libegl1 \
         libgl1 \
-        libopencv-contrib406 \
-        libopencv-stitching406 \
-        libpython3.11 \
+        libopencv-contrib410 \
+        libopencv-stitching410 \
+        libusb-1.0-0 \
         netbase \
         sudo \
-    && rm -rf /usr/lib/x86_64-linux-gnu/libLLVM-15.so.1 \
+    && rm -rf /usr/lib/x86_64-linux-gnu/libLLVM* \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 RUN : \

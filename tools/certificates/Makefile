@@ -136,6 +136,7 @@ $(CASECRETSDIR)/certs/scenescape-ca.pem: $(CASECRETSDIR)/ca/scenescape-ca.key
 	@mkdir -p $(CASECRETSDIR)/certs
 	@if [ -n "$(CERTPASS)" ] ; then PASSFLAGS="-passin pass:$(CERTPASS)" ; fi ; \
 	openssl req $${PASSFLAGS} -x509 -new -key $< -days 1825 -out $@ \
+	  -addext "keyUsage = critical, keyCertSign, cRLSign" \
 	  -subj "/CN=ca.$(CERTDOMAIN)"
 	@chmod 0644 $@
 
