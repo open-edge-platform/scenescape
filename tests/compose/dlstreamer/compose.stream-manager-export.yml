@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# DLStreamer pipeline exporting a looped still frame over RTSP (sscape_rtsp_export)
+# at rtsp://export-video:8555/sm-export-cam, plus an unmodified Stream Manager that ingests it.
+
+networks:
+  scenescape-test:
+
+services:
+  export-video:
+    image: docker.io/intel/dlstreamer-pipeline-server:2027.0.0-20261215-weekly-ubuntu26-2.0@sha256:a8d3a43ea4fbc90de4f07b2247d8cb2ab9d10353415f673c9209e35618549fe1
+    networks:
+      scenescape-test:
+    tty: true
+    entrypoint: ["./run.sh"]
+    depends_on:
+      ntpserv:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-I", "-s", "http://localhost:8080/pipelines"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    environment:
+      - RUN_MODE=EVA
+      - REST_SERVER_PORT=8080
+      - ADDITIONAL_GST_PLUGIN_PATH=/home/sscape
+    configs:
+      - source: stream-manager-export-config
+        target: /home/pipeline-server/config.json
+    volumes:
+      - ./:/workspace
+      - ./dlstreamer-pipeline-server/user_scripts/gstplugins:/home/sscape/python:ro
+      - vol-dlstreamer-pipeline-server-pipeline-root-export:/var/cache/pipeline_root:uid=1999,gid=1999
+
+  stream-manager:
+    image: docker.io/intel/stream-manager:latest@sha256:3c6832ceabb2d0c4a959e41f4ef9479fedafbca5604ae2e02313a1099fa693ad
+    networks:
+      scenescape-test:
+    # Ephemeral loopback-only host port; the test looks it up.
+    ports:
+      - "127.0.0.1::8080"
+    environment:
+      - SM_DATA_DIR=/data
+      - SM_HTTP_ADDR=:8080
+    volumes:
+      - vol-stream-manager-data:/data
+    depends_on:
+      - export-video
+
+configs:
+  stream-manager-export-config:
+    file: ./tests/compose/dlstreamer/stream-manager-export-config.json
+
+volumes:
+  vol-stream-manager-data:
+  vol-dlstreamer-pipeline-server-pipeline-root-export:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
