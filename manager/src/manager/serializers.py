@@ -1298,6 +1298,14 @@ class UserSerializer(NonNullSerializer):
         PubSubACL.objects.create(user=instance, **acl)
     return instance
 
+  def to_representation(self, instance):
+    data = super().to_representation(instance)
+    request = self.context.get('request')
+    user = getattr(request, 'user', None)
+    if not (user and user.is_superuser):
+      data.pop('acls', None)
+    return data
+
   def create(self, validated_data):
     return self.create_update(validated_data)
 

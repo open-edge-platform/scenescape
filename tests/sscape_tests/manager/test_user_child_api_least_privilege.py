@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from manager.models import ChildScene, Scene
+from manager.models import ChildScene, PubSubACL, Scene
 
 pytestmark = pytest.mark.django_db
 
@@ -55,6 +55,13 @@ def test_non_admin_can_only_read_own_user_record(admin, reader):
   assert response.status_code == 200
   assert response.json()["username"] == "reader"
   assert _client(admin).get("/api/v1/user/reader").status_code == 200
+
+
+def test_acls_only_returned_to_superusers(admin, reader):
+  PubSubACL.objects.create(user=reader, topic="CHANNEL", access=1)
+
+  assert "acls" not in _client(reader).get("/api/v1/user/reader").json()
+  assert _client(admin).get("/api/v1/user/reader").json()["acls"]
 
 
 @pytest.mark.parametrize("password", ["short", "password", "12345678901"])
