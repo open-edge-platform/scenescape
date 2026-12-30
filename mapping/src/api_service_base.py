@@ -314,7 +314,7 @@ def reconstruct3D():
           cam_loc = json.loads(camera_locations[idx])
         except Exception as e:
           log.warning(
-                f"Invalid JSON camera location for camera {idx} | error: {e}"
+                f"Invalid JSON camera location for camera {idx} | error: {log.sanitize(e)}"
           )
           cam_loc = None
 
@@ -399,7 +399,8 @@ def reconstruct3D():
       )
 
     except Exception as e:
-      set_status(request_id, state="failed", updated_at=time.time(), message="failed", error=str(e))
+      log.error(f"Reconstruction {request_id} failed: {log.sanitize(e)}\n{traceback.format_exc()}")
+      set_status(request_id, state="failed", updated_at=time.time(), message="failed", error="Reconstruction failed")
     finally:
       if glb_path and os.path.exists(glb_path):
         try: os.unlink(glb_path)

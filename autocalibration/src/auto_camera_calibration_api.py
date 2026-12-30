@@ -10,6 +10,7 @@ from flask import Flask, jsonify, request
 from flask_socketio import SocketIO, join_room
 from werkzeug.exceptions import BadRequest, NotFound, InternalServerError, RequestEntityTooLarge
 
+from scene_common.log import sanitize
 from point_cloud_registration import PointCloudRegistration, PointCloudRegistrationError
 
 logging.basicConfig(level=logging.INFO)
@@ -298,7 +299,7 @@ class CameraCalibrationApi:
         return None
       content_length = request.content_length
       if content_length is not None and content_length > self.MAX_IMAGE_REQUEST_SIZE:
-        log.warning(f"Rejecting oversized request body: {content_length} bytes for {path}")
+        log.warning(f"Rejecting oversized request body: {content_length} bytes for {sanitize(path)}")
         raise RequestEntityTooLarge()
       return None
 
@@ -308,7 +309,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(CameraCalibrationError)
     def handle_calibration_error(error):
       """Handle custom calibration errors."""
-      log.error(f"Calibration error: {error.message}")
+      log.error(f"Calibration error: {sanitize(error.message)}")
       response = {
           self.OpenApi.CODE: error.error_code,
           self.OpenApi.MESSAGE: error.message
@@ -318,7 +319,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(BadRequest)
     def handle_bad_request(error):
       """Handle 400 Bad Request errors."""
-      log.warning(f"Bad request: {error.description}")
+      log.warning(f"Bad request: {sanitize(error.description)}")
       response = {
           self.OpenApi.CODE: 400,
           self.OpenApi.MESSAGE: error.description or "Bad request"
@@ -328,7 +329,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(NotFound)
     def handle_not_found(error):
       """Handle 404 Not Found errors."""
-      log.warning(f"Not found: {error.description}")
+      log.warning(f"Not found: {sanitize(error.description)}")
       response = {
           self.OpenApi.CODE: 404,
           self.OpenApi.MESSAGE: error.description or "Resource not found"
@@ -338,7 +339,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(InternalServerError)
     def handle_internal_error(error):
       """Handle 500 Internal Server Error."""
-      log.error(f"Internal server error: {error.description}")
+      log.error(f"Internal server error: {sanitize(error.description)}")
       response = {
           self.OpenApi.CODE: 500,
           self.OpenApi.MESSAGE: "Internal server error"
@@ -358,7 +359,7 @@ class CameraCalibrationApi:
     @self.app.errorhandler(Exception)
     def handle_unexpected_error(error):
       """Handle unexpected errors."""
-      log.error(f"Unexpected error: {str(error)}", exc_info=True)
+      log.error(f"Unexpected error: {sanitize(error)}", exc_info=True)
       response = {
           self.OpenApi.CODE: 500,
           self.OpenApi.MESSAGE: "An unexpected error occurred"
@@ -477,14 +478,14 @@ class CameraCalibrationApi:
 
       if camera_to_remove:
         del self.calibrationContext.socket_clients[camera_to_remove]
-        log.info(f"Removed camera '{camera_to_remove}' from socket_clients")
+        log.info(f"Removed camera '{sanitize(camera_to_remove)}' from socket_clients")
       else:
         log.info("No registered camera found for disconnected sid")
       return
 
     @self.socketio.on("register_camera")
     def handle_register_camera(data):
-      log.info(f"handle_register_camera received: {data}")
+      log.info("handle_register_camera received")
 
       camera_id = data.get("camera_id") if isinstance(data, dict) else None
       if not camera_id:
@@ -493,12 +494,12 @@ class CameraCalibrationApi:
 
       sid = request.sid
       self.calibrationContext.socket_clients[camera_id] = sid
-      log.info(f"Registered camera '{camera_id}' with socket id {sid}")
+      log.info(f"Registered camera '{sanitize(camera_id)}' with socket id {sid}")
       return
 
     @self.socketio.on("register_scene")
     def handle_register_scene(data):
-      log.info(f"handle_register_scene received: {data}")
+      log.info("handle_register_scene received")
 
       scene_id = data.get("scene_id") if isinstance(data, dict) else None
       if not scene_id:
@@ -507,12 +508,12 @@ class CameraCalibrationApi:
 
       sid = request.sid
       join_room(self.calibrationContext.scene_room(scene_id))
-      log.info(f"Registered scene '{scene_id}' with socket id {sid}")
+      log.info(f"Registered scene '{sanitize(scene_id)}' with socket id {sid}")
       return
 
     @self.socketio.on("register_perceptual_sensor")
     def handle_register_perceptual_sensor(data):
-      log.info(f"handle_register_perceptual_sensor received: {data}")
+      log.info("handle_register_perceptual_sensor received")
 
       sensor_id = data.get("sensor_id") if isinstance(data, dict) else None
       if not sensor_id:
@@ -521,7 +522,7 @@ class CameraCalibrationApi:
 
       sid = request.sid
       self.calibrationContext.socket_clients[sensor_id] = sid
-      log.info(f"Registered sensor '{sensor_id}' with socket id {sid}")
+      log.info(f"Registered sensor '{sanitize(sensor_id)}' with socket id {sid}")
       return
 
   def _register_routes(self):
@@ -546,17 +547,17 @@ class CameraCalibrationApi:
     @app.route(f'{API_PREFIX}/scenes/<sceneId>/registration', methods=['POST'])
     def register_scene(sceneId):
       """Register a scene for calibration processing."""
-      log.info(f"POST {API_PREFIX}/scenes/{sceneId}/registration called")
+      log.info(f"POST {API_PREFIX}/scenes/{sanitize(sceneId)}/registration called")
 
       scene = self._get_scene(sceneId)
       self._validate_scene_for_operation(scene, "registered")
       strategy = self._get_calibration_strategy(scene)
 
       if self._needs_registration_worker(scene, strategy):
-        log.info(f"Scene map updated or registering for {sceneId}")
+        log.info(f"Scene map updated or registering for {sanitize(sceneId)}")
         register_response = self._request_scene_registration(sceneId, scene)
       else:
-        log.info(f"Processing scene for calibration: {sceneId}")
+        log.info(f"Processing scene for calibration: {sanitize(sceneId)}")
         generation = self.calibrationContext.begin_sync_registration(scene.id)
         result = strategy.process_scene_for_calibration(scene)
         self.calibrationContext.finish_sync_registration(scene.id, generation, result)
@@ -574,13 +575,13 @@ class CameraCalibrationApi:
               self.OpenApi.MESSAGE: result.get(self.OpenApi.MESSAGE, status) if result else status,
           }
 
-      log.info(f"Returning response for {sceneId}: {register_response}")
+      log.info(f"Returning response for {sanitize(sceneId)}: {register_response}")
       return jsonify(register_response), 202 if register_response.get(self.OpenApi.STATUS) == self.OpenApi.Status.REGISTERING else 200
 
     @app.route(f'{API_PREFIX}/scenes/<sceneId>/registration', methods=['GET'])
     def get_scene_registration_status(sceneId):
       """Get the current registration status of a scene."""
-      log.info(f"GET {API_PREFIX}/scenes/{sceneId}/registration called")
+      log.info(f"GET {API_PREFIX}/scenes/{sanitize(sceneId)}/registration called")
 
       scene = self._get_scene(sceneId)
       self._validate_scene_for_operation(scene, "queried")
@@ -592,13 +593,13 @@ class CameraCalibrationApi:
           self.OpenApi.MESSAGE: message
       }
 
-      log.info(f"Returning registration status for {sceneId}: {response}")
+      log.info(f"Returning registration status for {sanitize(sceneId)}: {response}")
       return jsonify(response), 200
 
     @app.route(f'{API_PREFIX}/scenes/<sceneId>/registration', methods=['PATCH'])
     def update_scene(sceneId):
       """Notify the calibration service that a scene has been updated."""
-      log.info(f"PATCH {API_PREFIX}/scenes/{sceneId}/registration called")
+      log.info(f"PATCH {API_PREFIX}/scenes/{sanitize(sceneId)}/registration called")
 
       scene = self._get_scene(sceneId)
       self._validate_scene_for_operation(scene, "updated")
@@ -607,16 +608,16 @@ class CameraCalibrationApi:
       if strategy.is_map_updated(scene):
         strategy.reset_scene(scene)
         self._request_scene_update(scene)
-        log.info(f"Scene update triggered for {sceneId}")
+        log.info(f"Scene update triggered for {sanitize(sceneId)}")
         return jsonify({self.OpenApi.MESSAGE: "Scene update triggered"}), 202
       else:
-        log.info(f"No update needed for scene {sceneId}")
+        log.info(f"No update needed for scene {sanitize(sceneId)}")
         return jsonify({self.OpenApi.MESSAGE: "No update needed"}), 200
 
     @app.route(f'{API_PREFIX}/cameras/<cameraId>/calibration', methods=['POST'])
     def calibrate_camera(cameraId):
       """Trigger calibration for a specific camera."""
-      log.info(f"POST {API_PREFIX}/cameras/{cameraId}/calibration called")
+      log.info(f"POST {API_PREFIX}/cameras/{sanitize(cameraId)}/calibration called")
 
       scene = self._get_camera(cameraId)
       strategy = self._get_calibration_strategy(scene)
@@ -624,7 +625,7 @@ class CameraCalibrationApi:
       try:
         data = request.get_json(force=True)
       except Exception as e:
-        log.warning(f"Failed to parse JSON for camera {cameraId}: {e}")
+        log.warning(f"Failed to parse JSON for camera {sanitize(cameraId)}: {sanitize(e)}")
         raise ValidationError("Invalid JSON in request body")
 
       if not data or self.OpenApi.IMAGE not in data:
@@ -658,13 +659,13 @@ class CameraCalibrationApi:
             self.OpenApi.MESSAGE: "Calibration started"
         }), 202
       except Exception as e:
-        log.error(f"Calibration failed for camera {cameraId}: {e}")
-        raise CameraCalibrationError(f"Calibration failed: {str(e)}")
+        log.error(f"Calibration failed for camera {sanitize(cameraId)}: {sanitize(e)}")
+        raise CameraCalibrationError("Calibration failed")
 
     @app.route(f'{API_PREFIX}/cameras/<cameraId>/calibration', methods=['GET'])
     def get_camera_calibration_status(cameraId):
       """Get the current calibration status and result for a camera."""
-      log.info(f"GET {API_PREFIX}/cameras/{cameraId}/calibration called")
+      log.info(f"GET {API_PREFIX}/cameras/{sanitize(cameraId)}/calibration called")
 
       scene = self._get_camera(cameraId)
       self._validate_scene_for_operation(scene, "queried")
@@ -718,7 +719,7 @@ class CameraCalibrationApi:
       selects the calibration strategy so future modalities can be added
       without changing this handler.
       """
-      log.info(f"POST {API_PREFIX}/perceptual-sensors/{sensorId}/localization called")
+      log.info(f"POST {API_PREFIX}/perceptual-sensors/{sanitize(sensorId)}/localization called")
 
       self._validate_calibration_context()
       self._validate_id(sensorId, "Sensor ID")
@@ -726,7 +727,7 @@ class CameraCalibrationApi:
       try:
         data = request.get_json(force=True)
       except Exception as e:
-        log.warning(f"Failed to parse JSON for sensor {sensorId}: {e}")
+        log.warning(f"Failed to parse JSON for sensor {sanitize(sensorId)}: {sanitize(e)}")
         raise ValidationError("Invalid JSON in request body")
 
       if not isinstance(data, dict):
@@ -765,8 +766,8 @@ class CameraCalibrationApi:
             scene, sensorId, sensor_frame_data
         )
       except Exception as e:
-        log.error(f"Localization failed for sensor {sensorId}: {e}")
-        raise CameraCalibrationError(f"Localization failed: {str(e)}")
+        log.error(f"Localization failed for sensor {sanitize(sensorId)}: {sanitize(e)}")
+        raise CameraCalibrationError("Localization failed")
 
       # Reflect the actual outcome recorded by the wrapper (e.g. "busy" when
       # another localization is already in progress) instead of assuming the
@@ -782,7 +783,7 @@ class CameraCalibrationApi:
     @app.route(f'{API_PREFIX}/perceptual-sensors/<sensorId>/localization', methods=['GET'])
     def get_perceptual_sensor_localization_status(sensorId):
       """Get the current localization status and result for a perceptual sensor."""
-      log.info(f"GET {API_PREFIX}/perceptual-sensors/{sensorId}/localization called")
+      log.info(f"GET {API_PREFIX}/perceptual-sensors/{sanitize(sensorId)}/localization called")
 
       self._validate_calibration_context()
       self._validate_id(sensorId, "Sensor ID")

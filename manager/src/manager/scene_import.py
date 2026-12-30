@@ -136,8 +136,11 @@ class ImportScene:
     try:
       self.existing_scenes = validate_archive(
         json_data, self.extract_dir, self.restore_ids, self.remote_credentials, self.reuse_existing)
-    except (ValueError, TypeError, KeyError) as error:
+    except ValueError as error:
       return {"scene": [str(error)]}
+    except (TypeError, KeyError) as error:
+      log.error(f"Scene archive validation failed ({type(error).__name__})")
+      return {"scene": ["Invalid scene archive"]}
     return None
 
   def restore_local_link(self, child, scene_id, parent):
@@ -366,7 +369,8 @@ class ImportScene:
         update = {k: v for k, v in item.items() if k != "sensor_id"}
         resp = await asyncio.to_thread(self.rest.updateCamera, existing["uid"], update)
       except Exception as e:
-        errors.append((e, item))
+        log.error(f"Camera relink failed ({type(e).__name__})")
+        errors.append(({"error": [f"Camera relink failed ({type(e).__name__})"]}, item))
         continue
       if getattr(resp, "errors", None):
         errors.append((resp.errors, item))

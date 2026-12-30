@@ -178,7 +178,8 @@ class SceneImportAPIView(APIView):
     zip_path = scene_import_instance.zipFile.path
 
     if not os.path.exists(zip_path):
-      return Response({"error": f"Uploaded file not found at {zip_path}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+      logger.error("Uploaded scene import file not found on disk")
+      return Response({"error": "Uploaded file not found"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     user_token = request.auth.key if hasattr(request.auth, "key") else str(request.auth)
     scene = ImportScene(
@@ -249,7 +250,7 @@ class SceneMappingArtifactView(APIView):
         str(request.data.get("contributor") or ""),
       )
     except MappingStoreError as exc:
-      logger.warning(f"Failed to store mapping artifact for scene={scene_id} method={method}: {exc}")
+      logger.warning(f"Failed to store mapping artifact for scene={log.sanitize(scene_id)} method={log.sanitize(method)}: {log.sanitize(exc)}")
       return Response({"error": exc.public_message}, status=exc.status)
     finally:
       if tmp_path:
@@ -513,8 +514,9 @@ class ManageThing(APIView):
 
     try:
       serializer.save()
-    except IntegrityError as e:
-      raise ValidationError(str(e))
+    except IntegrityError:
+      logger.exception("Integrity error while saving %s", log.sanitize(thing_type))
+      raise ValidationError("The request conflicts with existing data.")
 
     return Response(
         serializer.data,
@@ -783,7 +785,7 @@ class ACLCheck(APIView):
     try:
       user = User.objects.get(username=username)
     except User.DoesNotExist:
-      log.warning("Access denied: unknown user '%s'.", username)
+      log.warning(f"Access denied: unknown user '{log.sanitize(username)}'.")
       return Response({'result': 'deny'}, status=status.HTTP_403_FORBIDDEN)
 
     try:

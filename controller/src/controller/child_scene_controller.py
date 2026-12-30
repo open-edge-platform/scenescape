@@ -38,12 +38,13 @@ class ChildSceneController():
                                                   scene_id=self.child_id, region_id="+")
       self.client.connect()
     except Exception as e:
-      # FIXME - remove this error published , handle known exceptions.
-      self.handleException(str(e))
+      log.error(f"Failed to set up connection to remote child {log.sanitize(self.child_id)}: "
+                f"{type(e).__name__}: {log.sanitize(e)}")
+      self.handleException("Failed to connect to remote child")
     return
 
   def handleException(self, e):
-    log.debug("Exception: ", e)
+    log.debug(f"Exception: {e}")
     self.parent_controller.enqueueRemoteChildStatus(self.child_id, e)
     return
 

@@ -162,7 +162,7 @@ class PointsSerializerField(serializers.DictField):
       if not isinstance(point, (list, tuple)) or len(point) != 2 \
          or not all(_is_number(coord) for coord in point):
         raise serializers.ValidationError(
-          f"Each point must be a list of 2 numbers, got {point} at index {i}.")
+          f"Each point must be a list of 2 numbers (invalid entry at index {i}).")
     return data
 
   @staticmethod
@@ -536,16 +536,14 @@ class CamSerializer(NonNullSerializer):
       return
     width, height = (round(v * 2) for v in center)
     validated_data.update({'width': width, 'height': height})
-    log.warning("Camera registration omitted resolution; estimating %sx%s from intrinsics",
-                width, height)
+    log.warning(f"Camera registration omitted resolution; estimating {width}x{height} from intrinsics")
 
   def map_intrinsics_fields(self, validated_data):
     intrinsics = self.initial_data.get('intrinsics', None)
     if not intrinsics:
       return
 
-    invalid = serializers.ValidationError({"intrinsics": "invalid intrinsics: \""
-                                           + str(intrinsics) + "\""})
+    invalid = serializers.ValidationError({"intrinsics": "invalid intrinsics"})
     if not isinstance(intrinsics, dict):
       raise invalid
     try:
@@ -567,8 +565,7 @@ class CamSerializer(NonNullSerializer):
     if not distortion:
       return
 
-    invalid = serializers.ValidationError({"distortion": "invalid distortion: \""
-                                           + str(distortion) + "\""})
+    invalid = serializers.ValidationError({"distortion": "invalid distortion"})
     if not isinstance(distortion, dict):
       raise invalid
     array = CameraIntrinsics.distortionDictToList(distortion)

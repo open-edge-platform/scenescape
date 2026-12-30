@@ -13,6 +13,8 @@ from string import Template
 
 from scene_common import log
 
+_callbackErrorThrottle = log.LogThrottle(interval=10.0)
+
 # FIXME - find a way for javascript/HTML to use these and not hardcode topics
 
 TOPIC_BASE = "scenescape"
@@ -307,8 +309,13 @@ class PubSub(_PubSubTopicBase):
         if not hasattr(message, 'topic'):
           raise
         topic = message.topic
-        log.error(f"Exception in MQTT callback {getattr(function, '__name__', function)}"
-                  f"{f' (topic {topic})' if topic else ''}: {type(e).__name__}: {e}")
+        name = getattr(function, '__name__', str(function))
+        # Throttle per callback, not per topic: topics are attacker-chosen.
+        allowed, suppressed = _callbackErrorThrottle.allow(name)
+        if allowed:
+          log.error(f"Exception in MQTT callback {name}"
+                    f"{f' (topic {log.sanitize(topic)})' if topic else ''}: {type(e).__name__}"
+                    f"{f' ({suppressed} similar errors suppressed)' if suppressed else ''}")
         return None
     return wrapper
 

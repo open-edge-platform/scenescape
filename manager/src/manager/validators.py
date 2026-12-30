@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import logging
 import os
 import re
 import tempfile
@@ -11,6 +12,8 @@ from django.core.exceptions import ValidationError
 import open3d as o3d
 from PIL import Image
 from plyfile import PlyData, PlyParseError
+
+logger = logging.getLogger(__name__)
 
 # Allow-list character class (letters, digits, space, dash, underscore, dot).
 # SCENE_NAME_DB_PATTERN is POSIX-safe for PostgreSQL CheckConstraint (no lookarounds).
@@ -81,8 +84,9 @@ def validate_glb(value):
         raise ValidationError("Only valid glTF binary (.glb) files are supported for 3D assets.")
     except ValidationError:
       raise
-    except Exception as e:
-      raise ValidationError(f"Failed to read glTF binary (.glb) file: {e}")
+    except Exception:
+      logger.exception("Failed to read glTF binary (.glb) file")
+      raise ValidationError("Failed to read glTF binary (.glb) file.")
     finally:
       value.seek(0)
   return value
@@ -91,8 +95,9 @@ def validate_image(value):
   with Image.open(value) as img:
     try:
       img.verify()
-    except Exception as e:
-      raise ValidationError(f'Failed to read image file.{e}')
+    except Exception:
+      logger.exception("Failed to read image file")
+      raise ValidationError("Failed to read image file.")
     header = img.format.lower()
     extension = os.path.splitext(value.name)[1].lower()[1:]
     extension = "jpeg" if extension == "jpg" else extension

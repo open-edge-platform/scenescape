@@ -4,7 +4,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from manager import api
 
@@ -102,3 +102,37 @@ def test_service_health_allows_loopback_request():
 
   assert response.status_code == 200
   assert response.data["status"] == "healthy"
+
+
+def test_aclcheck_unknown_user_log_is_formatted_and_sanitized():
+  request = APIRequestFactory().post(
+    "/api/v1/aclcheck",
+    {"username": "evil\nINFO forged", "topic": "t", "acc": 1},
+    format="json",
+  )
+  admin = Mock(is_superuser=True, is_authenticated=True)
+  force_authenticate(request, user=admin)
+
+  with patch.object(api.User.objects, "get", side_effect=api.User.DoesNotExist), \
+       patch.object(api.log, "warning") as warning:
+    response = api.ACLCheck.as_view()(request)
+
+  assert response.status_code == 403
+  message = warning.call_args.args[0]
+  assert "%s" not in message
+  assert "\n" not in message
+  assert "evil" in message
+
+
+def test_integrity_error_text_is_not_returned_to_clients():
+  request = APIRequestFactory().post("/api/v1/scene", {"name": "dup"}, format="json")
+  force_authenticate(request, user=Mock(is_superuser=True, is_authenticated=True))
+  serializer = Mock()
+  serializer.is_valid.return_value = True
+  serializer.save.side_effect = api.IntegrityError("UNIQUE constraint failed: manager_scene.secret_column")
+
+  with patch.object(api, "get_class_and_serializer", return_value=(Mock(), Mock(return_value=serializer), "uid")):
+    response = api.ManageThing.as_view()(request, "scene")
+
+  assert response.status_code == 400
+  assert "secret_column" not in str(response.data)

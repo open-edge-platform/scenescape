@@ -102,8 +102,8 @@ class PointCloudCalibrationController(PerceptualSensorCalibrationController):
       result = registration.register(sensor_cloud, scene_cloud,
                                      msg.get('initial_transform'))
     except (KeyError, TypeError, ValueError, PointCloudRegistrationError, FileNotFoundError) as e:
-      log.error(f"Point cloud registration failed for sensor {sensor_id}: {e}")
-      return {"status": "error", "message": f"Registration failed: {e}"}
+      log.error(f"Point cloud registration failed for sensor {log.sanitize(sensor_id)}: {log.sanitize(e)}")
+      return {"status": "error", "message": "Registration failed"}
 
     return {
         "status": "success",

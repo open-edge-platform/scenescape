@@ -144,6 +144,14 @@ def _parseExternalSourceBindings(value):
   return {publisher_id: frozenset(scenes) for publisher_id, scenes in bindings.items()}
 
 
+_malformedPayloadThrottle = log.LogThrottle(interval=10.0)
+
+def _logMalformedPayload(topic, reason):
+  allowed, suppressed = _malformedPayloadThrottle.allow("malformed")
+  if allowed:
+    log.error(f"{reason} on {log.sanitize(topic)}"
+              f"{f' ({suppressed} similar errors suppressed)' if suppressed else ''}")
+
 class SceneController:
 
   def __init__(self, rewrite_bad_time, rewrite_all_time, max_lag, mqtt_broker,
@@ -630,10 +638,10 @@ class SceneController:
     try:
       jdata = orjson.loads(message.payload.decode('utf-8'))
     except (orjson.JSONDecodeError, UnicodeDecodeError) as e:
-      log.error(f"Invalid JSON payload on {message.topic}: {e}")
+      _logMalformedPayload(message.topic, f"Invalid JSON payload ({type(e).__name__})")
       return None
     if not isinstance(jdata, dict):
-      log.error(f"Malformed payload on {message.topic}: expected JSON object")
+      _logMalformedPayload(message.topic, "Malformed payload: expected JSON object")
       return None
     return jdata
 

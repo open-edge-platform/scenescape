@@ -239,10 +239,11 @@ class CameraCalibrationContext:
           }
         else:
           result = strategy.generate_calibration(sceneobj, intrinsics, cam_frame_data)
-      except Exception as e:
+      except Exception:
+        log.error(f"Calibration failed for camera {log.sanitize(cameraId)}:\n{traceback.format_exc()}")
         result = {
             "status": "error",
-            "message": f"Calibration failed: {str(e)}"
+            "message": "Calibration failed"
         }
       # Store result for later retrieval
       self.calibration_results[cameraId] = result
@@ -316,10 +317,11 @@ class CameraCalibrationContext:
       try:
         strategy = self.sensor_calibration_strategies[modality]
         result = strategy.generate_calibration(sceneobj, None, sensor_frame_data)
-      except Exception as e:
+      except Exception:
+        log.error(f"Localization failed for sensor {log.sanitize(sensorId)}:\n{traceback.format_exc()}")
         result = {
             "status": "error",
-            "message": f"Localization failed: {str(e)}"
+            "message": "Localization failed"
         }
       self.calibration_results[sensorId] = result
       socket_id = self.socket_clients.get(sensorId)
