@@ -488,7 +488,20 @@ class GeneratedMapMixin:
   def _generatedMapMissing(self):
     generated_filename = self._generatedMap()
     return bool(generated_filename) and not (GENERATED_MAP_RE.fullmatch(generated_filename)
-                                             and default_storage.exists(generated_filename))
+                                             and default_storage.exists(generated_filename)
+                                             and self._isSnapshot(generated_filename))
+
+  @staticmethod
+  def _isSnapshot(filename):
+    """The name is client-controlled and ordinary uploads can use it too, so apply the snapshot
+    limits to the stored file itself."""
+    max_bytes = settings.GEOSPATIAL_SNAPSHOT_MAX_BYTES
+    try:
+      with default_storage.open(filename, 'rb') as stored:
+        data = stored.read(max_bytes + 1)
+    except OSError:
+      return False
+    return len(data) <= max_bytes and _is_valid_png(data, settings.GEOSPATIAL_SNAPSHOT_MAX_DIMENSION)
 
   def get_form_kwargs(self):
     kwargs = super().get_form_kwargs()

@@ -218,9 +218,10 @@ services:
       # Per-request timeout (seconds) for the Manager's internal REST calls while
       # importing a scene. Raise if imports of scenes with large .glb maps time out.
       - SCENE_IMPORT_REST_TIMEOUT_S=${SCENE_IMPORT_REST_TIMEOUT_S:-300}
-      # Max upload size for scene map files (blueprints, .glb meshes). Default
-      # 132MB. Raise if uploading large 3D scans or high-res floor plans;
-      # lower to reduce per-request memory pressure in constrained deployments.
+      # Max size (MB) of a request body held in memory (form fields and JSON, not
+      # uploaded files). Default 16MB. Uploaded files are limited by the web server
+      # (LimitRequestBody in manager/config/request-limits.conf), so raising this
+      # does not help when an upload is rejected with HTTP 413.
       - DATA_UPLOAD_MAX_MEMORY_SIZE_MB=${DATA_UPLOAD_MAX_MEMORY_SIZE_MB:-16}
       # The experimental MLOps Flow (Pipelines page, camera pipeline selector) is
       # greyed out unless ENABLE_MLOPS_FLOW=true (same as webserver

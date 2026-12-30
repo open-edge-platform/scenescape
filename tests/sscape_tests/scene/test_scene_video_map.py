@@ -5,6 +5,7 @@ import io
 import os
 import tempfile
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -100,6 +101,17 @@ class SceneCreateGeneratedMapTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Generated map not found")
         self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
+
+  def test_uploaded_file_with_generated_name_is_revalidated(self):
+    # An ordinary upload can keep a name that matches the generated pattern in the same directory
+    name = 'geospatial_map_20261207_120002_' + 'b' * 32 + '.png'
+    Image.new("RGB", (9, 1)).save(os.path.join(settings.MEDIA_ROOT, name))
+    with self.settings(GEOSPATIAL_SNAPSHOT_MAX_DIMENSION=8):
+      response = _postSceneCreate(self.client, map_type='geospatial_map', generated_map_filename=name)
+
+    self.assertEqual(response.status_code, 200)
+    self.assertContains(response, "Generated map not found")
+    self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
 
   def test_update_generated_map_replaces_stale_video_upload(self):
     scene = Scene.objects.create(name='video_map_scene')
