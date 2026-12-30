@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: (C) 2025 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # =========================
 # STAGE 1: MODEL BUILDER STAGE
@@ -78,9 +78,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxext6 \
     libxrender-dev \
     libglib2.0-0 \
+    libegl1 \
     libgl1-mesa-dri \
     libgl1 \
     libgomp1 \
+    libusb-1.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     # Create user
     && groupadd -g $GROUP_ID $WSUSER \
@@ -105,11 +107,11 @@ COPY mapping/tools/*.py /usr/local/bin/
 
 # Copy compiled packages from builder
 COPY --chown=$WSUSER:$WSUSER --from=mapping-builder \
-    /usr/local/lib/python3.11/site-packages/fast_geometry \
-    /usr/local/lib/python3.11/site-packages/fast_geometry
+    /usr/local/lib/python3.14/site-packages/fast_geometry \
+    /usr/local/lib/python3.14/site-packages/fast_geometry
 COPY --chown=$WSUSER:$WSUSER --from=mapping-builder \
-    /usr/local/lib/python3.11/site-packages/scene_common \
-    /usr/local/lib/python3.11/site-packages/scene_common
+    /usr/local/lib/python3.14/site-packages/scene_common \
+    /usr/local/lib/python3.14/site-packages/scene_common
 
 # Copy the selected model directory based on MODEL_TYPE
 COPY --from=mapping-builder /tmp/ /tmp/models/
@@ -138,9 +140,9 @@ RUN if [ "$MODEL_TYPE" = "mapanything" ]; then \
         exit 1; \
     fi && \
     pip check && \
-    rm -rf /usr/local/lib/python3.11/site-packages/torch/test \
-           /usr/local/lib/python3.11/site-packages/torch/share \
-           /usr/local/lib/python3.11/site-packages/torchvision/test && \
+    rm -rf /usr/local/lib/python3.14/site-packages/torch/test \
+           /usr/local/lib/python3.14/site-packages/torch/share \
+           /usr/local/lib/python3.14/site-packages/torchvision/test && \
     chown -R $WSUSER:$WSUSER $SCENESCAPE_HOME /workspace
 
 # Create startup script

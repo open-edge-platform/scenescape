@@ -41,7 +41,7 @@ application starting. For Kubernetes deployments, the chart uses a dedicated Net
 background download sidecar that retries until it succeeds. The model is retained across pod
 restarts, so it is downloaded only when the PVC does not already contain it. Markerless
 calibration becomes available as soon as the verified model appears at
-`/usr/local/lib/python3.11/site-packages/third_party/netvlad`; requests made before that point
+`/usr/local/lib/python3.14/site-packages/third_party/netvlad`; requests made before that point
 fail with a clear error instead of blocking.
 
 The `autocalibration.skipModelDownload` Kubernetes value disables the background download

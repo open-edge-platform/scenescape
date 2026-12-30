@@ -5,7 +5,7 @@
 # C++ tracking extension.  AnalyticsScene and AnalyticsService are designed
 # to be importable without robot_vision present.
 
-ARG RUNTIME_OS_IMAGE=python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
+ARG RUNTIME_OS_IMAGE=python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # -------------- Analytics Builder Stage --------------
 FROM intel/scenescape-common-base AS scenescape-analytics-builder
@@ -34,7 +34,7 @@ LABEL org.opencontainers.image.source="https://github.com/open-edge-platform/sce
 ARG USER_ID=1001
 ARG GROUP_ID=1001
 ARG CERTDOMAIN=scenescape.intel.com
-ARG PYTHON_VERSION=3.11
+ARG PYTHON_VERSION=3.14
 
 ENV PYTHON_VERSION=${PYTHON_VERSION}
 ENV WSUSER=scenescape
@@ -47,9 +47,11 @@ USER root
 RUN apt update && apt upgrade -y \
     && apt-get install -y --no-install-recommends \
         gosu \
+        libegl1 \
         libgl1 \
         libgomp1 \
-        libpython3.11 \
+        libidn2-0 \
+        libusb-1.0-0 \
         netbase \
         sudo \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*

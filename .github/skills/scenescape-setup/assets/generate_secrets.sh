@@ -34,6 +34,7 @@ echo "Generating root CA certificate..."
 openssl req -passin pass:"$CERTPASS" -x509 -new \
   -key "$SECRETSDIR/ca/scenescape-ca.key" -days 1825 \
   -out "$SECRETSDIR/certs/scenescape-ca.pem" \
+  -addext "keyUsage = critical, keyCertSign, cRLSign" \
   -subj "/CN=ca.$CERTDOMAIN"
 
 # ── Helper: issue a service certificate using openssl.cnf template ────────────

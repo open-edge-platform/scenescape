@@ -221,3 +221,9 @@ make certificate-renew COMPOSE_PROJECT_NAME=<project-name>
 Renewal preserves Django, database, MQTT, and service authentication secrets.
 It rotates the complete generated TLS trust set and recreates Compose services.
 Distribute the new CA certificate to browsers, adapters, and external clients.
+
+Scenescape services running on Python 3.13 or newer verify TLS chains strictly, so the root CA
+certificate must contain a `keyUsage` extension that allows `keyCertSign`. CA certificates generated
+by earlier releases lack it, and the services then fail with `CA cert does not include key usage
+extension`. Renew the certificates with the commands above, or reissue your own CA with
+`keyUsage = critical, keyCertSign, cRLSign`, before running the 2027.0.0 images.

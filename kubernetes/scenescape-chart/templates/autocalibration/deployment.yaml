@@ -69,7 +69,7 @@ spec:
             done
           env:
           - name: NETVLAD_MODEL_DIR
-            value: /usr/local/lib/python3.11/site-packages/third_party/netvlad
+            value: /usr/local/lib/python3.14/site-packages/third_party/netvlad
           {{ include "proxy_envs" . | indent 10 }}
           securityContext:
             runAsUser: 1000
@@ -80,7 +80,7 @@ spec:
               drop:
               - ALL
           volumeMounts:
-          - mountPath: /usr/local/lib/python3.11/site-packages/third_party/netvlad
+          - mountPath: /usr/local/lib/python3.14/site-packages/third_party/netvlad
             name: netvlad-models
         {{- end }}
       containers:
@@ -102,7 +102,7 @@ spec:
           - name: EGL_PLATFORM
             value: surfaceless
           - name: NETVLAD_MODEL_DIR
-            value: /usr/local/lib/python3.11/site-packages/third_party/netvlad
+            value: /usr/local/lib/python3.14/site-packages/third_party/netvlad
           {{ include "proxy_envs" . | indent 10 }}
           ports:
             - containerPort: 8443
@@ -172,7 +172,7 @@ spec:
             name: media-storage
           - mountPath: /home/scenescape/Scenescape/datasets
             name: datasets-storage
-          - mountPath: /usr/local/lib/python3.11/site-packages/third_party/netvlad
+          - mountPath: /usr/local/lib/python3.14/site-packages/third_party/netvlad
             name: netvlad-models
       restartPolicy: Always
       {{- with .Values.imagePullSecrets }}
