@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# Overlay for compose.queuing-video.yml: exports both Queuing cameras over RTSP
+# (sscape_rtsp_export) for Stream Manager. Each camera needs its own port.
+#   docker compose --project-directory . \
+#     -f sample_data/demo_scenes/Queuing/compose.queuing-video.yml \
+#     -f sample_data/demo_scenes/Queuing/compose.queuing-rtsp-export.yml up -d
+# The export is unauthenticated; drop the port mappings to keep it reachable
+# only on the scenescape network.
+
+configs:
+  queuing-config:
+    file: ./sample_data/demo_scenes/Queuing/queuing-config-rtsp-export.json
+
+services:
+  queuing-video:
+    ports:
+      - "${RTSP_EXPORT_PORT_CAM1:-8555}:8555"
+      - "${RTSP_EXPORT_PORT_CAM2:-8556}:8556"

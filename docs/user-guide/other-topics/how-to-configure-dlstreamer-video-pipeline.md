@@ -513,6 +513,51 @@ ACLs, grant the DLSPS client read access to the selected track topic in addition
 to its existing camera command access. The bundled Compose and Kubernetes broker
 configurations do not impose topic ACL restrictions.
 
+#### Export camera video over RTSP for Stream Manager
+
+The `sscape_rtsp_export` element re-serves the decoded camera frames as H.264 at
+`rtsp://<host>:<port>/<camera-id>`, with RTCP sender reports carrying the same frame time that
+is published over MQTT. Stream Manager can record this stream and return the frame that matches
+a Scenescape `timestamp`. See the
+[plugin README](https://github.com/open-edge-platform/scenescape/blob/main/dlstreamer-pipeline-server/user_scripts/gstplugins/README.md#sscape_rtsp_export)
+for properties.
+
+The Queuing demo ships a ready overlay:
+[compose.queuing-rtsp-export.yml](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Queuing/compose.queuing-rtsp-export.yml)
+switches the pipelines to
+[queuing-config-rtsp-export.json](https://github.com/open-edge-platform/scenescape/blob/main/sample_data/demo_scenes/Queuing/queuing-config-rtsp-export.json)
+and publishes ports `8555` (`atag-qcam1`) and `8556` (`atag-qcam2`). Override the host ports
+with `RTSP_EXPORT_PORT_CAM1` and `RTSP_EXPORT_PORT_CAM2`.
+
+```bash
+docker compose --project-directory . \
+  -f sample_data/demo_scenes/Queuing/compose.queuing-video.yml \
+  -f sample_data/demo_scenes/Queuing/compose.queuing-rtsp-export.yml up -d
+
+# Preview the stream
+ffplay rtsp://localhost:8555/atag-qcam1
+```
+
+Register the stream in a Stream Manager container on the `scenescape` network:
+
+```bash
+curl -X POST http://<stream-manager>/v1/streams -H 'Content-Type: application/json' \
+  -d '{"sensor_id": "atag-qcam1", "source_uri": "rtsp://queuing-video:8555/atag-qcam1"}'
+curl http://<stream-manager>/v1/streams   # expect state "buffering", sync_confidence "ntp_synced"
+```
+
+To add the export to your own pipeline, insert a `tee` after `sscape_timestamp_capture`:
+
+```text
+... ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! tee name=t
+  ! queue leaky=downstream max-size-buffers=5 ! sscape_rtsp_export camera-id=<camera-id> port=8555
+  t. ! queue ! gvadetect ... ! appsink sync=true
+```
+
+- Use a distinct `port` for each pipeline.
+- Keep `appsink` last in the pipeline string and set `camera-id` inline, not as a pipeline parameter.
+- The stream has no authentication. Publish the port to the host only when needed.
+
 #### Cross stream batching
 
 DL Streamer Pipeline Server supports grouping multiple frames into a single batch submission during model processing. This can improve throughput when processing multiple video streams with the same pipeline configuration.

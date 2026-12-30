@@ -32,3 +32,6 @@ stream has no authentication; keep the port on an isolated network.
 Keep `appsink` at the end of the pipeline string and set `camera-id` inline, not as a DLSPS
 pipeline parameter: DLSPS appends injected properties to an element block up to the next
 `!`, which would land after the following `t.` reference.
+
+To enable it in the Queuing demo, see
+[Export camera video over RTSP for Stream Manager](../../../docs/user-guide/other-topics/how-to-configure-dlstreamer-video-pipeline.md#export-camera-video-over-rtsp-for-stream-manager).
