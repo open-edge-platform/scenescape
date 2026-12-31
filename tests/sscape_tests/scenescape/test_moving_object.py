@@ -331,6 +331,28 @@ class TestMovingObject:
     assert obj.chain_data.persist['license']['state'] == 'CA'
     assert 'country' not in obj.chain_data.persist['license']
 
+  def test_create_object_persists_metadata_license_plate_not_top_level(self):
+    from controller.tracking import Tracking
+
+    when = datetime.datetime.now(datetime.timezone.utc)
+    persist = [{'license_plate': 'text'}]
+
+    meta = _base_info(
+      object_id='car-meta',
+      metadata={'license_plate': {
+        'label': 'META456', 'model_name': 'test-ocr', 'confidence': 0.8, 'text': 'META456'}})
+    meta['category'] = 'car'
+    meta_obj = Tracking.createObject('car', meta, when, _camera(), persist)
+    assert meta_obj.chain_data.persist['license_plate'] == {'text': 'META456'}
+
+    top_level = _base_info(object_id='car-top')
+    top_level['category'] = 'car'
+    top_level['license_plate'] = [
+      {'bounding_box_px': {'x': 1, 'y': 2, 'width': 3, 'height': 4},
+       'confidence': 0.9, 'text': 'TOP123'}]
+    top_obj = Tracking.createObject('car', top_level, when, _camera(), persist)
+    assert 'license_plate' not in (top_obj.chain_data.persist or {})
+
   def test_set_previous_merges_persistent_data_and_carries_chain_fields(self):
     when = datetime.datetime.now(datetime.timezone.utc)
     bounds = Rectangle({'x': 0.0, 'y': 0.0, 'width': 1.0, 'height': 1.0})

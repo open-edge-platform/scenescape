@@ -260,10 +260,10 @@ class MovingObject:
 
   def setPersistentAttributes(self, info, persist_attributes):
     """
-    Extract and store persistent attributes from the detection info.
+    Extract and store persistent attributes from detection metadata.
     Stores the complete metadata structure including value, model_name, and confidence.
 
-    @param  info                The object info dictionary containing attributes
+    @param  info                Detection metadata dictionary containing attributes
     @param  persist_attributes  List of attributes to persist (may include sub-attributes)
     """
     if self.chain_data is None:
