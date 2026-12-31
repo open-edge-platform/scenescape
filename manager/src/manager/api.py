@@ -35,6 +35,7 @@ from manager.mapping_store import (
   store_artifact, validate_slug, MAX_ARTIFACT_BYTES,
 )
 from manager.scene_archive import SceneArchiveSerializer
+from manager.security_audit import auditedMutation, auditRecord, auditTokenIssued
 from scene_common.timestamp import get_epoch_time, get_iso_time
 from scene_common.mqtt import PubSub
 from scene_common.options import *
@@ -240,6 +241,7 @@ class SceneMappingArtifactView(APIView):
     tmp_path = None
     try:
       tmp_path = _spool_upload(upload)
+      # The store commits in its own transaction, so the audit record is queued there
       artifact = store_artifact(
         scene,
         method,
@@ -247,6 +249,7 @@ class SceneMappingArtifactView(APIView):
         str(sha256),
         request.data.get("fiducials"),
         str(request.data.get("contributor") or ""),
+        on_commit=auditRecord(request, "uploaded", "mapping-artifact", f"{scene_id}/{method}"),
       )
     except MappingStoreError as exc:
       logger.warning(f"Failed to store mapping artifact for scene={scene_id} method={method}: {exc}")
@@ -266,7 +269,8 @@ class SceneMappingArtifactView(APIView):
     if scene is None:
       return Response(status=status.HTTP_404_NOT_FOUND)
     try:
-      removed = delete_artifact(scene, method)
+      removed = delete_artifact(
+        scene, method, on_commit=auditRecord(request, "deleted", "mapping-artifact", f"{scene_id}/{method}"))
     except DjangoValidationError as exc:
       return Response({"error": "; ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
     if not removed:
@@ -390,7 +394,8 @@ class SceneSourceMapView(APIView):
     if source_map is None:
       return Response(status=status.HTTP_404_NOT_FOUND)
     try:
-      delete_source_map(scene, source_map)
+      with auditedMutation(request, "deleted", "source-map", f"{scene_id}/{method}"):
+        delete_source_map(scene, source_map)
     except MappingStoreError as exc:
       log.error("Failed to delete source map", scene_id, method, exc)
       return Response(
@@ -411,7 +416,8 @@ class SceneSourceMapActivateView(APIView):
     if source_map is None:
       return Response(status=status.HTTP_404_NOT_FOUND)
     try:
-      source_map = activate_source_map(scene, source_map)
+      with auditedMutation(request, "activated", "source-map", f"{scene_id}/{method}"):
+        source_map = activate_source_map(scene, source_map)
     except MappingStoreError as exc:
       log.error("Failed to activate source map", scene_id, method, exc)
       return Response(
@@ -512,7 +518,9 @@ class ManageThing(APIView):
       raise ValidationError(serializer.errors)
 
     try:
-      serializer.save()
+      with auditedMutation(request, "created" if thing is None else "updated", thing_type,
+                           lambda: getattr(serializer.instance, uid_field, uid)):
+        serializer.save()
     except IntegrityError as e:
       raise ValidationError(str(e))
 
@@ -551,9 +559,8 @@ class ManageThing(APIView):
     if not obj:
       return Response(status=status.HTTP_404_NOT_FOUND)
 
-    obj.delete()
-
-    log.info("DELETED", thing_type, {uid_field: uid})
+    with auditedMutation(request, "deleted", thing_type, uid):
+      obj.delete()
 
     return Response({uid_field: uid}, status=status.HTTP_200_OK)
 
@@ -566,6 +573,7 @@ class CustomAuthToken(ObtainAuthToken):
                                            context={'request': request})
     if serializer.is_valid():
       token = serializer.validated_data['token']
+      auditTokenIssued(request, serializer.validated_data['user'])
       return Response({'token': token}, status=status.HTTP_200_OK)
     else:
       return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

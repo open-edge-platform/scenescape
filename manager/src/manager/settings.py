@@ -71,7 +71,35 @@ REST_FRAMEWORK = {
     'rest_framework.authentication.TokenAuthentication',
   ],
   'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-  'PAGE_SIZE': 100
+  'PAGE_SIZE': 100,
+  'EXCEPTION_HANDLER': 'manager.security_audit.exceptionHandler',
+}
+
+# Audit trail: authentication events, REST mutations and unexpected REST errors
+# are written to the 'security' logger (see manager.security_audit).
+LOGGING = {
+  'version': 1,
+  'disable_existing_loggers': False,
+  'formatters': {
+    'security': {
+      'format': '%(asctime)s %(levelname)s %(name)s %(message)s',
+      'datefmt': '%Y-%m-%d %H:%M:%S',
+    },
+  },
+  'handlers': {
+    'security': {
+      'class': 'logging.StreamHandler',
+      'stream': 'ext://sys.stdout',
+      'formatter': 'security',
+    },
+  },
+  'loggers': {
+    'security': {
+      'handlers': ['security'],
+      'level': 'INFO',
+      'propagate': False,
+    },
+  },
 }
 
 MIDDLEWARE = [
@@ -257,7 +285,6 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 if DEBUG:
   INSTALLED_APPS += ( 'debug_toolbar',)
   MIDDLEWARE += (
-    'manager.middleware.Custom500Middleware',
     'debug_toolbar.middleware.DebugToolbarMiddleware',
   )
   DEBUG_TOOLBAR_PANELS = [

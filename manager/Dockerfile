@@ -178,8 +178,6 @@ COPY --from=scenescape-manager-builder /usr/local/lib/python3.14/site-packages/s
 RUN : \
     ; eval WSHOME=~$WSUSER \
     ; chown -R "$WSUSER":"$WSUSER" "$WSHOME/Scenescape" \
-    ; touch "$WSHOME/Scenescape/manager/settings_local.py" \
-    ; chown "$WSUSER:$WSUSER" "$WSHOME/Scenescape/manager/settings_local.py" \
     ; pip3 install --no-cache-dir "$SCENESCAPE_HOME/manager/" \
     ;
 RUN cp -R /usr/local/lib/python3.*/site-packages/django/contrib/admin/static/ $SCENESCAPE_HOME/
