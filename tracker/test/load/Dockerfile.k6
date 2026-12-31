@@ -4,7 +4,7 @@
 # Build k6 with the xk6-mqtt extension for MQTT load testing.
 # xk6 Docker tag 1.4.7 bundles xk6 Go module v1.4.7.
 # See: https://github.com/grafana/xk6/releases/tag/v1.4.7
-FROM grafana/xk6:1.5.1@sha256:d1a2b492dd587d3d6e16bae37ec13ee7cbe2d6de89a700965ec4f453ee4d8c4f AS builder
+FROM grafana/xk6:1.5.3@sha256:b2bd5cc79adfd1c3327987ef8f27d2d5c96522ec68bdb1ebb3b94214e6aa1c6c AS builder
 ARG http_proxy
 ARG https_proxy
 ARG no_proxy
