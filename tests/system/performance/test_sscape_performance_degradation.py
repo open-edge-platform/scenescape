@@ -5,8 +5,9 @@
 
 """Long-running performance degradation system test.
 
-Runs the full Scenescape stack for a configurable duration and watches for
-the failure modes that matter on a long run:
+Runs the Scenescape stack for a configurable duration, fed by synthetic
+camera detections published at a fixed rate, and watches for the failure modes that matter
+on a long run:
 
 1. Liveness — is the pipeline still producing data at all? A total
    throughput collapse would otherwise score as "stable" (a flat line has
@@ -38,6 +39,7 @@ import json
 import math
 import os
 import statistics
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -46,15 +48,15 @@ import pytest
 
 from scene_common.mqtt import PubSub
 from scene_common.rest_client import RESTClient
-from scene_common.timestamp import get_epoch_time
+from scene_common.timestamp import get_epoch_time, get_iso_time
 from tests.utils.log import get_logger
-from tests.utils.profiles import FULL_STACK_WITH_VIDEO_AND_RETAIL
+from tests.utils.profiles import FULL_STACK
 from tests.utils.spec import FuncTestSpec
 
 log = get_logger(__name__)
 
 SCENESCAPE_SPEC = FuncTestSpec(
-  profile=FULL_STACK_WITH_VIDEO_AND_RETAIL,
+  profile=FULL_STACK,
   require_password=True,
   extra_args=["--hours", os.environ.get("PERFORMANCE_HOURS", "2")],
 )
@@ -116,6 +118,20 @@ MQTT_P99_MAX_GROWTH_PCT = 100
 ### Cap on latency samples kept per cycle.
 MQTT_LATENCY_SAMPLES_PER_CYCLE = 200
 
+### Synthetic camera input
+SYNTHETIC_FPS = 10
+SYNTHETIC_OBJECTS_PER_CAMERA = 5
+### Each object walks up and down its own lane,
+### completing one round trip every SYNTHETIC_SWEEP_SECONDS.
+SYNTHETIC_BOX_WIDTH = 0.06
+SYNTHETIC_BOX_HEIGHT = 0.15
+SYNTHETIC_LANE_X0 = 0.10
+SYNTHETIC_LANE_STEP = 0.12
+SYNTHETIC_Y_MIN = 0.0
+SYNTHETIC_Y_MAX = 0.55
+SYNTHETIC_SWEEP_SECONDS = 20
+CAMERA_TOPIC_PREFIX = PubSub.formatTopic(PubSub.DATA_CAMERA, camera_id="")
+
 objects_detected = 0
 connected = False
 cycle_mqtt_latencies = []
@@ -139,14 +155,16 @@ def on_disconnect(mqttc, userdata, rc):
 
 
 def on_message(mqttc, userdata, msg):
-  """Count every message and sample how long it took to arrive.
+  """Count every Scenescape output message and sample how long it took to arrive.
 
-  Latency is the gap between the timestamp the publisher stamped on the
-  message and the time it reached this subscriber. Messages without a
-  usable timestamp (control/command topics also matched by the wildcard
-  subscription) only count towards throughput.
+  Latency is the gap between the timestamp stamped on the original detection
+  and the time the message reached this subscriber.
+  Messages without a usable timestamp (control/command topics also
+  matched by the wildcard subscription) only count towards throughput.
   """
   global objects_detected
+  if msg.topic.startswith(CAMERA_TOPIC_PREFIX):
+    return None
   objects_detected += 1
 
   if len(cycle_mqtt_latencies) >= MQTT_LATENCY_SAMPLES_PER_CYCLE:
@@ -161,6 +179,82 @@ def on_message(mqttc, userdata, msg):
   except (ValueError, TypeError, KeyError, UnicodeDecodeError):
     pass
   return None
+
+
+def synthetic_detection(camera_id, frame):
+  """Build one frame of detections for 'camera_id' at frame number 'frame'."""
+  elapsed = frame / SYNTHETIC_FPS
+  objects = []
+  for index in range(SYNTHETIC_OBJECTS_PER_CAMERA):
+    phase = (elapsed / SYNTHETIC_SWEEP_SECONDS + index / SYNTHETIC_OBJECTS_PER_CAMERA) % 1.0
+    ### Triangle wave 0 -> 1 -> 0 so each object walks back and forth.
+    progress = 1.0 - abs(2.0 * phase - 1.0)
+    objects.append({
+      "id": index + 1,
+      "category": "person",
+      "bounding_box": {
+        "x": SYNTHETIC_LANE_X0 + index * SYNTHETIC_LANE_STEP,
+        "y": SYNTHETIC_Y_MIN + progress * (SYNTHETIC_Y_MAX - SYNTHETIC_Y_MIN),
+        "width": SYNTHETIC_BOX_WIDTH,
+        "height": SYNTHETIC_BOX_HEIGHT,
+      },
+    })
+  return {
+    "id": camera_id,
+    "timestamp": get_iso_time(),
+    "rate": SYNTHETIC_FPS,
+    "objects": {"person": objects},
+  }
+
+
+def publish_synthetic_detections(publisher, camera_ids, stop_event):
+  """Publish a frame for every camera at SYNTHETIC_FPS until 'stop_event'."""
+  interval = 1.0 / SYNTHETIC_FPS
+  next_frame = time.monotonic()
+  frame = 0
+  while not stop_event.is_set():
+    for camera_id in camera_ids:
+      publisher.publish(
+        PubSub.formatTopic(PubSub.DATA_CAMERA, camera_id=camera_id),
+        json.dumps(synthetic_detection(camera_id, frame)),
+      )
+    frame += 1
+    next_frame += interval
+    stop_event.wait(max(0.0, next_frame - time.monotonic()))
+
+
+def start_synthetic_cameras(params, rest_client):
+  """Start publishing synthetic detections for every camera in the database.
+
+  Returns:
+    (publisher, stop_event, thread) to hand to stop_synthetic_cameras().
+  """
+  cameras = rest_client.getCameras(None)
+  camera_ids = [camera["uid"] for camera in cameras.get("results", [])]
+  assert camera_ids, f"No cameras to publish synthetic detections for: {cameras.errors}"
+  log.info(
+    f"Publishing synthetic detections for {camera_ids} at {SYNTHETIC_FPS} fps, "
+    f"{SYNTHETIC_OBJECTS_PER_CAMERA} objects per camera"
+  )
+
+  publisher = PubSub(params["auth"], None, params["rootcert"], params["broker_url"],
+                     port=int(params["broker_port"]))
+  publisher.connect()
+  publisher.loopStart()
+  stop_event = threading.Event()
+  thread = threading.Thread(
+    target=publish_synthetic_detections, args=(publisher, camera_ids, stop_event), daemon=True
+  )
+  thread.start()
+  return publisher, stop_event, thread
+
+
+def stop_synthetic_cameras(publisher, stop_event, thread):
+  """Stop the synthetic detection publisher started by start_synthetic_cameras()."""
+  stop_event.set()
+  thread.join()
+  publisher.loopStop()
+  publisher.disconnect()
 
 
 def collect_mqtt_msgs(client):
@@ -444,12 +538,14 @@ def check_latency_slas(label, latencies, p50_max, p99_max, p999_max, growth_max)
 
 @pytest.mark.test_name(TEST_NAME)
 def test_sscape_performance_degradation(params, scenescape_env, result_recorder):
-  """Run the full stack and fail on stalls, instability, saturation, a
-  memory leak, or REST latency SLA violations over the run.
+  """Run Scenescape under synthetic camera load and fail on stalls,
+  instability, saturation, a memory leak, or latency SLA violations.
 
-  Every CYCLE_INTERVAL_SECONDS: samples MQTT throughput and the deployment's
-  CPU/Memory usage (checked live for saturation), records how long arriving
-  MQTT messages took to reach this subscriber, and fires
+  Synthetic detections are published for every camera at SYNTHETIC_FPS for
+  the whole run. Every CYCLE_INTERVAL_SECONDS: samples Scenescape's MQTT
+  output throughput and the deployment's CPU/Memory usage (checked live for
+  saturation), records how long output messages took to reach this
+  subscriber, and fires
   QUERY_SAMPLES_PER_CYCLE REST round-trips (used to build a latency
   distribution). Once the configured duration has elapsed, checks pipeline
   liveness, whether throughput/CPU/Memory variability grew between the early
@@ -479,6 +575,7 @@ def test_sscape_performance_degradation(params, scenescape_env, result_recorder)
 
   rest_client = RESTClient(params["resturl"], rootcert=params["rootcert"])
   assert rest_client.authenticate(params["user"], params["password"])
+  synthetic_cameras = start_synthetic_cameras(params, rest_client)
 
   collect_mqtt_msgs(client)
   assert connected, "Failed to connect to MQTT broker"
@@ -539,6 +636,7 @@ def test_sscape_performance_degradation(params, scenescape_env, result_recorder)
     ]
     passed = all(results)
 
+  stop_synthetic_cameras(*synthetic_cameras)
   client.disconnect()
   assert passed, "Performance degradation detected"
   result_recorder.success()
