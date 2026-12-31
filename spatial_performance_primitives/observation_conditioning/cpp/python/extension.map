@@ -1,0 +1,7 @@
+/* SPDX-FileCopyrightText: (C) 2026 Intel Corporation */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Linker version script: the extension exports its module init function only. */
+{
+  global: PyInit__observation_conditioning_cpp;
+  local: *;
+};

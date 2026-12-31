@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["scikit-build-core==1.1.2", "pybind11==3.0.4"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "observation-conditioning"
+version = "0.1.0"
+description = "Scene-mesh conditioning of frustum-Gaussian depths (C++ core with a Python reference)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+# The Python reference backend (OBSERVATION_CONDITIONING_BACKEND=python).
+reference = ["open3d-cpu>=0.19", "scipy>=1.11"]
+
+[tool.scikit-build]
+cmake.source-dir = "cpp"
+cmake.build-type = "Release"
+build.verbose = false
+wheel.packages = ["python/observation_conditioning"]
+# The original-MVP copies are test fixtures (tests/oc_corpus/legacy.py), not part of the package.
+wheel.exclude = ["observation_conditioning/*.backup"]
+
+[tool.scikit-build.cmake.define]
+OC_BUILD_TESTS = "OFF"
+# Portable binaries: the ISA comes from Embree's runtime dispatch only (design §5.7).
+OC_NATIVE_ARCH = "OFF"

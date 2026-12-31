@@ -16,6 +16,7 @@ from concurrent import futures
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
+import observation_conditioning
 from scene_common import log
 from scene_common.mqtt import PubSub
 from observation_processor.conditioning import InvalidRequestError, process_detections
@@ -178,10 +179,25 @@ def start_database_watcher(provider, broker, auth, rootcert, stop_event=None):
   return pubsub
 
 
+def conditioning_backend():
+  """Select the observation_conditioning backend and log it.
+
+  Called at startup, so an unavailable required backend (OBSERVATION_CONDITIONING_BACKEND=native
+  without the extension) or an invalid value stops the service before it serves, instead of
+  failing the first cache warm.
+
+  @return  "native" or "python"
+  """
+  name = observation_conditioning.backend()
+  log.info(f"observation-processor-service: observation conditioning backend: {name}")
+  return name
+
+
 def main():
   port = int(os.getenv("OBSERVATION_PROCESSOR_SERVICE_PORT", str(DEFAULT_PORT)))
   interval = float(os.getenv("OBSERVATION_PROCESSOR_READY_INTERVAL_SECONDS",
                              str(DEFAULT_READY_INTERVAL_SECONDS)))
+  conditioning_backend()
   provider = SceneProvider.from_env()
   server, health_servicer = create_server(ObservationProcessorServicer(provider))
   bind_server_port(server, port)
