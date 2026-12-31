@@ -116,6 +116,10 @@ spec:
           - name: PTZ_CALIBRATION_RESIDUAL_THRESHOLD_PX
             value: {{ .Values.web.ptzCalibrationResidualThresholdPx | quote }}
           {{- end }}
+          {{- if .Values.web.exposeTestHooks }}
+          - name: EXPOSE_TEST_HOOKS
+            value: "true"
+          {{- end }}
           - name: SUPASS
             valueFrom:
               secretKeyRef:

@@ -80,6 +80,9 @@ web:
   # Maximum accepted ptz_calibration quality.reprojection_rms_px, in pixels.
   # Empty keeps the Manager image default (12.0).
   ptzCalibrationResidualThresholdPx: ""
+  # Renders the 3D UI test hooks (EXPOSE_TEST_HOOKS) that UI tests read the scene graph through.
+  # Test deployments only.
+  exposeTestHooks: false
 
 scene:
   image: intel/scenescape-controller

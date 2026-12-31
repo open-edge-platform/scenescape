@@ -33,6 +33,9 @@ pytest tests/kubernetes --backend=kubernetes -v
 # Run the out-of-box test on Kubernetes
 pytest tests/ui/test_out_of_box.py --backend=kubernetes -v
 
+# Run the markerless calibration UI tests on Kubernetes
+pytest tests/ui/test_markerless_*.py --backend=kubernetes -v
+
 # Run all Kubernetes-capable tests
 pytest --backend=kubernetes -v
 
@@ -65,7 +68,7 @@ When `--backend=kubernetes` is passed to pytest the `K8sManager` in
 `tests/utils/k8s.py` performs the following steps:
 
 1. Creates a KinD cluster named `pytest-test-cluster` using the config in
-   `tests/kubernetes/config/kind_config.yaml`.
+   `tests/kubernetes/config/kind_config.yaml`, and mounts `test_data/netvlad_models` into the node.
 2. Installs the Nginx Ingress Controller and cert-manager.
 3. Tags and loads core Scenescape Docker images into the KinD node
    (matches `make build-core`; mapping / cluster-analytics are not required

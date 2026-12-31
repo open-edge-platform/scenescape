@@ -25,7 +25,7 @@ SCENESCAPE_SPEC = FuncTestSpec(
 
 SCENE_NAME = "markerless_queuing"
 OTHER_SCENE_NAME = "markerless_retail"
-NATIVE_CAMERA = "atag-qcam2"
+NATIVE_CAMERA = "markerless-qcam2"
 MOVED_CAMERA = "retail-camera1"
 # The Polycam dataset scans the area seen by the Queuing cameras.
 NATIVE_VIDEO = "sample_data/demo_scenes/Queuing/video/qcam2.mp4"

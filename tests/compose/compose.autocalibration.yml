@@ -20,9 +20,8 @@ services:
   # Init container to fix volume permissions for autocalibration
   autocalibration-init:
     image: alpine:3.25
-    command: sh -c "chown -R 1000:1000 /data/netvlad_models /data/media /data/datasets"
+    command: sh -c "chown -R 1000:1000 /data/media /data/datasets"
     volumes:
-      - vol-netvlad_models:/data/netvlad_models
       - vol-media:/data/media
       - vol-datasets:/data/datasets
     restart: "no"
@@ -30,7 +29,7 @@ services:
   autocalibration-model-init:
     image: intel/scenescape-autocalibration:${VERSION:-latest}
     entrypoint: ["python3", "/usr/local/bin/download_models.py"]
-    user: "1000:1000"
+    user: "${UID}:${GID}"
     depends_on:
       autocalibration-init:
         condition: service_completed_successfully
@@ -43,7 +42,7 @@ services:
       - HTTPS_PROXY=${https_proxy}
       - NO_PROXY=127.0.0.1,localhost,${no_proxy},.scenescape.intel.com
     volumes:
-      - vol-netvlad_models:/usr/local/lib/python3.11/site-packages/third_party/netvlad
+      - ./test_data/netvlad_models:/usr/local/lib/python3.11/site-packages/third_party/netvlad
     restart: "no"
 
   autocalibration:
@@ -83,7 +82,7 @@ services:
       - vol-media:/home/scenescape/Scenescape/media
       - vol-videos:/workspace/media
       - vol-datasets:/home/scenescape/Scenescape/datasets
-      - vol-netvlad_models:/usr/local/lib/python3.11/site-packages/third_party/netvlad
+      - ./test_data/netvlad_models:/usr/local/lib/python3.11/site-packages/third_party/netvlad:ro
     secrets:
       - source: root-cert
         target: certs/scenescape-ca.pem
@@ -106,5 +105,3 @@ volumes:
   vol-media:
   vol-videos:
   vol-datasets:
-  vol-netvlad_models:
-    driver: local

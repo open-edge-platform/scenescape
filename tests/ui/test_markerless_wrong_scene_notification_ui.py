@@ -92,9 +92,8 @@ def test_markerless_wrong_scene_notification_ui(
       "The 3D UI never asked the camera for a calibration frame"
 
     log.info("Step 6. Check the autocalibration log")
-    container = f"{scenescape_env.project_name}-autocalibration-1"
-    assert markerless.WEAK_MATCH_LOG in scenescape_env.docker.container.logs(container), \
-      f"'{markerless.WEAK_MATCH_LOG}' is missing from the {container} log"
+    assert markerless.WEAK_MATCH_LOG in markerless.autocalibration_log(scenescape_env), \
+      f"'{markerless.WEAK_MATCH_LOG}' is missing from the autocalibration log"
 
     log.info("Step 7. Check the camera was not moved")
     assert markerless.camera_position(browser, CAMERA_NAME) == position_before

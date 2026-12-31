@@ -5,6 +5,7 @@
 
 import base64
 import json
+import subprocess
 import threading
 import time
 
@@ -22,6 +23,7 @@ WEAK_MATCH_TOAST = (
   "This camera might not belong to this scene."
 )
 WEAK_MATCH_LOG = "Weak or insufficient matches. This camera might not belong to this scene."
+NETVLAD_MODEL_NAME = "VGG16-NetVLAD-Pitts30K.mat"
 # Registering the keyframes and loading NetVLAD run on CPU in the test stack.
 REGISTRATION_TIMEOUT_SEC = 900
 MODEL_TIMEOUT_SEC = 900
@@ -110,17 +112,52 @@ def read_video_frame(path, position=0.5):
   return encode_image(frame)
 
 
-def wait_for_model(scenescape_env, timeout=MODEL_TIMEOUT_SEC):
-  """! Waits until the NetVLAD download container has finished; it runs alongside the stack."""
+def _on_kubernetes(scenescape_env):
+  return hasattr(scenescape_env, "kubeconfig")
+
+
+def _kubectl_autocalibration(env, verb, *command):
+  """! Runs a kubectl verb, such as logs or exec, on the autocalibration container."""
+  args = ["kubectl", verb, f"deployment/{env.release_name}-autocalibration-dep",
+          "-c", f"{env.release_name}-autocalibration",
+          "--namespace", env.namespace, "--kubeconfig", env.kubeconfig]
+  if command:
+    args += ["--", *command]
+  return subprocess.run(args, capture_output=True, text=True, check=False)
+
+
+def _model_downloaded(scenescape_env):
+  """! Whether the NetVLAD download has finished; asserts that it did not fail."""
+  if _on_kubernetes(scenescape_env):
+    # The chart's sidecar retries failed downloads and publishes the model only once verified.
+    return _kubectl_autocalibration(
+      scenescape_env, "exec", "sh", "-c",
+      f'test -f "$NETVLAD_MODEL_DIR/{NETVLAD_MODEL_NAME}"').returncode == 0
   container = f"{scenescape_env.project_name}-autocalibration-model-init-1"
+  state = scenescape_env.docker.container.inspect(container).state
+  if state.running or state.status == "created":
+    return False
+  assert state.exit_code == 0, f"The NetVLAD download failed, see the {container} log"
+  return True
+
+
+def wait_for_model(scenescape_env, timeout=MODEL_TIMEOUT_SEC):
+  """! Waits until the NetVLAD model is downloaded; the download runs alongside the stack."""
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
-    state = scenescape_env.docker.container.inspect(container).state
-    if not state.running and state.status != "created":
-      assert state.exit_code == 0, f"The NetVLAD download failed, see the {container} log"
+    if _model_downloaded(scenescape_env):
       return
     time.sleep(POLL_INTERVAL_SEC)
   raise AssertionError(f"The NetVLAD model was not downloaded within {timeout}s")
+
+
+def autocalibration_log(scenescape_env):
+  """! Log of the autocalibration service."""
+  if _on_kubernetes(scenescape_env):
+    result = _kubectl_autocalibration(scenescape_env, "logs")
+    assert result.returncode == 0, f"Cannot read the autocalibration log: {result.stderr.strip()}"
+    return result.stdout
+  return scenescape_env.docker.container.logs(f"{scenescape_env.project_name}-autocalibration-1")
 
 
 def register_scene(params, scene_uid):

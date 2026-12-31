@@ -46,6 +46,10 @@ _CERTMANAGER_URL = (
 
 _RELEASE_NAME = "scenescape"
 _NAMESPACE = "scenescape"
+# Host cache shared with the Docker backend (created by `make setup-tests`).
+_NETVLAD_CACHE = _REPO_ROOT / "test_data" / "netvlad_models"
+_NETVLAD_NODE_DIR = "/netvlad-cache"
+_NETVLAD_STORAGE_CLASS = "netvlad-cache"
 _CERTMANAGER_READY_TIMEOUT = 600
 _INGRESS_READY_TIMEOUT = 600
 _WEB_RESTART_TIMEOUT = 600
@@ -197,7 +201,7 @@ class K8sManager:
     self._cluster.create(
       cluster_options=ClusterOptions(
         cluster_name="pytest-test-cluster",
-        provider_config=_KIND_CONFIG,
+        provider_config=self._kind_config(),
       ),
     )
     self.kubeconfig = str(self._cluster.kubeconfig)
@@ -316,6 +320,7 @@ class K8sManager:
         pass
 
     if self._cluster is not None:
+      self._restore_netvlad_cache_owner()
       try:
         logger.info("Deleting KinD cluster...")
         self._cluster.delete()
@@ -417,6 +422,45 @@ class K8sManager:
       except Exception as exc:
         logger.warning("Failed loading %s into kind; pods will pull it: %s", image, exc)
 
+  def _kind_config(self):
+    """KinD config with the host NetVLAD cache mounted into the node."""
+    config = yaml.safe_load(_KIND_CONFIG.read_text())
+    for node in config["nodes"]:
+      node.setdefault("extraMounts", []).append(
+        {"hostPath": str(_NETVLAD_CACHE), "containerPath": _NETVLAD_NODE_DIR})
+    path = self._tmp_path_factory.mktemp("kind") / "kind_config.yaml"
+    path.write_text(yaml.safe_dump(config))
+    return path
+
+  def _create_netvlad_cache_volume(self):
+    """Pre-bind the chart's NetVLAD PVC to the host cache so the model survives the cluster."""
+    pv = {
+      "apiVersion": "v1",
+      "kind": "PersistentVolume",
+      "metadata": {"name": "netvlad-cache"},
+      "spec": {
+        "capacity": {"storage": "1Gi"},
+        "accessModes": ["ReadWriteOnce"],
+        "persistentVolumeReclaimPolicy": "Retain",
+        "storageClassName": _NETVLAD_STORAGE_CLASS,
+        "claimRef": {"namespace": _NAMESPACE, "name": f"{_RELEASE_NAME}-netvlad-pvc"},
+        "hostPath": {"path": _NETVLAD_NODE_DIR, "type": "Directory"},
+      },
+    }
+    path = self._tmp_path_factory.mktemp("k8s_pv") / "netvlad-pv.yaml"
+    path.write_text(yaml.safe_dump(pv))
+    self._cluster.apply(str(path))
+
+  def _restore_netvlad_cache_owner(self):
+    """Give the cache back to the host user; the chart's init container chowns it to 1000:1000."""
+    result = subprocess.run(
+      ["docker", "exec", f"{self._cluster.cluster_name}-control-plane",
+       "chown", "-R", f"{os.getuid()}:{os.getgid()}", _NETVLAD_NODE_DIR],
+      capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+      logger.warning("Failed to restore NetVLAD cache ownership: %s", result.stderr.strip())
+
   def _generate_values_file(self):
     """Generate a Helm values.yaml for the test deployment.
 
@@ -430,10 +474,10 @@ class K8sManager:
       f'supass: "{self._supass}"\n'
       f'pgserver:\n'
       f'  password: "{self._supass}"\n'
-      # KinD/CI often cannot finish the ~550MB NetVLAD fetch before the
-      # deployment progress deadline; smoke tests do not need markerless.
+      f'web:\n'
+      f'  exposeTestHooks: true\n'
       f'autocalibration:\n'
-      f'  skipModelDownload: true\n'
+      f'  modelStorageClassName: "{_NETVLAD_STORAGE_CLASS}"\n'
       f'reid:\n'
       f'  enabled: true\n'
       f'  backend: "{os.getenv("REID_BACKEND", "vdms")}"\n'
@@ -451,6 +495,8 @@ class K8sManager:
       "kubectl", "create", "namespace", _NAMESPACE,
       "--kubeconfig", self.kubeconfig,
     ], check=False, capture_output=True)
+
+    self._create_netvlad_cache_volume()
 
     # Install without --wait: some services (NTP, dlstreamer) crash in KinD
     # due to missing capabilities (SYS_TIME) or hardware (GPU). We wait
