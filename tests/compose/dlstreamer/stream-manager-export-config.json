@@ -1,0 +1,16 @@
+{
+  "config": {
+    "logging": {
+      "C_LOG_LEVEL": "INFO",
+      "PY_LOG_LEVEL": "INFO"
+    },
+    "pipelines": [
+      {
+        "name": "sm-export-still",
+        "source": "gstreamer",
+        "pipeline": "filesrc location=/workspace/tests/ui/test_media/atag-qcam1-frame.png ! decodebin ! imagefreeze ! video/x-raw,framerate=10/1 ! videoconvert ! video/x-raw,format=BGR ! sscape_timestamp_capture name=timesync ntp-server=ntpserv ! gvafpscounter ! tee name=t ! queue leaky=downstream max-size-buffers=5 ! sscape_rtsp_export camera-id=sm-export-cam port=8555 t. ! queue ! appsink sync=true",
+        "auto_start": true
+      }
+    ]
+  }
+}

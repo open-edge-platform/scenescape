@@ -638,6 +638,19 @@ DLSTREAMER_STILL_FRAME = ServiceProfile(
   },
 )
 
+# DLStreamer RTSP export of a looped still frame, ingested by Stream Manager. Docker only.
+STREAM_MANAGER_EXPORT = ServiceProfile(
+  name="stream_manager_export",
+  compose_files=(
+    f"{COMPOSE}/compose.ntp.yml",
+    f"{DLS}/compose.stream-manager-export.yml",
+  ),
+  wait_for={
+    "export-video": WaitConfig(),
+    "stream-manager": WaitConfig(log_pattern="Stream Manager listening"),
+  },
+)
+
 FULL_STACK_AUTOCALIBRATION_NO_APRILTAGS = ServiceProfile(
   name="full_stack_autocalibration_no_apriltags",
   compose_files=(
@@ -741,6 +754,7 @@ PROFILE_REGISTRY: dict = {
     MARKERLESS,
     INFERENCE_PERF,
     DLSTREAMER_STILL_FRAME,
+    STREAM_MANAGER_EXPORT,
     STABILITY,
     ANALYTICS_MQTT,
   ]
