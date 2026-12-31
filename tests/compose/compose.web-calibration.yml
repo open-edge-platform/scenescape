@@ -31,7 +31,8 @@ services:
         aliases:
           - web.scenescape.intel.com
     depends_on:
-      - pgserver
+      pgserver:
+        condition: service_healthy
     ports:
       - "443:443"
     command: >
