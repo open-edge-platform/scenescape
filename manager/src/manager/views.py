@@ -1,10 +1,13 @@
 # SPDX-FileCopyrightText: (C) 2023 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
+import io
 import json
 import math
 import os
 import random
+import re
 import time
 import traceback
 import uuid
@@ -13,6 +16,8 @@ from functools import partial, wraps
 import tempfile
 import subprocess
 from pathlib import Path
+
+from PIL import Image
 
 from django.conf import settings
 from django.contrib import messages
@@ -471,6 +476,7 @@ class CamUpdateView(SuperUserCheck, UpdateView):
       return '/' + str(scene_id)
     return reverse_lazy('cam_list')
 
+
 #Scene CRUD
 class GeneratedMapMixin:
   """Use a geospatial snapshot as the scene map in place of any uploaded map file."""
@@ -483,7 +489,26 @@ class GeneratedMapMixin:
   def _generatedMapMissing(self):
     generated_filename = self._generatedMap()
     return bool(generated_filename) and not (GENERATED_MAP_RE.fullmatch(generated_filename)
-                                             and default_storage.exists(generated_filename))
+                                             and default_storage.exists(generated_filename)
+                                             and self._isSnapshot(generated_filename))
+
+  def _isSnapshot(self, filename):
+    """The name is client-controlled and ordinary uploads can use it too, so apply the snapshot
+    limits to the stored file itself. The decode is reused within the request only while the stored
+    bytes are unchanged."""
+    max_bytes = settings.GEOSPATIAL_SNAPSHOT_MAX_BYTES
+    try:
+      with default_storage.open(filename, 'rb') as stored:
+        data = stored.read(max_bytes + 1)
+    except OSError:
+      return False
+    if len(data) > max_bytes:
+      return False
+    cache = self.__dict__.setdefault('_snapshotChecks', {})
+    key = (filename, hashlib.sha256(data).digest())
+    if key not in cache:
+      cache[key] = _is_valid_png(data, settings.GEOSPATIAL_SNAPSHOT_MAX_DIMENSION)
+    return cache[key]
 
   def get_form_kwargs(self):
     kwargs = super().get_form_kwargs()
@@ -1121,6 +1146,20 @@ def getAllChildrenMetaData(scene_id):
 
   return json.dumps(child_rois), json.dumps(child_trips), json.dumps(child_sensors)
 
+def _is_valid_png(data, max_dimension):
+  """True if data is a decodable PNG whose dimensions do not exceed max_dimension."""
+  try:
+    with Image.open(io.BytesIO(data)) as img:
+      if img.format != 'PNG' or max(img.size) > max_dimension:
+        return False
+      img.verify()
+    # verify() only checks chunk structure; a truncated or corrupt pixel stream needs a decode
+    with Image.open(io.BytesIO(data)) as img:
+      img.load()
+    return True
+  except Exception:
+    return False
+
 class SaveGeospatialSnapshot(APIView):
   """Save geospatial snapshot as PNG and return filename for map field."""
   # Called from an authenticated browser session, not an external API client
@@ -1136,26 +1175,38 @@ class SaveGeospatialSnapshot(APIView):
       image_data = request.data.get('image_data')
       if not image_data:
         return JsonResponse({'error': 'No image data provided'}, status=400)
+      if not isinstance(image_data, str):
+        return JsonResponse({'error': 'Invalid image data'}, status=400)
 
       # Remove data URL prefix if present
       if image_data.startswith('data:image/png;base64,'):
-        image_data = image_data.replace('data:image/png;base64,', '')
+        image_data = image_data[len('data:image/png;base64,'):]
+
+      # Check the encoded size before decoding so an oversized payload is never expanded
+      max_bytes = settings.GEOSPATIAL_SNAPSHOT_MAX_BYTES
+      if len(image_data) > (max_bytes + 2) // 3 * 4:
+        return JsonResponse({'error': 'Image data is too large'}, status=413)
 
       # Decode base64 image data
       try:
-        image_binary = base64.b64decode(image_data)
-      except Exception as decode_error:
+        image_binary = base64.b64decode(image_data, validate=True)
+      except Exception:
         return JsonResponse({'error': 'Failed to decode image data'}, status=400)
+      if len(image_binary) > max_bytes:
+        return JsonResponse({'error': 'Image data is too large'}, status=413)
 
-      # Generate unique filename
+      if not _is_valid_png(image_binary, settings.GEOSPATIAL_SNAPSHOT_MAX_DIMENSION):
+        return JsonResponse({'error': 'Image data must be a valid PNG'}, status=400)
+
+      # Unique filename; the random suffix prevents concurrent requests overwriting each other
       timestamp = timezone.now().strftime('%Y%m%d_%H%M%S')
-      filename = f'geospatial_map_{timestamp}.png'
+      filename = f'geospatial_map_{timestamp}_{uuid.uuid4().hex}.png'
 
       # Save to media directory
       file_path = os.path.join(settings.MEDIA_ROOT, filename)
       os.makedirs(settings.MEDIA_ROOT, exist_ok=True)
 
-      with open(file_path, 'wb') as f:
+      with open(file_path, 'xb') as f:
         f.write(image_binary)
 
       # Return the filename for the map field

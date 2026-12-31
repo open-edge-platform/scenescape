@@ -5,6 +5,7 @@ import io
 import os
 import tempfile
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -71,7 +72,7 @@ class SceneCreateVideoMapTestCase(TestCase):
 
 
 class SceneCreateGeneratedMapTestCase(TestCase):
-  GENERATED = 'geospatial_map_20261207_120000.png'
+  GENERATED = 'geospatial_map_20261207_120000_' + 'a' * 32 + '.png'
   CORNERS = '[[45.0, 7.0, 0], [45.1, 7.0, 0], [45.1, 7.1, 0], [45.0, 7.1, 0]]'
 
   def setUp(self):
@@ -100,6 +101,27 @@ class SceneCreateGeneratedMapTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Generated map not found")
         self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
+
+  def test_uploaded_file_with_generated_name_is_revalidated(self):
+    # An ordinary upload can keep a name that matches the generated pattern in the same directory
+    name = 'geospatial_map_20261207_120002_' + 'b' * 32 + '.png'
+    Image.new("RGB", (9, 1)).save(os.path.join(settings.MEDIA_ROOT, name))
+    with self.settings(GEOSPATIAL_SNAPSHOT_MAX_DIMENSION=8):
+      response = _postSceneCreate(self.client, map_type='geospatial_map', generated_map_filename=name)
+
+    self.assertEqual(response.status_code, 200)
+    self.assertContains(response, "Generated map not found")
+    self.assertFalse(Scene.objects.filter(name='video_map_scene').exists())
+
+  def test_generated_map_is_decoded_once_per_request(self):
+    from unittest.mock import patch
+    from manager import views
+    with patch.object(views, '_is_valid_png', wraps=views._is_valid_png) as check:
+      response = _postSceneCreate(self.client, map_type='geospatial_map',
+                                  generated_map_filename=self.GENERATED)
+
+    self.assertEqual(response.status_code, 302)
+    self.assertEqual(check.call_count, 1)
 
   def test_update_generated_map_replaces_stale_video_upload(self):
     scene = Scene.objects.create(name='video_map_scene')

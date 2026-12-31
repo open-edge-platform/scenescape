@@ -14,6 +14,7 @@ CONFIG_DIR = Path(__file__).resolve().parents[3] / "manager" / "config"
 DEFAULT_CONF = (CONFIG_DIR / "000-default.conf").read_text(encoding="utf-8")
 OPENCV_CONF = (CONFIG_DIR / "csp-opencv.conf").read_text(encoding="utf-8")
 SSL_CONF = (CONFIG_DIR / "default-ssl.conf").read_text(encoding="utf-8")
+LIMITS_CONF = (CONFIG_DIR / "request-limits.conf").read_text(encoding="utf-8")
 WEBSERVER_INIT = (CONFIG_DIR / "webserver-init").read_text(encoding="utf-8")
 
 
@@ -156,3 +157,55 @@ def test_broker_chain_depth_stays_at_the_apache_default():
     depth = re.search(r"SSLProxyVerifyDepth\s+(\d+)", BROKER_PROXY.search(conf).group(1))
     assert depth and depth.group(1) == "1"
     assert "SSLProxyVerifyDepth" not in BROKER_PROXY.sub("", conf)
+
+
+def _limits():
+  """(pattern or path, limit) for each LimitRequestBody section of the shared limits file, in order."""
+  return [(match.group(2), int(match.group(3))) for match in re.finditer(
+    r'<(Location|LocationMatch) "([^"]+)">\s*LimitRequestBody (\d+)', LIMITS_CONF)]
+
+
+def _limit_for(path):
+  limit = None
+  for pattern, value in _limits():
+    if re.match(pattern, path) or pattern == path:
+      limit = value  # sections are merged in order of appearance: the last match wins
+  return limit
+
+
+def test_upload_endpoints_have_larger_body_limits_than_the_default():
+  uid = "123e4567-e89b-12d3-a456-426614174000"
+  default = _limit_for("/")
+  assert default == 16 * 1024 * 1024
+  for path in ("/scene/create/", f"/scene/update/{uid}/", "/scene/import/", f"/scene/generate-mesh/{uid}/",
+               "/asset/create/", "/cam/create/", "/api/v1/scene", "/api/v1/asset", "/api/v1/camera",
+               "/api/v1/import-scene/"):
+    assert _limit_for(path) >= 160 * 1024 * 1024, path
+  for path in ("/api/v1/scene", f"/api/v1/scene/{uid}", f"/api/v1/scene/{uid}/",
+               f"/api/v1/scene/{uid}/mapping-artifacts/ndt", f"/api/v1/scene/{uid}/maps/sfm"):
+    assert _limit_for(path) >= 512 * 1024 * 1024, path  # MAX_ARTIFACT_BYTES in mapping_store.py
+  assert _limit_for("/api/v1/model-directory/") > 512 * 1024 * 1024
+  for path in ("/", "/scene/list/", "/api/v1/users", "/api/v1/save-geospatial-snapshot/",
+               "/api/v1/scenes"):
+    assert _limit_for(path) == default, path
+
+
+def test_body_limits_are_shared_by_the_https_and_ingress_virtual_hosts():
+  # Included outside the virtual hosts, so they apply to port 443 and to the port-80 host behind
+  # the Kubernetes ingress alike; neither virtual host may carry its own, diverging limits
+  assert re.search(r"^Include /etc/apache2/sites-available/request-limits\.conf$", DEFAULT_CONF, re.M)
+  assert "LimitRequestBody" not in SSL_CONF
+  assert "LimitRequestBody" not in _kubernetes_http_proxy_block()
+  assert "request-limits.conf" in MANAGER_DOCKERFILE
+
+
+def test_larger_ceilings_apply_to_multipart_uploads_only():
+  # JSON bodies are read into memory by the REST parsers, so they keep the default ceiling. Only the
+  # proxied mapping and autocalibration routes keep their own, unconditional ceilings.
+  sections = re.findall(r'<(?:LocationMatch|Location) "([^"]+)">\s*LimitRequestBody (\d+)(.*?)</(?:LocationMatch|Location)>',
+                        LIMITS_CONF, re.S)
+  larger = [(path, body) for path, limit, body in sections
+            if int(limit) > 16 * 1024 * 1024 and not path.startswith(("/api/v1/mapping/", "/api/v1/autocalibration/"))]
+  assert len(larger) >= 3
+  for path, body in larger:
+    assert re.search(r'<If "%\{REQ:Content-Type\} !~ m#\^multipart/form-data#i">\s*LimitRequestBody 16777216\s*</If>', body), path
