@@ -14,6 +14,7 @@ import cv2
 from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.conf import settings
 from django.core.files import File
@@ -972,8 +973,8 @@ class SceneSerializer(NonNullSerializer):
         child_links.append(link)
 
     # Serialize scenes and their links
-    serialized_scenes = SceneSerializer(need_to_serialize, many=True).data
-    serialized_links = ChildSceneSerializer(child_links, many=True).data
+    serialized_scenes = SceneSerializer(need_to_serialize, many=True, context=self.context).data
+    serialized_links = ChildSceneSerializer(child_links, many=True, context=self.context).data
 
     # Build a mapping from child UID to its link dict
     link_map = {
@@ -1259,7 +1260,23 @@ class UserSerializer(NonNullSerializer):
         if not password or not password.strip():
           raise serializers.ValidationError({'password': ['This field may not be blank.']})
 
+    self._validate_password_strength(attrs)
     return super().validate(attrs)
+
+  def _validate_password_strength(self, attrs):
+    password = attrs.get('password')
+    if not password:
+      return
+    # Submitted values take precedence over the stored ones, so a password that matches the
+    # new username (or name/email) is rejected on a combined update too.
+    candidate = User(**{
+      field: attrs.get(field, getattr(self.instance, field, ''))
+      for field in ('username', 'email', 'first_name', 'last_name')
+    })
+    try:
+      validate_password(password, user=candidate)
+    except DjangoValidationError as e:
+      raise serializers.ValidationError({'password': list(e.messages)})
 
   def create_update(self, validated_data, instance=None):
     is_update = instance is not None
@@ -1280,6 +1297,14 @@ class UserSerializer(NonNullSerializer):
       for acl in acl_data:
         PubSubACL.objects.create(user=instance, **acl)
     return instance
+
+  def to_representation(self, instance):
+    data = super().to_representation(instance)
+    request = self.context.get('request')
+    user = getattr(request, 'user', None)
+    if not (user and user.is_superuser):
+      data.pop('acls', None)
+    return data
 
   def create(self, validated_data):
     return self.create_update(validated_data)
@@ -1352,6 +1377,14 @@ class ChildSceneSerializer(NonNullSerializer):
 
   def getChildName(self, obj):
     return obj.child.name if obj.child else obj.child_name
+
+  def to_representation(self, instance):
+    data = super().to_representation(instance)
+    request = self.context.get('request')
+    user = getattr(request, 'user', None)
+    if not (user and user.is_superuser):
+      data.pop('mqtt_password', None)
+    return data
 
   @staticmethod
   def _validate_cache(value):

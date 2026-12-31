@@ -1990,6 +1990,8 @@ paths:
           description: Not found
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden - non-superusers can only read their own record
     put:
       tags:
         - user
@@ -2135,6 +2137,8 @@ paths:
           description: Invalid or unknown query parameter
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden - only superusers can list users
         "404":
           description: Page number out of range or not an integer
   /video:
@@ -3519,6 +3523,7 @@ components:
           type: string
           nullable: true
           maxLength: 200
+          description: Returned only to superusers.
         retrack:
           allOf:
             - $ref: "#/components/schemas/OutputLlaEnum"
@@ -4383,6 +4388,7 @@ components:
           type: string
           nullable: true
           maxLength: 200
+          description: Returned only to superusers.
         retrack:
           allOf:
             - $ref: "#/components/schemas/OutputLlaEnum"

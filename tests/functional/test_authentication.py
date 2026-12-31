@@ -25,7 +25,7 @@ SCENESCAPE_SPEC = FuncTestSpec(
 )
 
 _TEST_USER = "general_user"
-_TEST_PASS = "general_pass"
+_TEST_PASS = "Gen3ral-Test#Pw9"
 
 POST_ENTITIES = [
   "/asset",
