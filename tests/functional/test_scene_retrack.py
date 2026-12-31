@@ -216,6 +216,7 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
   exit_code = 1
   client = None
   send_thread = None
+  stop_publishing = threading.Event()
   rest_client = None
   h = RetrackTest(params)
 
@@ -227,13 +228,13 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
     h.set_retrack(rest_client, True)
     client = h.make_client()
 
-    # Publish continuously through both phases; daemon so it is killed if the
-    # test fails before join().  Five MAX_WAIT windows covers both observation
-    # phases plus the CMD_DATABASE round-trip for the retrack toggle.
+    # Publish continuously through both phases until the test stops it.
+    # Five MAX_WAIT windows covers both observation phases plus the
+    # CMD_DATABASE round-trip for the retrack toggle.
     total_duration = int(h.MAX_WAIT * 5)
     send_thread = threading.Thread(
       target=h.publish_timed,
-      args=(objData, client, RetrackTest.FRAME_RATE, total_duration),
+      args=(objData, client, RetrackTest.FRAME_RATE, total_duration, stop_publishing),
       daemon=True)
     send_thread.start()
 
@@ -273,8 +274,11 @@ def test_scene_retrack_toggle_changes_id_behaviour(demo_scene,
     exit_code = 0
 
   finally:
+    # The Demo scene of the next test reuses camera1; a leftover publisher
+    # keeps its readiness-probe track alive and fails that test's setup.
+    stop_publishing.set()
     if send_thread is not None:
-      send_thread.join(timeout=1)  # daemon thread; brief grace period before teardown
+      send_thread.join(timeout=5)
     if client is not None:
       client.loopStop()
     if rest_client is not None:
