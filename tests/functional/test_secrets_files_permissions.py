@@ -70,19 +70,24 @@ def parse_find_output(line):
   return (permissions, path)
 
 
-def is_read_only_for_group_and_others(permissions: str) -> bool:
-  """Check permissions for strict read-only access.
+def has_expected_group_and_other_access(path: str, permissions: str) -> bool:
+  """Check group/other access against the secrets generation policy.
+
+  Private keys are generated owner-only (chmod 0600 in
+  tools/certificates/Makefile); other secrets may at most be read by
+  group and others.
 
   Args:
+    path: Path of the secrets file
     permissions: 10-character permission string (e.g., '-rw-r--r--')
 
   Returns:
-    True if group and other have read-only (r--) permission
+    True if group and other access does not exceed the allowed level
   """
-  return (
-    permissions[4:7] == "r--" and
-    permissions[7:10] == "r--"
-  )
+  group_other = (permissions[4:7], permissions[7:10])
+  if path.endswith(".key"):
+    return group_other == ("---", "---")
+  return all(access in ("r--", "---") for access in group_other)
 
 
 @pytest.mark.test_name("NEX-T10548")
@@ -92,7 +97,8 @@ def test_secrets_file_permissions(scenescape_env, result_recorder):
   Steps:
     * Use docker exec to find all files in /run/secrets
     * Filter to relevant secrets files (.key, .pem, .auth, secrets.py)
-    * Verify each has strict read-only permissions (r--r--r--)
+    * Verify private keys are owner-only and other secrets are at most
+      readable (never writable or executable) by group and others
   """
 
   # Execute find with machine-parsable format: octal_mode|path
@@ -125,7 +131,7 @@ def test_secrets_file_permissions(scenescape_env, result_recorder):
   # Validate permissions on each file
   failures = []
   for permissions, path in relevant_files:
-    if not is_read_only_for_group_and_others(permissions):
+    if not has_expected_group_and_other_access(path, permissions):
       msg = f"File {path} has incorrect permissions: {permissions}"
       log.error(msg)
       failures.append(msg)
