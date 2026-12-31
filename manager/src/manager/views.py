@@ -42,7 +42,8 @@ from rest_framework.authentication import SessionAuthentication, TokenAuthentica
 
 from manager.api import IsAdminOrReadOnly
 from manager import osm_query, osm_roi
-from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineGenerationValueError, PipelineGenerationNotImplementedError
+from manager.ppl_generator import generate_pipeline_string_from_dict, PipelineConfigurationError, \
+  PipelineGenerationValueError, PipelineGenerationNotImplementedError
 from manager.pipeline_runtime import PipelineSyncError, reconcile_camera_pipeline, \
   reconcile_pipeline_cameras, sync_vippet_pipelines
 from manager.models import Scene, ChildScene, \
@@ -902,7 +903,7 @@ def cameraCalibrate(request, sensor_id):
   if request.method == 'POST':
     form = CamCalibrateForm(request.POST, request.FILES, instance=cam_inst)
     if form.is_valid():
-      log.info('Form received {}'.format(form.cleaned_data))
+      log.info(f"Form received for sensor {sensor_id}: fields {sorted(form.cleaned_data)}")
 
       if settings.KUBERNETES_SERVICE_HOST:
         if cam_inst.use_camera_pipeline and not cam_inst.camera_pipeline:
@@ -969,7 +970,7 @@ def genericCalibrate(request, sensor_id):
     detail_form  = SingletonDetailsForm(instance=obj_inst)
 
     if form.is_valid():
-      log.info('Form received {}'.format(form.cleaned_data))
+      log.info(f"Form received for sensor {sensor_id}: fields {sorted(form.cleaned_data)}")
 
       pts = form.cleaned_data['rois']
       x = form.cleaned_data['sensor_x']
@@ -1379,12 +1380,12 @@ def generate_camera_pipeline(request, sensor_id):
 
   try:
     form_data = json.loads(request.body.decode('utf-8'))
-    log.debug(f"Received form data: {form_data}")
+    log.debug("Received pipeline form data")
   except json.JSONDecodeError as e:
-    log.error(f"JSON decode error: {e}")
+    log.error(f"JSON decode error: {log.sanitize(e)}")
     return JsonResponse({"error": "Invalid JSON data"}, status=400)
   except UnicodeDecodeError as e:
-    log.error(f"Unicode decode error: {e}")
+    log.error(f"Unicode decode error: {log.sanitize(e)}")
     return JsonResponse({"error": "Invalid request encoding"}, status=400)
 
   try:
@@ -1393,15 +1394,17 @@ def generate_camera_pipeline(request, sensor_id):
       "pipeline": pipeline,
       "success": True
     })
+  # a broken or missing server-side model config is not the client's fault
+  except PipelineConfigurationError as e:
+    log.error(f"Pipeline generation configuration error: {log.sanitize(e)}")
+    return JsonResponse({"error": "Error generating pipeline"}, status=500)
   # error messages specific for pipeline generation are controlled and should be relayed to user
   except (PipelineGenerationValueError, PipelineGenerationNotImplementedError) as e:
-    log.error(f"Pipeline generation error: {e}")
-    log.error(f"Traceback: {traceback.format_exc()}")
-    return JsonResponse({"error": str(e)}, status=500)
+    log.warning(f"Pipeline generation error: {log.sanitize(e)}")
+    return JsonResponse({"error": str(e)}, status=400)
   # otherwise show generic error message and not reveal any internal details
   except Exception as e:
-    log.error(f"Exception occurred: {e}")
-    log.error(f"Traceback: {traceback.format_exc()}")
+    log.error(f"Exception occurred: {type(e).__name__}: {log.sanitize(e)}")
     return JsonResponse({"error": "Error generating pipeline"}, status=500)
 
 @superuser_required

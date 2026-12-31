@@ -228,26 +228,25 @@ class ApriltagCameraCalibrationController(CameraCalibrationController):
             intrinsic_matrix_2d, cur_cam_calib_obj.tag_size,
             max_reprojection_error_px=max_reproj_px)
         if not validation.accepted:
-          log.error(f"Rejecting calibration for camera {cam_frame_data['id']}: {validation.message}")
+          log.error(f"Rejecting calibration for camera {log.sanitize(cam_frame_data['id'])}: {validation.message}")
           return self._rejection_response(validation, trans, points_3d, points_2d)
 
         return self._success_response(sceneobj, cam_frame_data['id'], validation, frustum_2d,
                                       quat, trans, points_3d, points_2d)
       return self._pending_response(cam_frame_data['id'])
-    except KeyError as ke:
+    except (KeyError, TypeError) as e:
+      log.error(f"Invalid calibration data for camera {log.sanitize(cam_frame_data.get('id'))}: "
+                f"{type(e).__name__}: {log.sanitize(e)}")
       return {
           "status": "error",
-          "message": str(ke)
-      }
-    except TypeError as te:
-      return {
-          "status": "error",
-          "message": str(te)
+          "message": "Invalid calibration data"
       }
     except Exception as e:
+      log.error(f"Unexpected error calibrating camera {log.sanitize(cam_frame_data.get('id'))}: "
+                f"{type(e).__name__}: {log.sanitize(e)}")
       return {
           "status": "error",
-          "message": f"Unexpected error: {str(e)}"
+          "message": "Calibration failed unexpectedly"
       }
 
   @staticmethod

@@ -88,7 +88,8 @@ def test_relink_lookup_failure_is_reported_per_camera():
 
   assert len(errors) == 1
   error, item = errors[0]
-  assert isinstance(error, requests.exceptions.ConnectionError)
+  assert error == {"error": ["Camera relink failed (ConnectionError)"]}
+  assert "connection refused" not in str(error)
   assert item["name"] == "Cam 1"
   assert [i["name"] for i in to_create] == ["Cam 2"]
   assert not relinked

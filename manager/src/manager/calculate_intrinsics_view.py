@@ -377,7 +377,7 @@ class CalculateCameraIntrinsics(APIView):
   permission_classes = [IsAdminOrReadOnly]
 
   def post(self, request):
-    log.info(f"Received request to calculate intrinsics with {request.data}")
+    log.info("Received request to calculate intrinsics")
     try:
       required_fields = ['mapPoints', 'camPoints', 'intrinsics', 'distortion', 'imageSize']
       missing_fields = [field for field in required_fields if field not in request.data]
@@ -507,6 +507,6 @@ class CalculateCameraIntrinsics(APIView):
                        "geometryWarnings": geometry["geometryWarnings"]},
                       status=status.HTTP_200_OK)
     except (cv2.error, TypeError, ValueError, KeyError) as e:
-      log.error(f"Error calculating intrinsics: {e}")
+      log.error(f"Error calculating intrinsics: {log.sanitize(e)}")
       return Response({"error": "Invalid values provided for calculation"},
                       status=status.HTTP_400_BAD_REQUEST)

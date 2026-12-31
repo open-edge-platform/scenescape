@@ -13,6 +13,8 @@ from string import Template
 
 from scene_common import log
 
+_callbackErrorThrottle = log.LogThrottle(interval=10.0)
+
 # FIXME - find a way for javascript/HTML to use these and not hardcode topics
 
 TOPIC_BASE = "scenescape"
@@ -296,6 +298,12 @@ class PubSub(_PubSubTopicBase):
     """Wraps callback functions that are a passed into the internal client object so that
        callbacks can make use of the PubSub object instead of the default client.
     """
+    name = getattr(function, '__name__', str(function))
+    # Throttle per client and callback object, not per topic (topics are attacker-chosen) and
+    # not per name (several callbacks can share one, e.g. lambdas). Ids keep the throttle table
+    # from holding references to callbacks; the wrapper keeps both objects alive meanwhile.
+    throttleKey = (id(self), id(function))
+
     def wrapper(*args, **kwargs):
       modified_args = list(args)
       modified_args[0] = self
@@ -307,8 +315,11 @@ class PubSub(_PubSubTopicBase):
         if not hasattr(message, 'topic'):
           raise
         topic = message.topic
-        log.error(f"Exception in MQTT callback {getattr(function, '__name__', function)}"
-                  f"{f' (topic {topic})' if topic else ''}: {type(e).__name__}: {e}")
+        allowed, suppressed = _callbackErrorThrottle.allow(throttleKey)
+        if allowed:
+          log.error(f"Exception in MQTT callback {name}"
+                    f"{f' (topic {log.sanitize(topic)})' if topic else ''}: {type(e).__name__}"
+                    f"{f' ({suppressed} similar errors suppressed)' if suppressed else ''}")
         return None
     return wrapper
 

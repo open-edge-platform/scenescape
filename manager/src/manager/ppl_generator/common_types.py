@@ -15,6 +15,11 @@ class PipelineGenerationNotImplementedError(NotImplementedError):
 class PipelineGenerationValueError(ValueError):
   pass
 
+class PipelineConfigurationError(PipelineGenerationValueError):
+  """The model configuration on the server is missing or unusable.
+
+  Unlike its base class (invalid values in the request), this is not a client error."""
+
 class InferenceRegion(IntEnum):
   FULL_FRAME = 0
   ROI_LIST = 1

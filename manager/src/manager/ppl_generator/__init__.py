@@ -3,7 +3,11 @@
 
 """Pipeline generation module for Scenescape."""
 
-from .common_types import PipelineGenerationNotImplementedError, PipelineGenerationValueError
+from .common_types import (
+  PipelineConfigurationError,
+  PipelineGenerationNotImplementedError,
+  PipelineGenerationValueError,
+)
 
 # Lazy imports for classes that might have heavy dependencies
 def __getattr__(name):
@@ -24,6 +28,7 @@ def __getattr__(name):
 
 __all__ = [
   # Exceptions - lightweight, safe to import directly
+  'PipelineConfigurationError',
   'PipelineGenerationNotImplementedError',
   'PipelineGenerationValueError',
 

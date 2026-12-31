@@ -4,7 +4,6 @@
 import json
 import os
 import socket
-import traceback
 import uuid
 import zipfile
 from functools import partial
@@ -57,7 +56,7 @@ def sendUpdateCommand(scene_id=None, camera_data=None, camera_config_update=None
     client = PubSub(auth, cert, rootcert, broker)
     client.connect()
   except (socket.gaierror, ConnectionRefusedError) as e:
-    log.error("Unable to connect: %s", e)
+    log.error(f"Unable to connect: {log.sanitize(e)}")
     return
 
   if scene_id:
@@ -68,13 +67,9 @@ def sendUpdateCommand(scene_id=None, camera_data=None, camera_config_update=None
     }
     try:
       response = requests.patch(url, headers=headers, verify=rootcert, timeout=10)
-      log.info("Status code: %s", response.status_code)
-      try:
-        log.info("Response: %s", response.json())
-      except ValueError:
-        log.info("Non-JSON response: %s", response.text)
+      log.info(f"Autocalibration registration update status code: {response.status_code}")
     except requests.exceptions.RequestException as e:
-      log.warning("Failed to send update command to autocalibration service: %s", e)
+      log.warning(f"Failed to send update command to autocalibration service: {log.sanitize(e)}")
 
   if camera_data:
     client.publish(PubSub.formatTopic(PubSub.CMD_KUBECLIENT), json.dumps(camera_data), qos=2)
@@ -479,8 +474,9 @@ class Scene(models.Model):
         self.scenescapeSceneUpdateSensors(mScene)
         self.scenescapeSceneUpdateRegions(mScene)
         SceneLoader.addScene(mScene)
-      except:
-        traceback.print_exc()
+      except Exception as e:
+        log.error(f"Failed to build scenescape scene {log.sanitize(self.name)}: "
+                  f"{type(e).__name__}: {log.sanitize(e)}")
     return mScene
 
   @staticmethod

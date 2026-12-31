@@ -3,8 +3,11 @@
 
 import json
 import uuid
+import logging
 from jsonschema import FormatChecker
 from fastjsonschema import compile
+
+logger = logging.getLogger(__name__)
 
 class SchemaValidation:
   def __init__(self, schema_path, is_multi_message=False):
@@ -44,13 +47,13 @@ class SchemaValidation:
     return
 
   def loadSchema(self, schema_path):
-    print("Loading schema file..")
+    logger.info("Loading schema file..")
     try:
       with open(schema_path) as schema_fd:
         self.mqtt_schema = json.load(schema_fd)
-      print("Schema file loaded - {}".format(schema_path))
-    except:
-      print("Invalid schema file / could not open {}".format(schema_path))
+      logger.info("Schema file loaded - %s", schema_path)
+    except (OSError, ValueError):
+      logger.error("Invalid schema file / could not open %s", schema_path)
     return
 
   def validateMessage(self, msg_type, msg, check_format=False):

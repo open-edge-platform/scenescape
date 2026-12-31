@@ -3,8 +3,9 @@
 
 from unittest.mock import Mock, patch
 
+import logging
 import pytest
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, force_authenticate
 
 from manager import api
 
@@ -102,3 +103,43 @@ def test_service_health_allows_loopback_request():
 
   assert response.status_code == 200
   assert response.data["status"] == "healthy"
+
+
+def test_aclcheck_unknown_user_log_is_formatted_and_sanitized():
+  request = APIRequestFactory().post(
+    "/api/v1/aclcheck",
+    {"username": "evil\nINFO forged", "topic": "t", "acc": 1},
+    format="json",
+  )
+  admin = Mock(is_superuser=True, is_authenticated=True)
+  force_authenticate(request, user=admin)
+
+  with patch.object(api.User.objects, "get", side_effect=api.User.DoesNotExist), \
+       patch.object(api.log, "warning") as warning:
+    response = api.ACLCheck.as_view()(request)
+
+  assert response.status_code == 403
+  message = warning.call_args.args[0]
+  assert "%s" not in message
+  assert "\n" not in message
+  assert "evil" in message
+
+
+def test_integrity_error_text_is_not_returned_to_clients_or_logged(caplog):
+  request = APIRequestFactory().post("/api/v1/scene", {"name": "dup"}, format="json")
+  force_authenticate(request, user=Mock(is_superuser=True, is_authenticated=True))
+  serializer = Mock()
+  serializer.is_valid.return_value = True
+  # PostgreSQL puts the values of the failing row into the error detail
+  serializer.save.side_effect = api.IntegrityError(
+    "UNIQUE constraint failed: manager_scene.secret_column\nDETAIL: Failing row contains (hunter2-mqtt-password)")
+
+  with patch.object(api, "get_class_and_serializer", return_value=(Mock(), Mock(return_value=serializer), "uid")), \
+       caplog.at_level(logging.DEBUG):
+    response = api.ManageThing.as_view()(request, "scene")
+
+  assert response.status_code == 400
+  assert "secret_column" not in str(response.data)
+  assert "Integrity error while saving scene" in caplog.text
+  assert "hunter2-mqtt-password" not in caplog.text and "secret_column" not in caplog.text
+  assert all(record.exc_info is None for record in caplog.records)

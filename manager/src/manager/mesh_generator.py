@@ -279,7 +279,7 @@ class MappingServiceClient:
     try:
       payload = r.json()
     except Exception:
-      payload = {"success": False, "error": "Non-JSON response from mapping service", "raw": r.text}
+      payload = {"success": False, "error": "Non-JSON response from mapping service"}
 
     payload.setdefault("success", r.ok)
     payload["status_code"] = r.status_code
@@ -333,9 +333,10 @@ class MappingServiceClient:
         'error': 'Could not connect to mapping service'
       }
     except Exception as e:
+      log.error(f"Mapping service health check failed: {log.sanitize(e)}")
       return {
         'available': False,
-        'error': str(e)
+        'error': 'Health check failed'
       }
 
 
@@ -379,7 +380,7 @@ class MeshGenerator:
     content_type = (getattr(uploaded_file, "content_type", "") or "").lower()
 
     if content_type not in ALLOWED_VIDEO_MIME_TYPES:
-      raise ValueError(f"Uploaded file must be a video. Got content-type: {content_type or 'unknown'}")
+      raise ValueError("Uploaded file must be a video")
 
     if not self.isValidVideo(uploaded_file):
       raise ValueError("Uploaded file does not look like a valid video")
@@ -391,7 +392,7 @@ class MeshGenerator:
     # ALLOWED_VIDEO_EXTENSIONS) for CodeQL's path-injection analysis to treat
     # it as sanitizing suffix before it reaches NamedTemporaryFile below.
     if suffix not in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
-      raise ValueError(f"Unsupported video file extension: {suffix or 'none'}")
+      raise ValueError("Unsupported video file extension")
 
     try:
       path = uploaded_file.temporary_file_path()
@@ -523,14 +524,16 @@ class MeshGenerator:
     status = self.mapping_client.getReconstructionStatus(request_id)
 
     if not status.get("success"):
-      return {"success": False, "error": status.get("error", "status failed")}, None
+      log.error(f"Mapping service status failed: {log.sanitize(status.get('error', 'unknown'))}")
+      return {"success": False, "error": "Mapping service status check failed"}, None
 
     if status.get("state") != "complete":
-      return {"success": False, "error": f"not complete (state={status.get('state')})"}, None
+      return {"success": False, "error": "Reconstruction is not complete"}, None
 
     mapping_result = (status.get("result") or {})
     if not mapping_result.get("success"):
-      return {"success": False, "error": mapping_result.get("error", "reconstruction failed")}, None
+      log.error(f"Mapping reconstruction failed: {log.sanitize(mapping_result.get('error', 'unknown'))}")
+      return {"success": False, "error": "Reconstruction failed"}, None
 
     return None, mapping_result
 
