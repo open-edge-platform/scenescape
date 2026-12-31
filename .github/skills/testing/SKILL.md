@@ -78,6 +78,14 @@ unit trees outside `tests/` are also out of scope (not collected).
   Existing unit files that omit markers are correct; do not “fix” them by adding IDs.
 - Details: [Conftest and Zephyr](references/conftest-and-zephyr.md).
 
+### Zephyr docstring (non-unit tests)
+
+Every non-unit test function needs a docstring with `##` sections (`## Name`,
+`## Objective`, `## Labels`, `## Steps`), which is used to create its Zephyr test case.
+`## Objective` and a numbered `## Steps` list are required.
+Unit tests do not need it. Format and example:
+[Conftest and Zephyr](references/conftest-and-zephyr.md#zephyr-test-case-docstring-non-unit-tests).
+
 ### Other requirements
 
 - **Functional/UI**: declare module-level `SCENESCAPE_SPEC = FuncTestSpec(...)` with the correct `ServiceProfile` from `tests/utils/profiles.py`.
@@ -93,6 +101,7 @@ unit trees outside `tests/` are also out of scope (not collected).
 Before marking a test-authoring task complete:
 
 - [ ] Non-unit tests: unique Zephyr ID on every test method; unit tests: **no** `test_name` / NEX-T markers
+- [ ] Non-unit tests: `## Name` / `## Objective` / `## Labels` / `## Steps` docstring on every test function
 - [ ] Positive and negative (or boundary) cases; at least one negative unless N/A
 - [ ] Correct category location and markers
 - [ ] Functional/UI declare `SCENESCAPE_SPEC`

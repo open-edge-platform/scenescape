@@ -32,6 +32,20 @@ SCENESCAPE_SPEC = FuncTestSpec(
 @pytest.mark.basic_acceptance
 @pytest.mark.test_name("NEX-T10404")
 def test_roi_create(scenescape_env, demo_scene, request, result_recorder):
+  """
+  ## Name
+  ROI Can Be Created
+
+  ## Objective
+  Verify that a region of interest created over MQTT appears in the scene.
+
+  ## Labels
+  - Functional
+
+  ## Steps
+  1. Create an ROI in the demo scene
+  2. Verify the ROI is reported by the scene
+  """
   # ... exercise MQTT/REST against live stack ...
   result_recorder.success()
 ```
