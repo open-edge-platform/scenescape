@@ -284,7 +284,7 @@ check-reid-backend:
 .PHONY: demo-scenes
 demo-scenes:
 	@VENV="../tools/upload_scenes/.venv"; \
-	if [ ! -x "$$VENV/bin/pip" ]; then \
+	if ! "$$VENV/bin/python3" -c 'import requests' > /dev/null 2>&1; then \
 		rm -rf "$$VENV"; \
 		python3 -m venv "$$VENV"; \
 		"$$VENV/bin/pip" install -q -r ../tools/upload_scenes/requirements.txt; \

@@ -34,6 +34,14 @@ def _is_real_executable(binary):
     return False
   return header != b"#!"
 
+def _is_snap(binary):
+  # Snap Firefox does not work with Selenium;
+  # /snap/bin/firefox links to /usr/bin/snap (-> snapd on Ubuntu 26.04).
+  resolved = Path(binary).resolve()
+  if resolved.name in ("snap", "snapd"):
+    return True
+  return "/snap/" in str(binary) or "/snap/" in str(resolved)
+
 def _validate_firefox(binary):
   result = subprocess.run([binary, "--version"], capture_output=True, text=True)
   if result.returncode != 0 or "Firefox" not in result.stdout + result.stderr:
@@ -51,7 +59,7 @@ def _find_firefox_binary():
   ]
 
   for candidate in candidates:
-    if not candidate:
+    if not candidate or _is_snap(candidate):
       continue
     p = Path(candidate)
     # Debian/Ubuntu firefox-esr package: /usr/bin/firefox-esr -> firefox.sh;

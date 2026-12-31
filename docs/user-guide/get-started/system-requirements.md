@@ -15,6 +15,12 @@ This page provides requirements to help you set up and run Scenescape efficientl
 ## Operating Systems
 
 - Ubuntu 24.04 LTS
+- Ubuntu 26.04 LTS (fresh install or upgrade from 24.04)
+
+After upgrading from Ubuntu 24.04, re-run `tools/get_docker.sh` to re-enable the Docker
+apt repository, which the release upgrader disables. The `make` targets recreate Python
+virtual environments that still point at the removed Python 3.12. To run the test suite
+on 26.04, see [tests/README.md](https://github.com/open-edge-platform/scenescape/blob/main/tests/README.md).
 
 ## Required Software
 

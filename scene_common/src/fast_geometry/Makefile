@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: (C) 2024 - 2025 Intel Corporation
+# SPDX-FileCopyrightText: (C) 2024 - 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
 # Target library name.
@@ -26,6 +26,9 @@ CFLAGS += -fno-delete-null-pointer-checks
 
 # Add pybind needed flags
 CFLAGS +=$(shell python3 -m pybind11 --includes)
+# Python.h must come before any system header, otherwise newer glibc
+# (Ubuntu 26.04) fails -Werror on the _POSIX_C_SOURCE redefinition
+CFLAGS += -include Python.h
 
 # Add opencv flags
 CFLAGS +=$(shell pkg-config --cflags opencv4)
@@ -47,8 +50,8 @@ LDFLAGS=$(shell pkg-config --libs opencv4)
 LDFLAGS += -Wl,-z,relro,-z,now
 LDFLAGS += -Wl,-z,noexecstack
 
-# Suffix used for pybind library name
-LIB_SUFFIX=$(shell python3-config --extension-suffix)
+# Suffix used for pybind library name (python3-config is not part of venvs)
+LIB_SUFFIX=$(shell python3 -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
 
 # Find python version
 PYTHON_VERSION = $(shell python3 -c "import sys; print(f'python{sys.version_info.major}.{sys.version_info.minor}')")

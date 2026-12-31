@@ -469,6 +469,8 @@ NPROCS ?= $(shell echo $$(nproc) / 3 | bc)
 PYTEST := $(CURDIR)/tests/.venv/bin/pytest
 PYTEST_FLAGS := --rootdir=$(CURDIR)/tests -v --tb=short
 TESTS_DIR := $(CURDIR)/tests
+# The test pins (open3d 0.19.0, numpy 2.2.6) have no wheels for Python 3.13/3.14
+TESTS_PYTHON ?= $(firstword $(shell command -v python3.12 python3 2>/dev/null))
 UNIT_COV_CONFIG := $(TESTS_DIR)/config.coveragerc
 UNIT_COV_FAIL_UNDER ?= 70
 SPATIAL_PERFORMANCE_UNIT_TESTS := \
@@ -495,8 +497,22 @@ setup-tests: init-secrets .env setup-pytest build-common
 
 .PHONY: setup-pytest
 setup-pytest:
-	@if [ ! -d "$(CURDIR)/tests/.venv" ]; then \
-		python3 -m venv $(CURDIR)/tests/.venv; \
+	@VENV="$(CURDIR)/tests/.venv"; \
+	is_supported_python() { \
+		"$$1" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info < (3, 13))'; \
+	}; \
+	if [ ! -d "$$VENV" ] \
+		|| ! { is_supported_python "$$VENV/bin/python3" \
+			&& "$$VENV/bin/python3" -m pip --version; } >/dev/null 2>&1; then \
+		if ! is_supported_python "$(TESTS_PYTHON)"; then \
+			echo "ERROR: TESTS_PYTHON=$(TESTS_PYTHON) must be Python 3.11 or 3.12. See tests/README.md."; \
+			exit 1; \
+		fi; \
+		if [ -d "$$VENV" ]; then \
+			echo "tests/.venv is unusable or uses an unsupported Python; recreating it..."; \
+			rm -rf "$$VENV" || exit 1; \
+		fi; \
+		"$(TESTS_PYTHON)" -m venv "$$VENV"; \
 	fi
 	@echo "Installing venv dependencies..."; \
 	$(CURDIR)/tests/.venv/bin/pip install --progress-bar on --upgrade pip; \
@@ -506,8 +522,9 @@ setup-pytest:
 	test $$? -eq 0;
 	@if ! $(CURDIR)/tests/.venv/bin/python3 -c "from fast_geometry import Point" 2>/dev/null; then \
 		echo "Building fast_geometry C++ extension..."; \
-		PATH="$(CURDIR)/tests/.venv/bin:$$PATH" \
-			$(MAKE) -C $(CURDIR)/scene_common/src/fast_geometry all install; \
+		export PATH="$(CURDIR)/tests/.venv/bin:$$PATH"; \
+		$(MAKE) -C $(CURDIR)/scene_common/src/fast_geometry clean \
+			&& $(MAKE) -C $(CURDIR)/scene_common/src/fast_geometry all install; \
 	fi
 	@if [ ! -f "$(RV_BUILD_STAMP)" ] \
 		|| [ -n "$$(find $(RV_BUILD_INPUTS) -type d -name __pycache__ -prune -o -newer "$(RV_BUILD_STAMP)" -print -quit)" ] \
@@ -521,18 +538,12 @@ setup-pytest:
 			$(CURDIR)/tests/.venv/bin/pip install --no-cache-dir --no-build-isolation $(RV_DIR) \
 			&& touch $(RV_BUILD_STAMP); \
 	fi
-	@FF_LOCATIONS="$$(which -a firefox 2>/dev/null || true)"; \
-	if [ -z "$$FF_LOCATIONS" ]; then \
-			echo "ERROR: Firefox is not installed. UI/Selenium tests will fail. See tests/README.md for installation instructions."; \
+	@if ! FF_BIN="$$(cd $(CURDIR) && tests/.venv/bin/python3 -c \
+			'from tests.ui.browser import _find_firefox_binary; print(_find_firefox_binary())')"; then \
+			echo "ERROR: No usable non-Snap Firefox found. UI/Selenium tests will fail. See tests/README.md for installation instructions."; \
 			exit 1; \
 	fi; \
-	FF_NON_SNAP="$$(echo "$$FF_LOCATIONS" | grep -v '/snap/' || true)"; \
-	if [ -z "$$FF_NON_SNAP" ]; then \
-			echo "ERROR: All firefox binaries are Snap-based:"; \
-			echo "$$FF_LOCATIONS" | sed 's/^/  /'; \
-			echo "Snap Firefox is incompatible with Selenium. See tests/README.md for installation instructions."; \
-			exit 1; \
-	fi
+	echo "UI tests will use Firefox: $$FF_BIN"
 	@if [ ! -f "$(CURDIR)/tests/.venv/bin/geckodriver" ]; then \
 		echo "geckodriver not found — downloading v0.36.0 into tests/.venv/bin/..."; \
 		set -e; \
@@ -885,7 +896,7 @@ check-reid-backend:
 .PHONY: demo-scenes
 demo-scenes:
 	@VENV="tools/upload_scenes/.venv"; \
-	if [ ! -x "$$VENV/bin/pip" ]; then \
+	if ! "$$VENV/bin/python3" -c 'import requests' > /dev/null 2>&1; then \
 		rm -rf "$$VENV"; \
 		python3 -m venv "$$VENV"; \
 		"$$VENV/bin/pip" install -q -r tools/upload_scenes/requirements.txt; \
