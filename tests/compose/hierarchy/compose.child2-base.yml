@@ -17,7 +17,11 @@ services:
       - child2-vol-db:/var/lib/postgresql
     healthcheck:
       # web runs migrations on start and exits if the database is not accepting connections yet.
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost -p 5432"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost -p 5432",
+        ]
       interval: 2s
       timeout: 3s
       retries: 30
