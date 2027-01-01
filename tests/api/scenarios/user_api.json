@@ -177,7 +177,7 @@
           "status_code": 200
         },
         "expected_body": {
-          "count": 6,
+          "count": 8,
           "next": null,
           "previous": null,
           "results": [
@@ -343,6 +343,22 @@
             },
             {
               "uid": "4",
+              "username": "observation_processor",
+              "is_active": true,
+              "is_staff": false,
+              "is_superuser": false,
+              "first_name": "",
+              "last_name": "",
+              "email": "",
+              "acls": [
+                {
+                  "topic": "CMD_DATABASE",
+                  "access": 1
+                }
+              ]
+            },
+            {
+              "uid": "5",
               "username": "positioning",
               "is_active": true,
               "is_staff": false,
@@ -352,7 +368,7 @@
               "email": ""
             },
             {
-              "uid": "5",
+              "uid": "6",
               "username": "admin",
               "is_active": true,
               "is_staff": true,
@@ -362,7 +378,7 @@
               "email": "admin@domain.com"
             },
             {
-              "uid": "6",
+              "uid": "7",
               "username": "${USER_NAME_MINIMAL}",
               "is_active": true,
               "is_staff": false,
@@ -372,7 +388,7 @@
               "email": ""
             },
             {
-              "uid": "7",
+              "uid": "8",
               "username": "${USER_NAME_FULL}",
               "is_active": true,
               "is_staff": false,

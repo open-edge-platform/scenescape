@@ -1,10 +1,14 @@
 # SPDX-FileCopyrightText: (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import zipfile
+from pathlib import Path
+
 import pytest
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
 
+from scene_common.rest_client import RESTClient
 import tests.ui.common_ui_test_utils as common
 from tests.ui.browser import Browser, By
 from tests.utils.log import get_logger
@@ -24,6 +28,31 @@ CAM_URLS = ("/cam/calibrate/1", "/cam/calibrate/2")
 AUTOCAL_BUTTON_ID = "auto-autocalibration"
 EXPECTED_TITLE = "No map available for scene"
 TITLE_TIMEOUT_S = 60
+QUEUING_ZIP = Path(__file__).resolve().parents[1] / "resources" / "scenes" / "Queuing" / "Queuing.zip"
+
+
+@pytest.fixture
+def restore_scene_map(params):
+  """! Re-uploads the baseline Queuing map after the test.
+
+  The stack and its Queuing scene are shared with later autocalibration tests,
+  which cannot calibrate a scene without a map.
+  """
+  rest = RESTClient(params['resturl'], rootcert=params['rootcert'])
+  assert rest.authenticate(params['user'], params['password']), "REST authentication failed"
+  scenes = rest.getScenes({"name": SCENE_NAME}).get("results", [])
+  assert scenes, f"Scene {SCENE_NAME} not found"
+  scene_uid = scenes[0]["uid"]
+  yield
+  scene = rest.getScene(scene_uid)
+  if scene and scene.get("map"):
+    return
+  with zipfile.ZipFile(QUEUING_ZIP) as archive:
+    map_bytes = archive.read("Queuing.png")
+  response = rest.updateScene(scene_uid, {"map": ("Queuing.png", map_bytes)})
+  assert response, f"Failed to restore the {SCENE_NAME} map: {response.statusCode} {response.errors}"
+  assert rest.getScene(scene_uid).get("map"), f"{SCENE_NAME} map is still missing after restore"
+  log.info(f"Restored the {SCENE_NAME} scene map.")
 
 
 def scene_has_map(browser):
@@ -58,9 +87,10 @@ def wait_for_expected_title(browser):
 
 @common.mock_display
 @pytest.mark.test_name("NEX-T12748")
-def test_autocalibration_no_scene_map(params, result_recorder):
+def test_autocalibration_no_scene_map(params, restore_scene_map, result_recorder):
   """! Verify autocalibration is disabled when the scene map is deleted.
   @param    params                  Dict of test parameters.
+  @param    restore_scene_map       Pytest fixture re-uploading the map after the test.
   @param    result_recorder         Pytest fixture recording the test result.
   """
   browser = None

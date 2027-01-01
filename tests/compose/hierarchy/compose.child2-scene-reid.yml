@@ -8,6 +8,8 @@ services:
   child2-scene:
     image: intel/scenescape-controller:${VERSION:-latest}
     init: true
+    # Match host UID so the controller can read 0600 keys generated on the host.
+    user: "${UID:-1000}:${GID:-1000}"
     networks:
       scenescape-test:
     depends_on:

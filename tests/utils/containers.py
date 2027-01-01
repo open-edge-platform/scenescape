@@ -198,7 +198,9 @@ def collect_logs(docker, containers=None, scan_for_tracebacks=False):
       container_filters = set(containers)
 
   try:
-    compose_containers = docker.compose.ps()
+    # all=True keeps exited one-shot containers (e.g. model downloaders)
+    # whose logs failure messages point to.
+    compose_containers = docker.compose.ps(all=True)
     for container in compose_containers:
       if container_filters and not any(f in container.name for f in container_filters):
         continue

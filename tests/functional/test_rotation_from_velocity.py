@@ -81,12 +81,16 @@ class RotationFromVelocityTest(FunctionalTest):
     person = next((a for a in results if a.get("name") == "person"), None)
     if person:
       self.asset_uid = person["uid"]
+      self.asset_created = False
+      self.original_rotation_from_velocity = bool(person.get("rotation_from_velocity", False))
       log.info(f"Using existing PERSON asset UID: {self.asset_uid}")
     else:
       res = self.rest.createAsset({"name": "person"})
       assert res.statusCode in (HTTPStatus.OK, HTTPStatus.CREATED), (
         res.statusCode, res.errors)
       self.asset_uid = res["uid"]
+      self.asset_created = True
+      self.original_rotation_from_velocity = False
       log.info(f"Created PERSON asset UID: {self.asset_uid}")
 
     # MQTT setup — subscribe from onConnect so the session is ready.
@@ -108,6 +112,7 @@ class RotationFromVelocityTest(FunctionalTest):
     # Runtime state
     self.rotations_before = []
     self.rotations_enabled = []
+    self.enabled_samples = []
     self.rotations_disabled = []
     self.collect_target = None  # "before" | "enabled" | "disabled"
     self.exitCode = 1
@@ -138,11 +143,19 @@ class RotationFromVelocityTest(FunctionalTest):
 
       quat = tuple(float(v) for v in rot)
       velocity = tuple(float(v) for v in vel)
+      track_id = str(o.get("id") or o.get("oid") or "unknown")
+      timestamp = payload.get("timestamp")
 
       if self.collect_target == "before":
         self.rotations_before.append(tuple(quat))
       elif self.collect_target == "enabled":
         self.rotations_enabled.append((quat, velocity))
+        self.enabled_samples.append({
+          "object_id": track_id,
+          "timestamp": timestamp,
+          "quaternion": quat,
+          "velocity": velocity,
+        })
       elif self.collect_target == "disabled":
         self.rotations_disabled.append(tuple(quat))
 
@@ -166,6 +179,8 @@ class RotationFromVelocityTest(FunctionalTest):
       "disabled": self.rotations_disabled,
     }[target_list_name]
     dest.clear()
+    if target_list_name == "enabled":
+      self.enabled_samples.clear()
 
     start = time.time()
     while time.time() - start < COLLECT_TIMEOUT and len(dest) < MIN_MESSAGES:
@@ -214,13 +229,22 @@ class RotationFromVelocityTest(FunctionalTest):
       STABLE_SAMPLES_REQUIRED = 3
       start = time.time()
       while time.time() - start < WARMUP_TIMEOUT:
-        if len(self.rotations_enabled) >= STABLE_SAMPLES_REQUIRED:
-          recent = [quat for quat, _ in self.rotations_enabled[-STABLE_SAMPLES_REQUIRED:]]
-          if all(not all(abs(a - b) < 1e-6 for a, b in zip(quat, IDENTITY_QUAT)) for quat in recent):
-            log.info(f"Feature active after {time.time() - start:.2f}s — "
-                     f"last {STABLE_SAMPLES_REQUIRED} rotations non-identity: {recent[-1]}")
-            break
-        time.sleep(0.1)
+        for track_id in {sample["object_id"] for sample in self.enabled_samples}:
+          recent = [
+            sample for sample in self.enabled_samples
+            if sample["object_id"] == track_id
+          ][-STABLE_SAMPLES_REQUIRED:]
+          if len(recent) == STABLE_SAMPLES_REQUIRED:
+            rotations = [sample["quaternion"] for sample in recent]
+            if all(not all(abs(a - b) < 1e-6 for a, b in zip(quat, IDENTITY_QUAT)) for quat in rotations):
+              log.info(f"Feature active after {time.time() - start:.2f}s — "
+                       f"track {track_id} has {STABLE_SAMPLES_REQUIRED} "
+                       f"consecutive non-identity rotations")
+              break
+        else:
+          time.sleep(0.1)
+          continue
+        break
       else:
         log.info("WARNING: warmup timed out without observing sustained non-identity rotations")
       self.collect_target = None
@@ -235,22 +259,36 @@ class RotationFromVelocityTest(FunctionalTest):
       checked = 0
       aligned = 0
 
-      for quat, velocity in list(self.rotations_enabled):
+      for sample in list(self.enabled_samples):
+        quat = sample["quaternion"]
+        velocity = sample["velocity"]
+        object_id = sample["object_id"]
+        timestamp = sample["timestamp"]
+
         # Skip samples whose rotation hasn't converged yet.
         if all(abs(a - b) < 1e-6 for a, b in zip(quat, IDENTITY_QUAT)):
+          log.info(f"Excluded identity sample: object_id={object_id} "
+                   f"timestamp={timestamp} quaternion={quat}")
           continue
 
         speed = math.sqrt(sum(x * x for x in velocity))
         if speed < MIN_SPEED:
+          log.info(f"Excluded stationary sample: object_id={object_id} "
+                   f"timestamp={timestamp} speed={speed:.3f} "
+                   f"velocity={velocity}")
           continue
 
         v_dir = normalize(velocity)
         if v_dir is None:
+          log.info(f"Excluded invalid velocity sample: object_id={object_id} "
+                   f"timestamp={timestamp} velocity={velocity}")
           continue
 
         forward_world = quat_rotate_vector(quat, FORWARD_AXIS)
         fwd_dir = normalize(forward_world)
         if fwd_dir is None:
+          log.info(f"Excluded invalid forward sample: object_id={object_id} "
+                   f"timestamp={timestamp} quaternion={quat}")
           continue
 
         angle = angle_deg(fwd_dir, v_dir)
@@ -259,7 +297,12 @@ class RotationFromVelocityTest(FunctionalTest):
         if angle <= MAX_ANGLE:
           aligned += 1
         else:
-          log.info(f"Misaligned sample: angle={angle:.1f}° vel={velocity} fwd={forward_world}")
+          log.info(f"Misaligned sample: object_id={object_id} timestamp={timestamp} "
+                   f"quaternion={quat} velocity={velocity} speed={speed:.3f} "
+                   f"forward={forward_world} angle={angle:.1f}°")
+        log.info(f"Evaluated sample: object_id={object_id} timestamp={timestamp} "
+                 f"quaternion={quat} velocity={velocity} speed={speed:.3f} "
+                 f"angle={angle:.1f}° aligned={angle <= MAX_ANGLE}")
 
       assert checked > 0, "No moving objects found to verify velocity alignment"
       alignment_ratio = aligned / checked
@@ -292,8 +335,16 @@ class RotationFromVelocityTest(FunctionalTest):
       except: pass
       try: self.client.disconnect()
       except: pass
-      try: self.rest.deleteAsset(self.asset_uid)
-      except: pass
+      if self.asset_created:
+        try: self.rest.deleteAsset(self.asset_uid)
+        except: pass
+      else:
+        try:
+          self.rest.updateAsset(
+            self.asset_uid,
+            {"rotation_from_velocity": self.original_rotation_from_velocity}
+          )
+        except: pass
 
       self.recordTestResult()
     return

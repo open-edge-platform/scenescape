@@ -87,6 +87,17 @@ services:
     # ports:
     #   - "5432:5432"
     restart: always
+    healthcheck:
+      # web runs migrations on start and exits if the database is not accepting connections yet.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost -p 5432",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
 
   web:
     image: intel/scenescape-manager:${VERSION:-latest}
@@ -97,7 +108,7 @@ services:
           - web.scenescape.intel.com
     depends_on:
       pgserver:
-        condition: service_started
+        condition: service_healthy
       broker:
         condition: service_started
     ports:
@@ -141,6 +152,8 @@ services:
   scene:
     image: intel/scenescape-controller:${VERSION:-latest}
     init: true
+    # Match host UID so the controller can read 0600 keys generated on the host.
+    user: "${UID:-1000}:${GID:-1000}"
     networks:
       scenescape:
     depends_on:

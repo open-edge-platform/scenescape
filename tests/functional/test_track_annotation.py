@@ -22,6 +22,9 @@ CAMERA_ID = 'atag-qcam1'
 PIPELINE_API = 'http://localhost:8081'
 MESSAGE_TIMEOUT = 60
 MAX_TRACK_AGE_SECONDS = 1
+PIPELINE_STOP_TIMEOUT = 30
+STOPPABLE_PIPELINE_STATES = frozenset({'RUNNING', 'RESTARTING'})
+ALIVE_PIPELINE_STATES = STOPPABLE_PIPELINE_STATES | {'QUEUED'}
 SCENESCAPE_SPEC = FuncTestSpec(profile=TRACK_ANNOTATION_CONTROLLER, auth=AUTH_CONTROLLER)
 
 
@@ -47,11 +50,29 @@ def _env_matrix_setup(request, repo_root, tmp_path, monkeypatch):
 
 
 def _stop_pipelines(session):
-  response = session.get(f'{PIPELINE_API}/pipelines/status', timeout=10)
-  response.raise_for_status()
-  for instance in response.json():
-    response = session.delete(f"{PIPELINE_API}/pipelines/{instance['id']}", timeout=30)
+  """Stop every live DLSPS instance and wait until none is left running.
+
+  The status list keeps stopped instances, and DLSPS answers DELETE with 409
+  Conflict for any instance that is not RUNNING or RESTARTING.
+  """
+  deadline = time.monotonic() + PIPELINE_STOP_TIMEOUT
+  while True:
+    response = session.get(f'{PIPELINE_API}/pipelines/status', timeout=10)
     response.raise_for_status()
+    alive = [instance for instance in response.json()
+             if instance.get('state') in ALIVE_PIPELINE_STATES]
+    if not alive:
+      return
+    if time.monotonic() >= deadline:
+      pytest.fail(f'DLSPS instances still alive after {PIPELINE_STOP_TIMEOUT}s: {alive}')
+    for instance in alive:
+      if instance['state'] not in STOPPABLE_PIPELINE_STATES:
+        continue
+      response = session.delete(f"{PIPELINE_API}/pipelines/{instance['id']}", timeout=30)
+      # 409: the instance stopped between the status read and DELETE.
+      if response.status_code != 409:
+        response.raise_for_status()
+    time.sleep(0.5)
 
 
 def _start_pipeline(session, name, payload):

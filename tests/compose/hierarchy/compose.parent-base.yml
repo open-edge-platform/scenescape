@@ -15,6 +15,17 @@ services:
       - scenescape-test
     volumes:
       - parent-vol-db:/var/lib/postgresql
+    healthcheck:
+      # web runs migrations on start and exits if the database is not accepting connections yet.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h localhost -p 5432",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
 
   parent-web:
     image: intel/scenescape-manager:${VERSION:-latest}
@@ -24,7 +35,8 @@ services:
         aliases:
           - parent-web.scenescape.intel.com
     depends_on:
-      - parent-pgserver
+      parent-pgserver:
+        condition: service_healthy
     ports:
       - "${PARENT_WEB_PORT}:443"
     command: >
