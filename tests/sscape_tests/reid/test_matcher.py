@@ -211,7 +211,6 @@ class TestSightingPersistence(unittest.TestCase):
     self.assertEqual(matcher.stats["write_errors"], 1)
     self.assertEqual(matcher.stats["writes_partial"], 0)
 
-
 class TestControllerStateParity(unittest.TestCase):
 
   def test_missing_embedding_counts_once_and_remains_pending(self):

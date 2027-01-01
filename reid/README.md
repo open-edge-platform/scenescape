@@ -43,7 +43,7 @@ docker compose \
 
 The service listens on `REID_SERVICE_PORT` (default `50051`) and connects to
 the backend using the existing `REID_*` settings. The baseline API declares
-`Health` (including backend readiness), `FindMatches`, `FindSchemaMetadata`,
+`Health` (including backend readiness), `FindMatches`, `FindSchemaMetadata`, `GetTrajectory`,
 `PurgeExpired`, `IngestStats`, and the authorized `CreateCollection`,
 `EnrollPoi`, `AppendPoiEmbeddings`, and `DeletePoi` operations. POI enrollment uses
 precomputed vectors and records writer attribution; metadata management
@@ -54,15 +54,15 @@ See the
 for request/response shapes, validation, and status codes.
 
 Tracker scene streams are currently ingested over MQTT, not gRPC. Controller
-migration, POI metadata management, gallery statistics, and trajectory
-APIs are follow-on work.
+migration, POI metadata management, and gallery statistics are follow-on work.
 
 ## Trajectory Metadata Persistence
 
 With ingest writes enabled, enrolled descriptors retain the authoritative
-Tracker `reid_sighting.camera_id` and frame timestamp. Each descriptor stores
-`camera_id`, `sighting_timestamp`, and the frame's Unix epoch seconds (`timestamp`)
-in a JSON `sighting` property, separate from legacy persistent attributes.
+Tracker `reid_sighting.camera_id` and frame timestamp in a JSON `sighting`
+property, separate from legacy persistent attributes. Each sighting includes
+`camera_id`, `sighting_timestamp`, and the frame's Unix epoch seconds
+(`timestamp`).
 VDMS and Qdrant append records rather than overwriting a GID's earlier sightings.
 These properties survive a Re-ID service restart when backend storage persists,
 and expire with the general-gallery descriptor TTL (default 24 hours).
@@ -74,6 +74,7 @@ legacy or malformed sightings do not fabricate camera/time provenance. Repeated
 embeddings retain their first valid sighting. Pending, unwritten data is in memory
 and does not survive a service restart.
 
-No images, frames, clips, or media URLs are stored. Scenescape and Tools trajectory
-read APIs remain follow-on work; video retrieval requires the separate media-plane
-integration with Stream Manager.
+`GetTrajectory` returns chronological, deduplicated camera and timestamp metadata
+for a GID in the configured general gallery. Unknown or expired histories return
+an empty list. No images, frames, clips, or media URLs are returned; video retrieval
+requires the separate media-plane integration with Stream Manager.

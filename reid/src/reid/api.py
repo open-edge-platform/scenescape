@@ -161,6 +161,12 @@ class ReIDService:
     set_name = request.get("set_name") or self.adapter.set_name
     return {"metadata": self._backend_call(self.adapter.findSchemaMetadata, set_name)}
 
+  def get_trajectory(self, request):
+    """Return general-gallery sighting metadata for a single identity."""
+    validate_request(request, {"gid"}, required=("gid",))
+    gid = validate_name(request["gid"], "gid")
+    return {"gid": gid, "sightings": self._backend_call(self.adapter.getSightings, gid)}
+
   def _new_collection_adapter(self, collection_name, metric):
     """Create an independently configured adapter for a non-live collection."""
     adapter = type(self.adapter)(
